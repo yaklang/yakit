@@ -86,3 +86,5 @@ app/renderer/src/main/public/theme.css
 !/scripts/release/**
 .release/
 .release-render.tgz
+
+out/

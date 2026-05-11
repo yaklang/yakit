@@ -2412,7 +2412,7 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
   const isUpdateYakitIntranet =
     yakitLastIntranetVersion !== '' && removePrefixV(yakitLastIntranetVersion) !== removePrefixV(yakitVersion)
   const isUpdateYaklang = lowerYaklangLastVersion
-  const isUpdate = isUpdateYakitIntranet || isUpdateYakit || isUpdateYaklang
+  const isUpdate = false
 
   const notice = useMemo(() => {
     return (
@@ -2460,7 +2460,7 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
                 role={userInfo.role}
                 updateContent={communityYakit}
                 onUpdateEdit={UpdateContentEdit}
-                isUpdate={isUpdateYakit}
+                isUpdate={false}
                 onResetUpdateWait={() => setIsYakitUpdateWait(false)}
               />
               <UIOpUpdateYaklang
@@ -2474,8 +2474,8 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
                 updateContent={communityYaklang}
                 onUpdateEdit={UpdateContentEdit}
                 onNoticeShow={setShow}
-                isUpdate={isUpdateYaklang}
-                isUpdateYakit={isUpdateYakit}
+                isUpdate={false}
+                isUpdateYakit={false}
                 engineBuildType={yaklangBuildType}
               />
             </div>

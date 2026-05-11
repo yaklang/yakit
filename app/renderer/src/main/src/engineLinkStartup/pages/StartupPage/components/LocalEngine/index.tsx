@@ -124,7 +124,7 @@ export const LocalEngine: React.FC<LocalEngineProps> = memo(
             setYakitStatus('')
             allowSecretLocalJson.current = res.json
             if (onPrepared) onPrepared()
-            else handlePreCheckForLinkEngine(checkVersion)
+            else handlePreCheckForLinkEngine(false)
             return
           }
           allowSecretLocalJson.current = null
