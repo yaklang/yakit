@@ -74,7 +74,7 @@ describe('getStartupReleaseEditionName', () => {
 
   it.each([
     ['yakit', 'Yakit'],
-    ['yakitEE', 'EnpriTrace'],
+    ['yakitEE', 'PenetraX'],
     ['yakitSE', 'EnpriTraceAgent'],
     ['irify', 'IRify'],
     ['irifyEE', 'IRify-EnpriTrace'],

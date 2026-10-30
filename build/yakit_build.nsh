@@ -33,9 +33,9 @@ Var /Global ENV_VAR_NAME
 ; 不要改用运行时 $EXEFILE 猜版本：安装包一旦被改名（例如 "Memfit AI-xxx.exe" 少了空格、下载站重命名成中文
 ; 或自定义文件名），猜测就会失败并静默回落到 Yakit，于是读到 HKCU\Software\Yakit\InstallPath，
 ; 在已装过 Yakit 的机器上回填 Yakit 的安装目录，安装时还会覆盖 Yakit 的注册表项与环境变量。
-!if "${APP_ID}" S== "io.yaklang.enpritrace"  ; yakitEE
-    !define EDITION_REG_KEY_NAME "EnpriTrace_InstallPath"
-    !define EDITION_ENV_VAR_NAME "ENPRITRACE_HOME"
+!if "${APP_ID}" S== "io.yaklang.penetrax"  ; yakitEE
+    !define EDITION_REG_KEY_NAME "PenetraX_InstallPath"
+    !define EDITION_ENV_VAR_NAME "PENETRAX_HOME"
 !else if "${APP_ID}" S== "io.yaklang.enpritraceagent"  ; yakitSE
     !define EDITION_REG_KEY_NAME "EnpriTraceAgent_InstallPath"
     !define EDITION_ENV_VAR_NAME "ENPRITRACEAGENT_HOME"
@@ -114,8 +114,6 @@ FunctionEnd
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_SHOWREADME
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "创建桌面快捷方式"
-!define MUI_FINISHPAGE_LINK "Yakit官网"
-!define MUI_FINISHPAGE_LINK_LOCATION "https://yaklang.com"
 !insertmacro MUI_PAGE_FINISH
 
 
