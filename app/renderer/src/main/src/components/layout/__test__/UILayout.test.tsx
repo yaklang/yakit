@@ -38,6 +38,8 @@ const {
   projectModalProps,
   saveTemporaryProjectAsProject,
   setCurrentProjectRpc,
+  enterpriseUsageStatistics,
+  layoutStore,
 } = vi.hoisted(() => ({
   headerState: {
     system: 'Darwin',
@@ -71,6 +73,11 @@ const {
   },
   saveTemporaryProjectAsProject: vi.fn(),
   setCurrentProjectRpc: vi.fn(),
+  enterpriseUsageStatistics: vi.fn(),
+  layoutStore: {
+    userInfo: { isLogin: false, token: undefined as string | undefined },
+    eeSystemConfig: [] as Array<{ configName: string; isOpen: boolean }>,
+  },
 }))
 
 const layoutMocks = vi.hoisted(() => ({
@@ -165,12 +172,16 @@ vi.mock('@/utils/eventBus/eventBus', () => ({
 vi.mock('@/utils/notification', () => notificationMock)
 
 vi.mock('@/store', () => ({
-  useStore: () => ({ userInfo: { isLogin: false } }),
+  useStore: () => ({ userInfo: layoutStore.userInfo }),
   useYakitDynamicStatus: () => ({
     dynamicStatus: { isDynamicStatus: false },
     setDynamicStatus: vi.fn(),
   }),
-  useEeSystemConfig: () => ({ eeSystemConfig: [] }),
+  useEeSystemConfig: () => ({ eeSystemConfig: layoutStore.eeSystemConfig }),
+}))
+
+vi.mock('../useEnterpriseUsageStatistics', () => ({
+  useEnterpriseUsageStatistics: enterpriseUsageStatistics,
 }))
 
 vi.mock('@/store/temporaryProject', () => ({
@@ -465,6 +476,9 @@ describe('UILayout 引擎连接后的安装探测轮询', () => {
   beforeEach(() => {
     startIdleVisibleInterval.mockClear()
     grpcFetchYakInstallResult.mockClear()
+    enterpriseUsageStatistics.mockClear()
+    layoutStore.userInfo = { isLogin: false, token: undefined }
+    layoutStore.eeSystemConfig = []
   })
 
   afterEach(() => {
@@ -478,6 +492,15 @@ describe('UILayout 引擎连接后的安装探测轮询', () => {
       await Promise.resolve()
     })
     expect(startIdleVisibleInterval).toHaveBeenCalled()
+  })
+
+  it('将企业采集配置和登录凭证接入使用统计 hook', () => {
+    layoutStore.userInfo = { isLogin: true, token: 'enterprise-token' }
+    layoutStore.eeSystemConfig = [{ configName: 'collectData', isOpen: true }]
+
+    render(<UILayout />)
+
+    expect(enterpriseUsageStatistics).toHaveBeenCalledWith(true, true, 'enterprise-token')
   })
 })
 
