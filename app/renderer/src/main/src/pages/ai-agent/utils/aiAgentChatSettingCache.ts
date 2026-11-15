@@ -1,3 +1,4 @@
+import { codingBindingKeys, emptyCodingBinding } from '../coding/binding'
 import cloneDeep from 'lodash/cloneDeep'
 import omit from 'lodash/omit'
 import isEqual from 'lodash/isEqual'
@@ -16,7 +17,7 @@ const omitPersistKeys = [
   'DisableCommandSecurityRules',
   'DisableBuiltinSyntaxFlowRules',
 ] as const
-const omitSessionRuntimeKeys = ['EnablePlan', 'SyncPerceptionTrigger', 'SingleModelMode', 'Source'] as const
+const omitSessionRuntimeKeys = ['EnablePlan', 'SyncPerceptionTrigger', 'SingleModelMode', 'Source', ...codingBindingKeys] as const
 export const reviewSettingKeys = ['ReviewPolicy', 'AIReviewRiskControlScore'] as const
 
 export const stripAIAgentChatSettingForPersist = (setting: Partial<AIAgentSetting>): Partial<AIAgentSetting> => {
@@ -89,6 +90,7 @@ export const applyAIAgentChatSettingSessionDefaults = (setting: AIAgentSetting):
     SyncPerceptionTrigger: false,
     EnablePlan: false,
     SingleModelMode: false,
+    ...emptyCodingBinding,
     Source: AISourceEnum.aiAgent,
     Strategy: {
       ...setting.Strategy,

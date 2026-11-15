@@ -778,6 +778,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
         )}
         ref={dropRef}
       >
+        {props.inputHeader}
         {isHovering && <div className={styles['drag-hint']}>{t('AIChatTextarea.dropToAddToChat')}</div>}
         <AIAddMaterialsPopover
           strategyTagCount={strategyTags.length}

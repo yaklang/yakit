@@ -17,6 +17,7 @@ import {
   getChatSettingPatch,
   serializeAIAgentChatSetting,
   withConfirmedEnableFunctionCallMode,
+  stripAIAgentChatSettingForPersist,
 } from '../aiAgentChatSettingCache'
 
 vi.mock('@/utils/kv', () => ({
@@ -491,4 +492,22 @@ describe('EnableFunctionCallMode 内存缓存与确认读取', () => {
       vi.useRealTimers()
     }
   })
+})
+
+it('does not broadcast or persist coding source bindings as global chat defaults', () => {
+  const binding = {
+    CodingMode: true,
+    CodingWorkspaceID: 'workspace',
+    CodingWorkingDirectory: '/source',
+    CodingCreateWorktree: true,
+    CodingWorktreeBaseRef: 'main',
+    CodingWorktreeID: 'tree',
+    CodingWorkspaceRoots: ['/tree', '/back'],
+    CodingSourceRoots: ['/front', '/back'],
+  }
+  const persisted = stripAIAgentChatSettingForPersist({ ...AIAgentSettingDefault, ...binding })
+  expect(persisted.CodingMode).toBeUndefined()
+  expect(persisted.CodingWorkspaceID).toBeUndefined()
+  expect(persisted.CodingWorkingDirectory).toBeUndefined()
+  for (const key of Object.keys(binding)) expect(persisted[key]).toBeUndefined()
 })

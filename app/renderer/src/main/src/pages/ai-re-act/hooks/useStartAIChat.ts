@@ -1,4 +1,7 @@
 import { useEffect, useRef } from 'react'
+import { isExperimentalCodingEnabled } from '@/pages/ai-agent/coding/experimentalCodingStore'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { yakitNotify } from '@/utils/notification'
 import { useMemoizedFn } from 'ahooks'
 import omit from 'lodash/omit'
 import type { HandleStartParams } from '@/pages/ai-agent/aiAgentChat/type'
@@ -40,6 +43,7 @@ export function useStartAIChat({
 } = {}) {
   const { activeChat } = useAIAgentStore()
   const { getSetting, onStart, setActiveChat } = useAIAgentDispatcher()
+  const { t } = useI18nNamespaces(['aiAgent'])
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -55,6 +59,16 @@ export function useStartAIChat({
     // 提交时读取最新配置并组装本次请求，避免后续切换页面改变请求参数的取值来源。
     const source = getSetting().Source ?? AISourceEnum.aiAgent
     const formattedSetting = omitCommandRulesParams(formatAIAgentSetting(getSetting()))
+    if (isNew && formattedSetting.CodingMode) {
+      if (!isExperimentalCodingEnabled()) {
+        yakitNotify('info', t('CodingAgent.disabled'))
+        return false
+      }
+      if (!formattedSetting.CodingWorkspaceID) {
+        yakitNotify('info', t('CodingAgent.selectRequired'))
+        return false
+      }
+    }
     const request: AIStartParams = {
       ...formattedSetting,
       UserQuery: qs,
@@ -67,9 +81,21 @@ export function useStartAIChat({
 
     request.TimelineSessionID = sessionID
     request.PreferSessionCachedConfig = !isNew
-    if (isNew) request.Attach = false
+    if (isNew) {
+      request.Attach = false
+      if (request.CodingMode) {
+        // The engine resolves directories at startup. Draft paths are display-only.
+        request.CodingWorkingDirectory = ''
+        request.CodingWorkspaceRoots = []
+        request.CodingSourceRoots = []
+      }
+    } else {
+      // Creation is one-shot; resuming always uses the persisted server binding.
+      request.CodingCreateWorktree = false
+      request.CodingWorktreeBaseRef = ''
+    }
     const workSpaceId = Number(getCurrentWorkspace()?.id)
-    if (isNew && isAIAgentWorkspaceSource(source)) {
+    if (isNew && !request.CodingMode && isAIAgentWorkspaceSource(source)) {
       request.WorkSpaceId = Number.isInteger(workSpaceId) && workSpaceId > 0 ? workSpaceId : 0
     }
     if (!isNew && activeChat?.SessionID === sessionID) rememberSessionWorkSpaces([activeChat])

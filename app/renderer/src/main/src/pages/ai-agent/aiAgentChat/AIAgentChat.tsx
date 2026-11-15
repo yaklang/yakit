@@ -1,3 +1,4 @@
+import { newCodingSessionDraft } from '../coding/binding'
 import React, { memo, useEffect, useRef, useState } from 'react'
 import type { AIAgentChatMode, AIAgentChatProps, AIReActTaskChatReviewProps, AIChatSubmitParams } from './type'
 import { useCreation, useDebounceFn, useInViewport, useMemoizedFn, useSafeState } from 'ahooks'
@@ -209,6 +210,7 @@ export const AIAgentChat: React.FC<AIAgentChatProps> = memo(({ restoreWelcomeSet
     const welcome = createWelcomeChat()
     globalSessionEngine.updateSessionConfig(welcome.SessionID, {
       ...getSetting(),
+      ...newCodingSessionDraft(getSetting()),
       ReviewPolicy: AIAgentSettingDefault.ReviewPolicy,
       AIReviewRiskControlScore: AIAgentSettingDefault.AIReviewRiskControlScore,
       SyncPerceptionTrigger: AIAgentSettingDefault.SyncPerceptionTrigger,

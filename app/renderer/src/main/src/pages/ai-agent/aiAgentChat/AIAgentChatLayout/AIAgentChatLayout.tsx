@@ -30,6 +30,7 @@ import { AIRightPanel } from '@/pages/ai-re-act/aiRightPanel/AIRightPanel'
 import { useRiskSelection } from './useRiskSelection'
 import { ChatContentWidthContext } from './ChatContentWidthContext'
 import type { ChatContentWidthMode } from './ChatContentWidthContext'
+import { CodingAgentControls } from '../../coding/CodingAgentControls'
 import styles from './AIAgentChatLayout.module.scss'
 
 const AIChatWelcome = React.lazy(() => import('../../aiChatWelcome/AIChatWelcome'))
@@ -195,6 +196,8 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
 
   return (
     <div ref={chatWrapperRef} className={styles['chat-wrapper']}>
+      <CodingAgentControls />
+      <div className={styles['chat-body']}>
       <div className={styles['chat-content-wrapper']}>
         <YakitResizeBox
           freeze={workspaceVisible}
@@ -269,49 +272,50 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
               >
                 <AIRightPanel welcome={welcome} layoutRef={panelLayoutRef} />
               </div>
-            </div>
-          }
-        />
-      </div>
-      <YakitDockablePane
-        open={multiFuncVisible}
-        onClose={() => setMultiFuncVisible(false)}
-        width={MULTI_FUNC_PANE_WIDTH}
-        dockDisabled={dockDisabled}
-        dockDisabledTip={t('AIAgentChatLayout.dockDisabledTip')}
-        getContainer={() => document.getElementById(YakitAIAgentPageID)}
-        style={{ height: '100%' }}
-        overlayStyle={{ top: 8, bottom: 35, right: 10, left: 'auto' }}
-        header={
-          <YakitSegmented
-            value={multiFuncTab}
-            onChange={(v) => setMultiFuncTab(v as 'task-list' | 'timeline')}
-            options={[
-              {
-                label: (
-                  <span className={yakitDockablePaneSegmentedLabel}>
-                    <FlagOutlined color="currentColor" />
-                    {t('AIAgentChatTemplate.tasklist')}
-                  </span>
-                ),
-                value: 'task-list',
-                disabled: !hasTaskTree,
-              },
-              {
-                label: (
-                  <span className={yakitDockablePaneSegmentedLabel}>
-                    <ViewListOutlined color="currentColor" />
-                    {t('AIAgentChatTemplate.timeline')}
-                  </span>
-                ),
-                value: 'timeline',
-              },
-            ]}
+              </div>
+            }
           />
-        }
-      >
-        {multiFuncTab === 'task-list' ? <TaskListPane /> : <TimelineCard />}
-      </YakitDockablePane>
+        </div>
+        <YakitDockablePane
+          open={multiFuncVisible}
+          onClose={() => setMultiFuncVisible(false)}
+          width={MULTI_FUNC_PANE_WIDTH}
+          dockDisabled={dockDisabled}
+          dockDisabledTip={t('AIAgentChatLayout.dockDisabledTip')}
+          getContainer={() => document.getElementById(YakitAIAgentPageID)}
+          style={{ height: '100%' }}
+          overlayStyle={{ top: 8, bottom: 35, right: 10, left: 'auto' }}
+          header={
+            <YakitSegmented
+              value={multiFuncTab}
+              onChange={(v) => setMultiFuncTab(v as 'task-list' | 'timeline')}
+              options={[
+                {
+                  label: (
+                    <span className={yakitDockablePaneSegmentedLabel}>
+                      <FlagOutlined color="currentColor" />
+                      {t('AIAgentChatTemplate.tasklist')}
+                    </span>
+                  ),
+                  value: 'task-list',
+                  disabled: !hasTaskTree,
+                },
+                {
+                  label: (
+                    <span className={yakitDockablePaneSegmentedLabel}>
+                      <ViewListOutlined color="currentColor" />
+                      {t('AIAgentChatTemplate.timeline')}
+                    </span>
+                  ),
+                  value: 'timeline',
+                },
+              ]}
+            />
+          }
+        >
+          {multiFuncTab === 'task-list' ? <TaskListPane /> : <TimelineCard />}
+        </YakitDockablePane>
+      </div>
       <div className={styles['footer-forge-form']}>
         {activeForge && (
           <AIForgeForm

@@ -286,7 +286,7 @@ describe('AIInputSettingPopover', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.reset' }))
 
-    expect(screen.getAllByRole('switch')[0]).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: 'AIReActTaskChatContent.singleModelMode' })).not.toBeChecked()
     expect(screen.getByRole('switch', { name: 'AIReActTaskChatContent.syncPerceptionTrigger' })).not.toBeChecked()
     expect(screen.getByRole('spinbutton', { name: 'AIContextUsage.threshold' })).toHaveValue('500')
     expect(mocks.setting).toEqual({
@@ -309,8 +309,8 @@ describe('AIInputSettingPopover', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.reset' }))
 
-    expect(screen.getAllByRole('switch')[0]).toBeChecked()
-    expect(screen.getAllByRole('switch')[0]).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'AIReActTaskChatContent.singleModelMode' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'AIReActTaskChatContent.singleModelMode' })).toBeDisabled()
     expect(mocks.setting.SingleModelMode).toBe(lock === 'session')
     expect(mocks.setSetting).toHaveBeenCalledTimes(1)
   })
@@ -338,7 +338,7 @@ describe('AIInputSettingPopover', () => {
       SyncPerceptionTrigger: false,
       EnablePlan: true,
     })
-    expect(screen.getAllByRole('switch')[0]).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'AIReActTaskChatContent.singleModelMode' })).toBeChecked()
     expect(mocks.setSetting).toHaveBeenCalledTimes(1)
   })
 
@@ -412,7 +412,7 @@ describe('AIInputSettingPopover', () => {
       </AIInputSettingPopover>,
     )
 
-    const singleModelSwitch = screen.getAllByRole('switch')[0]
+    const singleModelSwitch = screen.getByRole('switch', { name: 'AIReActTaskChatContent.singleModelMode' })
     expect(singleModelSwitch).not.toBeDisabled()
     fireEvent.click(singleModelSwitch)
 
@@ -427,15 +427,15 @@ describe('AIInputSettingPopover', () => {
     render(<AIInputSettingPopover visible />)
 
     expect(screen.getByText('AIReActTaskChatContent.singleModelMode')).toBeInTheDocument()
-    expect(screen.getAllByRole('switch')[0]).toBeChecked()
-    expect(screen.getAllByRole('switch')[0]).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'AIReActTaskChatContent.singleModelMode' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'AIReActTaskChatContent.singleModelMode' })).toBeDisabled()
   })
 
   it.each([false, undefined])('已有会话禁用单模型开关（isDraftSession=%s）', (isDraftSession) => {
     mocks.activeChat = { SessionID: 'existing-session', isDraftSession }
     render(<AIInputSettingPopover visible />)
 
-    expect(screen.getAllByRole('switch')[0]).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'AIReActTaskChatContent.singleModelMode' })).toBeDisabled()
   })
 
   it('运行中切换同步意图识别，会话更新只携带本次变更字段', () => {

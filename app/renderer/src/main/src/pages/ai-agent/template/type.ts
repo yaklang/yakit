@@ -111,6 +111,8 @@ export interface AIChatTextareaProps {
   ref?: React.ForwardedRef<AIChatTextareaRefProps>
   /** 提交按钮的 loading 状态 */
   loading?: boolean
+  /** 输入框上方的会话配置 */
+  inputHeader?: ReactNode
   /** 替换输入框左侧底栏内容。 */
   inputFooterLeft?: ReactNode
   /**输入框右下角 */
