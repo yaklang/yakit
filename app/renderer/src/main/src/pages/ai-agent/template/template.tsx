@@ -778,7 +778,6 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
         )}
         ref={dropRef}
       >
-        {props.inputHeader}
         {isHovering && <div className={styles['drag-hint']}>{t('AIChatTextarea.dropToAddToChat')}</div>}
         <AIAddMaterialsPopover
           strategyTagCount={strategyTags.length}
@@ -805,6 +804,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
                 onClick={handleSetTextareaFocus}
                 onKeyDown={waitingReview ? undefined : handleTextareaKeyDown}
               >
+                {props.inputHeader}
                 <AIMilkdownInput
                   ref={aiMilkdownInputRef}
                   hidden={waitingReview}
