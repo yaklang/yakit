@@ -35,6 +35,8 @@ import { syncAIAgentPageInfo } from '../utils/syncAIAgentPageInfo'
 import { isChatSession } from '../utils/isChatSession'
 import { alignCurrentWorkspace } from '../aiWorkspace/alignCurrentWorkspace'
 import { mergeAISessionUpdate } from './mergeAISessionUpdate'
+import { CodingProjects } from '../coding/CodingProjects'
+import { useExperimentalCoding } from '../coding/experimentalCodingStore'
 
 const HISTORY_SOURCE_FILTER_OPTIONS: {
   key: HistorySourceFilter
@@ -129,8 +131,12 @@ const HistoryChat = memo(({ aiSource, embedded, openChatInNewTab, title, classNa
     return getHistorySourceQueryPlatform(historySourceFilter)
   }, [enableHistorySourceFilter, historySourceFilter])
   const [{ sessions }, dispatcher] = useSessionList(historyQuerySources, historyQueryPlatform)
-  const { openChatInNewTab: pageOpensChatInNewTab, activeChat, pageId } = useAIAgentStore()
+  const { openChatInNewTab: pageOpensChatInNewTab, activeChat, pageId, setting } = useAIAgentStore()
   const shouldOpenChatInNewTab = openChatInNewTab ?? pageOpensChatInNewTab
+  const codingEnabled = useExperimentalCoding()
+  const showProjects =
+    !embedded && isGlobalAIAgentHistory && historySourceFilter === 'local' && (codingEnabled || setting?.CodingMode)
+
 
   const getPopupContainer = useMemoizedFn(() => getMainOperatorPageBodyContainer() || document.body)
   const popupContainer = embedded ? getPopupContainer : undefined
@@ -366,6 +372,8 @@ const HistoryChat = memo(({ aiSource, embedded, openChatInNewTab, title, classNa
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
+      {showProjects && <CodingProjects search={searchDebounce} />}
+      {showProjects && <div className={styles['recent-title']}>{t('CodingAgent.recentSessions')}</div>}
       <div className={styles['content']}>
         <YakitSpin spinning={clearLoading}>
           <HistoryChatList
