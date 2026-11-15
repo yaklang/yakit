@@ -36,7 +36,6 @@ import { isChatSession } from '../utils/isChatSession'
 import { alignCurrentWorkspace } from '../aiWorkspace/alignCurrentWorkspace'
 import { mergeAISessionUpdate } from './mergeAISessionUpdate'
 import { CodingProjects } from '../coding/CodingProjects'
-import { useExperimentalCoding } from '../coding/experimentalCodingStore'
 import { newCodingSessionDraft } from '../coding/binding'
 import type { AIAgentSetting } from '../aiAgentType'
 
@@ -139,9 +138,7 @@ const HistoryChat = memo(({ aiSource, embedded, openChatInNewTab, title, classNa
   const [{ sessions }, dispatcher] = useSessionList(historyQuerySources, historyQueryPlatform)
   const { openChatInNewTab: pageOpensChatInNewTab, activeChat, pageId, setting } = useAIAgentStore()
   const shouldOpenChatInNewTab = openChatInNewTab ?? pageOpensChatInNewTab
-  const codingEnabled = useExperimentalCoding()
-  const showProjects =
-    !embedded && isGlobalAIAgentHistory && historySourceFilter === 'local' && (codingEnabled || setting?.CodingMode)
+  const showProjects = !embedded && isGlobalAIAgentHistory && historySourceFilter === 'local' && setting?.CodingMode
 
 
   const getPopupContainer = useMemoizedFn(() => getMainOperatorPageBodyContainer() || document.body)
