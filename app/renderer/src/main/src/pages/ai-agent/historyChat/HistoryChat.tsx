@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import useAIAgentStore from '../useContext/useStore'
 import useAIAgentDispatcher from '../useContext/useDispatcher'
-import { ReActChatEventEnum } from '../defaultConstant'
+import { createWelcomeChat, ReActChatEventEnum } from '../defaultConstant'
 import { DesktopComputerOutlined, MessageCirclePlusOutlined, SearchOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { DingTalkSocialColorful, FeishuSocialColorful } from '@yakit-libs/yakit-ui-icons/colorful'
 import { Tooltip } from 'antd'
@@ -37,6 +37,8 @@ import { alignCurrentWorkspace } from '../aiWorkspace/alignCurrentWorkspace'
 import { mergeAISessionUpdate } from './mergeAISessionUpdate'
 import { CodingProjects } from '../coding/CodingProjects'
 import { useExperimentalCoding } from '../coding/experimentalCodingStore'
+import { newCodingSessionDraft } from '../coding/binding'
+import type { AIAgentSetting } from '../aiAgentType'
 
 const HISTORY_SOURCE_FILTER_OPTIONS: {
   key: HistorySourceFilter
@@ -91,9 +93,13 @@ export const takePendingOpenForge = () => {
   return next
 }
 
-export const onNewChat = (openNewTab?: boolean, pageId?: string) => {
+export const onNewChat = (openNewTab?: boolean, pageId?: string, setting?: AIAgentSetting) => {
   if (openNewTab) {
-    openAIAgentChatTab()
+    openAIAgentChatTab(
+      setting?.CodingMode
+        ? { ...createWelcomeChat(), StartParams: { ...setting, ...newCodingSessionDraft(setting) } }
+        : undefined,
+    )
     return
   }
   emiter.emit('onReActChatEvent', JSON.stringify({ type: ReActChatEventEnum.NEW_CHAT, pageId }))
@@ -355,7 +361,7 @@ const HistoryChat = memo(({ aiSource, embedded, openChatInNewTab, title, classNa
                 type="text2"
                 icon={<MessageCirclePlusOutlined color="currentColor" size={16} />}
                 aria-label={t('HistoryChat.newChat')}
-                onClick={() => onNewChat(shouldOpenChatInNewTab, pageId)}
+                onClick={() => onNewChat(shouldOpenChatInNewTab, pageId, setting)}
               />
             </Tooltip>
           )}
