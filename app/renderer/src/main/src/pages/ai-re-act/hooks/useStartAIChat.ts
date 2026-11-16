@@ -86,6 +86,7 @@ export function useStartAIChat({
       request.Attach = false
       if (isCodingAgent(request)) {
         // The engine resolves directories at startup. Draft paths are display-only.
+        delete request.WorkSpaceId
         request.CodingWorkingDirectory = ''
         request.CodingWorkspaceRoots = []
         request.CodingSourceRoots = []

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { usePageInfo } from '@/store/pageInfo'
@@ -11,6 +11,15 @@ import { AITabsEnum } from '../../defaultConstant'
 import { setCurrentWorkspace } from '../currentWorkspace'
 import { UNBOUND_WORKSPACE } from '../defaultWorkspace'
 import AIWorkspace from '../AIWorkspace'
+import { useRegisterCodingSidebar } from '../../coding/sidebar'
+import AIAgentContext from '../../useContext/AIAgentContext'
+
+vi.mock('../../historyChat/HistoryChat', async () => {
+  const { default: useAIAgentStore } = await import('../../useContext/useStore')
+  return {
+    default: () => <div>project: {useAIAgentStore().setting.CodingWorkspaceID}</div>,
+  }
+})
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
@@ -162,6 +171,35 @@ afterEach(() => {
 })
 
 describe('AIWorkspace', () => {
+  it('独立侧栏随当前页签切换编程项目，安全页保留工作区，卸载后清除项目', () => {
+    const CodingPage = () => {
+      const { store, dispatcher } = useContext(AIAgentContext)
+      useRegisterCodingSidebar(
+        'page-b',
+        {
+          ...store,
+          setting: { ...store.setting, AgentMode: 'coding', CodingWorkspaceID: 'my-project' },
+        },
+        dispatcher,
+      )
+      return null
+    }
+    showSession('page-b', 'session-2')
+    bindWorkspace()
+    const page = render(<CodingPage />)
+    render(<AIWorkspace />)
+    expect(screen.getByText('Session')).toBeInTheDocument()
+    act(() => usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-b'))
+    expect(screen.getByText('project: my-project')).toBeInTheDocument()
+    expect(screen.queryByTestId('workspace-split')).not.toBeInTheDocument()
+    act(() => usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-a'))
+    expect(screen.getByTestId('workspace-split')).toBeInTheDocument()
+    act(() => usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-b'))
+    page.unmount()
+    expect(screen.getByText('Session')).toBeInTheDocument()
+    expect(screen.queryByText('project: my-project')).not.toBeInTheDocument()
+  })
+
   it('未绑定工作区不展示文件系统，只展示会话', () => {
     render(<AIWorkspace />)
     expect(screen.getByRole('button', { name: 'AIWorkspace.unboundName' })).toBeInTheDocument()

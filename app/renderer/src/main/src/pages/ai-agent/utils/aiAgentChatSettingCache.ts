@@ -17,7 +17,13 @@ const omitPersistKeys = [
   'DisableCommandSecurityRules',
   'DisableBuiltinSyntaxFlowRules',
 ] as const
-const omitSessionRuntimeKeys = ['EnablePlan', 'SyncPerceptionTrigger', 'SingleModelMode', 'Source', ...codingBindingKeys] as const
+const omitSessionRuntimeKeys = [
+  'EnablePlan',
+  'SyncPerceptionTrigger',
+  'SingleModelMode',
+  'Source',
+  ...codingBindingKeys,
+] as const
 export const reviewSettingKeys = ['ReviewPolicy', 'AIReviewRiskControlScore'] as const
 
 export const stripAIAgentChatSettingForPersist = (setting: Partial<AIAgentSetting>): Partial<AIAgentSetting> => {

@@ -506,12 +506,13 @@ describe('coding startup gate', () => {
   })
   it('sends the selected binding and resumes existing coding sessions after opt-out', () => {
     const binding = { AgentMode: 'coding', CodingWorkspaceID: 'workspace-one', CodingWorkingDirectory: '/source/tree' }
-    Object.assign(mocks.setting, binding)
+    Object.assign(mocks.setting, binding, { WorkSpaceId: 11 })
     const { result } = renderHook(() => useStartAIChat())
     act(() => setExperimentalCoding(true))
     act(() => {
       result.current({ qs: 'implement', target: { kind: 'new', sessionId: 'coding-new' } })
     })
+    expect(mocks.onStart.mock.calls[0][0].params.Params).not.toHaveProperty('WorkSpaceId')
     expect(mocks.onStart.mock.calls[0][0].params.Params).toMatchObject({ ...binding, CodingWorkingDirectory: '' })
     act(() => setExperimentalCoding(false))
     act(() => {

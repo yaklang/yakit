@@ -1,4 +1,5 @@
 import { getAgentMode } from './agentMode'
+import { useRegisterCodingSidebar } from './coding/sidebar'
 import type React from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -87,7 +88,11 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
     const { request, meta, store } = globalSessionEngine.ensureSession(activeChat.SessionID)
     return { setting: cloneDeep(request), meta, submitted: !!meta.pendingWelcomeInput || store.getState().execute }
   }, [activeChat.SessionID, activeChat.isDraftSession])
-  const initialSetting = draftAtEntry?.setting ?? (activeChat.isDraftSession && activeChat.StartParams ? { ...cloneDeep(activeChat.StartParams), AgentMode: getAgentMode(activeChat.StartParams) } : undefined)
+  const initialSetting =
+    draftAtEntry?.setting ??
+    (activeChat.isDraftSession && activeChat.StartParams
+      ? { ...cloneDeep(activeChat.StartParams), AgentMode: getAgentMode(activeChat.StartParams) }
+      : undefined)
   // #region ai-agent页面全局缓存
   // ai-agent-chat 全局配置
   const [setting, setSetting, getSetting] = useGetSetState<AIAgentSetting>(
@@ -248,6 +253,8 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
       cancelPendingChat,
     }
   }, [])
+
+  useRegisterCodingSidebar(pageId, store, dispatcher)
 
   const initializeSetting = useMemoizedFn((value: AIAgentSetting) => {
     if (activeChat.SessionID) {

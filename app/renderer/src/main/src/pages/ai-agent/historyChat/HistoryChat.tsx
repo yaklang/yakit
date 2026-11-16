@@ -64,7 +64,7 @@ interface SessionDataPayload {
 
 /** 向对话框组件进行事件触发的通信；AI Agent 一级页新开 Tab */
 export const openAIAgentChatTab = (session?: AISession) => {
-  if (isChatSession(session)) alignCurrentWorkspace(session.WorkSpaceId)
+  if (isChatSession(session) && !isCodingAgent(session.StartParams)) alignCurrentWorkspace(session.WorkSpaceId)
   emiter.emit(
     'openPage',
     JSON.stringify({
@@ -140,7 +140,6 @@ const HistoryChat = memo(({ aiSource, embedded, openChatInNewTab, title, classNa
   const { openChatInNewTab: pageOpensChatInNewTab, activeChat, pageId, setting } = useAIAgentStore()
   const shouldOpenChatInNewTab = openChatInNewTab ?? pageOpensChatInNewTab
   const showProjects = !embedded && isGlobalAIAgentHistory && historySourceFilter === 'local' && isCodingAgent(setting)
-
 
   const getPopupContainer = useMemoizedFn(() => getMainOperatorPageBodyContainer() || document.body)
   const popupContainer = embedded ? getPopupContainer : undefined

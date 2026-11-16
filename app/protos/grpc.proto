@@ -1172,7 +1172,6 @@ service Yak {
   rpc GetAICodingWorktree(GetAICodingWorktreeRequest) returns (AICodingWorktree);
   rpc ListAICodingBranches(AICodingWorkspaceRequest) returns (ListAICodingBranchesResponse);
   rpc ListAICodingSessions(AICodingWorkspaceRequest) returns (ListAICodingSessionsResponse);
-  rpc CreateAICodingWorktree(AICodingWorkspaceRequest) returns (AICodingWorktree) { option deprecated = true; }
 
   rpc GetAIModelContext(GetAIModelContextRequest) returns (AIModelContextResponse);
   rpc SetAIModelContext(SetAIModelContextRequest) returns (AIModelContextResponse);
@@ -2444,8 +2443,6 @@ message AIStartParams {
   // false: native @action text protocol;
   // unset: follow provider default (function call for standard providers, native @action for yak-script unless EnableNativeToolCalling is true).
   optional bool EnableFunctionCallMode = 60;
-  // Deprecated: use AgentMode. Read only as a fallback when AgentMode is empty.
-  bool CodingMode = 68 [deprecated = true];
   string CodingWorkspaceID = 63;
   string CodingWorkingDirectory = 64;
   // Only primary RootPaths[0]'s repository is isolated. Secondary roots stay original.
@@ -2454,7 +2451,7 @@ message AIStartParams {
   string CodingWorktreeID = 67; // Reuse a managed worktree in the same workspace.
   repeated string CodingWorkspaceRoots = 69; // Server-resolved effective directories.
   repeated string CodingSourceRoots = 61; // Server-resolved original directories.
-  // Agent persona: security (default) or coding. Explicit value overrides CodingMode.
+  // Agent persona: security (default) or coding.
   string AgentMode = 62;
 }
 
@@ -11251,8 +11248,8 @@ message AICodingWorkspace {
 }
 message CreateAICodingWorkspaceRequest {
   string Name = 1;
-  string RootPath = 2;
-  repeated string RootPaths = 3; // Preferred over legacy RootPath.
+  reserved 2;
+  repeated string RootPaths = 3; // Ordered source directories; first is primary.
 }
 message UpdateAICodingWorkspaceRequest {
   string WorkspaceID = 1;

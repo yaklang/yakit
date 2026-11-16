@@ -10,6 +10,10 @@ import emiter from '@/utils/eventBus/eventBus'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import { useSidebarSession } from '../hooks/useSidebarSession'
+import { AI_AGENT_HISTORY_AI_SOURCES } from '@/pages/ai-re-act/hooks/useGetChatDataStoreKey'
+import { useCodingSidebar } from '../coding/sidebar'
+import AIAgentContext from '../useContext/AIAgentContext'
+import HistoryChat from '../historyChat/HistoryChat'
 import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
 import FileTreeSystemListWrapper from '../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper'
 import FileTreeDrop from '../aiChatWelcome/FileTreeDrop/FileTreeDrop'
@@ -36,7 +40,8 @@ const AIWorkspace: FC = () => {
   const [searchScopePath, setSearchScopePath] = useState<string>()
   const dragDepth = useRef(0)
   const createRequestId = useRef(0)
-  const { sessionId, sessionStore, renderStore } = useSidebarSession()
+  const { pageId, sessionId, sessionStore, renderStore } = useSidebarSession()
+  const codingTab = useCodingSidebar(pageId)
   const currentWorkspace = useCurrentWorkspace()
   const isUnboundWorkspace = (currentWorkspace?.id ?? UNBOUND_WORKSPACE_ID) === UNBOUND_WORKSPACE_ID
   const workspaceDirectories = useWorkspaceDirectories()
@@ -71,6 +76,14 @@ const AIWorkspace: FC = () => {
     const paths = Array.from(event.dataTransfer.files).map((file) => (file as File & { path?: string }).path || '')
     if (paths.length) openCreate(paths)
   })
+
+  if (codingTab) {
+    return (
+      <AIAgentContext.Provider value={codingTab}>
+        <HistoryChat aiSource={AI_AGENT_HISTORY_AI_SOURCES} openChatInNewTab />
+      </AIAgentContext.Provider>
+    )
+  }
 
   return (
     <AIAgentSideBox
