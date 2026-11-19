@@ -133,6 +133,14 @@ describe('model vision gRPC contract', () => {
       ModelContextKey: 55,
       DisableContextAutoAdjust: 56,
       WorkSpaceId: 57,
+      DisableBuiltinSyntaxFlowRules: 58,
+      DisableCommandSecurityRules: 59,
+      CodingWorkspaceID: 63,
+      CodingWorkingDirectory: 64,
+      AgentMode: 62,
+      CodingCreateWorktree: 65,
+      CodingWorktreeBaseRef: 66,
+      CodingWorktreeID: 67,
     })
   })
 
@@ -200,6 +208,9 @@ describe('experimental coding gRPC contract', () => {
   it('round-trips mode and workspace binding in starts and history', () => {
     const binding = {
       AgentMode: 'coding',
+      ImageInput: { Mode: 'native' },
+      ModelContextKey: 'coding-model',
+      DisableContextAutoAdjust: false,
       CodingWorkspaceID: 'workspace-one',
       CodingWorkingDirectory: '/source/tree',
       CodingCreateWorktree: true,

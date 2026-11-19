@@ -285,7 +285,9 @@ export const AIReActChat: React.FC<AIReActChatProps> = React.memo(
                   onVisibleQuestionsChange={hasQuestionNavigationWidth ? setVisibleQuestions : undefined}
                 />
                 {pendingChat?.status === 'failed' &&
-                  !pendingChat.data?.rawData.contents.has(`coding-worktree:${sessionId}`) && (
+                  !pendingChat.data?.rawData.contents.has(
+                    `coding-worktree:${pendingChat.data.request.TimelineSessionID}`,
+                  ) && (
                     <div className={styles['connection-error']} role="status">
                       {pendingChat.error || t('ChatSessionNotify.connectionStopped')}
                       <YakitButton

@@ -155,10 +155,11 @@ describe('welcome submission', () => {
     try {
       render(<AIAgentChat />)
       fireEvent.click(screen.getByRole('button', { name: 'submit-text' }))
-      expect(mocks.startChat).toHaveBeenCalledExactlyOnceWith({
-        qs: 'first question',
-        target: { kind: 'new', sessionId: 'project-draft' },
-      })
+      expect(mocks.startChat).toHaveBeenCalledExactlyOnceWith(
+        { qs: 'first question', target: { kind: 'new', sessionId: 'project-draft' } },
+        expect.any(Function),
+        expect.any(Function),
+      )
       expect(mocks.onSubmitResult).toHaveBeenCalledWith(accepted)
       expect(opened).not.toHaveBeenCalled()
       expect(mocks.setActiveChat).not.toHaveBeenCalled()
