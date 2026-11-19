@@ -284,19 +284,20 @@ export const AIReActChat: React.FC<AIReActChatProps> = React.memo(
                   ref={aiReActChatContentsRef}
                   onVisibleQuestionsChange={hasQuestionNavigationWidth ? setVisibleQuestions : undefined}
                 />
-                {pendingChat?.status === 'failed' && (
-                  <div className={styles['connection-error']} role="status">
-                    {pendingChat.error || t('ChatSessionNotify.connectionStopped')}
-                    <YakitButton
-                      type="text"
-                      onClick={() => {
-                        pendingChat.retry?.()
-                      }}
-                    >
-                      {t('YakitButton.retry')}
-                    </YakitButton>
-                  </div>
-                )}
+                {pendingChat?.status === 'failed' &&
+                  !pendingChat.data?.rawData.contents.has(`coding-worktree:${sessionId}`) && (
+                    <div className={styles['connection-error']} role="status">
+                      {pendingChat.error || t('ChatSessionNotify.connectionStopped')}
+                      <YakitButton
+                        type="text"
+                        onClick={() => {
+                          pendingChat.retry?.()
+                        }}
+                      >
+                        {t('YakitButton.retry')}
+                      </YakitButton>
+                    </div>
+                  )}
                 <div className={styles['chat-review-container']}>
                   <AIReActTaskChatReview />
                 </div>
