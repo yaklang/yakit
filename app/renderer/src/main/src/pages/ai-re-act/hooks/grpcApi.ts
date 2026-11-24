@@ -256,6 +256,7 @@ export enum AIInputEventHotPatchTypeEnum {
   HotPatchType_Strategy = 'ExecutionStrategy',
   /** 调整当前会话的目标时限。 */
   HotPatchType_GoalTime = 'GoalTime',
+  HotPatchType_SyntaxFlowRules = 'SyntaxFlowRules',
 
   HotPatchType_EnabledCapabilities = 'EnabledCapabilities',
   HotPatchType_DisabledCapabilities = 'DisabledCapabilities',
