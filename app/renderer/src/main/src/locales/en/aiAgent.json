@@ -1743,6 +1743,12 @@
     "wrap": "Wrap lines",
     "collapseContext": "Collapse context",
     "expandContext": "Expand unchanged lines ({{count}} remaining)",
-    "eofChanged": "Final newline changed"
+    "eofChanged": "Final newline changed",
+    "statusA": "Added file",
+    "statusM": "Modified file",
+    "statusD": "Deleted file",
+    "statusR": "Renamed file",
+    "status?": "Untracked file",
+    "suggestionCount": "{{count}} suggestions"
   }
 }

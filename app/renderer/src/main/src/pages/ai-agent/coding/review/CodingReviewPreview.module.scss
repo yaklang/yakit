@@ -51,7 +51,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 290px;
+  grid-template-columns: 260px minmax(0, 1fr) 290px;
   overflow: hidden;
 }
 .files {
@@ -649,4 +649,28 @@
   overflow-x: auto;
   flex-shrink: 0;
   height: 14px;
+}
+
+.treeList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  .treeList {
+    padding-left: 10px;
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 4px;
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  }
+  summary::before {
+    content: '›';
+  }
+  details[open] > summary::before {
+    content: '⌄';
+  }
 }

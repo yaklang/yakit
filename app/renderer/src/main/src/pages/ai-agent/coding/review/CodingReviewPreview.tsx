@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { v4 as uuid } from 'uuid'
 import classNames from 'classnames'
 import { Checkbox } from 'antd'
-import { FolderOutlined, DocumentTextOutlined, PlusOutlined, XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { DocumentTextOutlined, PlusOutlined, XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
@@ -12,6 +12,7 @@ import { lineAnchor, reviewFeedback, reviewRows, reviewSplitRows } from './model
 import type { ReviewAnchor, ReviewSide, ReviewSuggestion } from './model'
 import { inlineMarks } from './intentflow/inlineDiff'
 import { syntaxLines } from './intentflow/syntax'
+import { ReviewFileTree } from './ReviewFileTree'
 import { DiffDocument } from './DiffDocument'
 import { ReviewCode } from './ReviewCode'
 import { searchFileSymbols } from './symbolSearch'
@@ -61,18 +62,6 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
       ?.querySelector(`[data-review-side="${symbolHit.side}"][data-review-line="${symbolHit.line}"]`)
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [symbolHit, layout])
-  const fileStats = useMemo(
-    () =>
-      files.map((item) => {
-        const rows = reviewRows(item)
-        return {
-          path: item.path,
-          added: rows.filter((row) => row.kind === 'added').length,
-          removed: rows.filter((row) => row.kind === 'removed').length,
-        }
-      }),
-    [],
-  )
   const labels = {
     line: t('CodingReview.line'),
     file: t('CodingReview.file'),
@@ -205,30 +194,14 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
             placeholder={t('CodingReview.filterFiles')}
             allowClear
           />
-          <div className={styles.folder}>
-            <FolderOutlined />
-            src / projects
-          </div>
           <div className={styles.fileList}>
-            {files
-              .filter((item) => item.path.toLowerCase().includes(filter.toLowerCase()))
-              .map((item) => {
-                const stats = fileStats.find((entry) => entry.path === item.path)!
-                return (
-                  <button
-                    key={item.path}
-                    type="button"
-                    className={classNames(styles.fileItem, { [styles.activeFile]: activePath === item.path })}
-                    onClick={() => changeFile(item.path)}
-                  >
-                    <DocumentTextOutlined />
-                    <span className={styles.fileName}>{item.path.split('/').pop()}</span>
-                    <small className={styles.addedText}>+{stats.added}</small>
-                    <small className={styles.removedText}>−{stats.removed}</small>
-                    {viewed.includes(item.path) && <span aria-label={t('CodingReview.viewed')}>✓</span>}
-                  </button>
-                )
-              })}
+            <ReviewFileTree
+              files={files.filter((item) => item.path.toLowerCase().includes(filter.toLowerCase()))}
+              activePath={activePath}
+              viewed={viewed}
+              suggestions={suggestions}
+              onSelect={changeFile}
+            />
             {!files.some((item) => item.path.toLowerCase().includes(filter.toLowerCase())) && (
               <div className={styles.empty}>{t('CodingReview.noFiles')}</div>
             )}

@@ -1741,6 +1741,12 @@
     "wrap": "自動換行",
     "collapseContext": "摺疊上下文",
     "expandContext": "展開未改動行（剩餘 {{count}} 行）",
-    "eofChanged": "檔案末尾換行已更改"
+    "eofChanged": "檔案末尾換行已更改",
+    "statusA": "新增檔案",
+    "statusM": "修改檔案",
+    "statusD": "刪除檔案",
+    "statusR": "重新命名檔案",
+    "status?": "未追蹤檔案",
+    "suggestionCount": "{{count}} 條建議"
   }
 }
