@@ -1,7 +1,32 @@
-import type { ReviewSubmissionRequest, ReviewSubmissionResult } from './api'
+import { v5 as uuidv5 } from 'uuid'
+import type { ReviewRequest, ReviewSubmissionRequest, ReviewSubmissionResult } from './api'
 export interface ReviewSubmissionReceipt {
   request: ReviewSubmissionRequest
   result?: ReviewSubmissionResult
+}
+export function createReviewSubmission(
+  review: ReviewRequest,
+  revision: number,
+  comparisonVersion: string,
+  ids: string[],
+): ReviewSubmissionRequest {
+  const intent = {
+    Review: {
+      SessionID: review.SessionID,
+      ProjectIndex: review.ProjectIndex,
+      Range: review.Range,
+      Commit: review.Commit ?? '',
+    },
+    Revision: revision,
+    ComparisonVersion: comparisonVersion,
+    SuggestionIDs: [...ids].sort(),
+  }
+  // The saved revision identifies the user's intent across restarts. Browser
+  // storage is only a receipt cache, not the sole protection against duplicates.
+  return {
+    ...intent,
+    SubmissionID: uuidv5(`memfit/coding-review:${JSON.stringify(intent)}`, uuidv5.URL),
+  }
 }
 export function reuseReviewSubmission(
   receipt: ReviewSubmissionReceipt | undefined,

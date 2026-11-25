@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { v4 as uuid } from 'uuid'
-import { deliverReview, reuseReviewSubmission, type ReviewSubmissionReceipt } from './submission'
+import {
+  createReviewSubmission,
+  deliverReview,
+  reuseReviewSubmission,
+  type ReviewSubmissionReceipt,
+} from './submission'
 import { Spin } from 'antd'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
@@ -172,13 +176,7 @@ function SavedReviewContent({
         pending && receipt
           ? receipt
           : {
-              request: {
-                Review: request,
-                Revision: store.getRevision(),
-                ComparisonVersion: props.comparisonVersion!,
-                SuggestionIDs: ids,
-                SubmissionID: uuid(),
-              },
+              request: createReviewSubmission(request, store.getRevision(), props.comparisonVersion!, ids),
             }
       const result = await deliverReview(intent, persistReceipt, submitReview)
       if (result.result?.Status === 'accepted' || result.result?.Status === 'queued') {

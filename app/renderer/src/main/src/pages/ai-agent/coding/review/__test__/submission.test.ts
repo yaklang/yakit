@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { deliverReview, reuseReviewSubmission } from '../submission'
+import { createReviewSubmission, deliverReview, reuseReviewSubmission } from '../submission'
 import type { ReviewSubmissionReceipt } from '../submission'
 const receipt: ReviewSubmissionReceipt = {
   request: {
@@ -11,6 +11,17 @@ const receipt: ReviewSubmissionReceipt = {
   },
 }
 describe('review delivery', () => {
+  it('reconstructs the same submission after receipt loss and distinguishes later edits', () => {
+    const review = receipt.request.Review
+    const original = createReviewSubmission(review, 4, 'v1', ['two', 'one'])
+    const restored = createReviewSubmission({ ...review, Commit: '' }, 4, 'v1', ['one', 'two'])
+    expect(restored).toEqual(original)
+    expect(createReviewSubmission(review, 5, 'v1', ['two', 'one']).SubmissionID).not.toBe(original.SubmissionID)
+    expect(createReviewSubmission(review, 4, 'v2', ['two', 'one']).SubmissionID).not.toBe(original.SubmissionID)
+    expect(createReviewSubmission({ ...review, ProjectIndex: 1 }, 4, 'v1', ['two', 'one']).SubmissionID).not.toBe(
+      original.SubmissionID,
+    )
+  })
   it('recovers accepted but unsaved deselection without suppressing edited or reselected suggestions', () => {
     const accepted: ReviewSubmissionReceipt = {
       ...receipt,
