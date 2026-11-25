@@ -6,6 +6,8 @@ import { Checkbox } from 'antd'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { reviewRows, reviewSplitRows } from './model'
 import type { ReviewFile, ReviewSide } from './model'
+import { fileStamp } from './reviewState'
+import type { DiffUnit } from './sections'
 import { diffSections, hasLine, unitsFor } from './sections'
 import styles from './CodingReviewPreview.module.scss'
 
@@ -15,9 +17,24 @@ interface Props {
   focus?: { side: ReviewSide; line: number }
   renderCode: (text: string, side: ReviewSide, line: number) => ReactNode
   gutter: (side: ReviewSide, line?: number) => ReactNode
+  annotationLines: { side: ReviewSide; line: number }[]
+  viewedHunks: string[]
+  onViewHunk: (key: string, checked: boolean) => void
+  renderAnnotations: (unit: DiffUnit) => ReactNode
   onAdd: (side: ReviewSide, line: number) => void
 }
-export function DiffDocument({ file, layout, focus, renderCode, gutter, onAdd }: Props) {
+export function DiffDocument({
+  file,
+  layout,
+  focus,
+  renderCode,
+  gutter,
+  onAdd,
+  annotationLines,
+  viewedHunks,
+  onViewHunk,
+  renderAnnotations,
+}: Props) {
   const { t } = useI18nNamespaces(['aiAgent'])
   const [expanded, setExpanded] = useState(new Set<number>())
   const [wrap, setWrap] = useState(true)
@@ -27,7 +44,10 @@ export function DiffDocument({ file, layout, focus, renderCode, gutter, onAdd }:
     () => (layout === 'split' ? reviewSplitRows(reviewRows(file)) : unitsFor(reviewRows(file))),
     [file, layout],
   )
-  const sections = useMemo(() => diffSections(units, expanded, focus), [units, expanded, focus])
+  const sections = useMemo(
+    () => diffSections(units, expanded, focus, annotationLines),
+    [units, expanded, focus, annotationLines],
+  )
   useEffect(() => setExpanded(new Set()), [file, layout])
   useEffect(() => {
     if (!focus) return
@@ -99,34 +119,50 @@ export function DiffDocument({ file, layout, focus, renderCode, gutter, onAdd }:
                 {t('CodingReview.expandContext', { count: section.to - section.from })}
               </button>
             )
-          if (section.kind === 'hunk') return <div className={styles.hunkHeader}>{section.label}</div>
+          if (section.kind === 'hunk') {
+            const key = `${file.path}:${fileStamp(file)}:${section.key}`
+            return (
+              <div className={styles.hunkHeader}>
+                <span>{section.label}</span>
+                <Checkbox checked={viewedHunks.includes(key)} onChange={(e) => onViewHunk(key, e.target.checked)}>
+                  {t('CodingReview.viewedHunk')}
+                </Checkbox>
+              </div>
+            )
+          }
           const pair = section.unit
           if (layout === 'split')
             return (
-              <div className={styles.splitPair}>
-                {(['before', 'after'] as const).map((side) => {
-                  const row = pair[side]
-                  return row ? (
-                    <div key={side} className={classNames(styles.splitRow, styles[row.kind])}>
-                      {gutter(side, row[side])}
-                      {code(row.text, side, row[side]!)}
-                      {add(side, row[side]!)}
-                    </div>
-                  ) : (
-                    <div key={side} className={styles.splitPlaceholder} />
-                  )
-                })}
+              <div>
+                <div className={styles.splitPair}>
+                  {(['before', 'after'] as const).map((side) => {
+                    const row = pair[side]
+                    return row ? (
+                      <div key={side} className={classNames(styles.splitRow, styles[row.kind])}>
+                        {gutter(side, row[side])}
+                        {code(row.text, side, row[side]!)}
+                        {add(side, row[side]!)}
+                      </div>
+                    ) : (
+                      <div key={side} className={styles.splitPlaceholder} />
+                    )
+                  })}
+                </div>
+                {renderAnnotations(pair)}
               </div>
             )
           const row = (pair.after ?? pair.before)!
           const side = row.after !== undefined ? 'after' : 'before'
           return (
-            <div className={classNames(styles.codeRow, styles[row.kind])}>
-              {gutter('before', row.before)}
-              {gutter('after', row.after)}
-              <span className={styles.sign}>{row.kind === 'added' ? '+' : row.kind === 'removed' ? '−' : ' '}</span>
-              {code(row.text, side, row[side]!)}
-              {add(side, row[side]!)}
+            <div>
+              <div className={classNames(styles.codeRow, styles[row.kind])}>
+                {gutter('before', row.before)}
+                {gutter('after', row.after)}
+                <span className={styles.sign}>{row.kind === 'added' ? '+' : row.kind === 'removed' ? '−' : ' '}</span>
+                {code(row.text, side, row[side]!)}
+                {add(side, row[side]!)}
+              </div>
+              {renderAnnotations(pair)}
             </div>
           )
         }}

@@ -22,12 +22,20 @@ export function diffSections(
   units: DiffUnit[],
   expanded: Set<number>,
   target?: { side: ReviewSide; line: number },
+  annotations: { side: ReviewSide; line: number }[] = [],
 ): DiffSection[] {
+  const pinned = new Set(annotations.map((x) => `${x.side}:${x.line}`))
   const visible = new Uint8Array(units.length)
   for (let i = 0; i < units.length; i++) {
     const unit = units[i]
     const changed = unit.before?.kind === 'removed' || unit.after?.kind === 'added'
-    if (changed || expanded.has(i) || (target && hasLine(unit, target.side, target.line))) {
+    if (
+      changed ||
+      expanded.has(i) ||
+      pinned.has(`before:${unit.before?.before}`) ||
+      pinned.has(`after:${unit.after?.after}`) ||
+      (target && hasLine(unit, target.side, target.line))
+    ) {
       for (let j = Math.max(0, i - 3); j <= Math.min(units.length - 1, i + 3); j++) visible[j] = 1
     }
   }

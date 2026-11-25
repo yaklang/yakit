@@ -12,6 +12,7 @@ import { lineAnchor, reviewFeedback, reviewRows, reviewSplitRows } from './model
 import type { ReviewAnchor, ReviewSide, ReviewSuggestion } from './model'
 import { inlineMarks } from './intentflow/inlineDiff'
 import { syntaxLines } from './intentflow/syntax'
+import { fileStamp } from './reviewState'
 import { ReviewFileTree } from './ReviewFileTree'
 import { DiffDocument } from './DiffDocument'
 import { ReviewCode } from './ReviewCode'
@@ -24,7 +25,9 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
   const [activePath, setActivePath] = useState(files[0].path)
   const [filter, setFilter] = useState('')
   const [layout, setLayout] = useState('unified')
-  const [viewed, setViewed] = useState<string[]>([])
+  const [viewedVersions, setViewedVersions] = useState<Record<string, string>>({})
+  const [viewedHunks, setViewedHunks] = useState<string[]>([])
+  const viewed = files.filter((f) => viewedVersions[f.path] === fileStamp(f)).map((f) => f.path)
   const [suggestions, setSuggestions] = useState<ReviewSuggestion[]>([])
   const [editor, setEditor] = useState<(ReviewAnchor & { id?: string }) | null>(null)
   const [draft, setDraft] = useState('')
@@ -73,8 +76,8 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
     after: t('CodingReview.after'),
   }
   const feedback = reviewFeedback(suggestions, labels)
-  const selectedCount = suggestions.filter((item) => item.selected).length
-  const fileSuggestions = suggestions.filter((item) => item.path === activePath)
+  const selectedCount = suggestions.filter((item) => item.selected && !item.resolved).length
+  const fileSuggestions = suggestions.filter((item) => item.path === activePath && item.scope === 'file')
 
   useEffect(() => {
     const stop = () => {
@@ -124,7 +127,17 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
     if (!editor || !draft.trim()) return
     if (editor.id)
       setSuggestions((items) => items.map((item) => (item.id === editor.id ? { ...item, text: draft.trim() } : item)))
-    else setSuggestions((items) => [...items, { ...editor, id: uuid(), text: draft.trim(), selected: true }])
+    else
+      setSuggestions((items) => [
+        ...items,
+        {
+          ...editor,
+          id: uuid(),
+          text: draft.trim(),
+          selected: true,
+          fileVersion: editor.path ? fileStamp(files.find((f) => f.path === editor.path)!) : undefined,
+        },
+      ])
     setEditor(null)
     setDraft('')
     setSelection(null)
@@ -134,6 +147,8 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
     setSelection(null)
     drag.current = null
   }
+  const toggleResolved = (id: string) =>
+    setSuggestions((items) => items.map((item) => (item.id === id ? { ...item, resolved: !item.resolved } : item)))
   const remove = (id: string) => {
     setSuggestions((items) => items.filter((item) => item.id !== id))
     if (editor?.id === id) {
@@ -353,11 +368,10 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
               <Checkbox
                 checked={viewed.includes(activePath)}
                 onChange={(event) =>
-                  setViewed((items) =>
-                    event.target.checked
-                      ? [...new Set([...items, activePath])]
-                      : items.filter((path) => path !== activePath),
-                  )
+                  setViewedVersions((items) => ({
+                    ...items,
+                    [activePath]: event.target.checked ? fileStamp(file) : '',
+                  }))
                 }
               >
                 {t('CodingReview.viewed')}
@@ -375,6 +389,41 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
               }
               renderCode={renderCode}
               gutter={gutter}
+              annotationLines={suggestions
+                .filter((x) => x.scope === 'line' && x.path === activePath)
+                .map((x) => ({ side: x.side!, line: x.end! }))}
+              viewedHunks={viewedHunks}
+              onViewHunk={(key, checked) =>
+                setViewedHunks((items) => (checked ? [...new Set([...items, key])] : items.filter((x) => x !== key)))
+              }
+              renderAnnotations={(unit) =>
+                suggestions
+                  .filter(
+                    (item) =>
+                      item.scope === 'line' &&
+                      item.path === activePath &&
+                      item.side &&
+                      unit[item.side]?.[item.side] === item.end,
+                  )
+                  .map((item) => (
+                    <article
+                      key={item.id}
+                      data-testid="inline-review-suggestion"
+                      className={classNames(styles.inlineSuggestion, { [styles.resolvedSuggestion]: item.resolved })}
+                    >
+                      <div className={styles.commentHeading}>
+                        <span>{describe(item)}</span>
+                        <YakitButton type="text2" size="small" onClick={() => openEditor(item, item.text)}>
+                          {t('CodingReview.edit')}
+                        </YakitButton>
+                        <YakitButton type="text2" size="small" onClick={() => toggleResolved(item.id)}>
+                          {t(item.resolved ? 'CodingReview.reopen' : 'CodingReview.resolve')}
+                        </YakitButton>
+                      </div>
+                      <p>{item.text}</p>
+                    </article>
+                  ))
+              }
               onAdd={(side, line) => openEditor(lineAnchor(file, side, line, line))}
             />
             {selection?.path === activePath && (
@@ -466,7 +515,8 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
             {suggestions.map((item) => (
               <article key={item.id} className={styles.suggestion}>
                 <Checkbox
-                  checked={item.selected}
+                  checked={item.selected && !item.resolved}
+                  disabled={item.resolved}
                   onChange={(event) =>
                     setSuggestions((items) =>
                       items.map((value) =>
@@ -492,6 +542,9 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
                 )}
                 <p>{item.text}</p>
                 <div className={styles.suggestionActions}>
+                  <YakitButton size="small" type="text2" onClick={() => toggleResolved(item.id)}>
+                    {t(item.resolved ? 'CodingReview.reopen' : 'CodingReview.resolve')}
+                  </YakitButton>
                   <YakitButton size="small" type="text2" onClick={() => openEditor(item, item.text)}>
                     {t('CodingReview.edit')}
                   </YakitButton>

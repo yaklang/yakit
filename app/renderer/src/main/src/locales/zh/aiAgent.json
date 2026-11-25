@@ -1750,6 +1750,9 @@
     "suggestionCount": "{{count}} 条建议",
     "currentFile": "当前文件",
     "comparisonFiles": "全部变更文件",
-    "comparisonScope": "在本次比较的文件中搜索（含改动前后和未改动行） · ⌘ / Ctrl + F"
+    "comparisonScope": "在本次比较的文件中搜索（含改动前后和未改动行） · ⌘ / Ctrl + F",
+    "resolve": "标记已解决",
+    "reopen": "重新打开",
+    "viewedHunk": "此区块已查看"
   }
 }

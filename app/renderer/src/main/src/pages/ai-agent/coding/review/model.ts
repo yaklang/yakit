@@ -22,6 +22,9 @@ export interface ReviewSuggestion extends ReviewAnchor {
   id: string
   text: string
   selected: boolean
+  resolved?: boolean
+  fileVersion?: string
+  comparisonVersion?: string
 }
 export interface ReviewRow {
   kind: 'context' | 'added' | 'removed'
@@ -95,7 +98,7 @@ export function reviewFeedback(
   labels: Record<ReviewScope | ReviewSide, string>,
 ): string {
   return suggestions
-    .filter((item) => item.selected)
+    .filter((item) => item.selected && !item.resolved)
     .map((item, index) => {
       const location = item.scope === 'overall' ? labels.overall : `${labels[item.scope]} · ${item.path}`
       const range =

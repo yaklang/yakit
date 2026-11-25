@@ -1752,6 +1752,9 @@
     "suggestionCount": "{{count}} suggestions",
     "currentFile": "Current file",
     "comparisonFiles": "All changed files",
-    "comparisonScope": "Search this comparison, including unchanged lines · ⌘ / Ctrl + F"
+    "comparisonScope": "Search this comparison, including unchanged lines · ⌘ / Ctrl + F",
+    "resolve": "Resolve",
+    "reopen": "Reopen",
+    "viewedHunk": "Hunk viewed"
   }
 }

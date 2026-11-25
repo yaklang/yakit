@@ -674,3 +674,15 @@
     content: '⌄';
   }
 }
+
+.resolvedSuggestion {
+  opacity: 0.65;
+}
+.hunkHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  :global(.ant-checkbox-wrapper) {
+    font-size: 11px;
+  }
+}
