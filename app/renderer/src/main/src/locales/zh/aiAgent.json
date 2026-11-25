@@ -1747,6 +1747,9 @@
     "statusD": "删除文件",
     "statusR": "重命名文件",
     "status?": "未跟踪文件",
-    "suggestionCount": "{{count}} 条建议"
+    "suggestionCount": "{{count}} 条建议",
+    "currentFile": "当前文件",
+    "comparisonFiles": "全部变更文件",
+    "comparisonScope": "在本次比较的文件中搜索（含改动前后和未改动行） · ⌘ / Ctrl + F"
   }
 }

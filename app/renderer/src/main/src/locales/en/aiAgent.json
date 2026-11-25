@@ -1749,6 +1749,9 @@
     "statusD": "Deleted file",
     "statusR": "Renamed file",
     "status?": "Untracked file",
-    "suggestionCount": "{{count}} suggestions"
+    "suggestionCount": "{{count}} suggestions",
+    "currentFile": "Current file",
+    "comparisonFiles": "All changed files",
+    "comparisonScope": "Search this comparison, including unchanged lines · ⌘ / Ctrl + F"
   }
 }

@@ -66,3 +66,11 @@ export function describePreference() {
 `,
   },
 ]
+
+// Development fixture for navigation into folded, virtualized source lines.
+const largeSource = Array.from({ length: 10000 }, (_, i) => `export const item${i + 1} = ${i + 1}`).join('\n')
+reviewPreviewFiles.push({
+  path: 'fixtures/large.ts',
+  before: largeSource,
+  after: largeSource.replace('item4000 = 4000', 'item4000 = 4001'),
+})

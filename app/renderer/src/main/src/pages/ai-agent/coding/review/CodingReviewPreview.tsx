@@ -15,7 +15,7 @@ import { syntaxLines } from './intentflow/syntax'
 import { ReviewFileTree } from './ReviewFileTree'
 import { DiffDocument } from './DiffDocument'
 import { ReviewCode } from './ReviewCode'
-import { searchFileSymbols } from './symbolSearch'
+import { searchReviewFiles } from './symbolSearch'
 import { reviewPreviewFiles as files } from './previewData'
 import styles from './CodingReviewPreview.module.scss'
 
@@ -30,6 +30,8 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
   const [draft, setDraft] = useState('')
   const [selection, setSelection] = useState<ReviewAnchor | null>(null)
   const [preview, setPreview] = useState(false)
+  const searchRef = useRef<HTMLDivElement>(null)
+  const [searchScope, setSearchScope] = useState('file')
   const [symbolOpen, setSymbolOpen] = useState(false)
   const [symbolQuery, setSymbolQuery] = useState('')
   const [symbolOptions, setSymbolOptions] = useState({ caseSensitive: true, wholeWord: true })
@@ -47,9 +49,10 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
   const rows = useMemo(() => reviewRows(file), [file])
   const pairs = useMemo(() => reviewSplitRows(rows), [rows])
   const changes = useMemo(() => inlineMarks(pairs), [pairs])
+  const searchFiles = useMemo(() => (searchScope === 'file' ? [file] : files), [file, searchScope])
   const symbolHits = useMemo(
-    () => searchFileSymbols(rows, symbolOpen ? deferredSymbol : '', symbolOptions),
-    [rows, symbolOpen, deferredSymbol, symbolOptions],
+    () => searchReviewFiles(searchFiles, symbolOpen ? deferredSymbol : '', symbolOptions),
+    [searchFiles, symbolOpen, deferredSymbol, symbolOptions],
   )
   const symbolHit = symbolHits[symbolIndex]
   useEffect(() => {
@@ -57,11 +60,11 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
     setSymbolLimit(100)
   }, [symbolHits])
   useEffect(() => {
-    if (!symbolHit) return
-    diffRef.current
-      ?.querySelector(`[data-review-side="${symbolHit.side}"][data-review-line="${symbolHit.line}"]`)
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [symbolHit, layout])
+    if (symbolHit) setActivePath(symbolHit.path)
+  }, [symbolHit])
+  useEffect(() => {
+    if (symbolOpen) searchRef.current?.querySelector('input')?.focus()
+  }, [symbolOpen, searchScope])
   const labels = {
     line: t('CodingReview.line'),
     file: t('CodingReview.file'),
@@ -86,6 +89,7 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
   }, [])
 
   const pickSymbol = (word: string) => {
+    setSearchScope('file')
     setSymbolQuery(word)
     setSymbolOpen(true)
   }
@@ -98,7 +102,7 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
       tokens={syntax[side][line - 1]}
       query={symbolOpen ? deferredSymbol : ''}
       matchOptions={symbolOptions}
-      focused={symbolHit?.side === side && symbolHit.line === line}
+      focused={symbolHit?.path === activePath && symbolHit.side === side && symbolHit.line === line}
       onPickSymbol={pickSymbol}
     />
   )
@@ -171,7 +175,23 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
     )
 
   return (
-    <section className={styles.page} aria-label={t('CodingReview.title')} data-testid="coding-review-preview">
+    <section
+      onKeyDown={(event) => {
+        if (
+          (event.metaKey || event.ctrlKey) &&
+          event.key.toLowerCase() === 'f' &&
+          !(event.target as HTMLElement).closest('[role="dialog"]')
+        ) {
+          event.preventDefault()
+          setSearchScope('comparison')
+          setSymbolOpen(true)
+          searchRef.current?.querySelector('input')?.focus()
+        }
+      }}
+      className={styles.page}
+      aria-label={t('CodingReview.title')}
+      data-testid="coding-review-preview"
+    >
       <header className={styles.header}>
         <div className={styles.title}>
           <DocumentTextOutlined />
@@ -227,8 +247,17 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
             />
           </div>
           {symbolOpen && (
-            <section className={styles.symbolPanel} aria-label={t('CodingReview.symbolSearch')}>
+            <section ref={searchRef} className={styles.symbolPanel} aria-label={t('CodingReview.symbolSearch')}>
               <div className={styles.symbolToolbar}>
+                <YakitSegmented
+                  size="small"
+                  value={searchScope}
+                  onChange={(value) => setSearchScope(String(value))}
+                  options={[
+                    { value: 'file', label: t('CodingReview.currentFile') },
+                    { value: 'comparison', label: t('CodingReview.comparisonFiles') },
+                  ]}
+                />
                 <YakitInput
                   wrapperClassName={styles.symbolInput}
                   aria-label={t('CodingReview.symbolQuery')}
@@ -285,17 +314,20 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
                 </YakitButton>
               </div>
               <div className={styles.symbolScope}>
-                {t('CodingReview.symbolScope', { file: activePath.split('/').pop() })}
+                {searchScope === 'file'
+                  ? t('CodingReview.symbolScope', { file: activePath.split('/').pop() })
+                  : t('CodingReview.comparisonScope')}
               </div>
               <div className={styles.symbolResults}>
                 {symbolHits.slice(0, symbolLimit).map((hit, index) => (
                   <button
                     type="button"
-                    key={`${hit.side}:${hit.line}`}
+                    key={`${hit.path}:${hit.side}:${hit.line}`}
                     className={classNames(styles.symbolResult, { [styles.activeSymbol]: symbolIndex === index })}
                     onClick={() => setSymbolIndex(index)}
                   >
                     <span>
+                      {searchScope === 'comparison' && `${hit.path} · `}
                       {labels[hit.side]} L{hit.line}
                     </span>
                     <code>{hit.text.slice(Math.max(0, hit.ranges[0].start - 30), hit.ranges[0].end + 70)}</code>
@@ -336,7 +368,7 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
               file={file}
               layout={layout}
               focus={
-                symbolHit ??
+                (symbolHit?.path === activePath ? symbolHit : undefined) ??
                 (selection?.path === activePath && selection.side
                   ? { side: selection.side, line: selection.start! }
                   : undefined)

@@ -1747,6 +1747,9 @@
     "statusD": "刪除檔案",
     "statusR": "重新命名檔案",
     "status?": "未追蹤檔案",
-    "suggestionCount": "{{count}} 條建議"
+    "suggestionCount": "{{count}} 條建議",
+    "currentFile": "目前檔案",
+    "comparisonFiles": "全部變更檔案",
+    "comparisonScope": "在本次比較的檔案中搜尋（含改動前後和未改動行） · ⌘ / Ctrl + F"
   }
 }

@@ -1,4 +1,5 @@
-import type { ReviewRow, ReviewSide } from './model'
+import { reviewRows } from './model'
+import type { ReviewFile, ReviewRow, ReviewSide } from './model'
 import type { InlineRange } from './intentflow/inlineDiff'
 
 export interface SymbolMatchOptions {
@@ -48,4 +49,15 @@ export function searchFileSymbols(rows: ReviewRow[], query: string, options: Sym
       },
     ]
   })
+}
+
+export function searchReviewFiles(
+  files: ReviewFile[],
+  query: string,
+  options: SymbolMatchOptions,
+): (SymbolHit & { path: string })[] {
+  if (!query.trim()) return []
+  return files.flatMap((file) =>
+    searchFileSymbols(reviewRows(file), query, options).map((hit) => ({ ...hit, path: file.path })),
+  )
 }
