@@ -13,6 +13,9 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    &[hidden] {
+      display: none;
+    }
   }
   .chat-content-wrapper {
     height: 100%;
@@ -30,6 +33,14 @@
     display: flex;
     align-items: flex-end;
     justify-content: center;
+  }
+}
+.review-preview {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  &[hidden] {
+    display: none;
   }
 }
 

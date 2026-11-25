@@ -1,0 +1,108 @@
+import { diffLines } from 'diff'
+import { pairBlock } from './intentflow/pairLines'
+
+export type ReviewScope = 'line' | 'file' | 'overall'
+export type ReviewSide = 'before' | 'after'
+export interface ReviewFile {
+  path: string
+  before: string
+  after: string
+}
+export interface ReviewAnchor {
+  scope: ReviewScope
+  path?: string
+  side?: ReviewSide
+  start?: number
+  end?: number
+  snippet?: string
+}
+export interface ReviewSuggestion extends ReviewAnchor {
+  id: string
+  text: string
+  selected: boolean
+}
+export interface ReviewRow {
+  kind: 'context' | 'added' | 'removed'
+  before?: number
+  after?: number
+  text: string
+}
+
+export interface ReviewPair {
+  before?: ReviewRow
+  after?: ReviewRow
+}
+
+export function reviewSplitRows(rows: ReviewRow[]): ReviewPair[] {
+  const pairs: ReviewPair[] = []
+  let removed: ReviewRow[] = []
+  let added: ReviewRow[] = []
+  const flush = () => {
+    pairs.push(...pairBlock(removed, added))
+    removed = []
+    added = []
+  }
+  for (const row of rows) {
+    if (row.kind === 'context') {
+      flush()
+      pairs.push({ before: row, after: row })
+    } else if (row.kind === 'removed') removed.push(row)
+    else added.push(row)
+  }
+  flush()
+  return pairs
+}
+
+export function reviewRows(file: ReviewFile): ReviewRow[] {
+  let before = 1
+  let after = 1
+  return diffLines(file.before, file.after).flatMap((part) => {
+    const lines = part.value.replace(/\n$/, '').split('\n')
+    return lines.map((text) => ({
+      kind: part.added ? ('added' as const) : part.removed ? ('removed' as const) : ('context' as const),
+      before: part.added ? undefined : before++,
+      after: part.removed ? undefined : after++,
+      text,
+    }))
+  })
+}
+
+export function lineAnchor(file: ReviewFile, side: ReviewSide, from: number, to: number): ReviewAnchor {
+  const start = Math.min(from, to)
+  const end = Math.max(from, to)
+  const source = side === 'before' ? file.before : file.after
+  return {
+    scope: 'line',
+    path: file.path,
+    side,
+    start,
+    end,
+    snippet: source
+      .split('\n')
+      .slice(start - 1, end)
+      .join('\n'),
+  }
+}
+
+export function reviewFeedback(
+  suggestions: ReviewSuggestion[],
+  labels: Record<ReviewScope | ReviewSide, string>,
+): string {
+  return suggestions
+    .filter((item) => item.selected)
+    .map((item, index) => {
+      const location = item.scope === 'overall' ? labels.overall : `${labels[item.scope]} · ${item.path}`
+      const range =
+        item.scope === 'line'
+          ? ` · ${labels[item.side!]} L${item.start}${item.end !== item.start ? `–${item.end}` : ''}`
+          : ''
+      const quote = item.snippet
+        ? `\n${item.snippet
+            .split('\n')
+            .map((line) => `> ${line}`)
+            .join('\n')}\n`
+        : ''
+      return `${index + 1}. ${location}${range}\n${quote}\n${item.text}`
+    })
+    .join('\n\n')
+}

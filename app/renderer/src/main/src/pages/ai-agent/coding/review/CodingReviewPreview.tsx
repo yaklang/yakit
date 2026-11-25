@@ -1,0 +1,571 @@
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { v4 as uuid } from 'uuid'
+import classNames from 'classnames'
+import { Checkbox } from 'antd'
+import { FolderOutlined, DocumentTextOutlined, PlusOutlined, XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
+import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
+import { YakitSegmented } from '@/components/yakitUI/YakitSegmented/YakitSegmented'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { lineAnchor, reviewFeedback, reviewRows, reviewSplitRows } from './model'
+import type { ReviewAnchor, ReviewSide, ReviewSuggestion } from './model'
+import { inlineMarks } from './intentflow/inlineDiff'
+import { ReviewCode } from './ReviewCode'
+import { searchFileSymbols } from './symbolSearch'
+import { reviewPreviewFiles as files } from './previewData'
+import styles from './CodingReviewPreview.module.scss'
+
+export default function CodingReviewPreview({ onClose }: { onClose: () => void }) {
+  const { t } = useI18nNamespaces(['aiAgent'])
+  const [activePath, setActivePath] = useState(files[0].path)
+  const [filter, setFilter] = useState('')
+  const [layout, setLayout] = useState('unified')
+  const [viewed, setViewed] = useState<string[]>([])
+  const [suggestions, setSuggestions] = useState<ReviewSuggestion[]>([])
+  const [editor, setEditor] = useState<(ReviewAnchor & { id?: string }) | null>(null)
+  const [draft, setDraft] = useState('')
+  const [selection, setSelection] = useState<ReviewAnchor | null>(null)
+  const [preview, setPreview] = useState(false)
+  const [symbolOpen, setSymbolOpen] = useState(false)
+  const [symbolQuery, setSymbolQuery] = useState('')
+  const [symbolOptions, setSymbolOptions] = useState({ caseSensitive: true, wholeWord: true })
+  const [symbolIndex, setSymbolIndex] = useState(0)
+  const [symbolLimit, setSymbolLimit] = useState(100)
+  const deferredSymbol = useDeferredValue(symbolQuery.trim())
+  const diffRef = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ side: ReviewSide; start: number } | null>(null)
+  const editorRef = useRef<HTMLDivElement>(null)
+  const file = files.find((item) => item.path === activePath)!
+  const rows = useMemo(() => reviewRows(file), [file])
+  const pairs = useMemo(() => reviewSplitRows(rows), [rows])
+  const changes = useMemo(() => inlineMarks(pairs), [pairs])
+  const symbolHits = useMemo(
+    () => searchFileSymbols(rows, symbolOpen ? deferredSymbol : '', symbolOptions),
+    [rows, symbolOpen, deferredSymbol, symbolOptions],
+  )
+  const symbolHit = symbolHits[symbolIndex]
+  useEffect(() => {
+    setSymbolIndex(0)
+    setSymbolLimit(100)
+  }, [symbolHits])
+  useEffect(() => {
+    if (!symbolHit) return
+    diffRef.current
+      ?.querySelector(`[data-review-side="${symbolHit.side}"][data-review-line="${symbolHit.line}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [symbolHit, layout])
+  const fileStats = useMemo(
+    () =>
+      files.map((item) => {
+        const rows = reviewRows(item)
+        return {
+          path: item.path,
+          added: rows.filter((row) => row.kind === 'added').length,
+          removed: rows.filter((row) => row.kind === 'removed').length,
+        }
+      }),
+    [],
+  )
+  const labels = {
+    line: t('CodingReview.line'),
+    file: t('CodingReview.file'),
+    overall: t('CodingReview.overall'),
+    before: t('CodingReview.before'),
+    after: t('CodingReview.after'),
+  }
+  const feedback = reviewFeedback(suggestions, labels)
+  const selectedCount = suggestions.filter((item) => item.selected).length
+  const fileSuggestions = suggestions.filter((item) => item.path === activePath)
+
+  useEffect(() => {
+    const stop = () => {
+      drag.current = null
+    }
+    window.addEventListener('mouseup', stop)
+    window.addEventListener('blur', stop)
+    return () => {
+      window.removeEventListener('mouseup', stop)
+      window.removeEventListener('blur', stop)
+    }
+  }, [])
+
+  const pickSymbol = (word: string) => {
+    setSymbolQuery(word)
+    setSymbolOpen(true)
+  }
+  const renderCode = (text: string, side: ReviewSide, line: number) => (
+    <ReviewCode
+      text={text}
+      side={side}
+      line={line}
+      changes={changes[side].get(line)}
+      query={symbolOpen ? deferredSymbol : ''}
+      matchOptions={symbolOptions}
+      focused={symbolHit?.side === side && symbolHit.line === line}
+      onPickSymbol={pickSymbol}
+    />
+  )
+  const describe = (anchor: ReviewAnchor) => {
+    if (anchor.scope === 'overall') return labels.overall
+    if (anchor.scope === 'file') return `${labels.file} · ${anchor.path}`
+    return `${anchor.path} · ${labels[anchor.side!]} · L${anchor.start}${anchor.end !== anchor.start ? `–${anchor.end}` : ''}`
+  }
+  const openEditor = (anchor: ReviewAnchor & { id?: string }, text = '') => {
+    setEditor(anchor)
+    setDraft(text)
+    setPreview(false)
+    if (anchor.path) setActivePath(anchor.path)
+    requestAnimationFrame(() => editorRef.current?.scrollIntoView({ block: 'nearest' }))
+  }
+  const saveSuggestion = () => {
+    if (!editor || !draft.trim()) return
+    if (editor.id)
+      setSuggestions((items) => items.map((item) => (item.id === editor.id ? { ...item, text: draft.trim() } : item)))
+    else setSuggestions((items) => [...items, { ...editor, id: uuid(), text: draft.trim(), selected: true }])
+    setEditor(null)
+    setDraft('')
+    setSelection(null)
+  }
+  const changeFile = (path: string) => {
+    setActivePath(path)
+    setSelection(null)
+    drag.current = null
+  }
+  const remove = (id: string) => {
+    setSuggestions((items) => items.filter((item) => item.id !== id))
+    if (editor?.id === id) {
+      setEditor(null)
+      setDraft('')
+    }
+  }
+  const gutter = (side: ReviewSide, line?: number) =>
+    line === undefined ? (
+      <span />
+    ) : (
+      <button
+        type="button"
+        className={classNames(styles.lineNumber, {
+          [styles.selectedLine]:
+            selection?.path === activePath &&
+            selection.side === side &&
+            line >= selection.start! &&
+            line <= selection.end!,
+        })}
+        aria-label={t('CodingReview.selectLine', { side: labels[side], line })}
+        onMouseDown={(event) => {
+          if (event.button !== 0) return
+          event.preventDefault()
+          const start =
+            event.shiftKey && selection?.path === activePath && selection.side === side ? selection.start! : line
+          drag.current = { side, start }
+          setSelection(lineAnchor(file, side, start, line))
+        }}
+        onMouseEnter={() => {
+          if (drag.current?.side === side) setSelection(lineAnchor(file, side, drag.current.start, line))
+        }}
+        onClick={(event) => {
+          if (event.detail === 0) setSelection(lineAnchor(file, side, line, line))
+        }}
+      >
+        {line}
+      </button>
+    )
+
+  return (
+    <section className={styles.page} aria-label={t('CodingReview.title')} data-testid="coding-review-preview">
+      <header className={styles.header}>
+        <div className={styles.title}>
+          <DocumentTextOutlined />
+          <strong>{t('CodingReview.title')}</strong>
+          <span className={styles.previewBadge}>{t('CodingReview.previewBadge')}</span>
+        </div>
+        <span className={styles.previewHint}>{t('CodingReview.previewHint')}</span>
+        <YakitButton type="text2" icon={<XOutlined />} aria-label={t('CodingReview.close')} onClick={onClose} />
+      </header>
+      <div className={styles.content}>
+        <aside className={styles.files}>
+          <div className={styles.sectionTitle}>
+            {t('CodingReview.changedFiles')}
+            <span>{files.length}</span>
+          </div>
+          <YakitInput
+            wrapperClassName={styles.fileSearch}
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            placeholder={t('CodingReview.filterFiles')}
+            allowClear
+          />
+          <div className={styles.folder}>
+            <FolderOutlined />
+            src / projects
+          </div>
+          <div className={styles.fileList}>
+            {files
+              .filter((item) => item.path.toLowerCase().includes(filter.toLowerCase()))
+              .map((item) => {
+                const stats = fileStats.find((entry) => entry.path === item.path)!
+                return (
+                  <button
+                    key={item.path}
+                    type="button"
+                    className={classNames(styles.fileItem, { [styles.activeFile]: activePath === item.path })}
+                    onClick={() => changeFile(item.path)}
+                  >
+                    <DocumentTextOutlined />
+                    <span className={styles.fileName}>{item.path.split('/').pop()}</span>
+                    <small className={styles.addedText}>+{stats.added}</small>
+                    <small className={styles.removedText}>−{stats.removed}</small>
+                    {viewed.includes(item.path) && <span aria-label={t('CodingReview.viewed')}>✓</span>}
+                  </button>
+                )
+              })}
+            {!files.some((item) => item.path.toLowerCase().includes(filter.toLowerCase())) && (
+              <div className={styles.empty}>{t('CodingReview.noFiles')}</div>
+            )}
+          </div>
+          <div className={styles.fileProgress}>
+            {t('CodingReview.viewedCount', { count: viewed.length, total: files.length })}
+          </div>
+        </aside>
+        <main className={styles.diff}>
+          <div className={styles.diffToolbar}>
+            <span>{t('CodingReview.baseline')}</span>
+            <YakitButton type="text2" aria-expanded={symbolOpen} onClick={() => setSymbolOpen((value) => !value)}>
+              {t('CodingReview.symbolSearch')}
+            </YakitButton>
+            <YakitSegmented
+              size="small"
+              value={layout}
+              onChange={(value) => setLayout(String(value))}
+              options={[
+                { value: 'unified', label: t('CodingReview.unified') },
+                { value: 'split', label: t('CodingReview.split') },
+              ]}
+            />
+          </div>
+          {symbolOpen && (
+            <section className={styles.symbolPanel} aria-label={t('CodingReview.symbolSearch')}>
+              <div className={styles.symbolToolbar}>
+                <YakitInput
+                  wrapperClassName={styles.symbolInput}
+                  aria-label={t('CodingReview.symbolQuery')}
+                  placeholder={t('CodingReview.symbolPlaceholder')}
+                  value={symbolQuery}
+                  allowClear
+                  maxLength={200}
+                  onChange={(event) => setSymbolQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') setSymbolOpen(false)
+                    if (event.key === 'Enter' && symbolHits.length) {
+                      event.preventDefault()
+                      setSymbolIndex(
+                        (index) => (index + (event.shiftKey ? symbolHits.length - 1 : 1)) % symbolHits.length,
+                      )
+                    }
+                  }}
+                />
+                <Checkbox
+                  checked={symbolOptions.caseSensitive}
+                  onChange={(event) =>
+                    setSymbolOptions((options) => ({ ...options, caseSensitive: event.target.checked }))
+                  }
+                >
+                  {t('CodingReview.caseSensitive')}
+                </Checkbox>
+                <Checkbox
+                  checked={symbolOptions.wholeWord}
+                  onChange={(event) => setSymbolOptions((options) => ({ ...options, wholeWord: event.target.checked }))}
+                >
+                  {t('CodingReview.wholeWord')}
+                </Checkbox>
+                <span aria-live="polite">
+                  {t('CodingReview.symbolCount', {
+                    current: symbolHit ? symbolIndex + 1 : 0,
+                    total: symbolHits.length,
+                  })}
+                </span>
+                <YakitButton
+                  type="text2"
+                  aria-label={t('CodingReview.previousMatch')}
+                  disabled={!symbolHits.length}
+                  onClick={() => setSymbolIndex((index) => (index + symbolHits.length - 1) % symbolHits.length)}
+                >
+                  ↑
+                </YakitButton>
+                <YakitButton
+                  type="text2"
+                  aria-label={t('CodingReview.nextMatch')}
+                  disabled={!symbolHits.length}
+                  onClick={() => setSymbolIndex((index) => (index + 1) % symbolHits.length)}
+                >
+                  ↓
+                </YakitButton>
+              </div>
+              <div className={styles.symbolScope}>
+                {t('CodingReview.symbolScope', { file: activePath.split('/').pop() })}
+              </div>
+              <div className={styles.symbolResults}>
+                {symbolHits.slice(0, symbolLimit).map((hit, index) => (
+                  <button
+                    type="button"
+                    key={`${hit.side}:${hit.line}`}
+                    className={classNames(styles.symbolResult, { [styles.activeSymbol]: symbolIndex === index })}
+                    onClick={() => setSymbolIndex(index)}
+                  >
+                    <span>
+                      {labels[hit.side]} L{hit.line}
+                    </span>
+                    <code>{hit.text.slice(Math.max(0, hit.ranges[0].start - 30), hit.ranges[0].end + 70)}</code>
+                  </button>
+                ))}
+                {symbolHits.length > symbolLimit && (
+                  <YakitButton type="text2" onClick={() => setSymbolLimit((limit) => limit + 100)}>
+                    {t('CodingReview.moreMatches')}
+                  </YakitButton>
+                )}
+                {!symbolHits.length && (
+                  <p>{symbolQuery.trim() ? t('CodingReview.noSymbols') : t('CodingReview.symbolHint')}</p>
+                )}
+              </div>
+            </section>
+          )}
+          <div className={styles.diffScroll} ref={diffRef}>
+            <div className={styles.fileHeader}>
+              <strong>{file.path}</strong>
+              <YakitButton type="text2" onClick={() => openEditor({ scope: 'file', path: activePath })}>
+                {t('CodingReview.addFile')}
+              </YakitButton>
+              <Checkbox
+                checked={viewed.includes(activePath)}
+                onChange={(event) =>
+                  setViewed((items) =>
+                    event.target.checked
+                      ? [...new Set([...items, activePath])]
+                      : items.filter((path) => path !== activePath),
+                  )
+                }
+              >
+                {t('CodingReview.viewed')}
+              </Checkbox>
+            </div>
+            <div className={styles.selectionHint}>{t('CodingReview.selectionHint')}</div>
+            {layout === 'unified' ? (
+              <div className={styles.code}>
+                {rows.map((row, index) => (
+                  <div key={index} className={classNames(styles.codeRow, styles[row.kind])}>
+                    {gutter('before', row.before)}
+                    {gutter('after', row.after)}
+                    <span className={styles.sign}>
+                      {row.kind === 'added' ? '+' : row.kind === 'removed' ? '−' : ' '}
+                    </span>
+                    {renderCode(row.text, row.after !== undefined ? 'after' : 'before', (row.after ?? row.before)!)}
+                    <button
+                      type="button"
+                      className={styles.lineAdd}
+                      aria-label={t('CodingReview.addLine', {
+                        side: row.after !== undefined ? labels.after : labels.before,
+                        line: row.after ?? row.before,
+                      })}
+                      onClick={() =>
+                        openEditor(
+                          lineAnchor(
+                            file,
+                            row.after !== undefined ? 'after' : 'before',
+                            (row.after ?? row.before)!,
+                            (row.after ?? row.before)!,
+                          ),
+                        )
+                      }
+                    >
+                      +
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className={styles.split}>
+                <div className={styles.splitPair}>
+                  <div className={styles.sideLabel}>{labels.before}</div>
+                  <div className={styles.sideLabel}>{labels.after}</div>
+                </div>
+                {pairs.map((pair, index) => (
+                  <div key={index} className={styles.splitPair}>
+                    {(['before', 'after'] as const).map((side) => {
+                      const row = pair[side]
+                      return row ? (
+                        <div key={side} className={classNames(styles.splitRow, styles[row.kind])}>
+                          {gutter(side, row[side])}
+                          {renderCode(row.text, side, row[side]!)}
+                          <button
+                            type="button"
+                            className={styles.lineAdd}
+                            aria-label={t('CodingReview.addLine', { side: labels[side], line: row[side] })}
+                            onClick={() => openEditor(lineAnchor(file, side, row[side]!, row[side]!))}
+                          >
+                            +
+                          </button>
+                        </div>
+                      ) : (
+                        <div key={side} className={styles.splitPlaceholder} />
+                      )
+                    })}
+                  </div>
+                ))}
+              </div>
+            )}
+            {selection?.path === activePath && (
+              <div className={styles.rangeBar}>
+                <span>{describe(selection)}</span>
+                <YakitButton size="small" onClick={() => openEditor(selection)}>
+                  {t('CodingReview.addRange')}
+                </YakitButton>
+                <YakitButton size="small" type="text2" onClick={() => setSelection(null)}>
+                  {t('CodingReview.cancel')}
+                </YakitButton>
+              </div>
+            )}
+            {editor && (
+              <div className={styles.editor} ref={editorRef}>
+                <div className={styles.sectionTitle}>
+                  {editor.id ? t('CodingReview.edit') : t('CodingReview.newSuggestion')}
+                  <span>{describe(editor)}</span>
+                </div>
+                {editor.snippet && <pre>{editor.snippet}</pre>}
+                <YakitInput.TextArea
+                  autoFocus
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  aria-label={t('CodingReview.suggestionContent')}
+                  placeholder={t('CodingReview.placeholder')}
+                  autoSize={{ minRows: 3, maxRows: 7 }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                      event.preventDefault()
+                      saveSuggestion()
+                    }
+                  }}
+                />
+                <div className={styles.editorActions}>
+                  <span>⌘ / Ctrl + Enter</span>
+                  <YakitButton
+                    type="text2"
+                    onClick={() => {
+                      setEditor(null)
+                      setDraft('')
+                    }}
+                  >
+                    {t('CodingReview.cancel')}
+                  </YakitButton>
+                  <YakitButton disabled={!draft.trim()} onClick={saveSuggestion}>
+                    {t('CodingReview.save')}
+                  </YakitButton>
+                </div>
+              </div>
+            )}
+            {fileSuggestions.length > 0 && (
+              <div className={styles.fileComments}>
+                <div className={styles.sectionTitle}>
+                  {t('CodingReview.fileSuggestions')}
+                  <span>{fileSuggestions.length}</span>
+                </div>
+                {fileSuggestions.map((item) => (
+                  <article key={item.id} className={styles.inlineSuggestion}>
+                    <div className={styles.commentHeading}>
+                      <span>{describe(item)}</span>
+                      <YakitButton type="text2" size="small" onClick={() => openEditor(item, item.text)}>
+                        {t('CodingReview.edit')}
+                      </YakitButton>
+                    </div>
+                    <p>{item.text}</p>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </main>
+        <aside className={styles.suggestions}>
+          <div className={styles.sectionTitle}>
+            {t('CodingReview.suggestions')}
+            <span>{suggestions.length}</span>
+          </div>
+          <YakitButton type="outline2" icon={<PlusOutlined />} onClick={() => openEditor({ scope: 'overall' })}>
+            {t('CodingReview.addOverall')}
+          </YakitButton>
+          <div className={styles.suggestionList}>
+            {!suggestions.length && (
+              <div className={styles.empty}>
+                <DocumentTextOutlined />
+                <strong>{t('CodingReview.emptyTitle')}</strong>
+                <p>{t('CodingReview.emptyHint')}</p>
+              </div>
+            )}
+            {suggestions.map((item) => (
+              <article key={item.id} className={styles.suggestion}>
+                <Checkbox
+                  checked={item.selected}
+                  onChange={(event) =>
+                    setSuggestions((items) =>
+                      items.map((value) =>
+                        value.id === item.id ? { ...value, selected: event.target.checked } : value,
+                      ),
+                    )
+                  }
+                >
+                  {labels[item.scope]}
+                </Checkbox>
+                {item.path && (
+                  <button
+                    className={styles.location}
+                    type="button"
+                    onClick={() => {
+                      changeFile(item.path!)
+                      if (item.scope === 'line') setSelection(item)
+                    }}
+                  >
+                    {item.path.split('/').pop()}
+                    {item.scope === 'line' ? ` · L${item.start}${item.end !== item.start ? `–${item.end}` : ''}` : ''}
+                  </button>
+                )}
+                <p>{item.text}</p>
+                <div className={styles.suggestionActions}>
+                  <YakitButton size="small" type="text2" onClick={() => openEditor(item, item.text)}>
+                    {t('CodingReview.edit')}
+                  </YakitButton>
+                  <YakitButton size="small" type="text2" onClick={() => remove(item.id)}>
+                    {t('CodingReview.delete')}
+                  </YakitButton>
+                </div>
+              </article>
+            ))}
+          </div>
+          <div className={styles.sendBar}>
+            <span>{t('CodingReview.selectedCount', { count: selectedCount })}</span>
+            <YakitButton disabled={!selectedCount} onClick={() => setPreview(true)}>
+              {t('CodingReview.previewFeedback')}
+            </YakitButton>
+            <small>{t('CodingReview.notSent')}</small>
+          </div>
+        </aside>
+      </div>
+      <YakitModal
+        open={preview}
+        title={t('CodingReview.nextTurn')}
+        subTitle={t('CodingReview.notSent')}
+        width={760}
+        centered
+        onCancel={() => setPreview(false)}
+        footer={
+          <YakitButton type="outline2" onClick={() => setPreview(false)}>
+            {t('CodingReview.back')}
+          </YakitButton>
+        }
+      >
+        <div className={styles.feedback}>
+          <p>{t('CodingReview.feedbackHint')}</p>
+          <pre data-testid="review-feedback">{feedback}</pre>
+        </div>
+      </YakitModal>
+    </section>
+  )
+}

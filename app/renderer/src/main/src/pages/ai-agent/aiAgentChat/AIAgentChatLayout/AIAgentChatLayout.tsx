@@ -31,9 +31,11 @@ import { useRiskSelection } from './useRiskSelection'
 import { ChatContentWidthContext } from './ChatContentWidthContext'
 import type { ChatContentWidthMode } from './ChatContentWidthContext'
 import { CodingAgentControls } from '../../coding/CodingAgentControls'
+import { isCodingAgent } from '../../agentMode'
 import styles from './AIAgentChatLayout.module.scss'
 
 const AIChatWelcome = React.lazy(() => import('../../aiChatWelcome/AIChatWelcome'))
+const CodingReviewPreview = React.lazy(() => import('../../coding/review/CodingReviewPreview'))
 
 // 多功能面板停靠时占用的宽度（px）。
 const MULTI_FUNC_PANE_WIDTH = 320
@@ -100,7 +102,14 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
   const [chatLayoutElement, setChatLayoutElement] = useState<HTMLDivElement | null>(null)
   const [panelFrame, setPanelFrame] = useState<React.CSSProperties>()
   const panelVisible = welcome || showFreeChat
-  const { activeChat } = useAIAgentStore()
+  const { activeChat, setting } = useAIAgentStore()
+  const coding = isCodingAgent(setting)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [reviewVisited, setReviewVisited] = useState(false)
+  useEffect(() => {
+    setReviewOpen(false)
+    setReviewVisited(false)
+  }, [activeChat?.SessionID, coding])
   const { selectionScope, selectedHttpFlowIds, onSetSelectedHttpFlowIds, clearHttpFlowSelection, onHttpFlowRemove } =
     useHttpFlowSelection(inViewPort, activeChat?.SessionID)
   const { selectedRiskIds, onRiskSelectionChange, clearRiskSelection, setSelectedRiskIds } = useRiskSelection(
@@ -196,8 +205,20 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
 
   return (
     <div ref={chatWrapperRef} className={styles['chat-wrapper']}>
-      <CodingAgentControls />
-      <div className={styles['chat-body']}>
+      <CodingAgentControls
+        onReviewPreview={() => {
+          setReviewVisited(true)
+          setReviewOpen(true)
+        }}
+      />
+      {import.meta.env.DEV && coding && reviewVisited && (
+        <div className={styles['review-preview']} hidden={!reviewOpen}>
+          <React.Suspense fallback={<div>loading...</div>}>
+            <CodingReviewPreview key={activeChat?.SessionID} onClose={() => setReviewOpen(false)} />
+          </React.Suspense>
+        </div>
+      )}
+      <div className={styles['chat-body']} hidden={coding && reviewOpen}>
       <div className={styles['chat-content-wrapper']}>
         <YakitResizeBox
           freeze={workspaceVisible}

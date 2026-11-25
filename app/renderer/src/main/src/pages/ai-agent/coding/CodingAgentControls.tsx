@@ -46,7 +46,7 @@ export const ExperimentalCodingSetting = () => {
   )
 }
 
-export const CodingAgentControls = () => {
+export const CodingAgentControls = ({ onReviewPreview }: { onReviewPreview?: () => void } = {}) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const enabled = useExperimentalCoding()
   const { setting, activeChat, pendingChat } = useAIAgentStore()
@@ -120,6 +120,11 @@ export const CodingAgentControls = () => {
             {coding ? 'Coding Agent' : t('CodingAgent.security')} <ChevronDownOutlined />
           </YakitButton>
         </YakitDropdownMenu>
+        {import.meta.env.DEV && coding && onReviewPreview && (
+          <YakitButton type="outline2" className={styles.reviewPreviewTrigger} onClick={onReviewPreview}>
+            {t('CodingReview.previewEntry')}
+          </YakitButton>
+        )}
       </div>
     </div>
   )

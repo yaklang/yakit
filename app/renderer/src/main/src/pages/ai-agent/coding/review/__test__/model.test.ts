@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+import { lineAnchor, reviewFeedback, reviewRows, reviewSplitRows } from '../model'
+import type { ReviewFile } from '../model'
+
+const file: ReviewFile = {
+  path: 'src/name.ts',
+  before: 'start\nold\nend\n',
+  after: 'start\nnew one\nnew two\nend\n',
+}
+
+const labels = { line: '代码', file: '文件', overall: '整体', before: '旧版', after: '新版' }
+
+describe('review locations and next-turn feedback', () => {
+  it('keeps original line coordinates and aligns unchanged lines after an unequal replacement', () => {
+    const rows = reviewRows(file)
+    expect(rows.find((row) => row.kind === 'removed')).toMatchObject({ before: 2, after: undefined, text: 'old' })
+    const pairs = reviewSplitRows(rows)
+    expect(pairs[1]).toMatchObject({ before: { text: 'old' }, after: { text: 'new one' } })
+    expect(pairs[2].before).toBeUndefined()
+    expect(pairs[2].after).toMatchObject({ text: 'new two', after: 3 })
+    expect(pairs[3]).toMatchObject({ before: { before: 3, text: 'end' }, after: { after: 4, text: 'end' } })
+  })
+
+  it('anchors reverse range selection to the selected revision rather than the other side', () => {
+    expect(lineAnchor(file, 'after', 3, 2)).toEqual({
+      scope: 'line',
+      path: file.path,
+      side: 'after',
+      start: 2,
+      end: 3,
+      snippet: 'new one\nnew two',
+    })
+    expect(lineAnchor(file, 'before', 2, 2).snippet).toBe('old')
+  })
+
+  it('combines all three scopes and excludes deselected suggestions from the next turn', () => {
+    const result = reviewFeedback(
+      [
+        { ...lineAnchor(file, 'before', 2, 2), id: 'line', text: 'Keep compatibility', selected: true },
+        { scope: 'file', path: 'src/test.ts', id: 'file', text: 'Add boundary cases', selected: true },
+        { scope: 'overall', id: 'overall', text: 'Preserve the public API', selected: true },
+        { scope: 'overall', id: 'excluded', text: 'Do not send this draft', selected: false },
+      ],
+      labels,
+    )
+    expect(result).toContain('1. 代码 · src/name.ts · 旧版 L2\n\n> old\n\nKeep compatibility')
+    expect(result).toContain('2. 文件 · src/test.ts')
+    expect(result).toContain('3. 整体')
+    expect(result).not.toContain('Do not send this draft')
+  })
+
+  it('handles an added file and a removed file without inventing opposite-side line numbers', () => {
+    expect(reviewRows({ path: 'empty', before: '', after: '' })).toEqual([])
+    expect(reviewRows({ path: 'added', before: '', after: 'hello\n' })).toEqual([
+      { kind: 'added', before: undefined, after: 1, text: 'hello' },
+    ])
+    expect(reviewSplitRows(reviewRows({ path: 'removed', before: 'hello\n', after: '' }))).toEqual([
+      { before: { kind: 'removed', before: 1, after: undefined, text: 'hello' }, after: undefined },
+    ])
+  })
+})
