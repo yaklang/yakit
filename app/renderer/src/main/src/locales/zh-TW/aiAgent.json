@@ -1737,6 +1737,10 @@
     "symbolScope": "目前檔案 · {{file}} · 包含修改前後及未修改的行",
     "symbolHint": "輸入識別符，或按兩下程式碼中的識別符查看引用。",
     "noSymbols": "目前檔案中沒有相符的符號",
-    "moreMatches": "顯示更多引用"
+    "moreMatches": "顯示更多引用",
+    "wrap": "自動換行",
+    "collapseContext": "摺疊上下文",
+    "expandContext": "展開未改動行（剩餘 {{count}} 行）",
+    "eofChanged": "檔案末尾換行已更改"
   }
 }

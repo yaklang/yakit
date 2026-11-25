@@ -1737,6 +1737,10 @@
     "symbolScope": "当前文件 · {{file}} · 包含改动前后及未改动的行",
     "symbolHint": "输入标识符，或双击代码中的标识符查看引用。",
     "noSymbols": "当前文件中没有匹配的符号",
-    "moreMatches": "显示更多引用"
+    "moreMatches": "显示更多引用",
+    "wrap": "自动换行",
+    "collapseContext": "折叠上下文",
+    "expandContext": "展开未改动行（剩余 {{count}} 行）",
+    "eofChanged": "文件末尾换行已更改"
   }
 }

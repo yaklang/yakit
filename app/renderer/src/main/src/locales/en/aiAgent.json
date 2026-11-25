@@ -1739,6 +1739,10 @@
     "symbolScope": "Current file · {{file}} · Includes both revisions and unchanged lines",
     "symbolHint": "Enter an identifier or double-click one in the code to find references.",
     "noSymbols": "No matching symbols in this file",
-    "moreMatches": "Show more references"
+    "moreMatches": "Show more references",
+    "wrap": "Wrap lines",
+    "collapseContext": "Collapse context",
+    "expandContext": "Expand unchanged lines ({{count}} remaining)",
+    "eofChanged": "Final newline changed"
   }
 }

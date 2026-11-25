@@ -152,6 +152,8 @@
   }
 }
 .diffScroll {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -285,6 +287,9 @@
   }
 }
 .editor {
+  flex-shrink: 0;
+  max-height: 280px;
+  overflow: auto;
   margin: 16px 14px;
   padding: 14px;
   border: 1px solid var(--Colors-Use-Main-Primary);
@@ -317,6 +322,9 @@
   }
 }
 .fileComments {
+  max-height: 140px;
+  overflow: auto;
+  flex-shrink: 0;
   padding: 16px 14px;
   display: flex;
   flex-direction: column;
@@ -593,4 +601,52 @@
 .tok-number,
 .tok-literal {
   color: var(--Colors-Use-Warning-Primary);
+}
+
+.codeClip {
+  min-width: 0;
+  overflow: hidden;
+}
+.noWrap code {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.documentToolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px;
+  font-size: 11px;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  button {
+    background: none;
+    border: 0;
+    cursor: pointer;
+    color: inherit;
+  }
+  :global(.ant-checkbox-wrapper) {
+    font-size: 11px;
+  }
+}
+.contextGap {
+  border: 0;
+  width: 100%;
+  padding: 9px;
+  text-align: left;
+  background: var(--Colors-Use-Neutral-Bg);
+  color: var(--Colors-Use-Main-Primary);
+  cursor: pointer;
+}
+.hunkHeader {
+  padding: 5px 14px;
+  font:
+    11px/20px ui-monospace,
+    monospace;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  background: var(--Colors-Use-Main-Bg);
+}
+.horizontalScroll {
+  overflow-x: auto;
+  flex-shrink: 0;
+  height: 14px;
 }

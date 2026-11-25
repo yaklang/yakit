@@ -12,6 +12,7 @@ import { lineAnchor, reviewFeedback, reviewRows, reviewSplitRows } from './model
 import type { ReviewAnchor, ReviewSide, ReviewSuggestion } from './model'
 import { inlineMarks } from './intentflow/inlineDiff'
 import { syntaxLines } from './intentflow/syntax'
+import { DiffDocument } from './DiffDocument'
 import { ReviewCode } from './ReviewCode'
 import { searchFileSymbols } from './symbolSearch'
 import { reviewPreviewFiles as files } from './previewData'
@@ -358,70 +359,19 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
               </Checkbox>
             </div>
             <div className={styles.selectionHint}>{t('CodingReview.selectionHint')}</div>
-            {layout === 'unified' ? (
-              <div className={styles.code}>
-                {rows.map((row, index) => (
-                  <div key={index} className={classNames(styles.codeRow, styles[row.kind])}>
-                    {gutter('before', row.before)}
-                    {gutter('after', row.after)}
-                    <span className={styles.sign}>
-                      {row.kind === 'added' ? '+' : row.kind === 'removed' ? '−' : ' '}
-                    </span>
-                    {renderCode(row.text, row.after !== undefined ? 'after' : 'before', (row.after ?? row.before)!)}
-                    <button
-                      type="button"
-                      className={styles.lineAdd}
-                      aria-label={t('CodingReview.addLine', {
-                        side: row.after !== undefined ? labels.after : labels.before,
-                        line: row.after ?? row.before,
-                      })}
-                      onClick={() =>
-                        openEditor(
-                          lineAnchor(
-                            file,
-                            row.after !== undefined ? 'after' : 'before',
-                            (row.after ?? row.before)!,
-                            (row.after ?? row.before)!,
-                          ),
-                        )
-                      }
-                    >
-                      +
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className={styles.split}>
-                <div className={styles.splitPair}>
-                  <div className={styles.sideLabel}>{labels.before}</div>
-                  <div className={styles.sideLabel}>{labels.after}</div>
-                </div>
-                {pairs.map((pair, index) => (
-                  <div key={index} className={styles.splitPair}>
-                    {(['before', 'after'] as const).map((side) => {
-                      const row = pair[side]
-                      return row ? (
-                        <div key={side} className={classNames(styles.splitRow, styles[row.kind])}>
-                          {gutter(side, row[side])}
-                          {renderCode(row.text, side, row[side]!)}
-                          <button
-                            type="button"
-                            className={styles.lineAdd}
-                            aria-label={t('CodingReview.addLine', { side: labels[side], line: row[side] })}
-                            onClick={() => openEditor(lineAnchor(file, side, row[side]!, row[side]!))}
-                          >
-                            +
-                          </button>
-                        </div>
-                      ) : (
-                        <div key={side} className={styles.splitPlaceholder} />
-                      )
-                    })}
-                  </div>
-                ))}
-              </div>
-            )}
+            <DiffDocument
+              file={file}
+              layout={layout}
+              focus={
+                symbolHit ??
+                (selection?.path === activePath && selection.side
+                  ? { side: selection.side, line: selection.start! }
+                  : undefined)
+              }
+              renderCode={renderCode}
+              gutter={gutter}
+              onAdd={(side, line) => openEditor(lineAnchor(file, side, line, line))}
+            />
             {selection?.path === activePath && (
               <div className={styles.rangeBar}>
                 <span>{describe(selection)}</span>
