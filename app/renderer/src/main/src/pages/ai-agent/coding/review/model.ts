@@ -1,4 +1,4 @@
-import { diffLines } from 'diff'
+import { diffLines } from './intentflow/diff'
 import { pairBlock } from './intentflow/pairLines'
 
 export type ReviewScope = 'line' | 'file' | 'overall'
@@ -53,18 +53,22 @@ export function reviewSplitRows(rows: ReviewRow[]): ReviewPair[] {
   return pairs
 }
 
+// Comparison files are immutable snapshots; the tree, search and diff share alignment.
+const rowCache = new WeakMap<ReviewFile, ReviewRow[]>()
 export function reviewRows(file: ReviewFile): ReviewRow[] {
-  let before = 1
-  let after = 1
-  return diffLines(file.before, file.after).flatMap((part) => {
-    const lines = part.value.replace(/\n$/, '').split('\n')
-    return lines.map((text) => ({
-      kind: part.added ? ('added' as const) : part.removed ? ('removed' as const) : ('context' as const),
-      before: part.added ? undefined : before++,
-      after: part.removed ? undefined : after++,
-      text,
-    }))
-  })
+  let rows = rowCache.get(file)
+  if (!rows) {
+    rows = diffLines(file.before, file.after).map(
+      (row): ReviewRow => ({
+        kind: row.type === 'equal' ? 'context' : row.type === 'add' ? 'added' : 'removed',
+        before: 'a' in row ? row.a.n : undefined,
+        after: 'b' in row ? row.b.n : undefined,
+        text: 'b' in row ? row.b.text : row.a.text,
+      }),
+    )
+    rowCache.set(file, rows)
+  }
+  return rows
 }
 
 export function lineAnchor(file: ReviewFile, side: ReviewSide, from: number, to: number): ReviewAnchor {
