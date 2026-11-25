@@ -44,6 +44,7 @@ module.exports = (win, getClient) => {
 
   for (const method of [
     'GetAICodingReview',
+    'SubmitAICodingReview',
     'GetAICodingReviewState',
     'SaveAICodingReviewState',
     'CreateAICodingWorkspace',

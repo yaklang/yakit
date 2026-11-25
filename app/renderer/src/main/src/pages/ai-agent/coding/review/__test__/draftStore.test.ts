@@ -51,4 +51,43 @@ describe('review autosave', () => {
     expect(store.getRevision()).toBe(8)
     expect(write).not.toHaveBeenCalled()
   })
+  it('keeps an unread draft blocked until loading succeeds', async () => {
+    const read = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(initial)
+    const write = vi.fn()
+    const store = new ReviewDraftStore(read, write)
+    await store.load()
+    expect(store.snapshot.loaded).toBe(false)
+    expect(store.snapshot.status).toBe('error')
+    await store.load()
+    expect(store.snapshot.loaded).toBe(true)
+    expect(store.snapshot.status).toBe('saved')
+    expect(write).not.toHaveBeenCalled()
+  })
+  it('discards a conflicting local edit only on explicit reload and uses the fresh revision', async () => {
+    const remote = { ...emptyReviewDraft(), viewedHunks: ['remote'] }
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce({
+        Revision: 3,
+        StateJSON: JSON.stringify(remote),
+      })
+    const write = vi.fn().mockRejectedValueOnce(new Error('conflict')).mockResolvedValueOnce({
+      Revision: 4,
+      StateJSON: '{}',
+    })
+    const store = new ReviewDraftStore(read, write)
+    await store.load()
+    store.update((d) => ({ ...d, viewedHunks: ['local'] }))
+    await expect(store.flush()).rejects.toThrow('conflict')
+    expect(store.snapshot.draft.viewedHunks).toEqual(['local'])
+    await store.load()
+    await store.flush()
+    expect(store.snapshot.draft).toEqual(remote)
+    expect(write).toHaveBeenCalledTimes(1)
+    store.update((d) => ({ ...d, viewedHunks: [...d.viewedHunks, 'next'] }))
+    await store.flush()
+    expect(write.mock.calls[1][0]).toBe(3)
+    expect(store.getRevision()).toBe(4)
+  })
 })

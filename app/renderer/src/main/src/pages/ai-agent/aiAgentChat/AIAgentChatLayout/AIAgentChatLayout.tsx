@@ -218,86 +218,87 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
             <CodingReviewPage
               key={activeChat?.SessionID}
               sessionID={isChatSession(activeChat) ? activeChat.SessionID : undefined}
+              sourceDirs={setting.CodingSourceRoots}
               onClose={() => setReviewOpen(false)}
             />
           </React.Suspense>
         </div>
       )}
       <div className={styles['chat-body']} hidden={coding && reviewOpen}>
-      <div className={styles['chat-content-wrapper']}>
-        <YakitResizeBox
-          freeze={workspaceVisible}
-          lineSize={1}
-          firstRatio={workspaceVisible ? '70%' : '0px'}
-          firstMinSize={workspaceVisible ? 280 : 0}
-          secondRatio={workspaceVisible ? '30%' : '100%'}
-          secondMinSize={MIN_CHAT_CONTENT_WIDTH}
-          firstNodeStyle={workspaceVisible ? undefined : { display: 'none', padding: 0 }}
-          secondNodeStyle={workspaceVisible ? { padding: 0 } : { padding: 0, flex: 1, width: '100%', minWidth: 0 }}
-          lineStyle={workspaceVisible ? undefined : { display: 'none' }}
-          lineDirection="right"
-          firstNode={
-            <div className={styles['chat-workspace']}>
-              <AIChatWorkspace
-                inViewPort={inViewPort}
-                welcome={mode === 'welcome'}
-                filePreviewData={filePreviewData}
-                setFilePreviewData={setFilePreviewData}
-                onTabsChange={onTabsChange}
-                selectionScope={selectionScope}
-                selectedHttpFlowIds={selectedHttpFlowIds}
-                onSetSelectedHttpFlowIds={onSetSelectedHttpFlowIds}
-                riskSelection={{
-                  ids: selectedRiskIds,
-                  onChange: onRiskSelectionChange,
-                }}
-              />
-            </div>
-          }
-          secondNode={
-            <div ref={chatContentRef} className={styles['chat-content']} data-ai-shared-right-panel={panelVisible}>
-              <ChatContentWidthContext.Provider value={chatContentWidthMode}>
-                {mode === 'welcome' ? (
-                  <React.Suspense fallback={<div>loading...</div>}>
-                    <AIChatWelcome
-                      key={`${activeChat?.SessionID ?? ''}:${initialDraft ? 'recovered' : 'welcome'}`}
-                      initialDraft={initialDraft}
-                      onTriageSubmit={(data, draft) => {
-                        if (!onTriageSubmit(data, draft)) return false
-                        clearDraftSelection()
-                        return true
-                      }}
+        <div className={styles['chat-content-wrapper']}>
+          <YakitResizeBox
+            freeze={workspaceVisible}
+            lineSize={1}
+            firstRatio={workspaceVisible ? '70%' : '0px'}
+            firstMinSize={workspaceVisible ? 280 : 0}
+            secondRatio={workspaceVisible ? '30%' : '100%'}
+            secondMinSize={MIN_CHAT_CONTENT_WIDTH}
+            firstNodeStyle={workspaceVisible ? undefined : { display: 'none', padding: 0 }}
+            secondNodeStyle={workspaceVisible ? { padding: 0 } : { padding: 0, flex: 1, width: '100%', minWidth: 0 }}
+            lineStyle={workspaceVisible ? undefined : { display: 'none' }}
+            lineDirection="right"
+            firstNode={
+              <div className={styles['chat-workspace']}>
+                <AIChatWorkspace
+                  inViewPort={inViewPort}
+                  welcome={mode === 'welcome'}
+                  filePreviewData={filePreviewData}
+                  setFilePreviewData={setFilePreviewData}
+                  onTabsChange={onTabsChange}
+                  selectionScope={selectionScope}
+                  selectedHttpFlowIds={selectedHttpFlowIds}
+                  onSetSelectedHttpFlowIds={onSetSelectedHttpFlowIds}
+                  riskSelection={{
+                    ids: selectedRiskIds,
+                    onChange: onRiskSelectionChange,
+                  }}
+                />
+              </div>
+            }
+            secondNode={
+              <div ref={chatContentRef} className={styles['chat-content']} data-ai-shared-right-panel={panelVisible}>
+                <ChatContentWidthContext.Provider value={chatContentWidthMode}>
+                  {mode === 'welcome' ? (
+                    <React.Suspense fallback={<div>loading...</div>}>
+                      <AIChatWelcome
+                        key={`${activeChat?.SessionID ?? ''}:${initialDraft ? 'recovered' : 'welcome'}`}
+                        initialDraft={initialDraft}
+                        onTriageSubmit={(data, draft) => {
+                          if (!onTriageSubmit(data, draft)) return false
+                          clearDraftSelection()
+                          return true
+                        }}
+                        onHttpFlowRemove={onHttpFlowRemove}
+                        onClearSelectedResources={clearDraftSelection}
+                        selectedHttpFlowIds={selectedHttpFlowIds}
+                        selectedRiskIds={selectedRiskIds}
+                        onSetReAct={onSetReAct}
+                        ref={aiChatWelcomeRef}
+                      />
+                    </React.Suspense>
+                  ) : (
+                    <AIChatContent
+                      ref={aiReActChatRef}
+                      onChat={onChat}
+                      showFreeChat={showFreeChat}
+                      setShowFreeChat={setShowFreeChat}
+                      rightPanelLayoutRef={setChatLayoutElement}
                       onHttpFlowRemove={onHttpFlowRemove}
-                      onClearSelectedResources={clearDraftSelection}
                       selectedHttpFlowIds={selectedHttpFlowIds}
                       selectedRiskIds={selectedRiskIds}
-                      onSetReAct={onSetReAct}
-                      ref={aiChatWelcomeRef}
+                      onAfterSubmit={clearDraftSelection}
+                      onClearSelectedResources={clearDraftSelection}
                     />
-                  </React.Suspense>
-                ) : (
-                  <AIChatContent
-                    ref={aiReActChatRef}
-                    onChat={onChat}
-                    showFreeChat={showFreeChat}
-                    setShowFreeChat={setShowFreeChat}
-                    rightPanelLayoutRef={setChatLayoutElement}
-                    onHttpFlowRemove={onHttpFlowRemove}
-                    selectedHttpFlowIds={selectedHttpFlowIds}
-                    selectedRiskIds={selectedRiskIds}
-                    onAfterSubmit={clearDraftSelection}
-                    onClearSelectedResources={clearDraftSelection}
-                  />
-                )}
-              </ChatContentWidthContext.Provider>
-              <div
-                ref={panelLayoutRef}
-                className={styles['right-panel-frame']}
-                style={panelFrame}
-                hidden={!panelVisible}
-              >
-                <AIRightPanel welcome={welcome} layoutRef={panelLayoutRef} />
-              </div>
+                  )}
+                </ChatContentWidthContext.Provider>
+                <div
+                  ref={panelLayoutRef}
+                  className={styles['right-panel-frame']}
+                  style={panelFrame}
+                  hidden={!panelVisible}
+                >
+                  <AIRightPanel welcome={welcome} layoutRef={panelLayoutRef} />
+                </div>
               </div>
             }
           />

@@ -22,6 +22,7 @@ export interface ReviewComparison {
     Before: string
     After: string
     Notice: string
+    Version: string
   }[]
   Commits: { ID: string; Title: string }[]
   InitialDirty: boolean
@@ -39,6 +40,7 @@ export const comparisonFiles = (comparison: ReviewComparison): ReviewFile[] =>
     before: file.Before,
     after: file.After,
     notice: file.Notice,
+    version: file.Version,
   }))
 
 export const getReviewState = (Review: ReviewRequest): Promise<import('./draftStore').StoredDraft> =>
@@ -49,3 +51,18 @@ export const saveReviewState = (
   draft: import('./reviewState').ReviewDraft,
 ): Promise<import('./draftStore').StoredDraft> =>
   ipcRenderer.invoke('SaveAICodingReviewState', { Review, ExpectedRevision, StateJSON: JSON.stringify(draft) })
+
+export interface ReviewSubmissionRequest {
+  Review: ReviewRequest
+  Revision: number
+  ComparisonVersion: string
+  SuggestionIDs: string[]
+  SubmissionID: string
+}
+export interface ReviewSubmissionResult {
+  SubmissionID: string
+  Status: 'accepted' | 'queued' | 'failed' | 'outcome-unknown'
+  Message: string
+}
+export const submitReview = (request: ReviewSubmissionRequest): Promise<ReviewSubmissionResult> =>
+  ipcRenderer.invoke('SubmitAICodingReview', request)

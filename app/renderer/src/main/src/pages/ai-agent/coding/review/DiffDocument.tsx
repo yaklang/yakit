@@ -169,7 +169,7 @@ export function DiffDocument({
       />
       {!wrap && (
         <div className={styles.horizontalScroll} onScroll={(e) => setHorizontal(e.currentTarget.scrollLeft)}>
-          <div style={{ width, height: 1 }} />
+          <div style={{ width: `calc(${width}px + ${layout === 'split' ? '50%' : '0%'} + 100px)`, height: 1 }} />
         </div>
       )}
     </>

@@ -1780,6 +1780,19 @@
       "saving": "正在保存…",
       "loading": "正在恢复…",
       "error": "保存失败，草稿仍保留，可导出后重试"
-    }
+    },
+    "send": "发送给 Agent",
+    "sendHint": "建议会进入当前会话；正在执行任务时排队处理。",
+    "saveBeforeSend": "请先保存评审记录",
+    "checkDelivery": "查询结果 / 重试",
+    "editAndRetry": "返回修改建议",
+    "deliveryStatus": {
+      "accepted": "Agent 已接收，等待处理；可返回会话查看。",
+      "queued": "已加入当前会话任务队列。",
+      "failed": "未发送成功，建议已保留。请处理下方原因后重试。",
+      "outcome-unknown": "发送结果待确认。请查询原提交结果或检查会话，避免重复发送。"
+    },
+    "reloadDraft": "载入已保存版本",
+    "reloadConfirm": "未保存的修改将被替换。请先导出需要保留的建议。"
   }
 }

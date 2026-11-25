@@ -12,6 +12,7 @@ export function contentStamp(value: string): string {
 }
 const stamps = new WeakMap<ReviewFile, string>()
 export function fileStamp(file: ReviewFile) {
+  if (file.version) return file.version
   let stamp = stamps.get(file)
   if (!stamp) {
     stamp = contentStamp(JSON.stringify([file.path, file.oldPath, file.before, file.after]))

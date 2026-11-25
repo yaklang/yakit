@@ -298,3 +298,32 @@ describe('coding review comparison contract', () => {
     expect(method.responseDeserialize(method.responseSerialize(response))).toMatchObject(response)
   })
 })
+
+it('round-trips review persistence and feedback submission receipts', () => {
+  const review = { SessionID: 'session', ProjectIndex: 1, Range: 'working' }
+  const save = ypb.Yak.service.SaveAICodingReviewState
+  expect(
+    save.requestDeserialize(save.requestSerialize({ Review: review, ExpectedRevision: 2, StateJSON: '{}' })),
+  ).toMatchObject({ Review: review, ExpectedRevision: '2', StateJSON: '{}' })
+  const submit = ypb.Yak.service.SubmitAICodingReview
+  expect(
+    submit.requestDeserialize(
+      submit.requestSerialize({
+        Review: review,
+        Revision: 3,
+        ComparisonVersion: 'snapshot',
+        SuggestionIDs: ['a', 'b'],
+        SubmissionID: 'intent',
+      }),
+    ),
+  ).toMatchObject({
+    Review: review,
+    Revision: '3',
+    ComparisonVersion: 'snapshot',
+    SuggestionIDs: ['a', 'b'],
+    SubmissionID: 'intent',
+  })
+  expect(
+    submit.responseDeserialize(submit.responseSerialize({ SubmissionID: 'intent', Status: 'queued', Message: '' })),
+  ).toMatchObject({ SubmissionID: 'intent', Status: 'queued' })
+})

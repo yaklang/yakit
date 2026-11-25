@@ -4,6 +4,7 @@ import { pairBlock } from './intentflow/pairLines'
 export type ReviewScope = 'line' | 'file' | 'overall'
 export type ReviewSide = 'before' | 'after'
 export interface ReviewFile {
+  version?: string
   status?: 'A' | 'M' | 'D' | 'R' | '?'
   oldPath?: string
   notice?: string

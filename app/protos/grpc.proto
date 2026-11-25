@@ -1166,6 +1166,7 @@ service Yak {
   // Model-specific compression budgets, available before a session starts.
   rpc GetAICodingReviewState(AICodingReviewRequest) returns (AICodingReviewStateResponse);
   rpc SaveAICodingReviewState(SaveAICodingReviewStateRequest) returns (AICodingReviewStateResponse);
+  rpc SubmitAICodingReview(SubmitAICodingReviewRequest) returns (SubmitAICodingReviewResponse);
   rpc GetAICodingReview(AICodingReviewRequest) returns (AICodingReviewResponse);
   rpc CreateAICodingWorkspace(CreateAICodingWorkspaceRequest) returns (AICodingWorkspace);
   rpc UpdateAICodingWorkspace(UpdateAICodingWorkspaceRequest) returns (AICodingWorkspace);
@@ -11327,6 +11328,7 @@ message AICodingReviewRequest {
   string Commit = 4;
 }
 message AICodingReviewFile {
+ string Version = 7;
   string Path = 1;
   string OldPath = 2;
   string Status = 3;
@@ -11359,4 +11361,17 @@ message SaveAICodingReviewStateRequest {
  AICodingReviewRequest Review = 1;
  int64 ExpectedRevision = 2;
  string StateJSON = 3;
+}
+
+message SubmitAICodingReviewRequest {
+ AICodingReviewRequest Review = 1;
+ int64 Revision = 2;
+ string ComparisonVersion = 3;
+ repeated string SuggestionIDs = 4;
+ string SubmissionID = 5;
+}
+message SubmitAICodingReviewResponse {
+ string SubmissionID = 1;
+ string Status = 2;
+ string Message = 3;
 }

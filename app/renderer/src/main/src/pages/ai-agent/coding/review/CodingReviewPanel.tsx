@@ -15,6 +15,7 @@ import { syntaxLines } from './intentflow/syntax'
 import { fileStamp, staleSuggestion, emptyReviewDraft, type ReviewDraft } from './reviewState'
 import { ReviewFileTree } from './ReviewFileTree'
 import { DiffDocument } from './DiffDocument'
+import { exportReview } from './exportReview'
 import { ReviewCode } from './ReviewCode'
 import { searchReviewFiles } from './symbolSearch'
 import type { ReviewFile } from './model'
@@ -30,6 +31,8 @@ export interface CodingReviewPanelProps {
   draftState?: ReviewDraft
   onDraftChange?: (change: (draft: ReviewDraft) => ReviewDraft) => void
   draftToolbar?: ReactNode
+  onSend?: (ids: string[]) => Promise<void>
+  sending?: boolean
 }
 export default function CodingReviewPanel({
   files,
@@ -40,6 +43,8 @@ export default function CodingReviewPanel({
   draftState,
   onDraftChange,
   draftToolbar,
+  onSend,
+  sending,
 }: CodingReviewPanelProps) {
   const { t } = useI18nNamespaces(['aiAgent'])
   const [activePath, setActivePath] = useState(files[0]?.path ?? '')
@@ -60,6 +65,8 @@ export default function CodingReviewPanel({
   const [draft, setDraft] = useState('')
   const [selection, setSelection] = useState<ReviewAnchor | null>(null)
   const [preview, setPreview] = useState(false)
+  const [previewFeedback, setPreviewFeedback] = useState('')
+  const [exportResult, setExportResult] = useState('')
   const searchRef = useRef<HTMLDivElement>(null)
   const [searchScope, setSearchScope] = useState('file')
   const [symbolOpen, setSymbolOpen] = useState(false)
@@ -654,46 +661,62 @@ export default function CodingReviewPanel({
                             })),
                             labels,
                           )
-                    const url = URL.createObjectURL(
-                      new Blob([content], {
-                        type: format === 'json' ? 'application/json' : 'text/markdown;charset=utf-8',
-                      }),
-                    )
-                    const link = document.createElement('a')
-                    link.href = url
-                    link.download = `coding-review.${format}`
-                    link.click()
-                    setTimeout(() => URL.revokeObjectURL(url), 1000)
+                    void exportReview(content, format)
+                      .then((path) => {
+                        if (path) setExportResult(path)
+                      })
+                      .catch((error) => setExportResult(String(error)))
                   }}
                 >
                   {t('CodingReview.export')} {format.toUpperCase()}
                 </YakitButton>
               ))}
             </div>
+            {exportResult && <small role="status">{exportResult}</small>}
             <span>{t('CodingReview.selectedCount', { count: selectedCount })}</span>
-            <YakitButton disabled={!selectedCount} onClick={() => setPreview(true)}>
+            <YakitButton
+              disabled={!selectedCount || sending}
+              onClick={() => {
+                setPreviewFeedback(feedback)
+                setPreview(true)
+              }}
+            >
               {t('CodingReview.previewFeedback')}
             </YakitButton>
-            <small>{t('CodingReview.notSent')}</small>
+            <small>{t(previewOnly ? 'CodingReview.notSent' : 'CodingReview.sendHint')}</small>
           </div>
         </aside>
       </div>
       <YakitModal
         open={preview}
         title={t('CodingReview.nextTurn')}
-        subTitle={t('CodingReview.notSent')}
+        subTitle={t(previewOnly ? 'CodingReview.notSent' : 'CodingReview.sendHint')}
         width={760}
         centered
         onCancel={() => setPreview(false)}
         footer={
-          <YakitButton type="outline2" onClick={() => setPreview(false)}>
-            {t('CodingReview.back')}
-          </YakitButton>
+          <>
+            <YakitButton type="outline2" onClick={() => setPreview(false)}>
+              {t('CodingReview.back')}
+            </YakitButton>
+            {!previewOnly && onSend && (
+              <YakitButton
+                loading={sending}
+                disabled={!selectedCount}
+                onClick={() => {
+                  void onSend(eligible.filter((item) => item.selected && !item.resolved).map((item) => item.id))
+                }}
+              >
+                {t('CodingReview.send')}
+              </YakitButton>
+            )}
+          </>
         }
       >
         <div className={styles.feedback}>
+          {!previewOnly && draftToolbar}
           <p>{t('CodingReview.feedbackHint')}</p>
-          <pre data-testid="review-feedback">{feedback}</pre>
+          <pre data-testid="review-feedback">{previewFeedback}</pre>
         </div>
       </YakitModal>
     </section>

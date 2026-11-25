@@ -1782,6 +1782,19 @@
       "saving": "Saving…",
       "loading": "Restoring…",
       "error": "Save failed. Your draft is retained; export or retry."
-    }
+    },
+    "send": "Send to Agent",
+    "sendHint": "Feedback goes to this session and queues while a task is running.",
+    "saveBeforeSend": "Save your review before sending",
+    "checkDelivery": "Check result / retry",
+    "editAndRetry": "Edit feedback",
+    "deliveryStatus": {
+      "accepted": "Accepted by Agent. Return to the session to follow progress.",
+      "queued": "Added to this session’s task queue.",
+      "failed": "Not delivered. Feedback retained. Address the error below and retry.",
+      "outcome-unknown": "Delivery outcome unknown. Check the original submission or session before sending again."
+    },
+    "reloadDraft": "Reload saved version",
+    "reloadConfirm": "Unsaved edits will be replaced. Export feedback you want to keep first."
   }
 }

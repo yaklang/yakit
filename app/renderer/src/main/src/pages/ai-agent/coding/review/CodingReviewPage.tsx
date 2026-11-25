@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
+import { v4 as uuid } from 'uuid'
+import { deliverReview, reuseReviewSubmission, type ReviewSubmissionReceipt } from './submission'
 import { Spin } from 'antd'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import CodingReviewPanel from './CodingReviewPanel'
-import { comparisonFiles } from './api'
+import { comparisonFiles, submitReview } from './api'
 import type { ReviewRange } from './api'
 import type { ReviewFile } from './model'
 import { useReviewComparison } from './useReviewComparison'
@@ -12,7 +15,15 @@ import { useReviewDraft } from './useReviewDraft'
 import type { ReviewRequest } from './api'
 import styles from './CodingReviewPreview.module.scss'
 
-export default function CodingReviewPage({ sessionID, onClose }: { sessionID?: string; onClose: () => void }) {
+export default function CodingReviewPage({
+  sessionID,
+  sourceDirs,
+  onClose,
+}: {
+  sessionID?: string
+  sourceDirs?: string[]
+  onClose: () => void
+}) {
   const { t } = useI18nNamespaces(['aiAgent'])
   const [project, setProject] = useState(0)
   const [range, setRange] = useState<ReviewRange>('session')
@@ -31,10 +42,10 @@ export default function CodingReviewPage({ sessionID, onClose }: { sessionID?: s
       <YakitSelect
         aria-label={t('CodingReview.projectDirectory')}
         value={project}
-        style={{ width: 190 }}
+        wrapperStyle={{ width: 190 }}
         options={(data?.ProjectDirs ?? []).map((dir, index) => ({
           value: index,
-          label: dir.split(/[\\/]/).pop(),
+          label: (sourceDirs?.[index] || dir).split(/[\\/]/).pop(),
           title: dir,
         }))}
         onChange={(index) => {
@@ -46,7 +57,7 @@ export default function CodingReviewPage({ sessionID, onClose }: { sessionID?: s
       <YakitSelect
         aria-label={t('CodingReview.comparisonRange')}
         value={range === 'commit' ? commit : range}
-        style={{ width: 230 }}
+        wrapperStyle={{ width: 230 }}
         onChange={(value) => {
           if (value === 'session' || value === 'working') {
             setRange(value)
@@ -71,7 +82,7 @@ export default function CodingReviewPage({ sessionID, onClose }: { sessionID?: s
       </YakitButton>
       {data && (
         <span title={`${data.Base} → ${data.Head}`}>
-          {data.Base.slice(0, 8)} → {data.Head.slice(0, 8) || t('CodingReview.currentFiles')}
+          {data.Base.slice(0, 8)} → {range === 'commit' ? data.Head.slice(0, 8) : t('CodingReview.currentFiles')}
         </span>
       )}
     </div>
@@ -134,7 +145,57 @@ function SavedReviewContent({
   ...props
 }: import('./CodingReviewPanel').CodingReviewPanelProps & { request: ReviewRequest; loading: boolean }) {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const { draft, status, error, store } = useReviewDraft(request)
+  const { draft, status, error, loaded, store } = useReviewDraft(request)
+  const receiptKey = `coding-review-submission:${JSON.stringify(request)}`
+  const [receipt, setReceipt] = useState<ReviewSubmissionReceipt | undefined>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(receiptKey) || 'null') ?? undefined
+    } catch {
+      return undefined
+    }
+  })
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState('')
+  const persistReceipt = (value: ReviewSubmissionReceipt) => {
+    localStorage.setItem(receiptKey, JSON.stringify(value))
+    setReceipt(value)
+  }
+  const send = async (ids: string[]) => {
+    if (sending) return
+    setSending(true)
+    setSendError('')
+    try {
+      await store.flush()
+      if (store.snapshot.status !== 'saved') throw new Error(t('CodingReview.saveBeforeSend'))
+      const pending = reuseReviewSubmission(receipt, store.getRevision(), props.comparisonVersion, ids)
+      const intent =
+        pending && receipt
+          ? receipt
+          : {
+              request: {
+                Review: request,
+                Revision: store.getRevision(),
+                ComparisonVersion: props.comparisonVersion!,
+                SuggestionIDs: ids,
+                SubmissionID: uuid(),
+              },
+            }
+      const result = await deliverReview(intent, persistReceipt, submitReview)
+      if (result.result?.Status === 'accepted' || result.result?.Status === 'queued') {
+        store.update((d) => ({
+          ...d,
+          suggestions: d.suggestions.map((item) =>
+            result.request.SuggestionIDs.includes(item.id) ? { ...item, selected: false } : item,
+          ),
+        }))
+        await store.flush()
+      }
+    } catch (error) {
+      setSendError(String(error))
+    } finally {
+      setSending(false)
+    }
+  }
   if (status === 'loading' || loading)
     return (
       <div className={styles.empty}>
@@ -142,29 +203,82 @@ function SavedReviewContent({
         <span>{t('CodingReview.loading')}</span>
       </div>
     )
+  if (!loaded)
+    return (
+      <div role="alert" className={styles.empty}>
+        <span>{error}</span>
+        <YakitButton
+          onClick={() => {
+            void store.load()
+          }}
+        >
+          {t('CodingReview.retry')}
+        </YakitButton>
+        <YakitButton onClick={props.onClose}>{t('CodingReview.close')}</YakitButton>
+      </div>
+    )
+  const deliveryStatus = receipt?.result?.Status
   return (
     <CodingReviewPanel
       {...props}
       draftState={draft}
       onDraftChange={store.update}
+      onSend={send}
+      sending={sending}
       draftToolbar={
-        <div role="status" className={error ? styles.reviewError : styles.reviewNotice}>
-          {t(`CodingReview.draftStatus.${status}`)}
-          {error && (
-            <>
-              <span>{error}</span>
-              <YakitButton
-                onClick={() => {
-                  void (store.getRevision() === 0 && !draft.suggestions.length ? store.load() : store.flush()).catch(
-                    () => {},
-                  )
-                }}
-              >
-                {t('CodingReview.retry')}
-              </YakitButton>
-            </>
+        <>
+          <div role="status" className={error ? styles.reviewError : styles.reviewNotice}>
+            {t(`CodingReview.draftStatus.${status}`)}
+            {error && (
+              <>
+                <span>{error}</span>
+                <YakitButton
+                  onClick={() => {
+                    void (store.getRevision() === 0 && !draft.suggestions.length ? store.load() : store.flush()).catch(
+                      () => {},
+                    )
+                  }}
+                >
+                  {t('CodingReview.retry')}
+                </YakitButton>
+                <YakitPopconfirm title={t('CodingReview.reloadConfirm')} onConfirm={() => store.load()}>
+                  <YakitButton>{t('CodingReview.reloadDraft')}</YakitButton>
+                </YakitPopconfirm>
+              </>
+            )}
+          </div>
+          {sendError && (
+            <div role="alert" className={styles.reviewError}>
+              {sendError}
+            </div>
           )}
-        </div>
+          {receipt && (
+            <div role="status" className={styles.reviewNotice}>
+              {t(`CodingReview.deliveryStatus.${deliveryStatus ?? 'outcome-unknown'}`)}
+              {receipt.result?.Message && <span>{receipt.result.Message}</span>}
+              {(!deliveryStatus || deliveryStatus === 'failed' || deliveryStatus === 'outcome-unknown') && (
+                <YakitButton
+                  loading={sending}
+                  onClick={() => {
+                    void send(receipt.request.SuggestionIDs)
+                  }}
+                >
+                  {t('CodingReview.checkDelivery')}
+                </YakitButton>
+              )}
+              {deliveryStatus === 'failed' && (
+                <YakitButton
+                  onClick={() => {
+                    localStorage.removeItem(receiptKey)
+                    setReceipt(undefined)
+                  }}
+                >
+                  {t('CodingReview.editAndRetry')}
+                </YakitButton>
+              )}
+            </div>
+          )}
+        </>
       }
     />
   )

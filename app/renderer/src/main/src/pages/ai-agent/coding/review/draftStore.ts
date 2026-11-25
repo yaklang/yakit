@@ -4,10 +4,12 @@ export interface StoredDraft {
   StateJSON: string
 }
 export class ReviewDraftStore {
-  snapshot: { draft: ReviewDraft; status: 'loading' | 'saved' | 'saving' | 'error'; error?: string } = {
-    draft: emptyReviewDraft(),
-    status: 'loading',
-  }
+  snapshot: { draft: ReviewDraft; status: 'loading' | 'saved' | 'saving' | 'error'; error?: string; loaded: boolean } =
+    {
+      draft: emptyReviewDraft(),
+      status: 'loading',
+      loaded: false,
+    }
   private listeners = new Set<() => void>()
   private revision = 0
   private generation = 0
@@ -33,14 +35,15 @@ export class ReviewDraftStore {
     try {
       const result = await this.read()
       this.revision = Number(result.Revision)
-      this.publish({ draft: JSON.parse(result.StateJSON), status: 'saved' })
+      this.generation = this.savedGeneration = 0
+      this.publish({ draft: JSON.parse(result.StateJSON), status: 'saved', loaded: true })
     } catch (error) {
       this.publish({ ...this.snapshot, status: 'error', error: String(error) })
     }
   }
   update = (change: (draft: ReviewDraft) => ReviewDraft) => {
     this.generation++
-    this.publish({ draft: change(this.snapshot.draft), status: 'saving' })
+    this.publish({ ...this.snapshot, draft: change(this.snapshot.draft), status: 'saving' })
     clearTimeout(this.timer)
     this.timer = setTimeout(() => {
       void this.flush().catch(() => {})
