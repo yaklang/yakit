@@ -283,3 +283,18 @@ describe('experimental coding gRPC contract', () => {
     })
   })
 })
+
+describe('coding review comparison contract', () => {
+  it('preserves snapshot identity, ranges and before/after file content', () => {
+    const method = ypb.Yak.service.GetAICodingReview
+    const request = { SessionID: 'session', ProjectIndex: 1, Range: 'commit', Commit: 'abc' }
+    expect(method.requestDeserialize(method.requestSerialize(request))).toMatchObject(request)
+    const response = {
+      SessionID: 'session',
+      Version: 'snapshot',
+      InitialDirty: true,
+      Files: [{ Path: 'a.ts', OldPath: 'b.ts', Status: 'R', Before: 'apple', After: 'pear', Notice: '' }],
+    }
+    expect(method.responseDeserialize(method.responseSerialize(response))).toMatchObject(response)
+  })
+})

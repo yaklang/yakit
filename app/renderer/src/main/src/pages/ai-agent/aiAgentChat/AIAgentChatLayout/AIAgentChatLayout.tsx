@@ -31,11 +31,12 @@ import { useRiskSelection } from './useRiskSelection'
 import { ChatContentWidthContext } from './ChatContentWidthContext'
 import type { ChatContentWidthMode } from './ChatContentWidthContext'
 import { CodingAgentControls } from '../../coding/CodingAgentControls'
+import { isChatSession } from '../../utils/isChatSession'
 import { isCodingAgent } from '../../agentMode'
 import styles from './AIAgentChatLayout.module.scss'
 
 const AIChatWelcome = React.lazy(() => import('../../aiChatWelcome/AIChatWelcome'))
-const CodingReviewPreview = React.lazy(() => import('../../coding/review/CodingReviewPreview'))
+const CodingReviewPage = React.lazy(() => import('../../coding/review/CodingReviewPage'))
 
 // 多功能面板停靠时占用的宽度（px）。
 const MULTI_FUNC_PANE_WIDTH = 320
@@ -211,10 +212,14 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
           setReviewOpen(true)
         }}
       />
-      {import.meta.env.DEV && coding && reviewVisited && (
+      {coding && reviewVisited && (
         <div className={styles['review-preview']} hidden={!reviewOpen}>
           <React.Suspense fallback={<div>loading...</div>}>
-            <CodingReviewPreview key={activeChat?.SessionID} onClose={() => setReviewOpen(false)} />
+            <CodingReviewPage
+              key={activeChat?.SessionID}
+              sessionID={isChatSession(activeChat) ? activeChat.SessionID : undefined}
+              onClose={() => setReviewOpen(false)}
+            />
           </React.Suspense>
         </div>
       )}

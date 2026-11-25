@@ -12,23 +12,50 @@ import { lineAnchor, reviewFeedback, reviewRows, reviewSplitRows } from './model
 import type { ReviewAnchor, ReviewSide, ReviewSuggestion } from './model'
 import { inlineMarks } from './intentflow/inlineDiff'
 import { syntaxLines } from './intentflow/syntax'
-import { fileStamp } from './reviewState'
+import { fileStamp, staleSuggestion, emptyReviewDraft, type ReviewDraft } from './reviewState'
 import { ReviewFileTree } from './ReviewFileTree'
 import { DiffDocument } from './DiffDocument'
 import { ReviewCode } from './ReviewCode'
 import { searchReviewFiles } from './symbolSearch'
-import { reviewPreviewFiles as files } from './previewData'
+import type { ReviewFile } from './model'
+import type { ReactNode } from 'react'
 import styles from './CodingReviewPreview.module.scss'
 
-export default function CodingReviewPreview({ onClose }: { onClose: () => void }) {
+export interface CodingReviewPanelProps {
+  files: ReviewFile[]
+  onClose: () => void
+  toolbar?: ReactNode
+  previewOnly?: boolean
+  comparisonVersion?: string
+  draftState?: ReviewDraft
+  onDraftChange?: (change: (draft: ReviewDraft) => ReviewDraft) => void
+  draftToolbar?: ReactNode
+}
+export default function CodingReviewPanel({
+  files,
+  onClose,
+  toolbar,
+  previewOnly = false,
+  comparisonVersion,
+  draftState,
+  onDraftChange,
+  draftToolbar,
+}: CodingReviewPanelProps) {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const [activePath, setActivePath] = useState(files[0].path)
+  const [activePath, setActivePath] = useState(files[0]?.path ?? '')
   const [filter, setFilter] = useState('')
   const [layout, setLayout] = useState('unified')
-  const [viewedVersions, setViewedVersions] = useState<Record<string, string>>({})
-  const [viewedHunks, setViewedHunks] = useState<string[]>([])
+  const [localDraft, setLocalDraft] = useState(emptyReviewDraft)
+  const reviewDraft = draftState ?? localDraft
+  const updateDraft = onDraftChange ?? setLocalDraft
+  const { viewedVersions, viewedHunks, suggestions } = reviewDraft
+  const setSuggestions = (change: (items: ReviewSuggestion[]) => ReviewSuggestion[]) =>
+    updateDraft((draft) => ({ ...draft, suggestions: change(draft.suggestions) }))
+  const setViewedVersions = (change: (items: Record<string, string>) => Record<string, string>) =>
+    updateDraft((draft) => ({ ...draft, viewedVersions: change(draft.viewedVersions) }))
+  const setViewedHunks = (change: (items: string[]) => string[]) =>
+    updateDraft((draft) => ({ ...draft, viewedHunks: change(draft.viewedHunks) }))
   const viewed = files.filter((f) => viewedVersions[f.path] === fileStamp(f)).map((f) => f.path)
-  const [suggestions, setSuggestions] = useState<ReviewSuggestion[]>([])
   const [editor, setEditor] = useState<(ReviewAnchor & { id?: string }) | null>(null)
   const [draft, setDraft] = useState('')
   const [selection, setSelection] = useState<ReviewAnchor | null>(null)
@@ -44,7 +71,10 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
   const diffRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ side: ReviewSide; start: number } | null>(null)
   const editorRef = useRef<HTMLDivElement>(null)
-  const file = files.find((item) => item.path === activePath)!
+  const file = files.find((item) => item.path === activePath) ?? files[0] ?? { path: '', before: '', after: '' }
+  useEffect(() => {
+    if (!files.some((f) => f.path === activePath)) setActivePath(files[0]?.path ?? '')
+  }, [files, activePath])
   const syntax = useMemo(
     () => ({ before: syntaxLines(file.before, file.path), after: syntaxLines(file.after, file.path) }),
     [file],
@@ -52,7 +82,7 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
   const rows = useMemo(() => reviewRows(file), [file])
   const pairs = useMemo(() => reviewSplitRows(rows), [rows])
   const changes = useMemo(() => inlineMarks(pairs), [pairs])
-  const searchFiles = useMemo(() => (searchScope === 'file' ? [file] : files), [file, searchScope])
+  const searchFiles = useMemo(() => (searchScope === 'file' ? [file] : files), [file, files, searchScope])
   const symbolHits = useMemo(
     () => searchReviewFiles(searchFiles, symbolOpen ? deferredSymbol : '', symbolOptions),
     [searchFiles, symbolOpen, deferredSymbol, symbolOptions],
@@ -75,8 +105,10 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
     before: t('CodingReview.before'),
     after: t('CodingReview.after'),
   }
-  const feedback = reviewFeedback(suggestions, labels)
-  const selectedCount = suggestions.filter((item) => item.selected && !item.resolved).length
+  const isStale = (item: ReviewSuggestion) => staleSuggestion(item, files, comparisonVersion)
+  const eligible = suggestions.filter((item) => !isStale(item))
+  const feedback = reviewFeedback(eligible, labels)
+  const selectedCount = eligible.filter((item) => item.selected && !item.resolved).length
   const fileSuggestions = suggestions.filter((item) => item.path === activePath && item.scope === 'file')
 
   useEffect(() => {
@@ -135,6 +167,7 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
           id: uuid(),
           text: draft.trim(),
           selected: true,
+          comparisonVersion,
           fileVersion: editor.path ? fileStamp(files.find((f) => f.path === editor.path)!) : undefined,
         },
       ])
@@ -211,9 +244,9 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
         <div className={styles.title}>
           <DocumentTextOutlined />
           <strong>{t('CodingReview.title')}</strong>
-          <span className={styles.previewBadge}>{t('CodingReview.previewBadge')}</span>
+          {previewOnly && <span className={styles.previewBadge}>{t('CodingReview.previewBadge')}</span>}
         </div>
-        <span className={styles.previewHint}>{t('CodingReview.previewHint')}</span>
+        <div className={styles.previewHint}>{previewOnly ? t('CodingReview.previewHint') : toolbar}</div>
         <YakitButton type="text2" icon={<XOutlined />} aria-label={t('CodingReview.close')} onClick={onClose} />
       </header>
       <div className={styles.content}>
@@ -362,7 +395,11 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
           <div className={styles.diffScroll} ref={diffRef}>
             <div className={styles.fileHeader}>
               <strong>{file.path}</strong>
-              <YakitButton type="text2" onClick={() => openEditor({ scope: 'file', path: activePath })}>
+              <YakitButton
+                type="text2"
+                disabled={!file.path}
+                onClick={() => openEditor({ scope: 'file', path: activePath })}
+              >
                 {t('CodingReview.addFile')}
               </YakitButton>
               <Checkbox
@@ -378,54 +415,63 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
               </Checkbox>
             </div>
             <div className={styles.selectionHint}>{t('CodingReview.selectionHint')}</div>
-            <DiffDocument
-              file={file}
-              layout={layout}
-              focus={
-                (symbolHit?.path === activePath ? symbolHit : undefined) ??
-                (selection?.path === activePath && selection.side
-                  ? { side: selection.side, line: selection.start! }
-                  : undefined)
-              }
-              renderCode={renderCode}
-              gutter={gutter}
-              annotationLines={suggestions
-                .filter((x) => x.scope === 'line' && x.path === activePath)
-                .map((x) => ({ side: x.side!, line: x.end! }))}
-              viewedHunks={viewedHunks}
-              onViewHunk={(key, checked) =>
-                setViewedHunks((items) => (checked ? [...new Set([...items, key])] : items.filter((x) => x !== key)))
-              }
-              renderAnnotations={(unit) =>
-                suggestions
-                  .filter(
-                    (item) =>
-                      item.scope === 'line' &&
-                      item.path === activePath &&
-                      item.side &&
-                      unit[item.side]?.[item.side] === item.end,
-                  )
-                  .map((item) => (
-                    <article
-                      key={item.id}
-                      data-testid="inline-review-suggestion"
-                      className={classNames(styles.inlineSuggestion, { [styles.resolvedSuggestion]: item.resolved })}
-                    >
-                      <div className={styles.commentHeading}>
-                        <span>{describe(item)}</span>
-                        <YakitButton type="text2" size="small" onClick={() => openEditor(item, item.text)}>
-                          {t('CodingReview.edit')}
-                        </YakitButton>
-                        <YakitButton type="text2" size="small" onClick={() => toggleResolved(item.id)}>
-                          {t(item.resolved ? 'CodingReview.reopen' : 'CodingReview.resolve')}
-                        </YakitButton>
-                      </div>
-                      <p>{item.text}</p>
-                    </article>
-                  ))
-              }
-              onAdd={(side, line) => openEditor(lineAnchor(file, side, line, line))}
-            />
+            {file.notice && (
+              <div role="status" className={styles.reviewNotice}>
+                {t(`CodingReview.notice.${file.notice}`, { defaultValue: file.notice })}
+              </div>
+            )}
+            {!file.path && <div className={styles.empty}>{t('CodingReview.noChanges')}</div>}
+            {!file.notice && (
+              <DiffDocument
+                file={file}
+                layout={layout}
+                focus={
+                  (symbolHit?.path === activePath ? symbolHit : undefined) ??
+                  (selection?.path === activePath && selection.side
+                    ? { side: selection.side, line: selection.start! }
+                    : undefined)
+                }
+                renderCode={renderCode}
+                gutter={gutter}
+                annotationLines={suggestions
+                  .filter((x) => x.scope === 'line' && x.path === activePath && !isStale(x))
+                  .map((x) => ({ side: x.side!, line: x.end! }))}
+                viewedHunks={viewedHunks}
+                onViewHunk={(key, checked) =>
+                  setViewedHunks((items) => (checked ? [...new Set([...items, key])] : items.filter((x) => x !== key)))
+                }
+                renderAnnotations={(unit) =>
+                  suggestions
+                    .filter(
+                      (item) =>
+                        item.scope === 'line' &&
+                        !isStale(item) &&
+                        item.path === activePath &&
+                        item.side &&
+                        unit[item.side]?.[item.side] === item.end,
+                    )
+                    .map((item) => (
+                      <article
+                        key={item.id}
+                        data-testid="inline-review-suggestion"
+                        className={classNames(styles.inlineSuggestion, { [styles.resolvedSuggestion]: item.resolved })}
+                      >
+                        <div className={styles.commentHeading}>
+                          <span>{describe(item)}</span>
+                          <YakitButton type="text2" size="small" onClick={() => openEditor(item, item.text)}>
+                            {t('CodingReview.edit')}
+                          </YakitButton>
+                          <YakitButton type="text2" size="small" onClick={() => toggleResolved(item.id)}>
+                            {t(item.resolved ? 'CodingReview.reopen' : 'CodingReview.resolve')}
+                          </YakitButton>
+                        </div>
+                        <p>{item.text}</p>
+                      </article>
+                    ))
+                }
+                onAdd={(side, line) => openEditor(lineAnchor(file, side, line, line))}
+              />
+            )}
             {selection?.path === activePath && (
               <div className={styles.rangeBar}>
                 <span>{describe(selection)}</span>
@@ -515,8 +561,8 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
             {suggestions.map((item) => (
               <article key={item.id} className={styles.suggestion}>
                 <Checkbox
-                  checked={item.selected && !item.resolved}
-                  disabled={item.resolved}
+                  checked={item.selected && !item.resolved && !isStale(item)}
+                  disabled={item.resolved || isStale(item)}
                   onChange={(event) =>
                     setSuggestions((items) =>
                       items.map((value) =>
@@ -530,6 +576,7 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
                 {item.path && (
                   <button
                     className={styles.location}
+                    disabled={isStale(item)}
                     type="button"
                     onClick={() => {
                       changeFile(item.path!)
@@ -540,8 +587,40 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
                     {item.scope === 'line' ? ` · L${item.start}${item.end !== item.start ? `–${item.end}` : ''}` : ''}
                   </button>
                 )}
+                {isStale(item) && (
+                  <div role="status" className={styles.reviewNotice}>
+                    {t('CodingReview.stale')}
+                  </div>
+                )}
                 <p>{item.text}</p>
                 <div className={styles.suggestionActions}>
+                  {isStale(item) && (
+                    <YakitButton
+                      size="small"
+                      type="text2"
+                      onClick={() =>
+                        setSuggestions((items) =>
+                          items.map((value) =>
+                            value.id === item.id
+                              ? {
+                                  ...value,
+                                  scope: 'overall',
+                                  path: undefined,
+                                  side: undefined,
+                                  start: undefined,
+                                  end: undefined,
+                                  snippet: undefined,
+                                  fileVersion: undefined,
+                                  comparisonVersion,
+                                }
+                              : value,
+                          ),
+                        )
+                      }
+                    >
+                      {t('CodingReview.reconfirm')}
+                    </YakitButton>
+                  )}
                   <YakitButton size="small" type="text2" onClick={() => toggleResolved(item.id)}>
                     {t(item.resolved ? 'CodingReview.reopen' : 'CodingReview.resolve')}
                   </YakitButton>
@@ -556,6 +635,41 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
             ))}
           </div>
           <div className={styles.sendBar}>
+            {draftToolbar}
+            <div className={styles.suggestionActions}>
+              {(['md', 'json'] as const).map((format) => (
+                <YakitButton
+                  key={format}
+                  type="text2"
+                  onClick={() => {
+                    const content =
+                      format === 'json'
+                        ? JSON.stringify({ comparisonVersion, ...reviewDraft }, null, 2)
+                        : reviewFeedback(
+                            suggestions.map((item) => ({
+                              ...item,
+                              selected: true,
+                              resolved: false,
+                              text: `${isStale(item) ? '[STALE] ' : ''}${item.resolved ? '[RESOLVED] ' : ''}${item.text}`,
+                            })),
+                            labels,
+                          )
+                    const url = URL.createObjectURL(
+                      new Blob([content], {
+                        type: format === 'json' ? 'application/json' : 'text/markdown;charset=utf-8',
+                      }),
+                    )
+                    const link = document.createElement('a')
+                    link.href = url
+                    link.download = `coding-review.${format}`
+                    link.click()
+                    setTimeout(() => URL.revokeObjectURL(url), 1000)
+                  }}
+                >
+                  {t('CodingReview.export')} {format.toUpperCase()}
+                </YakitButton>
+              ))}
+            </div>
             <span>{t('CodingReview.selectedCount', { count: selectedCount })}</span>
             <YakitButton disabled={!selectedCount} onClick={() => setPreview(true)}>
               {t('CodingReview.previewFeedback')}

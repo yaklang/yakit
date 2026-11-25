@@ -1702,7 +1702,7 @@
     "noFiles": "没有匹配的文件",
     "viewed": "已查看",
     "viewedCount": "{{count}} / {{total}} 已查看",
-    "baseline": "工作树起点 → 当前改动",
+    "baseline": "改动对比",
     "unified": "统一",
     "split": "分栏",
     "addFile": "文件建议",
@@ -1753,6 +1753,33 @@
     "comparisonScope": "在本次比较的文件中搜索（含改动前后和未改动行） · ⌘ / Ctrl + F",
     "resolve": "标记已解决",
     "reopen": "重新打开",
-    "viewedHunk": "此区块已查看"
+    "viewedHunk": "此区块已查看",
+    "noChanges": "此比较范围内没有改动",
+    "projectDirectory": "项目目录",
+    "comparisonRange": "比较范围",
+    "rangeSession": "会话起点 → 当前文件",
+    "rangeWorking": "仅未提交改动",
+    "refresh": "刷新",
+    "retry": "重试",
+    "currentFiles": "当前文件",
+    "loading": "读取项目改动…",
+    "lateBaseline": "此旧会话没有启动快照；比较起点为首次打开评审时的文件状态。",
+    "initialDirty": "启动前已有本地修改，已纳入比较起点，不计入本轮新增改动。",
+    "notice": {
+      "binary-file": "二进制文件，不显示文本差异",
+      "file-too-large": "文件超过 2 MiB，未加载全文",
+      "comparison-too-large": "本次比较超过 24 MiB，部分内容未加载",
+      "symbolic-link": "符号链接，不读取目标文件内容",
+      "not-regular-file": "此文件类型不支持文本比较"
+    },
+    "stale": "代码已更新，原建议需要重新确认；不会发送或定位到旧行号。",
+    "reconfirm": "确认为整体建议",
+    "export": "导出",
+    "draftStatus": {
+      "saved": "已保存",
+      "saving": "正在保存…",
+      "loading": "正在恢复…",
+      "error": "保存失败，草稿仍保留，可导出后重试"
+    }
   }
 }

@@ -24,3 +24,10 @@ export function staleSuggestion(item: ReviewSuggestion, files: ReviewFile[], com
   const file = files.find((f) => f.path === item.path)
   return !file || (!!item.fileVersion && item.fileVersion !== fileStamp(file))
 }
+
+export interface ReviewDraft {
+  suggestions: ReviewSuggestion[]
+  viewedVersions: Record<string, string>
+  viewedHunks: string[]
+}
+export const emptyReviewDraft = (): ReviewDraft => ({ suggestions: [], viewedVersions: {}, viewedHunks: [] })

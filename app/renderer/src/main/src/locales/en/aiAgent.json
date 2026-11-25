@@ -1704,7 +1704,7 @@
     "noFiles": "No matching files",
     "viewed": "Viewed",
     "viewedCount": "{{count}} / {{total}} viewed",
-    "baseline": "Worktree base → Current changes",
+    "baseline": "Changes",
     "unified": "Unified",
     "split": "Split",
     "addFile": "File suggestion",
@@ -1755,6 +1755,33 @@
     "comparisonScope": "Search this comparison, including unchanged lines · ⌘ / Ctrl + F",
     "resolve": "Resolve",
     "reopen": "Reopen",
-    "viewedHunk": "Hunk viewed"
+    "viewedHunk": "Hunk viewed",
+    "noChanges": "No changes in this comparison",
+    "projectDirectory": "Project directory",
+    "comparisonRange": "Comparison range",
+    "rangeSession": "Session baseline → current files",
+    "rangeWorking": "Uncommitted changes",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "currentFiles": "Current files",
+    "loading": "Loading project changes…",
+    "lateBaseline": "This older session has no startup snapshot. Its baseline was captured when review was first opened.",
+    "initialDirty": "Pre-existing local changes are included in the baseline, not attributed to this session.",
+    "notice": {
+      "binary-file": "Binary file; text diff unavailable",
+      "file-too-large": "File exceeds 2 MiB; full text omitted",
+      "comparison-too-large": "Comparison exceeds 24 MiB; some contents omitted",
+      "symbolic-link": "Symbolic link; target contents are not read",
+      "not-regular-file": "This file type has no text comparison"
+    },
+    "stale": "Code changed. Confirm this suggestion again before sending; the old line anchor is disabled.",
+    "reconfirm": "Confirm as overall feedback",
+    "export": "Export",
+    "draftStatus": {
+      "saved": "Saved",
+      "saving": "Saving…",
+      "loading": "Restoring…",
+      "error": "Save failed. Your draft is retained; export or retry."
+    }
   }
 }

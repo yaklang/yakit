@@ -6,6 +6,7 @@ export type ReviewSide = 'before' | 'after'
 export interface ReviewFile {
   status?: 'A' | 'M' | 'D' | 'R' | '?'
   oldPath?: string
+  notice?: string
   path: string
   before: string
   after: string

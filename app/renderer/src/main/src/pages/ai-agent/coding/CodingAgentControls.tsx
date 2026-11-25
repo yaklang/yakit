@@ -120,9 +120,9 @@ export const CodingAgentControls = ({ onReviewPreview }: { onReviewPreview?: () 
             {coding ? 'Coding Agent' : t('CodingAgent.security')} <ChevronDownOutlined />
           </YakitButton>
         </YakitDropdownMenu>
-        {import.meta.env.DEV && coding && onReviewPreview && (
+        {(isChatSession(activeChat) || import.meta.env.DEV) && coding && onReviewPreview && (
           <YakitButton type="outline2" className={styles.reviewPreviewTrigger} onClick={onReviewPreview}>
-            {t('CodingReview.previewEntry')}
+            {t(isChatSession(activeChat) ? 'CodingReview.title' : 'CodingReview.previewEntry')}
           </YakitButton>
         )}
       </div>

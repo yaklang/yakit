@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('../CodingReviewPreview.module.scss', () => ({
+  default: { 'tok-string': 'tok-string', inlineAdded: 'inlineAdded', symbolMatch: 'symbolMatch' },
+}))
 import { render } from '@testing-library/react'
 import { inlineDiff, inlineMarks } from '../intentflow/inlineDiff'
 import { reviewRows, reviewSplitRows } from '../model'

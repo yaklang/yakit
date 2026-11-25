@@ -1164,6 +1164,9 @@ service Yak {
   // attached throughout an AI session.
   rpc GetAISessionCurrentResources(GetAISessionCurrentResourcesRequest) returns (GetAISessionCurrentResourcesResponse);
   // Model-specific compression budgets, available before a session starts.
+  rpc GetAICodingReviewState(AICodingReviewRequest) returns (AICodingReviewStateResponse);
+  rpc SaveAICodingReviewState(SaveAICodingReviewStateRequest) returns (AICodingReviewStateResponse);
+  rpc GetAICodingReview(AICodingReviewRequest) returns (AICodingReviewResponse);
   rpc CreateAICodingWorkspace(CreateAICodingWorkspaceRequest) returns (AICodingWorkspace);
   rpc UpdateAICodingWorkspace(UpdateAICodingWorkspaceRequest) returns (AICodingWorkspace);
   rpc GetAICodingWorkspace(AICodingWorkspaceRequest) returns (AICodingWorkspace);
@@ -11315,4 +11318,45 @@ message ListAICodingBranchesResponse {
 message DeleteAICodingWorktreeRequest {
   string WorkspaceID = 1;
   string WorktreeID = 2;
+}
+
+message AICodingReviewRequest {
+  string SessionID = 1;
+  int32 ProjectIndex = 2;
+  string Range = 3; // session, working, commit
+  string Commit = 4;
+}
+message AICodingReviewFile {
+  string Path = 1;
+  string OldPath = 2;
+  string Status = 3;
+  string Before = 4;
+  string After = 5;
+  string Notice = 6;
+}
+message AICodingReviewCommit { string ID = 1; string Title = 2; }
+message AICodingReviewResponse {
+  string SessionID = 1;
+  string WorkspaceID = 2;
+  repeated string ProjectDirs = 3;
+  int32 ProjectIndex = 4;
+  string Base = 5;
+  string Head = 6;
+  string Version = 7;
+  string Range = 8;
+  repeated AICodingReviewFile Files = 9;
+  repeated AICodingReviewCommit Commits = 10;
+  bool InitialDirty = 11;
+  bool BaselineLate = 12;
+  bool IsGit = 13;
+}
+
+message AICodingReviewStateResponse {
+ int64 Revision = 1;
+ string StateJSON = 2;
+}
+message SaveAICodingReviewStateRequest {
+ AICodingReviewRequest Review = 1;
+ int64 ExpectedRevision = 2;
+ string StateJSON = 3;
 }

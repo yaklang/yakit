@@ -686,3 +686,34 @@
     font-size: 11px;
   }
 }
+
+.connectedReview {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  > .page {
+    flex: 1;
+  }
+}
+.comparisonControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reviewNotice,
+.reviewError {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  font-size: 12px;
+  background: var(--Colors-Use-Main-Bg);
+  color: var(--Colors-Use-Neutral-Text-2-Primary);
+}
+.reviewError {
+  background: var(--Colors-Use-Error-Bg);
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
