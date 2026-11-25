@@ -518,7 +518,7 @@
   }
 }
 .focusedCode {
-  box-shadow: inset 3px 0 var(--Colors-Use-Main-Primary);
+  background: color-mix(in srgb, var(--Colors-Use-Main-Primary) 7%, transparent);
 }
 .symbolPanel {
   flex-shrink: 0;
@@ -579,4 +579,18 @@
 }
 .activeSymbol {
   background: var(--Colors-Use-Main-Bg);
+}
+
+.tok-comment {
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+}
+.tok-string {
+  color: var(--Colors-Use-Success-Primary);
+}
+.tok-keyword {
+  color: var(--Colors-Use-Main-Primary);
+}
+.tok-number,
+.tok-literal {
+  color: var(--Colors-Use-Warning-Primary);
 }

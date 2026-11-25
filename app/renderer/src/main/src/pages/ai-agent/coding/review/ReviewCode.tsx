@@ -4,6 +4,7 @@ import type { ReviewSide } from './model'
 import type { InlineRange } from './intentflow/inlineDiff'
 import { symbolRanges } from './symbolSearch'
 import type { SymbolMatchOptions } from './symbolSearch'
+import type { Span } from './intentflow/syntax'
 import styles from './CodingReviewPreview.module.scss'
 
 interface ReviewCodeProps {
@@ -11,6 +12,7 @@ interface ReviewCodeProps {
   side: ReviewSide
   line: number
   changes?: InlineRange[]
+  tokens?: Span[]
   query: string
   matchOptions: SymbolMatchOptions
   focused: boolean
@@ -22,6 +24,7 @@ export function ReviewCode({
   side,
   line,
   changes = [],
+  tokens = [],
   query,
   matchOptions,
   focused,
@@ -32,12 +35,14 @@ export function ReviewCode({
     ...new Set([
       0,
       text.length,
+      ...tokens.flatMap(({ start, end }) => [start, end]),
       ...changes.flatMap(({ start, end }) => [start, end]),
       ...matches.flatMap(({ start, end }) => [start, end]),
     ]),
   ].sort((a, b) => a - b)
   let changeIndex = 0
   let matchIndex = 0
+  let tokenIndex = 0
   return (
     <code
       data-review-side={side}
@@ -61,6 +66,9 @@ export function ReviewCode({
             const end = boundaries[index + 1]
             while (changes[changeIndex]?.end <= start) changeIndex++
             while (matches[matchIndex]?.end <= start) matchIndex++
+            while (tokens[tokenIndex]?.end <= start) tokenIndex++
+            const token = tokens[tokenIndex]
+            const syntax = token && token.start <= start && token.end >= end ? token.cls : undefined
             const change = changes[changeIndex]
             const match = matches[matchIndex]
             const changed = !!change && start >= change.start && end <= change.end
@@ -70,7 +78,7 @@ export function ReviewCode({
                 key={start}
                 data-inline-change={changed ? side : undefined}
                 data-symbol-match={matched || undefined}
-                className={classNames({
+                className={classNames(syntax && styles[syntax], {
                   [side === 'before' ? styles.inlineRemoved : styles.inlineAdded]: changed,
                   [styles.symbolMatch]: matched,
                 })}

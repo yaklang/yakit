@@ -95,6 +95,7 @@ describe('current-file symbol references', () => {
         side="after"
         line={1}
         changes={[{ start: 7, end: 11 }]}
+        tokens={[{ start: 0, end: 19, cls: 'tok-string' }]}
         query="pear"
         matchOptions={exact}
         focused={false}
@@ -103,6 +104,7 @@ describe('current-file symbol references', () => {
     )
     const word = container.querySelector('[data-inline-change="after"][data-symbol-match="true"]')
     expect(word?.textContent).toBe('pear')
+    expect(word?.className).toContain('tok-string')
     expect(container.querySelector('script')).toBeNull()
     expect(container.textContent).toContain('<script>')
   })

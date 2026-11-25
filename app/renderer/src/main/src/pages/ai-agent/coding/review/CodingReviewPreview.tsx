@@ -11,6 +11,7 @@ import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { lineAnchor, reviewFeedback, reviewRows, reviewSplitRows } from './model'
 import type { ReviewAnchor, ReviewSide, ReviewSuggestion } from './model'
 import { inlineMarks } from './intentflow/inlineDiff'
+import { syntaxLines } from './intentflow/syntax'
 import { ReviewCode } from './ReviewCode'
 import { searchFileSymbols } from './symbolSearch'
 import { reviewPreviewFiles as files } from './previewData'
@@ -37,6 +38,10 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
   const drag = useRef<{ side: ReviewSide; start: number } | null>(null)
   const editorRef = useRef<HTMLDivElement>(null)
   const file = files.find((item) => item.path === activePath)!
+  const syntax = useMemo(
+    () => ({ before: syntaxLines(file.before, file.path), after: syntaxLines(file.after, file.path) }),
+    [file],
+  )
   const rows = useMemo(() => reviewRows(file), [file])
   const pairs = useMemo(() => reviewSplitRows(rows), [rows])
   const changes = useMemo(() => inlineMarks(pairs), [pairs])
@@ -100,6 +105,7 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
       side={side}
       line={line}
       changes={changes[side].get(line)}
+      tokens={syntax[side][line - 1]}
       query={symbolOpen ? deferredSymbol : ''}
       matchOptions={symbolOptions}
       focused={symbolHit?.side === side && symbolHit.line === line}
@@ -109,7 +115,9 @@ export default function CodingReviewPreview({ onClose }: { onClose: () => void }
   const describe = (anchor: ReviewAnchor) => {
     if (anchor.scope === 'overall') return labels.overall
     if (anchor.scope === 'file') return `${labels.file} · ${anchor.path}`
-    return `${anchor.path} · ${labels[anchor.side!]} · L${anchor.start}${anchor.end !== anchor.start ? `–${anchor.end}` : ''}`
+    return `${anchor.path} · ${labels[anchor.side!]} · L${anchor.start}${
+      anchor.end !== anchor.start ? `–${anchor.end}` : ''
+    }`
   }
   const openEditor = (anchor: ReviewAnchor & { id?: string }, text = '') => {
     setEditor(anchor)
