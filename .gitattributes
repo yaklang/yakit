@@ -1,9 +1,16 @@
 # 所有文本文件自动规范化（推荐）
 * text=auto
 
+# .gitattributes 自身也用 LF
+.gitattributes text eol=lf
+
 # 强制特定文件使用 LF
 *.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
 *.ts text eol=lf
+*.mts text eol=lf
+*.cts text eol=lf
 *.jsx text eol=lf
 *.tsx text eol=lf
 *.json text eol=lf

@@ -1,12 +1,8 @@
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import { defineConfig, type Plugin } from 'vite'
-import react from '@vitejs/plugin-react'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { nodePolyfills } from 'vite-plugin-node-polyfills'
-import { yakitUiIconsPurePlugin } from '../../vite-plugins/yakitUiIconsPurePlugin.mjs'
-import { createProcessEnvDefines } from '../../vite-plugins/yakitProcessEnv.mjs'
+import { defineConfig, type Plugin } from 'vite'
+import { createRendererConfig, createThemeCssPlugin } from './vite.shared.mjs'
 
 /**
  * Link 窗口独立配置：与主窗口同一份源码树，但使用 Link 专属 alias、dev server 和独立产物 / chunk 图。
@@ -82,169 +78,57 @@ function linkModuleBoundaryPlugin(): Plugin {
   }
 }
 
-/** public/theme.css 已从版本库移除，dev/build 启动时重新生成；Link 只复制 theme.css 到独立 public 目录 */
-function generateThemeCssPlugin(): Plugin {
-  return {
-    name: 'generate-theme-css',
-    config() {
-      if (process.env.THEME_CSS_PREGENERATED !== '1') {
-        execFileSync(process.execPath, [path.resolve(rootDir, 'scripts/generate-theme-css.cjs')], {
-          stdio: 'inherit',
-          cwd: rootDir,
-        })
-      }
-      fs.mkdirSync(linkPublicDir, { recursive: true })
-      fs.copyFileSync(path.join(rootDir, 'public/theme.css'), path.join(linkPublicDir, 'theme.css'))
-    },
-  }
-}
-
 export default defineConfig(({ mode, command }) => {
   const isServe = command === 'serve'
-  const sourcemap = process.env.YAKIT_SOURCEMAP === 'true'
 
-  return {
-    root: rootDir,
-    // 与主窗口 dev server 分开缓存，避免两个 Vite 进程争用同一 optimizeDeps 目录
-    cacheDir: path.resolve(rootDir, 'node_modules/.vite-link'),
+  return createRendererConfig({
+    rootDir,
+    outDir,
+    mode,
+    command,
     // dev 走 http://127.0.0.1:5173，生产 file:// 必须使用相对路径
     base: isServe ? '/' : './',
     publicDir: linkPublicDir,
-    envPrefix: ['YAKIT_', 'REACT_APP_', 'VITE_'],
-    define: { ...createProcessEnvDefines(mode, rootDir), __YAKIT_LINK_ENTRY__: 'true' },
-    plugins: [
-      generateThemeCssPlugin(),
-      linkModuleBoundaryPlugin(),
-      yakitUiIconsPurePlugin(),
-      react(),
-      nodePolyfills({
-        include: ['buffer', 'process', 'stream', 'util', 'events', 'path', 'crypto', 'timers', 'vm'],
-        globals: {
-          Buffer: true,
-          global: true,
-          process: false,
-        },
-        protocolImports: true,
-      }),
+    // 与主窗口 dev server 分开缓存，避免两个 Vite 进程争用同一 optimizeDeps 目录
+    cacheDir: path.resolve(rootDir, 'node_modules/.vite-link'),
+    define: { __YAKIT_LINK_ENTRY__: 'true' },
+    input: {
+      link: path.resolve(rootDir, 'engine-link.html'),
+    },
+    // 共享主窗模块只允许使用 link preload 具备的窄 facade；link 只保留自己的资源，避免主窗体积进入 pages/link
+    aliasExtra: [
+      {
+        find: '@/services/electronBridge',
+        replacement: path.resolve(rootDir, 'src/engineLinkStartup/utils/bridgeFacade.ts'),
+      },
+      {
+        find: '@/i18n/localeLoader',
+        replacement: path.resolve(rootDir, 'src/engineLinkStartup/i18n/localeLoader.ts'),
+      },
+      {
+        find: '@/i18n/inlineResources',
+        replacement: path.resolve(rootDir, 'src/engineLinkStartup/i18n/inlineResources.ts'),
+      },
+      {
+        find: '@/hook/useResultEmpty/SearchEmpty',
+        replacement: path.resolve(rootDir, 'src/engineLinkStartup/utils/emptyImage.ts'),
+      },
     ],
-    server: {
-      host: true,
-      // 固定 5173：3001 被主进程登录回调 server 占用（app/main/handlers/userInfo.js），不要改回 3001
-      port: 5173,
-      strictPort: true,
-      compress: false,
-      warmup: {
-        clientFiles: [
-          './engine-link.html',
-          './src/engineLinkStartup/main.tsx',
-          './src/engineLinkStartup/bootstrap.tsx',
-        ],
-      },
-    },
-    preview: {
-      host: true,
-      port: 5173,
-      strictPort: true,
-    },
-    optimizeDeps: {
-      // 只列 Link 入口；共享组件依赖由 Vite 沿静态 import 继续 crawl，避免把主窗口页面扫进来。
-      holdUntilCrawlEnd: true,
-      entries: [
-        'engine-link.html',
-        'src/engineLinkStartup/**/*.{ts,tsx}',
-        '!src/**/*.d.ts',
-        '!src/**/__test__/**',
-        '!src/**/__tests__/**',
-      ],
-    },
-    resolve: {
-      dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'ahooks'],
-      alias: [
-        // 共享主窗模块只允许使用 link preload 具备的窄 facade
-        {
-          find: '@/services/electronBridge',
-          replacement: path.resolve(rootDir, 'src/engineLinkStartup/utils/bridgeFacade.ts'),
-        },
-        // link 只保留自己的 locale chunk，避免主窗口全部 locale JSON 进入 pages/link
-        {
-          find: '@/i18n/localeLoader',
-          replacement: path.resolve(rootDir, 'src/engineLinkStartup/i18n/localeLoader.ts'),
-        },
-        {
-          find: '@/i18n/inlineResources',
-          replacement: path.resolve(rootDir, 'src/engineLinkStartup/i18n/inlineResources.ts'),
-        },
-        // link 不需要主窗口的全量空状态图，避免 36 张 PNG 进入 pages/link
-        {
-          find: '@/hook/useResultEmpty/SearchEmpty',
-          replacement: path.resolve(rootDir, 'src/engineLinkStartup/utils/emptyImage.ts'),
-        },
-        { find: '@', replacement: path.resolve(rootDir, 'src') },
-        { find: /^~antd/, replacement: path.resolve(rootDir, 'node_modules/antd') },
-        { find: /^~/, replacement: '' },
-        { find: /^react$/, replacement: path.resolve(rootDir, 'node_modules/react') },
-        { find: /^react-dom$/, replacement: path.resolve(rootDir, 'node_modules/react-dom') },
-        {
-          find: 'react-resize-detector',
-          replacement: path.resolve(rootDir, 'src/utils/shims/reactResizeDetector.tsx'),
-        },
-        { find: 'xterm-for-react', replacement: path.resolve(rootDir, 'src/utils/shims/xtermForReact.tsx') },
-      ],
-    },
-    css: {
-      modules: {
-        localsConvention: 'camelCase',
-        generateScopedName: '[name]_[local]_[hash:base64:5]',
-      },
-      preprocessorOptions: {
-        scss: {
-          api: 'modern-compiler',
-          silenceDeprecations: ['legacy-js-api', 'global-builtin', 'import'],
-        },
-        less: {
-          javascriptEnabled: true,
-          math: 'always',
-        },
-      },
-    },
-    build: {
-      outDir,
-      emptyOutDir: true,
-      target: 'esnext',
-      modulePreload: { polyfill: false },
-      sourcemap,
-      minify: process.env.YAKIT_E2E_BOUNDED_BUILD === '1' ? false : 'oxc',
-      // link 冷启动优先：lazy 页面/编辑器的 CSS 不并入首屏
-      cssCodeSplit: true,
-      cssMinify: 'esbuild',
-      chunkSizeWarningLimit: 2000,
-      rolldownOptions: {
-        input: {
-          link: path.resolve(rootDir, 'engine-link.html'),
-        },
-        output: {
-          codeSplitting: {
-            groups: [
-              {
-                name: 'vite-preload',
-                test: /\0vite\/preload-helper\.js$/,
-                priority: 70,
-              },
-              {
-                name: 'vendor-react',
-                test: /[\\/]node_modules[\\/](react|react-dom|scheduler|@babel[\\/]runtime|rc-[a-z-]+|@rc-component)([\\/]|$)/,
-                priority: 60,
-              },
-            ],
-          },
-        },
-      },
-    },
-    worker: {
-      format: 'es',
-    },
-    json: {
-      stringify: true,
-    },
-  }
+    pluginsBefore: [createThemeCssPlugin(linkPublicDir), linkModuleBoundaryPlugin()],
+    serverPort: 5173,
+    warmupClientFiles: [
+      './engine-link.html',
+      './src/engineLinkStartup/main.tsx',
+      './src/engineLinkStartup/bootstrap.tsx',
+    ],
+    optimizeDepsEntries: [
+      'engine-link.html',
+      'src/engineLinkStartup/**/*.{ts,tsx}',
+      '!src/**/*.d.ts',
+      '!src/**/__test__/**',
+      '!src/**/__tests__/**',
+    ],
+    // link 冷启动优先：lazy 页面/编辑器的 CSS 不并入首屏
+    cssCodeSplit: true,
+  })
 })

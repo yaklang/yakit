@@ -337,7 +337,7 @@ function main() {
   // Link dev 端口 5173 / 登录回调端口 / 窗口 URL 的回归守卫：改动这些入口文件时随之执行
   if (
     changed.some((file) =>
-      /^(app\/main\/index\.js$|app\/main\/handlers\/userInfo\.js$|app\/renderer\/src\/main\/vite\.link\.config\.mts$|scripts\/start-electron\.mjs$|e2e\/)/.test(
+      /^(app\/main\/index\.js$|app\/main\/handlers\/userInfo\.js$|app\/renderer\/src\/main\/vite\.link\.config\.mts$|app\/renderer\/src\/main\/vite\.shared\.mts$|scripts\/start-electron\.mjs$|e2e\/)/.test(
         file,
       ),
     )
