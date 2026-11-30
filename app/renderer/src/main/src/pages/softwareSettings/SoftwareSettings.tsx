@@ -7,8 +7,6 @@ import {
   SoftwareRemoteSvgIcon,
   SolidIrifyFontLogoIcon,
   SolidIrifyMiniLogoIcon,
-  SolidMemfitFontLogoIcon,
-  SolidMemfitMiniLogoIcon,
 } from '@yakit-libs/yakit-ui-icons/oldicon'
 import { Typography } from 'antd'
 import { useMemoizedFn } from 'ahooks'
@@ -41,7 +39,7 @@ const ProjectLogo = (showMini: boolean) => {
   } else if (isEnpriTraceAgent()) {
     return <img style={{ height: '100%' }} src={showMini ? yakitSEMiniProject : yakitSEProject} alt="暂无图片" />
   } else if (isMemfit() || isCommunityMemfit()) {
-    return showMini ? <SolidMemfitMiniLogoIcon className={styles['prject-logo-mini']} /> : <SolidMemfitFontLogoIcon />
+    return null
   } else {
     return <YakitLogoSvgIcon />
   }

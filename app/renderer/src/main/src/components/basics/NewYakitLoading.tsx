@@ -21,7 +21,6 @@ import yakitCE from '@/assets/yakit.jpg'
 import styles from './newYakitLoading.module.scss'
 import classNames from 'classnames'
 import { SolidIrifyMiniLogoIcon } from '@yakit-libs/yakit-ui-icons/oldicon/SolidIrifyMiniLogoIcon'
-import { SolidMemfitMiniLogoIcon } from '@yakit-libs/yakit-ui-icons/oldicon/SolidMemfitMiniLogoIcon'
 import { type TFunction, useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 
 import IRifyPrimaryBg from '../../assets/uiLayout/IRifyPrimaryBg.png'
@@ -140,9 +139,7 @@ export const NewYakitLoading: React.FC<NewYakitLoadingProp> = (props) => {
       if (isCommunityMemfit()) {
         return (
           <div className={styles['yakit-loading-icon-wrapper']}>
-            <div className={styles['white-icon']}>
-              <SolidMemfitMiniLogoIcon />
-            </div>
+            <div className={styles['white-icon']}>{/* <SolidMemfitMiniLogoIcon /> */}</div>
           </div>
         )
       }
@@ -169,9 +166,7 @@ export const NewYakitLoading: React.FC<NewYakitLoadingProp> = (props) => {
       if (isMemfit()) {
         return (
           <div className={styles['yakit-loading-icon-wrapper']}>
-            <div className={styles['white-icon']}>
-              <SolidMemfitMiniLogoIcon />
-            </div>
+            <div className={styles['white-icon']}>{/* <SolidMemfitMiniLogoIcon /> */}</div>
           </div>
         )
       }
