@@ -743,6 +743,12 @@
     "refreshCodeBlockData": "Refresh Code Block Data",
     "paramsGenerating": "Generating parameters...",
     "executing": "Executing...",
+    "bashGuard": {
+      "warn": "Security warning",
+      "deny": "Security denied",
+      "ask": "Security confirmation",
+      "rule": "Matched rule"
+    },
     "browserHTTP": {
       "request": "Request",
       "response": "Response",

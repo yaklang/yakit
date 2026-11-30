@@ -205,6 +205,63 @@
     }
   }
 }
+.bash-guard-security {
+  margin: 8px 10px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--Colors-Use-Warning-Border);
+  border-radius: 6px;
+  background: var(--Colors-Use-Warning-Bg);
+  font-family: 'Menlo', 'Monaco', 'Consolas', monospace;
+  font-size: 12px;
+  line-height: 18px;
+
+  &-head {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &-action {
+    flex-shrink: 0;
+    font-weight: 600;
+    color: var(--Colors-Use-Warning-Primary);
+  }
+
+  &-rule {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--Colors-Use-Neutral-Text-2-Primary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &-desc {
+    margin-top: 4px;
+    color: var(--Colors-Use-Neutral-Text-3-Secondary);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  &-deny {
+    border-color: var(--Colors-Use-Error-Border);
+    background: var(--Colors-Use-Error-Bg);
+
+    .bash-guard-security-action {
+      color: var(--Colors-Use-Error-Primary);
+    }
+  }
+
+  &-ask {
+    border-color: var(--Colors-Use-Blue-Border);
+    background: var(--Colors-Use-Blue-Bg);
+
+    .bash-guard-security-action {
+      color: var(--Colors-Use-Blue-Primary);
+    }
+  }
+}
+
 .tool-invoker-card-reason {
   min-width: 0;
   max-width: 100%;

@@ -743,6 +743,12 @@
     "refreshCodeBlockData": "重新整理程式碼塊資料",
     "paramsGenerating": "參數生成中...",
     "executing": "執行中...",
+    "bashGuard": {
+      "warn": "安全警告",
+      "deny": "安全拒絕",
+      "ask": "安全確認",
+      "rule": "命中規則"
+    },
     "browserHTTP": {
       "request": "請求",
       "response": "響應",

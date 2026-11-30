@@ -743,6 +743,12 @@
     "refreshCodeBlockData": "刷新代码块数据",
     "paramsGenerating": "参数生成中...",
     "executing": "执行中...",
+    "bashGuard": {
+      "warn": "安全警告",
+      "deny": "安全拒绝",
+      "ask": "安全确认",
+      "rule": "命中规则"
+    },
     "browserHTTP": {
       "request": "请求",
       "response": "响应",

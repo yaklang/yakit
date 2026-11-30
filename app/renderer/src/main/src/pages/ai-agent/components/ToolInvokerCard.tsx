@@ -9,6 +9,7 @@ import {
   AIChatQSDataTypeEnum,
   type AIToolResult,
   type AIYakExecFileRecord,
+  type BashGuardSecurity,
   type ChatToolResult,
 } from '@/pages/ai-re-act/hooks/aiRender'
 import FileList from './FileList'
@@ -69,6 +70,15 @@ interface PreWrapperProps {
 interface ToolStatusCardProps {
   status: AIToolResult['tool']['status'] | 'purple' | 'neutral'
   children?: ReactNode
+}
+
+const getBashGuardSecurity = (executionResult: unknown): BashGuardSecurity | undefined => {
+  const result = (executionResult as { result?: { security?: BashGuardSecurity } } | undefined)?.result
+  const security = result?.security
+  if (!security || (security.action !== 'warn' && security.action !== 'deny' && security.action !== 'ask')) {
+    return undefined
+  }
+  return security
 }
 interface ToolStdoutCardProps extends ToolInvokerCardProps {}
 interface ToolResultCardProps extends ToolInvokerCardProps {}
@@ -423,6 +433,10 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
     return data?.tool?.status
   }, [data?.tool?.status])
 
+  const security = useCreation(() => {
+    return getBashGuardSecurity(data?.tool?.executionResult)
+  }, [data?.tool?.executionResult, renderNum])
+
   const params = useCreation(() => {
     return data?.callToolId
   }, [data?.callToolId])
@@ -616,12 +630,38 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
         <ToolStatusCard status={'neutral'}>
           <YakitSpin spinning={loading}>
             <ToolParamsLine params={data?.tool?.reviewParams} />
+            {security && <BashGuardSecurityNotice security={security} />}
             <ToolTerminalOutput content={summary ? `${summary}\n${outputText}` : outputText} autoScrollBottom />
           </YakitSpin>
         </ToolStatusCard>
       )}
       {expand && !!fileList?.length && <FileList fileList={fileList} />}
     </ChatCard>
+  )
+})
+
+const BashGuardSecurityNotice: FC<{ security: BashGuardSecurity }> = memo(({ security }) => {
+  const { t } = useI18nNamespaces(['aiAgent'])
+  const actionLabel =
+    security.action === 'deny'
+      ? t('ToolInvokerCard.bashGuard.deny')
+      : security.action === 'warn'
+        ? t('ToolInvokerCard.bashGuard.warn')
+        : t('ToolInvokerCard.bashGuard.ask')
+  const ruleLabel = security.title || security.rule
+
+  return (
+    <div className={classNames(styles['bash-guard-security'], styles[`bash-guard-security-${security.action}`])}>
+      <div className={styles['bash-guard-security-head']}>
+        <span className={styles['bash-guard-security-action']}>{actionLabel}</span>
+        {ruleLabel ? (
+          <span className={styles['bash-guard-security-rule']} title={ruleLabel}>
+            {t('ToolInvokerCard.bashGuard.rule')}: {ruleLabel}
+          </span>
+        ) : null}
+      </div>
+      {security.description ? <div className={styles['bash-guard-security-desc']}>{security.description}</div> : null}
+    </div>
   )
 })
 
