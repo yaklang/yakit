@@ -225,6 +225,8 @@ const getSuffix = () => {
   let system_mode = ''
   // 开发环境是不添加-legacy
   if (electronIsDev) return ''
+  // macOS 12 兼容包是 Electron 22，标记文件读不到时更新仍下载 -legacy 安装包
+  if (process.platform === 'darwin' && String(process.versions?.electron || '').startsWith('22.')) return '-legacy'
   try {
     system_mode = fs.readFileSync(loadExtraFilePath(path.join('bins', 'yakit-system-mode.txt'))).toString('utf8')
   } catch (error) {
