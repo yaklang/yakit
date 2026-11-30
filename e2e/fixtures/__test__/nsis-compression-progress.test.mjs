@@ -15,12 +15,15 @@ it('streams NSIS percentages in a terminal and only finishes the bar on success'
   const tty = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY')
   try {
     // Node runs this stand-in for the 7-Zip "a" command so the test works on every host.
-    await writeFile(path.join(dir, 'a'), `
+    await writeFile(
+      path.join(dir, 'a'),
+      `
       const args = process.argv.slice(2)
       if (args.includes('-bd') || !args.includes('-bsp1') || !args.includes('-bso0')) process.exit(2)
       process.stdout.write('  27%\\r    \\r')
       process.exitCode = args.includes('--fail') ? 1 : 0
-    `)
+    `,
+    )
     const install = require(hookPath)
     Object.defineProperty(process.stdout, 'isTTY', { configurable: true, value: false })
     install({ targetPresentableName: 'nsis' })
