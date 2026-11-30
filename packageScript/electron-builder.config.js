@@ -149,6 +149,9 @@ const configOption = {
   },
   files: [
     '**/*',
+    '!.mimosa{,/**/*}',
+    '!.omx{,/**/*}',
+    '!.history{,/**/*}',
     '!app/main/**/*',
     'dist/electron/**/*',
     '!dist/.electron-*/**/*',
@@ -239,6 +242,7 @@ const configOption = {
     differentialPackage: false,
   },
   beforePack: 'packageScript/buildHook/before-pack.js',
+  artifactBuildStarted: 'packageScript/buildHook/nsis-compression-progress.js',
   // 静态 AppImage runtime，无需目标系统安装 libfuse2（Kali / Ubuntu 24.04+ 等）
   toolsets: {
     appimage: '1.0.3',
