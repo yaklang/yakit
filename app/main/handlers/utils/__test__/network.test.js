@@ -125,6 +125,13 @@ describe('engine artifact urls', () => {
     expect(url).toBe(`https://oss-qn.yaklang.com/yak/v1.2.3/Yakit-v1.2.3-darwin-legacy-${arch}.dmg`)
   })
 
+  it('keeps the normal macOS installer off the legacy suffix', async () => {
+    flags.axiosGet = () => Promise.resolve({ status: 200, data: 'ok' })
+    const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+    const url = await withPlatform('darwin', '44.11.3', () => loadNetwork().getDownloadUrl('v1.2.3', 'YakitCE'))
+    expect(url).toBe(`https://oss-qn.yaklang.com/yak/v1.2.3/Yakit-v1.2.3-darwin-${arch}.dmg`)
+  })
+
   it('keeps dev downloads off the legacy artifact', async () => {
     writeLegacy()
     flags.dev = true
