@@ -83,31 +83,6 @@ export const apiFetchMessageClear: (data: MessageQueryReadProps) => Promise<bool
   })
 }
 
-/** 获取需要通知的所有任务（未读的） */
-export const apiFetchQueryAllTask: () => Promise<API.MessageLogResponse> = () => {
-  return new Promise((resolve, reject) => {
-    NetWorkApi<MessageQueryProps, API.MessageLogResponse>({
-      method: 'get',
-      url: 'message/log',
-      params: {
-        page: 1,
-        limit: -1,
-      },
-      data: {
-        isRead: 'false',
-        logType: 'task',
-      },
-    })
-      .then((res) => {
-        resolve(res)
-      })
-      .catch((err) => {
-        reject(err)
-      })
-      .finally(() => {})
-  })
-}
-
 export type WebMessageSyncType = 'flow' | 'risk'
 
 export interface FromOnlineProgress {
@@ -185,8 +160,13 @@ const mapWebInfoToMessageLog = (item: API.WebInfoDetail): API.MessageLogDetail =
     upPluginLogId: 0,
     isRead: !!item.isRead,
     hash: item.hash || '',
-    description: item.webInfoType || '',
-    status: 0,
+    description: item.content || '',
+    status: item.status ?? 0,
+    notepadHash: item.notepadHash,
+    notepadTitle: item.notepadTitle,
+    mentionId: item.mentionId,
+    taskName: item.taskName,
+    subTaskId: item.subTaskId,
   }
 }
 
@@ -221,6 +201,11 @@ export const apiFetchQueryWebMessage: (
         reject(err)
       })
   })
+}
+
+/** 获取需要通知的所有系统任务（未读的） */
+export const apiFetchQueryAllTask: () => Promise<API.MessageLogResponse> = () => {
+  return apiFetchQueryWebMessage({ page: 1, limit: -1 }, { isRead: 'false', logType: 'task' })
 }
 
 /** Web 端通知已读 → POST /web/info */

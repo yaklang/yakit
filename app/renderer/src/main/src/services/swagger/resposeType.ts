@@ -82,6 +82,31 @@ export declare namespace API {
     webInfoType?: string
     isRead?: boolean
     hash?: string
+    /**
+     * 协作文档ID
+     */
+    notepadHash?: string
+    content?: string
+    /**
+     * 任务状态 1开始 2结束 3取消
+     */
+    status?: number
+    /**
+     * 定位艾特位置
+     */
+    mentionId?: string
+    /**
+     * 任务名称
+     */
+    taskName?: string
+    /**
+     * 子任务ID
+     */
+    subTaskId?: string
+    /**
+     * 协作文档标题
+     */
+    notepadTitle?: string
   }
   export interface UserOrdinaryResponse {
     data: UserList[]
@@ -129,6 +154,10 @@ export declare namespace API {
      * 用户更新时间
      */
     updatedAt?: number
+    /**
+     * 模块权限点(非内置角色), 格式 module:action, 如 httpflow:view
+     */
+    modulePermissions?: string[]
   }
   export interface UrmUserListResponse extends Paging {
     data: UrmUserList[]
@@ -177,6 +206,10 @@ export declare namespace API {
      * other_file 其他文件 yak_data 安装包
      */
     fileType?: string
+    /**
+     * 文件分类
+     */
+    fileCategory?: string
   }
   export interface UploadDataResponse extends Paging {
     data: UploadDataList[]
@@ -560,6 +593,32 @@ export declare namespace API {
     isOpen: boolean
     content: string
   }
+  export interface StatisticsRequest {
+    /**
+     * 汇总粒度 day/week/month/year，也接受 天/周/月/年
+     */
+    showType?: string
+    /**
+     * 起始时间，unix 秒。不传则不限制起始时间
+     */
+    startTime?: number
+    /**
+     * 结束时间，unix 秒。不传则不限制结束时间
+     */
+    endTime?: number
+    /**
+     * 项目名称，模糊匹配
+     */
+    projectName?: string
+    /**
+     * 上传人姓名，模糊匹配
+     */
+    userName?: string
+    /**
+     * 上传人角色 id，不传则不限制角色
+     */
+    roleId?: number
+  }
   export interface SSARiskWhereRequest extends Pagination, SSARiskWhere {}
   export interface SSARiskWhere {
     id?: number[]
@@ -624,6 +683,26 @@ export declare namespace API {
     limit_num?: number
     token?: string
   }
+  export interface SeverityCount {
+    /**
+     * 危险等级
+     */
+    severity: string
+    /**
+     * 该危险等级条数
+     */
+    total: number
+  }
+  export interface SetYakDataCategoryRequest {
+    /**
+     * YakData 文件 id，来自 upload/yak/data 列表
+     */
+    id: number
+    /**
+     * 文件分类，按传入原样保存，空字符串表示清空
+     */
+    fileCategory?: string
+  }
   export interface RoleListResponse extends Paging {
     data: RoleList[]
   }
@@ -633,17 +712,46 @@ export declare namespace API {
     createdAt: number
     checkPlugin: boolean
     builtIn?: boolean
+    /**
+     * 模块权限点, 格式 module:action, 如 httpflow:view
+     */
+    modulePermissions?: string[]
+    /**
+     * 模块权限项数量
+     */
+    modulePermissionCount?: number
+  }
+  export interface RiskUserStatisticsResponse extends Paging {
+    data: RiskUserStatisticsItem[]
+  }
+  export interface RiskUserStatisticsItem {
+    /**
+     * 上传用户姓名
+     */
+    userName: string
+    /**
+     * 漏洞总条数
+     */
+    total: number
+    /**
+     * tags 为已修复的条数
+     */
+    fixedCount: number
+    /**
+     * 按 severity 转换后的危险等级统计
+     */
+    severities?: SeverityCount[]
   }
   export interface RiskUploadResponse extends Paging {
     data: RiskLists[]
   }
-  export interface RiskUpdateTagsRequest extends GetRiskWhere {
+  export interface RiskUpdateTagsRequest extends Pagination, GetRiskWhere {
     /**
      * 处置状态标签
      */
     setTags?: string[]
     /**
-     * 验证人 uid
+     * 验证人 uid，只能填写一个
      */
     verifierUid?: string
     /**
@@ -654,6 +762,10 @@ export declare namespace API {
      * 修复建议
      */
     fixSuggestion?: string
+    /**
+     * 处置原因
+     */
+    tagReason?: string
     /**
      * 风险类型描述
      */
@@ -667,9 +779,9 @@ export declare namespace API {
      */
     severityScore?: number
     /**
-     * 处置原因
+     * 项目名称。非空时更新 project_name，空则不修改
      */
-    tagReason?: string
+    setProjectName?: string
   }
   export interface RiskTypes {
     risk_type: string
@@ -678,6 +790,195 @@ export declare namespace API {
   export interface RiskTypeResponse {
     data: RiskTypes[]
   }
+  export interface RiskTestReportViewResponse {
+    reportId?: string
+    title?: string
+    projectName?: string
+    startTime?: number
+    endTime?: number
+    createdBy?: string
+    userUid?: string
+    createdAt?: number
+    /**
+     * 测试总结
+     */
+    summary?: string
+    critical?: number
+    high?: number
+    medium?: number
+    low?: number
+    info?: number
+    total?: number
+    testers?: string[]
+    /**
+     * 保存时是否脱敏
+     */
+    desensitize?: boolean
+    /**
+     * 保存时的处置日志范围。空表示不追加，latest 为最新一条，all 为全部
+     */
+    withDisposalLog?: string
+  }
+  export interface RiskTestReportResponse {
+    reportId?: string
+    title?: string
+    projectName?: string
+    startTime?: number
+    endTime?: number
+    /**
+     * 当前登录人用户名
+     */
+    createdBy?: string
+    /**
+     * 当前登录人 uid
+     */
+    userUid?: string
+    createdAt?: number
+    /**
+     * 保存时是否脱敏
+     */
+    desensitize?: boolean
+    /**
+     * 保存时的处置日志范围。空表示不追加，latest 为最新一条，all 为全部
+     */
+    withDisposalLog?: string
+  }
+  export interface RiskTestReportRequest {
+    /**
+     * 所属项目，为空表示全部项目
+     */
+    projectName?: string
+    /**
+     * 报告开始时间，Unix 秒
+     */
+    startTime: number
+    /**
+     * 报告结束时间，Unix 秒
+     */
+    endTime: number
+    /**
+     * 不传默认不脱敏
+     */
+    desensitize?: boolean
+    /**
+     * 不传默认不追加处置日志。latest 追加最新一条，all 按时间顺序追加全部
+     */
+    withDisposalLog?: string
+  }
+  export interface RiskTestReportLogsResponse extends Paging {
+    /**
+     * 保存报告时的脱敏条件。日志 content 保持原样，由前端决定是否展示图片和附件
+     */
+    desensitize?: boolean
+    data: RiskTestReportLogContent[]
+  }
+  export interface RiskTestReportLogsRequest extends Pagination {
+    /**
+     * 已保存的漏洞报告 ID
+     */
+    reportId: string
+    /**
+     * 漏洞 hash
+     */
+    hash: string
+  }
+  export interface RiskTestReportLogContent {
+    /**
+     * comment 或 operation_log
+     */
+    recordType?: string
+    /**
+     * 日志原始内容，不拆分、不脱敏
+     */
+    content?: string
+    /**
+     * 日志操作时间
+     */
+    createdAt?: number
+    /**
+     * 操作人，查不到返回 uid
+     */
+    operator?: string
+  }
+  export interface RiskTestReportLog {
+    /**
+     * comment 或 operation_log
+     */
+    recordType?: string
+    /**
+     * 日志原始内容，不拆分、不脱敏
+     */
+    content?: string
+    /**
+     * 日志操作时间
+     */
+    createdAt?: number
+    /**
+     * 操作人 查不到返回 uid
+     */
+    operator?: string
+    /**
+     * 保存报告时的脱敏条件，由前端决定是否展示图片和附件
+     */
+    desensitize?: boolean
+  }
+  export interface RiskTestReportItemsResponse extends Paging {
+    data: RiskTestReportItem[]
+  }
+  export interface RiskTestReportItemsRequest extends Pagination {
+    /**
+     * 已保存的漏洞报告 ID
+     */
+    reportId: string
+  }
+  export interface RiskTestReportItem {
+    /**
+     * 序号
+     */
+    index?: string
+    /**
+     * 漏洞编号
+     */
+    code?: string
+    /**
+     * 测试人员
+     */
+    tester?: string
+    /**
+     * 漏洞名称
+     */
+    name?: string
+    /**
+     * 漏洞类型
+     */
+    type?: string
+    /**
+     * 风险等级
+     */
+    level?: string
+    /**
+     * 漏洞详情
+     */
+    detail?: string
+    /**
+     * 漏洞描述
+     */
+    description?: string
+    /**
+     * 漏洞 hash，用于继续分页查询日志
+     */
+    hash?: string
+    /**
+     * 处置日志，按时间倒序。不追加时为空；latest 为最新一条；all 为最新两条。content 为原始内容，是否展示图片和附件由 desensitize 决定
+     */
+    disposals?: RiskTestReportLog[]
+  }
+  export interface RiskTestReportDownloadRequest {
+    /**
+     * 已保存的漏洞报告 ID
+     */
+    reportId: string
+  }
   export interface RiskTagsResponse {
     data: RiskTags[]
   }
@@ -685,8 +986,24 @@ export declare namespace API {
     name: string
     total: number
   }
+  export interface RiskStatisticsResponse {
+    data: RiskStatisticsPoint[]
+  }
+  export interface RiskStatisticsPoint {
+    /**
+     * 纵坐标，该时间桶内的风险条数
+     */
+    count: number
+    /**
+     * 横坐标。day=YYYY-MM-DD，week=YYYY-WW(ISO周)，month=YYYY-MM，year=YYYY
+     */
+    searchTime: string
+  }
   export interface RiskRequest {
     projectName: string
+    /**
+     * 单条JSON，或JSON 数组
+     */
     content: string
     /**
      * 外部项目模块
@@ -696,6 +1013,27 @@ export declare namespace API {
      * 外部 项目编号
      */
     externalProjectCode?: string
+  }
+  export interface RiskProjectStatisticsResponse extends Paging {
+    data: RiskProjectStatisticsItem[]
+  }
+  export interface RiskProjectStatisticsItem {
+    /**
+     * 项目名称
+     */
+    projectName: string
+    /**
+     * 漏洞总条数
+     */
+    total: number
+    /**
+     * tags 为已修复的条数
+     */
+    fixedCount: number
+    /**
+     * 按 severity 转换后的危险等级统计
+     */
+    severities?: SeverityCount[]
   }
   export interface RiskLists extends GormBaseModel, RiskList {}
   export interface RiskList {
@@ -753,15 +1091,15 @@ export declare namespace API {
      */
     fixSuggestion?: string
     /**
-     * 等级评分（小数）
-     */
-    severityScore?: number
-    /**
      * 处置原因
      */
     tagReason?: string
     /**
-     * 测试人员列表 (uid+姓名)
+     * 等级评分（小数）
+     */
+    severityScore: number
+    /**
+     * 测试人员列表（uid+姓名）
      */
     testers?: RiskListTesters[]
   }
@@ -835,17 +1173,11 @@ export declare namespace API {
   export interface RiskAssociationListRequest {
     riskHash: string
   }
-  export interface RiskAssignTestersRequest extends GetRiskWhere {
+  export interface RiskAssignTestersRequest extends Pagination, GetRiskWhere {
     /**
      * 测试人员 uid 列表（全量覆盖） 逗号分割
      */
     testerUids?: string
-  }
-  export interface RedeemCodeRequest {
-    /**
-     * 兑换码
-     */
-    code: string
   }
   export interface RenamePayloadRequest {
     /**
@@ -903,6 +1235,12 @@ export declare namespace API {
     status: boolean
     user_name: string
     head_img: string
+  }
+  export interface RedeemCodeRequest {
+    /**
+     * 兑换码
+     */
+    code: string
   }
   export interface QueryPluginsWhereListRequest extends PluginsWhere, QueryPluginsWhereList, Pagination {}
   export interface QueryPluginsWhereList {
@@ -1415,6 +1753,10 @@ export declare namespace API {
      * 支付成功时间戳（秒），未支付为 0
      */
     payTime?: number
+    /**
+     * 下单用户 UID。yakcool 用同步凭证回查后，按这个用户写入订单台账
+     */
+    userUid?: string
   }
   export interface PayloadWhere {
     group?: string
@@ -1534,6 +1876,10 @@ export declare namespace API {
     pluginType?: string
     pluginIds?: string
     plugin?: PluginTypeList[]
+    /**
+     * 模块权限点, 格式 module:action, 如 httpflow:view
+     */
+    modulePermissions?: string[]
   }
   export interface NewOperation {
     type: string
@@ -1752,8 +2098,37 @@ export declare namespace API {
      * 处置状态
      */
     status?: string
+    beforeCreatedAt?: number
+    afterCreatedAt?: number
+    testerName?: string
+    port?: string
   }
-  export interface HTTPFlowUpdateTagsRequest extends HTTPFlowWhere {
+  export interface HTTPFlowUserStatisticsResponse extends Paging {
+    data: HTTPFlowUserStatisticsItem[]
+  }
+  export interface HTTPFlowUserStatisticsItem {
+    /**
+     * 上传用户姓名
+     */
+    userName: string
+    /**
+     * 总条数
+     */
+    total: number
+    /**
+     * 问题类型或严重程度不为空的条数
+     */
+    issueCount: number
+    /**
+     * 处置状态为已修复的条数
+     */
+    fixedCount: number
+    /**
+     * 按 Severity 统计各危险等级条数
+     */
+    severities?: SeverityCount[]
+  }
+  export interface HTTPFlowUpdateTagsRequest extends Pagination, HTTPFlowWhere {
     deleteAll?: boolean
     hash?: string
     /**
@@ -1769,6 +2144,146 @@ export declare namespace API {
      */
     setStatus?: string
     statusReason?: string
+    /**
+     * 项目名称。非空时更新 project_name，空则不修改
+     */
+    setProjectName?: string
+  }
+  export interface HTTPFlowTestTypeMatch {
+    /**
+     * 客户端非颜色流量标签，去除首尾空白；保留完整原文，不重命名或合并
+     */
+    tag?: string
+    typeName?: string
+    matched?: boolean
+    hitCount?: number
+    evidence?: string[]
+  }
+  export interface HTTPFlowTestReportUser {
+    /**
+     * 稳定的人员标识；历史快照可能缺省
+     */
+    userUid?: string
+    /**
+     * 带有至少一个非空且非颜色的流量标签的请求数，同请求多个标签只计一次
+     */
+    taggedRequests?: number
+    userName?: string
+    department?: string
+    totalRequests?: number
+    pathCount?: number
+    hostCount?: number
+    paramTotal?: number
+    activeDays?: number
+    firstRequestAt?: number
+    lastRequestAt?: number
+    sourceTypeStats?: HTTPFlowTestReportNameCount[]
+    testTypes?: HTTPFlowTestTypeMatch[]
+    topPaths?: HTTPFlowTestReportPath[]
+    /**
+     * 按北京时间逐日统计；旧快照缺省，不等同于零请求
+     */
+    dailyStats?: HTTPFlowTestReportDay[]
+    aiSummary?: string
+    /**
+     * AI 总结状态：disabled、unavailable、completed、failed、timeout；旧报告缺省
+     */
+    aiSummaryStatus?: string
+    ruleSummary?: string
+  }
+  export interface HTTPFlowTestReportResponse {
+    /**
+     * client_tags 表示读取客户端所有非空且非颜色的流量标签，按完整字符串独立去重计数；标签不证明实际测试动作或漏洞
+     */
+    classificationSource?: string
+    /**
+     * 报告 JSON Schema 版本, 当前为 1
+     */
+    schemaVersion: number
+    reportId: string
+    title?: string
+    createdBy?: string
+    createdAt?: number
+    projectName?: string
+    startTime?: number
+    endTime?: number
+    totalRequests?: number
+    userCount?: number
+    pathCount?: number
+    hostCount?: number
+    aiAvailable?: boolean
+    users?: HTTPFlowTestReportUser[]
+    paths?: HTTPFlowTestReportPath[]
+  }
+  export interface HTTPFlowTestReportRequest {
+    /**
+     * 所属项目(企业版为客户被测系统)
+     */
+    projectName?: string
+    afterTime?: number
+    beforeTime?: number
+    enableAI?: boolean
+    userNames?: string[]
+    /**
+     * 自定义报告标题(留空自动生成)
+     */
+    title?: string
+  }
+  export interface HTTPFlowTestReportPath {
+    /**
+     * 接口参与人员的稳定标识，与 users 显示名称分开
+     */
+    userUids?: string[]
+    /**
+     * 按 userUid 保存该人员在此接口上的全部非空且非颜色的流量标签
+     */
+    userTestTagsByUid?: { [key: string]: string[] }
+    /**
+     * 旧快照按显示名称保存的标签；新报告使用 userTestTagsByUid
+     */
+    userTestTags?: { [key: string]: string[] }
+    /**
+     * 该接口流量上全部非空且非颜色标签的去重集合
+     */
+    testTags?: string[]
+    method?: string
+    path?: string
+    sampleURL?: string
+    sampleHost?: string
+    count?: number
+    userCount?: number
+    users?: string[]
+    paramTotal?: number
+  }
+  export interface HTTPFlowTestReportNameCount {
+    name?: string
+    count?: number
+  }
+  export interface HTTPFlowTestReportDay {
+    /**
+     * 带有至少一个非空且非颜色的流量标签的请求数，同请求多个标签只计一次
+     */
+    taggedRequests?: number
+    date?: string
+    totalRequests?: number
+    pathCount?: number
+    paramTotal?: number
+    sourceTypeStats?: HTTPFlowTestReportNameCount[]
+    testTypes?: HTTPFlowTestTypeMatch[]
+    topPaths?: HTTPFlowTestReportPath[]
+  }
+  export interface HTTPFlowStatisticsResponse {
+    data: HTTPFlowStatisticsPoint[]
+  }
+  export interface HTTPFlowStatisticsPoint {
+    /**
+     * 纵坐标，该时间桶内的流量条数
+     */
+    count: number
+    /**
+     * 横坐标。day=YYYY-MM-DD，week=YYYY-WW(ISO周)，month=YYYY-MM，year=YYYY
+     */
+    searchTime: string
   }
   export interface HTTPFlowRequest {
     projectName: string
@@ -1782,6 +2297,67 @@ export declare namespace API {
      * 外部 项目编号
      */
     externalProjectCode?: string
+  }
+  export interface HTTPFlowReportMetaResponse {
+    projects?: string[]
+    users?: string[]
+    testTypes?: string[]
+    reportProjects?: string[]
+    reportCreators?: string[]
+  }
+  export interface HTTPFlowReportListResponse extends Paging {
+    data: HTTPFlowReportList[]
+  }
+  export interface HTTPFlowReportList {
+    id?: number
+    reportId?: string
+    title?: string
+    projectName?: string
+    startTime?: number
+    endTime?: number
+    createdBy?: string
+    totalRequests?: number
+    userCount?: number
+    pathCount?: number
+    hostCount?: number
+    aiEnabled?: boolean
+    createdAt?: number
+    reportType?: string
+  }
+  export interface HTTPFlowReportExportRequest {
+    reportId: string
+    /**
+     * json / html, 默认 json
+     */
+    exportType?: string
+  }
+  export interface HTTPFlowReportDeleteRequest {
+    ids?: number[]
+  }
+  export interface HTTPFlowProjectStatisticsResponse extends Paging {
+    data: HTTPFlowProjectStatisticsItem[]
+  }
+  export interface HTTPFlowProjectStatisticsItem {
+    /**
+     * 项目名称
+     */
+    projectName: string
+    /**
+     * 总条数
+     */
+    total: number
+    /**
+     * 问题类型或严重程度不为空的条数
+     */
+    issueCount: number
+    /**
+     * 处置状态为已修复的条数
+     */
+    fixedCount: number
+    /**
+     * 按 Severity 统计各危险等级条数
+     */
+    severities?: SeverityCount[]
   }
   export interface HTTPFlowListWhere extends Pagination, HTTPFlowWhere {}
   export interface HTTPFlowListResponse extends Paging {
@@ -1872,7 +2448,7 @@ export declare namespace API {
     status?: string
     statusReason?: string
     /**
-     * 测试人员列表 (uid+姓名)
+     * 测试人员列表（uid+姓名）
      */
     testers?: HTTPFlowDetailTesters[]
   }
@@ -1892,7 +2468,7 @@ export declare namespace API {
     id: number
     data: string
   }
-  export interface HTTPFlowAssignTestersRequest extends HTTPFlowWhere {
+  export interface HTTPFlowAssignTestersRequest extends Pagination, HTTPFlowWhere {
     /**
      * 受影响的 httpflow hash，逗号分隔（批量）
      */
@@ -1982,6 +2558,11 @@ export declare namespace API {
     beforeCreatedAt?: number
     afterCreatedAt?: number
     includeId?: number[]
+    testerName?: string
+    /**
+     * 为 true 时在当前筛选结果中按上传账号(user_uid)、所属项目(project_name)、difftitle、完整 URL(url) 去重。difftitle 在 title_verbose 不为空时取 title_verbose，否则取 title。每组只保留 created_at 最新的一条；默认 false。查询、删除、导出、修改标签、指派测试人员共用该条件
+     */
+    deduplicate?: boolean
   }
   export interface GetRiskRequest extends Pagination, GetRiskWhere {}
   export interface GetNotepadResponse extends Paging {
@@ -2073,6 +2654,7 @@ export declare namespace API {
   }
   export interface Fields {
     data: FieldName[]
+    count?: number
   }
   export interface FieldName {
     name?: string
@@ -2094,6 +2676,21 @@ export declare namespace API {
      * 导出多少条
      */
     end?: number
+  }
+  export interface ExportRiskWordWhere extends GetRiskRequest {
+    start?: number
+    /**
+     * 导出多少条，区间规则与 /export/risk 相同
+     */
+    end?: number
+    /**
+     * 不传默认不追加处置日志。latest 追加最新一条，all 按时间顺序追加全部
+     */
+    withDisposalLog?: string
+    /**
+     * 不传默认不脱敏
+     */
+    desensitize?: boolean
   }
   export interface ExportRiskWhere extends GetRiskRequest {
     fieldName: string[]
