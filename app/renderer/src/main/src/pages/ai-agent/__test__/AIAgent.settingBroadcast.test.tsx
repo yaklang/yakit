@@ -32,7 +32,6 @@ const ipc = vi.hoisted(() => ({
   updatePagesDataCacheById: vi.fn(),
   pages: new Map(),
   sessions: new Map(),
-  showHistory: false,
   prepareWelcomeStore: false,
   chatMounted: vi.fn(),
   chatUnmounted: vi.fn(),
@@ -65,11 +64,6 @@ vi.mock('../browserInstances/browserInstanceStore', () => ({
     error: '',
   }),
 }))
-
-vi.mock('../AIAgentSideList', async () => {
-  const { default: HistoryChat } = await import('../historyChat/HistoryChat')
-  return { AIAgentSideList: () => (ipc.showHistory ? <HistoryChat aiSource={['ai']} embedded /> : null) }
-})
 
 vi.mock('../historyChat/HistoryChatList/hook/useSessionList', () => ({
   default: () => [{ sessions: [] }, { setSessions: vi.fn() }],
@@ -299,7 +293,6 @@ const deferred = <T,>() => {
 describe('AIAgent 配置广播', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    ipc.showHistory = false
     ipc.prepareWelcomeStore = false
     ipc.renderRealChat = false
     ipc.pages.clear()
@@ -834,7 +827,6 @@ describe('AIAgent 配置广播', () => {
   })
 
   it.each([false, true])('真实历史事件通过 AIAgent 合并同批参数并保留请求前端单位值，反向顺序：%s', async (reverse) => {
-    ipc.showHistory = true
     const session = {
       SessionID: 'history',
       Title: 'original',

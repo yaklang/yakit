@@ -4,6 +4,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
 import { AIAgent } from '../AIAgent'
+import MemfitWorkspace from '../../MemfitWorkspace/MemfitWorkspace'
+import { RemoteAIAgentGV } from '@/enums/aiAgent'
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key, i18nRefresh: 0 }),
@@ -160,8 +162,9 @@ const notifyWidth = (width: number) => {
   })
 }
 
-describe('AIAgent 侧栏拖拽宽度', () => {
+describe('MemfitWorkspace 侧栏拖拽宽度', () => {
   beforeEach(() => {
+    vi.useFakeTimers()
     getRemoteValueMock.mockReset()
     setRemoteValueMock.mockReset()
     getRemoteValueMock.mockResolvedValue('')
@@ -186,16 +189,96 @@ describe('AIAgent 侧栏拖拽宽度', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('AIAgent 直接展示聊天内容，无独立侧栏分栏', async () => {
+    await act(async () => {
+      render(<AIAgent pageId="test" />)
+    })
+    expect(screen.getByText('chat')).toBeInTheDocument()
+    expect(screen.queryByLabelText('first-ratio')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('side-show')).not.toBeInTheDocument()
+  })
+  it.each([
+    ['', true],
+    ['true', true],
+    ['false', false],
+  ])('展开状态缓存为 %s 时恢复为 %s', async (cached, expected) => {
+    getRemoteValueMock.mockResolvedValue(cached)
+    await act(async () => {
+      render(
+        <MemfitWorkspace>
+          <div>chat</div>
+        </MemfitWorkspace>,
+      )
+    })
+    expect(getRemoteValueMock).toHaveBeenCalledWith(RemoteAIAgentGV.AIAgentSideShowStatus)
+    expect(getRemoteValueMock).not.toHaveBeenCalledWith(RemoteAIAgentGV.AIAgentSideShowMode)
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(expected))
+    expect(setRemoteValueMock).not.toHaveBeenCalled()
+  })
+
+  it('读取状态期间保持默认展开，恢复缓存前不覆盖已有值', async () => {
+    let resolveCache!: (value: string) => void
+    getRemoteValueMock.mockReturnValue(
+      new Promise((resolve) => {
+        resolveCache = resolve
+      }),
+    )
+    render(
+      <MemfitWorkspace>
+        <div>chat</div>
+      </MemfitWorkspace>,
+    )
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
+    expect(setRemoteValueMock).not.toHaveBeenCalled()
+    await act(async () => resolveCache('false'))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
+    expect(setRemoteValueMock).not.toHaveBeenCalled()
+  })
+
+  it('缓存读取期间手动收起后保留用户选择并保存', async () => {
+    let resolveCache!: (value: string) => void
+    getRemoteValueMock.mockReturnValue(
+      new Promise((resolve) => {
+        resolveCache = resolve
+      }),
+    )
+    render(
+      <MemfitWorkspace>
+        <div>chat</div>
+      </MemfitWorkspace>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
+    await act(async () => resolveCache('true'))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
+    expect(setRemoteValueMock).toHaveBeenLastCalledWith(RemoteAIAgentGV.AIAgentSideShowStatus, 'false')
+  })
+
+  it('读取失败或缺少尺寸监听时仍可初始化展开状态', async () => {
+    vi.stubGlobal('ResizeObserver', undefined)
+    getRemoteValueMock.mockRejectedValue(new Error('读取失败'))
+    await act(async () => {
+      render(
+        <MemfitWorkspace>
+          <div>chat</div>
+        </MemfitWorkspace>,
+      )
+    })
+    expect(getRemoteValueMock).toHaveBeenCalledWith(RemoteAIAgentGV.AIAgentSideShowStatus)
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
   })
 
   it('拖拽结束回写 sideRatio，收起再展开仍保持宽度', () => {
-    render(<AIAgent pageId="test" />)
+    render(
+      <MemfitWorkspace>
+        <div>chat</div>
+      </MemfitWorkspace>,
+    )
 
-    // 默认收起：firstRatio 为 24px
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
-    expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
-
-    fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    // 默认展开，拖拽宽度在后续收起、展开时保留。
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('360px')
 
@@ -204,20 +287,50 @@ describe('AIAgent 侧栏拖拽宽度', () => {
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
 
     fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
     expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
 
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
   })
 
+  it('首次切换立即生效，连续切换仅在最后一次调用 200ms 后应用最终状态', () => {
+    render(
+      <MemfitWorkspace>
+        <div>chat</div>
+      </MemfitWorkspace>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
+    expect(setRemoteValueMock).toHaveBeenCalledTimes(1)
+    expect(setRemoteValueMock).toHaveBeenLastCalledWith(RemoteAIAgentGV.AIAgentSideShowStatus, 'false')
+    fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    act(() => vi.advanceTimersByTime(100))
+    fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
+    fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    act(() => vi.advanceTimersByTime(199))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
+    expect(setRemoteValueMock).toHaveBeenCalledTimes(1)
+    act(() => vi.advanceTimersByTime(1))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
+    expect(setRemoteValueMock).toHaveBeenCalledTimes(2)
+    expect(setRemoteValueMock).toHaveBeenLastCalledWith(RemoteAIAgentGV.AIAgentSideShowStatus, 'true')
+  })
+
   it('窄屏仍走 ResizeBox，拖拽宽度可跨宽度变化保留', () => {
-    render(<AIAgent pageId="test" />)
+    render(
+      <MemfitWorkspace>
+        <div>chat</div>
+      </MemfitWorkspace>,
+    )
 
     expect(screen.getByLabelText('first-ratio')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
     fireEvent.click(screen.getByRole('button', { name: '模拟拖拽结束' }))
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
 
@@ -226,8 +339,10 @@ describe('AIAgent 侧栏拖拽宽度', () => {
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
 
     fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
 
     notifyWidth(1400)
@@ -235,11 +350,16 @@ describe('AIAgent 侧栏拖拽宽度', () => {
   })
 
   it('宽度跌破 1230 时自动收起已展开的侧栏', () => {
-    render(<AIAgent pageId="test" />)
+    render(
+      <MemfitWorkspace>
+        <div>chat</div>
+      </MemfitWorkspace>,
+    )
 
     // 首次回调只跳过收起（skipFirstClose）
     notifyWidth(1200)
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('360px')
 
@@ -255,11 +375,16 @@ describe('AIAgent 侧栏拖拽宽度', () => {
   })
 
   it.each([900, 940, 941, 1200])('固定 %spx 宽度下展开侧栏，传入的两侧最小宽度不会撑出容器', (width) => {
-    render(<AIAgent pageId="test" />)
+    render(
+      <MemfitWorkspace>
+        <div>chat</div>
+      </MemfitWorkspace>,
+    )
     notifyWidth(width)
 
     // 展开后不再发送尺寸通知，确保 show 变化本身就能更新布局约束。
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
     const firstMin = Number(screen.getByLabelText('first-min-size').textContent)
     const secondMin = Number(screen.getByLabelText('second-min-size').textContent)
@@ -270,18 +395,25 @@ describe('AIAgent 侧栏拖拽宽度', () => {
   })
 
   it('收起侧栏或窗口变宽时恢复聊天区最小宽度，保留拖拽宽度偏好', () => {
-    render(<AIAgent pageId="test" />)
+    render(
+      <MemfitWorkspace>
+        <div>chat</div>
+      </MemfitWorkspace>,
+    )
     notifyWidth(900)
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
     fireEvent.click(screen.getByRole('button', { name: '模拟拖拽结束' }))
     expect(screen.getByLabelText('second-min-size')).toHaveTextContent('639')
 
     fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
     expect(screen.getByLabelText('first-min-size')).toHaveTextContent('24')
     expect(screen.getByLabelText('second-min-size')).toHaveTextContent('680')
     expect(screen.getByLabelText('separator-size')).toHaveTextContent('0')
 
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
     expect(screen.getByLabelText('second-min-size')).toHaveTextContent('639')
 

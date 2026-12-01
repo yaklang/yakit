@@ -13,7 +13,8 @@ const { ipcRendererMock } = vi.hoisted(() => {
   return { ipcRendererMock }
 })
 
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { AIAgentSideListProps } from '../ai-agent/aiAgentType'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getRemoteValue } from '@/utils/kv'
 import { useMenuHeight } from '@/store/menuHeight'
@@ -97,6 +98,11 @@ vi.mock('@/pages/layout/publicMenu/PublicMenu', () => ({
 vi.mock('@/pages/layout/mainOperatorContent/MainOperatorContent', () => ({
   MainOperatorContent: () => <main data-testid="main-content">page content</main>,
 }))
+vi.mock('../ai-agent/AIAgentSideList', () => ({
+  AIAgentSideList: ({ show, setShow }: AIAgentSideListProps) => (
+    <button onClick={() => setShow(!show)}>{show ? '收起侧栏' : '展开侧栏'}</button>
+  ),
+}))
 vi.mock('@/pages/Login', () => ({ default: () => null }))
 vi.mock('@/pages/SetPassword', () => ({ default: () => null }))
 vi.mock('@/pages/customizeMenu/CustomizeMenu', () => ({ default: () => null }))
@@ -139,6 +145,14 @@ describe('MainOperator 远程控制轮询', () => {
     edition.current = 'yakit'
     vi.mocked(getRemoteValue).mockResolvedValue('')
     vi.useFakeTimers()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn()
+        disconnect = vi.fn()
+        unobserve = vi.fn()
+      },
+    )
     vi.stubGlobal('requestIdleCallback', undefined)
     vi.stubGlobal('cancelIdleCallback', undefined)
     mockHidden = false
@@ -182,6 +196,30 @@ describe('MainOperator 远程控制轮询', () => {
     expect(getRemoteValue).toHaveBeenCalledWith('menu-expand')
     expect(screen.getByTestId('heard-menu')).toHaveAttribute('data-expanded', String(expanded))
     expect(screen.queryByTestId('public-menu')).not.toBeInTheDocument()
+  })
+
+  it('Memfit 仅在侧栏收起时显示右边框，切换侧栏时保留主内容实例', async () => {
+    edition.current = 'memfit'
+    await act(async () => {
+      render(<Main />)
+    })
+    const content = screen.getByTestId('main-content')
+    expect(screen.queryByText('工作空间')).not.toBeInTheDocument()
+    const collapse = screen.getByRole('button', { name: '收起侧栏' })
+    const sidePanel = collapse.parentElement!
+    const collapsedBorder = '1px solid var(--Colors-Use-Neutral-Border)'
+    expect(sidePanel.style.borderRight).toBe('')
+    fireEvent.click(collapse)
+    act(() => vi.advanceTimersByTime(200))
+    expect(sidePanel.style.borderRight).toBe(collapsedBorder)
+    fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
+    expect(sidePanel.style.borderRight).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
+    act(() => vi.advanceTimersByTime(200))
+    expect(screen.getByRole('button', { name: '展开侧栏' })).toBeVisible()
+    expect(sidePanel.style.borderRight).toBe(collapsedBorder)
+    expect(screen.getByTestId('main-content')).toBe(content)
   })
 
   it.each(['yakit', 'memfit', 'enterprise'])('%s 切换菜单可见性时保留菜单实例和页面内容', async (current) => {
