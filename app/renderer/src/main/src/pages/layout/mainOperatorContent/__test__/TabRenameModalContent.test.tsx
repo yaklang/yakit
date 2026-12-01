@@ -40,16 +40,18 @@ describe('TabRenameModalContent 回车确认', () => {
     expect(notPrevented).toBe(false)
   })
 
-  it('输入法选词中的回车（isComposing）不提交', () => {
+  it('输入法选词中的回车（isComposing）不提交也不取消默认行为', () => {
     const { onOk, textarea } = setup()
-    fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 13, isComposing: true })
+    const notPrevented = fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 13, isComposing: true })
     expect(onOk).not.toHaveBeenCalled()
+    expect(notPrevented).toBe(true)
   })
 
-  it('输入法选词中的回车（keyCode 229 回退）不提交', () => {
+  it('输入法选词中的回车（keyCode 229 回退）不提交也不取消默认行为', () => {
     const { onOk, textarea } = setup()
-    fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 229 })
+    const notPrevented = fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 229 })
     expect(onOk).not.toHaveBeenCalled()
+    expect(notPrevented).toBe(true)
   })
 
   it('非回车按键不提交也不阻止默认行为', () => {

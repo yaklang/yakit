@@ -52,11 +52,12 @@ const TabRenameModalContent: React.FC<TabRenameModalProps> = React.memo((props) 
           maxLength={50}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
-            // 回车确认，不换行；输入法选词中的回车不提交
             if (e.key !== 'Enter' && e.keyCode !== 13) return
+            // 229 / isComposing 是输入法选词，不能取消默认行为，否则候选词确认会被拦住
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
             e.stopPropagation()
             e.preventDefault()
-            if (e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return
+            if (e.shiftKey) return
             onOk(value)
           }}
         />
