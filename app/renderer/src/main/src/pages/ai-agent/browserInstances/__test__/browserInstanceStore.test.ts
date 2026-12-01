@@ -19,6 +19,7 @@ import {
   browserInstanceMentionName,
   formatLastSeen,
   normalizeBrowserInstances,
+  onYTrayBrowserConnected,
   readBrowserThumbnail,
   refreshBrowserInstances,
   useBrowserInstances,
@@ -29,6 +30,65 @@ import {
 } from '@/pages/browserExtension/browserExtensionClient'
 
 describe('browser instance presentation', () => {
+  it('matches the online YTray instance by ID and stops waiting after the first connection', async () => {
+    const id = 'ytray-instance'
+    const device = {
+      id: 'new-device',
+      installationId: 'new-install',
+      name: 'Chrome',
+      client: 'extension',
+      clientVersion: '1',
+      origin: 'chrome-extension://test',
+      createdAt: 1,
+      lastSeenAt: 1,
+    }
+    const connection = {
+      deviceId: device.id,
+      installationId: device.installationId,
+      client: 'Chrome',
+      clientVersion: '1',
+      capabilities: [],
+      sessionId: 'session',
+      connectionId: 'connection',
+      connectedAt: 1,
+    }
+    const snapshot = {
+      pending: [],
+      devices: [device],
+      status: {
+        revision: 1,
+        running: true,
+        connected: true,
+        protocolVersion: 3,
+        engineIdentityId: 'engine',
+        engineInstanceId: 'engine-instance',
+        connections: [{ ...connection, managedInstance: { manager: 'yakit' as const, instanceId: id, badge: 'A' } }],
+      },
+    }
+    const connected = vi.fn()
+    const stop = onYTrayBrowserConnected(id, connected)
+    try {
+      vi.mocked(getBrowserExtensionSnapshot).mockResolvedValue(snapshot)
+      await refreshBrowserInstances(true)
+      expect(connected).not.toHaveBeenCalled()
+
+      vi.mocked(getBrowserExtensionSnapshot).mockResolvedValue({
+        ...snapshot,
+        status: {
+          ...snapshot.status,
+          connections: [
+            { ...connection, managedInstance: { manager: 'ytray', instanceId: id.toUpperCase(), badge: 'A' } },
+          ],
+        },
+      })
+      await refreshBrowserInstances(true)
+      await refreshBrowserInstances(true)
+      expect(connected).toHaveBeenCalledExactlyOnceWith(device.id)
+    } finally {
+      stop()
+    }
+  })
+
   it('formatLastSeen returns dash for invalid timestamps and formats valid ones', () => {
     expect(formatLastSeen(0)).toBe('-')
     expect(formatLastSeen(Number.NaN)).toBe('-')
