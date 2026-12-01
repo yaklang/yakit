@@ -29,3 +29,26 @@
     overflow: hidden;
   }
 }
+
+.ai-agent-side-list.floating {
+  position: relative;
+
+  .tab-wrap {
+    overflow: visible;
+  }
+
+  .tab-content {
+    position: absolute;
+    top: 0;
+    left: 24px;
+    width: min(336px, calc(100cqw - 24px));
+    background: var(--Colors-Use-Basic-Background);
+    border-right: 1px solid var(--Colors-Use-Neutral-Border);
+    box-shadow: 0 4px 12px var(--Colors-Use-Basic-Shadow);
+    z-index: 10;
+  }
+
+  .tab-content-hidden {
+    display: none;
+  }
+}

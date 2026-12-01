@@ -1,4 +1,5 @@
-import React, { type ReactNode, useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useControllableValue, useMemoizedFn } from 'ahooks'
 import { AiAgentTabList, AIAgentTabListEnum, SwitchAIAgentTabEventEnum } from './defaultConstant'
 import type { AIAgentSideListProps, AIAgentTriggerEventInfo } from './aiAgentType'
@@ -20,6 +21,7 @@ const AIMCP = React.lazy(() => import('./aiMCP/AIMCP'))
 const AIScheduledTasks = React.lazy(() => import('./aiScheduledTasks/AIScheduledTasks'))
 
 export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
+  const { floating = false } = props
   const { t, i18nRefresh } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const [active, setActive] = useState<AIAgentTabListEnum>(AIAgentTabListEnum.Session)
   const [show, setShow] = useControllableValue<boolean>(props, {
@@ -102,7 +104,7 @@ export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
     return content
   }
   return (
-    <div className={styles['ai-agent-side-list']}>
+    <div className={classNames(styles['ai-agent-side-list'], { [styles.floating]: floating })}>
       <YakitSideTab
         key={i18nRefresh}
         type="vertical"

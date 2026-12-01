@@ -44,7 +44,7 @@ const AIAgentSideBox = ({
         </div>
         <div className={styles['ai-agent-side-box-header-right']}>
           {extra}
-          {showPinButton && <SideSettingButton type="text2" />}
+          {showPinButton && <SideSettingButton />}
         </div>
       </div>
       {children && <div className={styles['ai-agent-side-box-content']}>{children}</div>}

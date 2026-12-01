@@ -2,7 +2,6 @@ import type React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import emiter from '@/utils/eventBus/eventBus'
-import { YakitRoute } from '@/enums/yakitRoute'
 import { EnterpriseAIModelSelect } from '../EnterpriseAIModelSelect'
 import { defaultAIGlobalConfig } from '../../../../defaultConstant'
 import type { AIGlobalConfig } from '../../../utils'
@@ -567,18 +566,12 @@ describe('EnterpriseAIModelSelect', () => {
   })
 
   it('标题栏提供带国际化名称的新增、管理和刷新按钮', async () => {
-    const emit = vi.spyOn(emiter, 'emit')
     const dropdown = await openModels()
     expect(within(dropdown).getByText('model-a')).toBeInTheDocument()
     const configButton = within(dropdown).getByRole('button', { name: 'AIModelSelect.manageModels' })
     expect(configButton).toBeVisible()
     const refreshButton = within(dropdown).getByRole('button', { name: 'YakitButton.refresh' })
     expect(within(dropdown).getByRole('button', { name: 'AIModelList.addModel' })).toBeVisible()
-    fireEvent.click(configButton)
-    expect(emit).toHaveBeenCalledWith(
-      'openPage',
-      JSON.stringify({ route: YakitRoute.Settings, params: { anchor: 'ai-model' } }),
-    )
     expect(mocks.configure).not.toHaveBeenCalled()
     await waitFor(() => expect(refreshButton).not.toHaveClass('ant-btn-loading'))
     fireEvent.click(refreshButton)

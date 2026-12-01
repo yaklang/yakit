@@ -18,6 +18,7 @@ import type { AIAgentSideListProps } from '../ai-agent/aiAgentType'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getRemoteValue } from '@/utils/kv'
 import { useMenuHeight } from '@/store/menuHeight'
+import { setSideHiddenMode } from '../ai-agent/store/sideHiddenModeStore'
 
 const { startIdleVisibleInterval } = vi.hoisted(() => ({
   startIdleVisibleInterval: vi.fn((cb: () => void) => {
@@ -196,6 +197,27 @@ describe('MainOperator 远程控制轮询', () => {
     expect(getRemoteValue).toHaveBeenCalledWith('menu-expand')
     expect(screen.getByTestId('heard-menu')).toHaveAttribute('data-expanded', String(expanded))
     expect(screen.queryByTestId('public-menu')).not.toBeInTheDocument()
+  })
+
+  it('Memfit 普通分栏点击右侧内容按图钉设置收起会话侧栏', async () => {
+    edition.current = 'memfit'
+    setSideHiddenMode(false)
+    await act(async () => {
+      render(<Main />)
+    })
+    const content = screen.getByTestId('main-content')
+    const onContentClick = vi.fn((event: Event) => event.stopPropagation())
+    content.addEventListener('click', onContentClick)
+    fireEvent.click(content)
+    expect(screen.getByRole('button', { name: '收起侧栏' })).toBeVisible()
+    try {
+      act(() => setSideHiddenMode(true))
+      fireEvent.click(content)
+      expect(screen.getByRole('button', { name: '展开侧栏' })).toBeVisible()
+      expect(onContentClick).toHaveBeenCalledTimes(2)
+    } finally {
+      act(() => setSideHiddenMode(false))
+    }
   })
 
   it('Memfit 仅在侧栏收起时显示右边框，切换侧栏时保留主内容实例', async () => {

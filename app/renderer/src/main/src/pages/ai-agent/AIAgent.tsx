@@ -6,13 +6,8 @@ import AIAgentContext from './useContext/AIAgentContext'
 import type { AIAgentContextDispatcher, AIAgentContextStore } from './useContext/AIAgentContext'
 import useGetSetState from '../pluginHub/hooks/useGetSetState'
 import type { AISession } from './type/aiChat'
-import { useCreation, useDebounceFn, useInViewport, useMemoizedFn, useRequest } from 'ahooks'
-import {
-  AIAgentSettingDefault,
-  createWelcomeChat,
-  SwitchAIAgentTabEventEnum,
-  YakitAIAgentPageID,
-} from './defaultConstant'
+import { useCreation, useInViewport, useMemoizedFn, useRequest } from 'ahooks'
+import { AIAgentSettingDefault, createWelcomeChat, YakitAIAgentPageID } from './defaultConstant'
 import cloneDeep from 'lodash/cloneDeep'
 import isEqual from 'lodash/isEqual'
 import omit from 'lodash/omit'
@@ -370,18 +365,6 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
   }, [])
   // #endregion
 
-  const onSendSwitchAIAgentTab = useDebounceFn(
-    () => {
-      if (isMemfit()) {
-        emiter.emit(
-          'switchAIAgentTab',
-          JSON.stringify({ type: SwitchAIAgentTabEventEnum.SET_TAB_SHOW, params: { show: false } }),
-        )
-      }
-    },
-    { wait: 200, leading: true },
-  ).run
-
   // 获取数据库 列表数据
   const { run } = useRequest(
     async (Keyword?: string) => {
@@ -418,7 +401,7 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
     () => [
       {
         element: (
-          <div className={styles['ai-agent-chat']} onClick={onSendSwitchAIAgentTab}>
+          <div className={styles['ai-agent-chat']}>
             <AIAgentChat key={activeChat.SessionID} restoreWelcomeSettings={initToCacheData} />
           </div>
         ),
@@ -432,7 +415,7 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
         ),
       },
     ],
-    [isShowAIBottomDetails, onSendSwitchAIAgentTab, activeChat.SessionID],
+    [isShowAIBottomDetails, activeChat.SessionID],
   )
 
   return (
