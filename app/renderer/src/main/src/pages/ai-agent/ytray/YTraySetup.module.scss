@@ -19,3 +19,28 @@
     color: var(--Colors-Use-Neutral-Text-1-Title);
   }
 }
+
+.ytray-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 0 0 auto;
+  max-width: 50%;
+  gap: 4px;
+}
+
+.ytray-mcp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--Colors-Use-Neutral-Border);
+}
+
+.ytray-mcp-row,
+.ytray-mcp-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

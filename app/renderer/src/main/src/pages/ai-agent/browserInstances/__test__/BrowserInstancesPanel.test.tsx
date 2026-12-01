@@ -24,6 +24,8 @@ const { mocks, t } = vi.hoisted(() => {
       getYTrayStatus: vi.fn<() => Promise<YTrayStatus>>(),
       installYTray: vi.fn(async () => {}),
       startYTray: vi.fn(async () => {}),
+      launchYTrayBrowser: vi.fn<(runtimeId?: string) => Promise<string>>(),
+      selectBrowserInstance: vi.fn(),
       requestBrowserExtensionSnapshot: vi.fn(),
       approveBrowserExtensionPairing: vi.fn(),
       refreshBrowserInstances: vi.fn(),
@@ -103,6 +105,7 @@ vi.mock('@/services/electronBridge', () => ({
     getYTrayStatus: mocks.getYTrayStatus,
     installYTray: mocks.installYTray,
     startYTray: mocks.startYTray,
+    launchYTrayBrowser: mocks.launchYTrayBrowser,
   },
 }))
 vi.mock('../browserInstanceStore', async () => {
@@ -113,7 +116,7 @@ vi.mock('../browserInstanceStore', async () => {
     refreshBrowserInstances: mocks.refreshBrowserInstances,
     restoreBrowserHistory: mocks.restoreBrowserHistory,
     readBrowserThumbnail: vi.fn(async () => undefined),
-    selectBrowserInstance: vi.fn(),
+    selectBrowserInstance: mocks.selectBrowserInstance,
   }
 })
 vi.mock('@/utils/openWebsite', () => ({
@@ -323,6 +326,63 @@ describe('BrowserInstancesPanel interactions', () => {
     fireEvent.click(button)
     expect(method).toHaveBeenCalledOnce()
     expect(await screen.findByText('YTray.running')).toBeVisible()
+  })
+
+  it('selects the new YTray instance only after its matching browser connects', async () => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    const deviceId = 'browser-device'
+    const state = {
+      instances: [],
+      history: [],
+      pending: [],
+      loading: false,
+      error: '',
+      historyError: '',
+      autoApprovalErrors: {},
+    }
+    mocks.isMemfit.mockReturnValue(true)
+    mocks.getYTrayStatus.mockResolvedValue({
+      state: 'running',
+      canInstall: true,
+      protocolVersion: 1,
+      defaultRuntimeId: id,
+      runtimes: [{ id, name: 'Chrome' }],
+    })
+    mocks.launchYTrayBrowser.mockResolvedValue(id)
+    mocks.useBrowserInstances.mockReturnValue(state)
+    const panel = render(<BrowserInstancesPanel />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'YTray.launchBrowser' }))
+    expect(await screen.findByText('YTray.connectingBrowser')).toBeVisible()
+    expect(mocks.launchYTrayBrowser).toHaveBeenCalledWith(id)
+    expect(mocks.selectBrowserInstance).not.toHaveBeenCalled()
+    const instance: AIBrowserInstance = {
+      id: deviceId,
+      installationId: 'install',
+      name: 'Chrome',
+      client: 'Chrome',
+      clientVersion: '',
+      origin: '',
+      createdAt: 1,
+      lastSeenAt: 1,
+      online: true,
+      running: true,
+      connection: {
+        deviceId,
+        installationId: 'install',
+        managedInstance: { manager: 'ytray', instanceId: id, badge: 'A' },
+        client: 'Chrome',
+        clientVersion: '',
+        capabilities: [],
+        sessionId: 'session',
+        connectionId: 'connection',
+        connectedAt: 1,
+      },
+    }
+    mocks.useBrowserInstances.mockReturnValue({ ...state, instances: [instance] })
+    panel.rerender(<BrowserInstancesPanel />)
+    await waitFor(() => expect(mocks.selectBrowserInstance).toHaveBeenCalledWith(deviceId))
+    expect(screen.queryByText('YTray.connectingBrowser')).not.toBeInTheDocument()
   })
 
   it('shows the Browser Bridge error and retries', async () => {
