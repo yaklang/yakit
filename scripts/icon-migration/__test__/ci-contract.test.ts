@@ -38,6 +38,9 @@ async function classify(paths: string[]) {
 describe('icon migration CI classifier', () => {
   it.each([
     'app/renderer/src/main/src/pages/example.tsx',
+    'app/renderer/src/main/vite.config.mts',
+    'app/renderer/src/main/vite.link.config.mts',
+    'app/renderer/src/main/vite.shared.mts',
     'app/renderer/src/main/vitest.config.mts',
     'scripts/ci-select-vitest-tests.js',
     '.github/actions/pr-ci-setup-node-yarn/action.yml',

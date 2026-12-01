@@ -45,6 +45,7 @@ describe('ci-select-vitest-tests', () => {
   // 这条守卫写进选测脚本才有意义：漏配时端口回归在 CI 依旧全绿
   it.each([
     'app/renderer/src/main/vite.link.config.mts',
+    'app/renderer/src/main/vite.shared.mts',
     'app/main/index.js',
     'app/main/handlers/userInfo.js',
     'scripts/start-electron.mjs',

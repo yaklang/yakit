@@ -93,7 +93,7 @@ jobs:
         id: link_changed
         shell: bash
         run: |
-          if grep -Eq '^(app/renderer/src/main/src/|app/renderer/src/main/engine-link\.html$|app/renderer/src/main/vite\.link\.config\.mts$|app/renderer/src/main/scripts/generate-theme-css\.cjs$|app/renderer/vite-plugins/|app/renderer/src/main/package\.json$|app/renderer/src/main/yarn\.lock$|package\.json$|yarn\.lock$|scripts/check-renderer-boundaries\.js$|\.github/workflows/pull-request-test\.yml$)' pr-ci-changed-files-list.txt; then
+          if grep -Eq '^(app/renderer/src/main/src/|app/renderer/src/main/engine-link\.html$|app/renderer/src/main/vite\.link\.config\.mts$|app/renderer/src/main/vite\.shared\.mts$|app/renderer/src/main/scripts/generate-theme-css\.cjs$|app/renderer/vite-plugins/|app/renderer/src/main/package\.json$|app/renderer/src/main/yarn\.lock$|package\.json$|yarn\.lock$|scripts/check-renderer-boundaries\.js$|\.github/workflows/pull-request-test\.yml$)' pr-ci-changed-files-list.txt; then
             echo 'value=true' >> "$GITHUB_OUTPUT"
           else
             echo 'value=false' >> "$GITHUB_OUTPUT"

@@ -9,6 +9,7 @@ on:
       - '.github/actions/release-toolchain/**'
       - 'app/renderer/src/main/vite.config.mts'
       - 'app/renderer/src/main/vite.link.config.mts'
+      - 'app/renderer/src/main/vite.shared.mts'
       - 'app/renderer/src/main/engine-link.html'
       - 'scripts/release/**'
       - 'e2e/fixtures/__test__/release-pipeline.test.mjs'
