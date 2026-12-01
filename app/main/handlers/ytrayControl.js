@@ -111,7 +111,7 @@ async function requestYTrayControl(payload, socketPath, timeoutMs) {
         payload,
         timeoutMs,
       )
-    } else if (process.env.WSL_INTEROP || os.release().toLowerCase().includes('microsoft')) {
+    } else if (require('./ytrayInstaller').isWSL()) {
       response = await requestWindowsPipeFromWSL(payload, timeoutMs)
     } else {
       throw new Error('当前系统不支持 YTray')
@@ -126,18 +126,19 @@ async function requestYTrayControl(payload, socketPath, timeoutMs) {
 let installProgress
 
 async function getYTrayStatus() {
-  const { findInstalledYTray, ytrayInstallerTarget } = require('./ytrayInstaller')
-  const canInstall = Boolean(ytrayInstallerTarget())
-  if (installProgress !== undefined) return { state: 'downloading', progress: installProgress, canInstall }
-  const supportsControl = canInstall || process.env.WSL_INTEROP || os.release().toLowerCase().includes('microsoft')
-  if (!supportsControl) return { state: 'unsupported', canInstall }
+  const { currentYTrayInstallerTarget, findInstalledYTray, isWSL } = require('./ytrayInstaller')
+  const platform = { canInstall: Boolean(currentYTrayInstallerTarget()), windowsHost: isWSL() }
+  if (installProgress !== undefined) return { state: 'downloading', progress: installProgress, ...platform }
+  if (!platform.canInstall) return { state: 'unsupported', ...platform }
   try {
-    const { version, protocolVersion, runtimes, defaultRuntimeId, services } = await requestYTrayControl({
-      action: 'get_status',
-    })
+    const { version, protocolVersion, runtimes, defaultRuntimeId, services } = await requestYTrayControl(
+      { action: 'get_status' },
+      undefined,
+      platform.windowsHost ? 2000 : undefined,
+    )
     return {
       state: 'running',
-      canInstall,
+      ...platform,
       version,
       protocolVersion,
       defaultRuntimeId,
@@ -149,10 +150,10 @@ async function getYTrayStatus() {
       services: normalizeMcpServices(services),
     }
   } catch (error) {
-    if (error.message === '不支持的原生控制命令') return { state: 'running', protocolVersion: 0, canInstall }
+    if (error.message === '不支持的原生控制命令') return { state: 'running', protocolVersion: 0, ...platform }
   }
-  const installed = await findInstalledYTray()
-  return { state: installed ? 'stopped' : canInstall ? 'missing' : 'unsupported', canInstall }
+  const installed = await findInstalledYTray().catch(() => undefined)
+  return { state: installed ? 'stopped' : 'missing', ...platform }
 }
 
 async function installYTray() {
@@ -166,14 +167,6 @@ async function installYTray() {
   } finally {
     installProgress = undefined
   }
-}
-
-async function startYTray() {
-  const { findInstalledYTray } = require('./ytrayInstaller')
-  const executable = await findInstalledYTray()
-  if (!executable) throw new Error('未找到已安装的 YTray')
-  const error = await require('electron').shell.openPath(executable)
-  if (error) throw new Error(error)
 }
 
 async function launchYTrayBrowser(runtimeId, socketPath) {
@@ -271,7 +264,7 @@ function registerYTrayControlHandlers({ ipcMain, assertTrustedAppSender }) {
   handle('RestoreYTrayBrowserInstance', (input) => restoreYTrayBrowserInstance(input?.id))
   handle('GetYTrayStatus', getYTrayStatus)
   handle('InstallYTray', installYTray)
-  handle('StartYTray', startYTray)
+  handle('StartYTray', () => require('./ytrayInstaller').startInstalledYTray())
   handle('LaunchYTrayBrowser', (input) => launchYTrayBrowser(input?.runtimeId))
   handle('SetYTrayMcpEnabled', (input) => setYTrayMcpEnabled(input?.service, input?.enabled))
   handle('GetYTrayMcpConfiguration', (input) => getYTrayMcpConfiguration(input?.service))

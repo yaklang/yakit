@@ -332,6 +332,28 @@ describe('BrowserInstancesPanel interactions', () => {
     expect(await screen.findByText('YTray.running')).toBeVisible()
   })
 
+  it('makes installing YTray the first action on a new WSL setup', async () => {
+    mocks.isMemfit.mockReturnValue(true)
+    mocks.getYTrayStatus.mockResolvedValue({ state: 'missing', canInstall: true, windowsHost: true })
+    mocks.useBrowserInstances.mockReturnValue({
+      instances: [],
+      history: [],
+      pending: [],
+      loading: false,
+      error: '',
+      historyError: 'YTray is unavailable',
+      autoApprovalErrors: {},
+    })
+    render(<BrowserInstancesPanel />)
+
+    expect(await screen.findByText('YTray.setupTitle')).toBeVisible()
+    expect(screen.getByText('YTray.installWindowsDescription')).toBeVisible()
+    expect(screen.queryByText('BrowserInstances.ytrayUnavailable')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'YTray.install' }))
+    expect(mocks.installYTray).toHaveBeenCalledOnce()
+    expect(await screen.findByText('YTray.finishInstallation')).toBeVisible()
+  })
+
   it('selects the new YTray instance only after its matching browser connects', async () => {
     const id = '00000000-0000-4000-8000-000000000001'
     const deviceId = 'browser-device'

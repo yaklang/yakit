@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DesktopComputerOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitSwitch } from '@/components/yakitUI/YakitSwitch/YakitSwitch'
 import { SystemInfo } from '@/constants/hardware'
@@ -106,7 +107,10 @@ export function YTrayMCPPanel({ servers, onRefresh }: { servers: MCPServer[]; on
 
   return (
     <section className={styles['ytray-mcp']} aria-label={t('YTray.localYTray')}>
-      <strong>{t('YTray.localYTray')}</strong>
+      <header className={styles['ytray-mcp-header']}>
+        <DesktopComputerOutlined size={15} color="currentColor" />
+        {t('YTray.localYTray')}
+      </header>
       {data.services.map(({ id, enabled, ready }) => {
         const label = t(serviceLabels[id])
         const connected =
@@ -121,7 +125,7 @@ export function YTrayMCPPanel({ servers, onRefresh }: { servers: MCPServer[]; on
           )
         return (
           <div key={id} className={styles['ytray-mcp-row']}>
-            <div className={styles['ytray-detail']}>
+            <div className={styles['details']}>
               <strong>{label}</strong>
               <span>
                 {t(
@@ -137,7 +141,7 @@ export function YTrayMCPPanel({ servers, onRefresh }: { servers: MCPServer[]; on
             </div>
             <div className={styles['ytray-mcp-actions']}>
               {ready && !connected && SystemInfo.mode === 'local' && (
-                <YakitButton size="small" type="outline2" disabled={!!busyId} onClick={() => void run(id)}>
+                <YakitButton size="small" type="text2" disabled={!!busyId} onClick={() => void run(id)}>
                   {t('YTray.connectMcp')}
                 </YakitButton>
               )}

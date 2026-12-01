@@ -795,6 +795,7 @@ declare global {
   interface YTrayStatus {
     state: 'missing' | 'stopped' | 'running' | 'downloading' | 'unsupported'
     canInstall: boolean
+    windowsHost?: boolean
     progress?: number
     version?: string
     protocolVersion?: number
