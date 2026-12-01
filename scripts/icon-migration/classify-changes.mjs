@@ -14,7 +14,7 @@ const RELEVANT_PATHS = [
   /^package\.json$/,
   /^yarn\.lock$/,
   /^vitest\.config\.ts$/,
-  /^app\/renderer\/src\/main\/(?:package\.json|yarn\.lock|vite\.config\.(?:ts|mts)|vite\.link\.config\.mts|vitest\.config\.(?:ts|mts))$/,
+  /^app\/renderer\/src\/main\/(?:package\.json|yarn\.lock|vite\.config\.(?:ts|mts)|vite\.link\.config\.mts|vite\.shared\.mts|vitest\.config\.(?:ts|mts))$/,
 ]
 
 function writeOutput(name, value) {
