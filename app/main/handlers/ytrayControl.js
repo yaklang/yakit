@@ -121,6 +121,45 @@ async function requestYTrayControl(payload, socketPath) {
   return response
 }
 
+let installProgress
+
+async function getYTrayStatus() {
+  const { findInstalledYTray, ytrayInstallerTarget } = require('./ytrayInstaller')
+  const canInstall = Boolean(ytrayInstallerTarget())
+  if (installProgress !== undefined) return { state: 'downloading', progress: installProgress, canInstall }
+  const supportsControl = canInstall || process.env.WSL_INTEROP || os.release().toLowerCase().includes('microsoft')
+  if (!supportsControl) return { state: 'unsupported', canInstall }
+  try {
+    const { version, protocolVersion } = await requestYTrayControl({ action: 'get_status' })
+    return { state: 'running', version, protocolVersion, canInstall }
+  } catch (error) {
+    if (error.message === '不支持的原生控制命令') return { state: 'running', protocolVersion: 0, canInstall }
+  }
+  const installed = await findInstalledYTray()
+  return { state: installed ? 'stopped' : canInstall ? 'missing' : 'unsupported', canInstall }
+}
+
+async function installYTray() {
+  if (installProgress !== undefined) return
+  installProgress = 0
+  try {
+    const { downloadYTrayInstaller } = require('./ytrayInstaller')
+    await downloadYTrayInstaller((progress) => {
+      installProgress = progress
+    })
+  } finally {
+    installProgress = undefined
+  }
+}
+
+async function startYTray() {
+  const { findInstalledYTray } = require('./ytrayInstaller')
+  const executable = await findInstalledYTray()
+  if (!executable) throw new Error('未找到已安装的 YTray')
+  const error = await require('electron').shell.openPath(executable)
+  if (error) throw new Error(error)
+}
+
 function normalizeInstance(value) {
   if (!value || typeof value !== 'object' || !INSTANCE_ID_PATTERN.test(`${value.id || ''}`)) return undefined
   return {
@@ -183,6 +222,9 @@ function registerYTrayControlHandlers({ ipcMain, assertTrustedAppSender }) {
   })
   handle('ClaimYTrayLaunchApproval', (input) => claimYTrayLaunchApproval(input?.id, input?.requestId))
   handle('RestoreYTrayBrowserInstance', (input) => restoreYTrayBrowserInstance(input?.id))
+  handle('GetYTrayStatus', getYTrayStatus)
+  handle('InstallYTray', installYTray)
+  handle('StartYTray', startYTray)
 }
 
 module.exports = {
