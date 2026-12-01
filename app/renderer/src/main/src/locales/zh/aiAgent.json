@@ -584,6 +584,17 @@
     "allKnowledgeBase": "@所有知识库",
     "browser": "浏览器"
   },
+  "YTray": {
+    "localYTray": "本机 YTray",
+    "running": "已启动",
+    "stopped": "已安装，等待启动",
+    "downloading": "正在下载 {{progress}}%",
+    "finishInstallation": "请在系统安装程序中完成安装",
+    "installDescription": "让 Memfit 使用独立的浏览器实例",
+    "install": "安装 YTray",
+    "start": "启动 YTray",
+    "actionFailed": "YTray 操作失败（{{error}}）"
+  },
   "BrowserInstances": {
     "title": "浏览器实例",
     "subtitle": "常驻 · 可快速切换与引用",

@@ -1,0 +1,123 @@
+const { execFile } = require('node:child_process')
+const { createHash } = require('node:crypto')
+const { createWriteStream } = require('node:fs')
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+const { Readable, Transform } = require('node:stream')
+const { pipeline } = require('node:stream/promises')
+const { promisify } = require('node:util')
+
+const RELEASE_BASE = 'https://aliyun-oss.yaklang.com/ytray'
+const MAX_INSTALLER_SIZE = 128 * 1024 * 1024
+const run = promisify(execFile)
+
+function ytrayInstallerTarget(platform = process.platform, arch = process.arch) {
+  if (platform === 'darwin' && (arch === 'arm64' || arch === 'x64')) {
+    return { platform: 'darwin', architecture: arch === 'arm64' ? 'arm64' : 'amd64', suffix: '.dmg', kind: 'dmg' }
+  }
+  if (platform === 'win32' && ['x64', 'arm64', 'ia32'].includes(arch)) {
+    return { platform: 'windows', architecture: arch === 'ia32' ? '386' : 'amd64', suffix: '-setup.exe', kind: 'setup' }
+  }
+  return undefined
+}
+
+function selectYTrayInstaller(manifest, target) {
+  const version = manifest?.version
+  if (!target || typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+    throw new Error('YTray 发布清单无效')
+  }
+  const { platform, architecture, suffix, kind } = target
+  const filename = `YTray-${version}-${platform}-${architecture}${suffix}`
+  const url = `${RELEASE_BASE}/${version}/${filename}`
+  const asset = Array.isArray(manifest.assets)
+    ? manifest.assets.find(
+        (item) => item?.platform === platform && item.architecture === architecture && item.kind === kind,
+      )
+    : undefined
+  if (
+    !asset ||
+    asset.filename !== filename ||
+    asset.url !== url ||
+    typeof asset.sha256 !== 'string' ||
+    !/^[0-9a-f]{64}$/i.test(asset.sha256) ||
+    !Number.isSafeInteger(asset.size) ||
+    asset.size <= 0 ||
+    asset.size > MAX_INSTALLER_SIZE
+  ) {
+    throw new Error('YTray 安装包清单无效')
+  }
+  return { filename, url, sha256: asset.sha256.toLowerCase(), size: asset.size }
+}
+
+async function findInstalledYTray() {
+  let candidates = []
+  if (process.platform === 'darwin') {
+    candidates = [path.join(os.homedir(), 'Applications', 'YTray.app'), '/Applications/YTray.app']
+  } else if (process.platform === 'win32') {
+    candidates = [process.env.ProgramW6432, process.env.ProgramFiles, process.env['ProgramFiles(x86)']]
+      .filter(Boolean)
+      .map((dir) => path.join(dir, 'YTray', 'YTray.exe'))
+    const uninstallKey =
+      'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{A5E27D87-89F3-4B49-9B11-EE34C9DB4DB7}_is1'
+    const registry = await Promise.all(
+      ['/reg:64', '/reg:32'].map((view) =>
+        run('reg.exe', ['query', uninstallKey, '/v', 'InstallLocation', view], { windowsHide: true, timeout: 1000 })
+          .then(({ stdout }) => stdout.match(/^\s*InstallLocation\s+REG_SZ\s+(.+)$/m)?.[1].trim())
+          .catch(() => undefined),
+      ),
+    )
+    candidates.unshift(
+      ...registry.filter((dir) => dir && path.isAbsolute(dir)).map((dir) => path.join(dir, 'YTray.exe')),
+    )
+  }
+  for (const candidate of candidates) {
+    const executable = process.platform === 'darwin' ? path.join(candidate, 'Contents', 'MacOS', 'YTray') : candidate
+    const file = await fs.stat(executable).catch(() => undefined)
+    if (file?.isFile()) return candidate
+  }
+  return undefined
+}
+
+async function downloadYTrayInstaller(onProgress) {
+  const target = ytrayInstallerTarget()
+  if (!target) throw new Error('当前系统没有可用的 YTray 安装包')
+  const { net, shell } = require('electron')
+  const manifest = await net.fetch(`${RELEASE_BASE}/latest.json`, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!manifest.ok) throw new Error(`获取 YTray 发布清单失败（HTTP ${manifest.status}）`)
+  const asset = selectYTrayInstaller(await manifest.json(), target)
+  const response = await net.fetch(asset.url, { redirect: 'error', signal: AbortSignal.timeout(120_000) })
+  if (!response.ok || !response.body) throw new Error(`下载 YTray 安装包失败（HTTP ${response.status}）`)
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'memfit-ytray-'))
+  const installer = path.join(directory, asset.filename)
+  const hash = createHash('sha256')
+  let received = 0
+  try {
+    const verify = new Transform({
+      transform(chunk, _encoding, callback) {
+        received += chunk.length
+        if (received > asset.size) {
+          callback(new Error('YTray 安装包大小与发布清单不一致'))
+          return
+        }
+        hash.update(chunk)
+        onProgress(Math.floor((received / asset.size) * 100))
+        callback(null, chunk)
+      },
+    })
+    await pipeline(Readable.fromWeb(response.body), verify, createWriteStream(installer, { flags: 'wx' }))
+    if (received !== asset.size || hash.digest('hex') !== asset.sha256) {
+      throw new Error('YTray 安装包校验失败')
+    }
+    const error = await shell.openPath(installer)
+    if (error) throw new Error(error)
+  } catch (error) {
+    await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined)
+    throw error
+  }
+}
+
+module.exports = { downloadYTrayInstaller, findInstalledYTray, selectYTrayInstaller, ytrayInstallerTarget }

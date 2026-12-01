@@ -165,6 +165,9 @@ process.on('loaded', function () {
       },
       claimYTrayApproval: (id, requestId) => invoke('ClaimYTrayLaunchApproval', { id, requestId }),
       restoreYTray: (id) => invoke('RestoreYTrayBrowserInstance', { id }),
+      getYTrayStatus: () => invoke('GetYTrayStatus'),
+      installYTray: () => invoke('InstallYTray'),
+      startYTray: () => invoke('StartYTray'),
     },
     browserExtension: {
       requestYakURL: (params) => invoke('RequestYakURL', params),

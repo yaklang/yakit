@@ -26,6 +26,7 @@ import emiter from '@/utils/eventBus/eventBus'
 import { usePageInfo } from '@/store/pageInfo'
 import { selectCanSendToAIChat } from '../utils/selectCanSendToAIChat'
 import { failed, success } from '@/utils/notification'
+import { isMemfit } from '@/utils/envfile'
 import {
   approveBrowserExtensionPairing,
   callBrowserExtensionCapability,
@@ -53,6 +54,7 @@ import {
   BrowserInstancesGuideManual,
 } from './BrowserInstancesGuideEmpty/BrowserInstancesGuideEmpty'
 import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
+import { YTraySetup } from '../ytray/YTraySetup'
 import styles from './BrowserInstancesPanel.module.scss'
 import { Tooltip } from 'antd'
 
@@ -623,6 +625,7 @@ export const BrowserInstancesPanel: React.FC = () => {
         />
       }
     >
+      {isMemfit() && <YTraySetup />}
       <YakitSpin spinning={loading && !hasContent} wrapperClassName={styles['panel-spin']}>
         <div className={styles['panel-body']}>
           {!!error && (

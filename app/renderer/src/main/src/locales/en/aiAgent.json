@@ -584,6 +584,17 @@
     "allKnowledgeBase": "@All Knowledge Bases",
     "browser": "Browser"
   },
+  "YTray": {
+    "localYTray": "Local YTray",
+    "running": "Running",
+    "stopped": "Installed and ready to start",
+    "downloading": "Downloading {{progress}}%",
+    "finishInstallation": "Complete the installation in the system installer",
+    "installDescription": "Let Memfit use an isolated browser instance",
+    "install": "Install YTray",
+    "start": "Start YTray",
+    "actionFailed": "YTray action failed ({{error}})"
+  },
   "BrowserInstances": {
     "title": "Browser instances",
     "subtitle": "Always available · switch and reference quickly",

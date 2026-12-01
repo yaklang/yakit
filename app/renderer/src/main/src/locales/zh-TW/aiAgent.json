@@ -584,6 +584,17 @@
     "allKnowledgeBase": "@所有知識庫",
     "browser": "瀏覽器"
   },
+  "YTray": {
+    "localYTray": "本機 YTray",
+    "running": "已啟動",
+    "stopped": "已安裝，等待啟動",
+    "downloading": "正在下載 {{progress}}%",
+    "finishInstallation": "請在系統安裝程式中完成安裝",
+    "installDescription": "讓 Memfit 使用獨立的瀏覽器執行個體",
+    "install": "安裝 YTray",
+    "start": "啟動 YTray",
+    "actionFailed": "YTray 操作失敗（{{error}}）"
+  },
   "BrowserInstances": {
     "title": "瀏覽器例項",
     "subtitle": "常駐 · 可快速切換與引用",

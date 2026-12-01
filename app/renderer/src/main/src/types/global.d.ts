@@ -784,6 +784,14 @@ declare global {
     watermarkPosition: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
   }
 
+  interface YTrayStatus {
+    state: 'missing' | 'stopped' | 'running' | 'downloading' | 'unsupported'
+    canInstall: boolean
+    progress?: number
+    version?: string
+    protocolVersion?: number
+  }
+
   interface YakitBridge {
     screenshot: {
       captureAndSave: () => Promise<{
@@ -898,6 +906,9 @@ declare global {
       listYTrayHistory: () => Promise<YTrayBrowserHistoryInstance[]>
       claimYTrayApproval: (id: string, requestId: string) => Promise<{ approved: boolean; reason: string }>
       restoreYTray: (id: string) => Promise<unknown>
+      getYTrayStatus: () => Promise<YTrayStatus>
+      installYTray: () => Promise<void>
+      startYTray: () => Promise<void>
     }
     browserExtension: {
       requestYakURL: (params: YakitBrowserExtensionYakURLRequest) => Promise<unknown>
