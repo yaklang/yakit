@@ -8,8 +8,11 @@ import { createRequire } from 'node:module'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   claimYTrayLaunchApproval,
+  getYTrayMcpConfiguration,
+  launchYTrayBrowser,
   listYTrayBrowserHistory,
   restoreYTrayBrowserInstance,
+  setYTrayMcpEnabled,
 } from '../handlers/ytrayControl'
 
 // CI 选测试的静态关联锚点：本测试用 vm 沙箱加载 preload，此 mock 不参与执行
@@ -158,5 +161,47 @@ describe('YTray native history bridge', () => {
     await expect(bridge.listHistory()).rejects.toThrow('Untrusted sender')
     await expect(bridge.invoke.mock.results[0].value).rejects.toThrow('Untrusted sender')
     expect(assertTrustedAppSender).toHaveBeenCalledWith({}, 'ListYTrayBrowserHistory')
+  })
+})
+
+describe('YTray native companion actions', () => {
+  it('passes through browser launch and MCP state while rejecting invalid actions', async () => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    const calls = []
+    ;({ directory, socketPath } = createControlEndpoint())
+    server = net.createServer((socket) => {
+      socket.once('data', (data) => {
+        const request = JSON.parse(data.toString())
+        calls.push(request)
+        socket.end(
+          `${JSON.stringify({
+            ok: true,
+            instanceId: id,
+            services: [
+              { id: 'browser', enabled: true, ready: true },
+              { id: 'other', enabled: true },
+            ],
+            configuration: '{"mcpServers":{"ytray-browser":{"url":"http://127.0.0.1:51374/browser/mcp"}}}',
+          })}\n`,
+        )
+      })
+    })
+    await new Promise((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(socketPath, resolve)
+    })
+
+    await expect(launchYTrayBrowser(id, socketPath)).resolves.toBe(id)
+    await expect(setYTrayMcpEnabled('browser', true, socketPath)).resolves.toEqual([
+      { id: 'browser', enabled: true, ready: true },
+    ])
+    await expect(getYTrayMcpConfiguration('browser', socketPath)).resolves.toContain('127.0.0.1')
+    await expect(launchYTrayBrowser('bad', socketPath)).rejects.toThrow('运行时 ID')
+    await expect(setYTrayMcpEnabled('other', true, socketPath)).rejects.toThrow('MCP 请求无效')
+    expect(calls).toEqual([
+      { action: 'launch_browser', runtimeId: id },
+      { action: 'set_mcp_enabled', service: 'browser', enabled: true },
+      { action: 'get_mcp_configuration', service: 'browser' },
+    ])
   })
 })

@@ -79,6 +79,25 @@ async function findInstalledYTray() {
   return undefined
 }
 
+async function writeVerifiedYTrayInstaller(body, asset, installer, onProgress) {
+  const hash = createHash('sha256')
+  let received = 0
+  const verify = new Transform({
+    transform(chunk, _encoding, callback) {
+      received += chunk.length
+      if (received > asset.size) {
+        callback(new Error('YTray 安装包大小与发布清单不一致'))
+        return
+      }
+      hash.update(chunk)
+      onProgress(Math.floor((received / asset.size) * 100))
+      callback(null, chunk)
+    },
+  })
+  await pipeline(Readable.fromWeb(body), verify, createWriteStream(installer, { flags: 'wx' }))
+  if (received !== asset.size || hash.digest('hex') !== asset.sha256) throw new Error('YTray 安装包校验失败')
+}
+
 async function downloadYTrayInstaller(onProgress) {
   const target = ytrayInstallerTarget()
   if (!target) throw new Error('当前系统没有可用的 YTray 安装包')
@@ -93,25 +112,8 @@ async function downloadYTrayInstaller(onProgress) {
   if (!response.ok || !response.body) throw new Error(`下载 YTray 安装包失败（HTTP ${response.status}）`)
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'memfit-ytray-'))
   const installer = path.join(directory, asset.filename)
-  const hash = createHash('sha256')
-  let received = 0
   try {
-    const verify = new Transform({
-      transform(chunk, _encoding, callback) {
-        received += chunk.length
-        if (received > asset.size) {
-          callback(new Error('YTray 安装包大小与发布清单不一致'))
-          return
-        }
-        hash.update(chunk)
-        onProgress(Math.floor((received / asset.size) * 100))
-        callback(null, chunk)
-      },
-    })
-    await pipeline(Readable.fromWeb(response.body), verify, createWriteStream(installer, { flags: 'wx' }))
-    if (received !== asset.size || hash.digest('hex') !== asset.sha256) {
-      throw new Error('YTray 安装包校验失败')
-    }
+    await writeVerifiedYTrayInstaller(response.body, asset, installer, onProgress)
     const error = await shell.openPath(installer)
     if (error) throw new Error(error)
   } catch (error) {
@@ -120,4 +122,10 @@ async function downloadYTrayInstaller(onProgress) {
   }
 }
 
-module.exports = { downloadYTrayInstaller, findInstalledYTray, selectYTrayInstaller, ytrayInstallerTarget }
+module.exports = {
+  downloadYTrayInstaller,
+  findInstalledYTray,
+  selectYTrayInstaller,
+  writeVerifiedYTrayInstaller,
+  ytrayInstallerTarget,
+}

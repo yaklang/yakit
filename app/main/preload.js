@@ -168,6 +168,9 @@ process.on('loaded', function () {
       getYTrayStatus: () => invoke('GetYTrayStatus'),
       installYTray: () => invoke('InstallYTray'),
       startYTray: () => invoke('StartYTray'),
+      launchYTrayBrowser: (runtimeId) => invoke('LaunchYTrayBrowser', { runtimeId }),
+      setYTrayMcpEnabled: (service, enabled) => invoke('SetYTrayMcpEnabled', { service, enabled }),
+      getYTrayMcpConfiguration: (service) => invoke('GetYTrayMcpConfiguration', { service }),
     },
     browserExtension: {
       requestYakURL: (params) => invoke('RequestYakURL', params),

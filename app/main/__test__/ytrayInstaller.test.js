@@ -1,6 +1,10 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest'
-import { selectYTrayInstaller, ytrayInstallerTarget } from '../handlers/ytrayInstaller'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { selectYTrayInstaller, writeVerifiedYTrayInstaller, ytrayInstallerTarget } from '../handlers/ytrayInstaller'
 
 describe('YTray installer manifest selection', () => {
   const version = '0.3.5'
@@ -36,5 +40,28 @@ describe('YTray installer manifest selection', () => {
   it('distinguishes unsupported platforms from missing installations', () => {
     expect(ytrayInstallerTarget('linux', 'x64')).toBeUndefined()
     expect(ytrayInstallerTarget('darwin', 'arm64')).toMatchObject({ architecture: 'arm64', kind: 'dmg' })
+  })
+})
+
+describe('YTray installer content verification', () => {
+  const original = 'abcd'
+  const asset = { size: original.length, sha256: createHash('sha256').update(original).digest('hex') }
+
+  it.each([original, 'ABCD', 'abc', 'abcde'])('verifies installer bytes %j', async (bytes) => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ytray-download-test-'))
+    const destination = path.join(directory, 'YTray.exe')
+    const onProgress = vi.fn()
+    try {
+      const download = writeVerifiedYTrayInstaller(new Response(bytes).body, asset, destination, onProgress)
+      if (bytes === original) {
+        await download
+        await expect(fs.readFile(destination, 'utf8')).resolves.toBe(original)
+        expect(onProgress).toHaveBeenLastCalledWith(100)
+      } else {
+        await expect(download).rejects.toThrow(/YTray 安装包/)
+      }
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true })
+    }
   })
 })

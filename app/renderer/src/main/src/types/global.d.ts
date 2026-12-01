@@ -784,12 +784,23 @@ declare global {
     watermarkPosition: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
   }
 
+  type YTrayMcpServiceId = 'instances' | 'browser' | 'computer'
+
+  interface YTrayMcpService {
+    id: YTrayMcpServiceId
+    enabled: boolean
+    ready: boolean
+  }
+
   interface YTrayStatus {
     state: 'missing' | 'stopped' | 'running' | 'downloading' | 'unsupported'
     canInstall: boolean
     progress?: number
     version?: string
     protocolVersion?: number
+    defaultRuntimeId?: string
+    runtimes?: { id: string; name: string }[]
+    services?: YTrayMcpService[]
   }
 
   interface YakitBridge {
@@ -909,6 +920,9 @@ declare global {
       getYTrayStatus: () => Promise<YTrayStatus>
       installYTray: () => Promise<void>
       startYTray: () => Promise<void>
+      launchYTrayBrowser: (runtimeId?: string) => Promise<string>
+      setYTrayMcpEnabled: (service: YTrayMcpServiceId, enabled: boolean) => Promise<YTrayMcpService[]>
+      getYTrayMcpConfiguration: (service: YTrayMcpServiceId) => Promise<string>
     }
     browserExtension: {
       requestYakURL: (params: YakitBrowserExtensionYakURLRequest) => Promise<unknown>
