@@ -41,6 +41,16 @@ describe('YTray installer manifest selection', () => {
     expect(ytrayInstallerTarget('linux', 'x64')).toBeUndefined()
     expect(ytrayInstallerTarget('darwin', 'arm64')).toMatchObject({ architecture: 'arm64', kind: 'dmg' })
   })
+
+  it('selects the Windows installer when WSL can launch it on the host', () => {
+    expect(ytrayInstallerTarget('linux', 'x64', true)).toEqual(ytrayInstallerTarget('win32', 'x64'))
+    expect(
+      selectYTrayInstaller({ version, assets: [asset] }, ytrayInstallerTarget('linux', 'x64', true)),
+    ).toMatchObject({
+      filename,
+      url: asset.url,
+    })
+  })
 })
 
 describe('YTray installer content verification', () => {

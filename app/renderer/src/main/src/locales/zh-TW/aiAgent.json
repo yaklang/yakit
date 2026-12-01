@@ -533,6 +533,9 @@
     "browser": "瀏覽器"
   },
   "YTray": {
+    "setupTitle": "在 Memfit 中使用瀏覽器",
+    "installWindowsDescription": "讓 Memfit 使用獨立的瀏覽器執行個體。安裝程式會在 Windows 中開啟。",
+    "historyUnavailable": "暫時無法讀取瀏覽器歷史",
     "noBrowserRuntime": "請先在 YTray 新增可用瀏覽器",
     "mcpInstances": "瀏覽器執行個體編排",
     "mcpBrowser": "瀏覽器頁面控制",

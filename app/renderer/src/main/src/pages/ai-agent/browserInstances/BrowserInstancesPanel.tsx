@@ -53,7 +53,7 @@ import {
   BrowserInstancesGuideManual,
 } from './BrowserInstancesGuideEmpty/BrowserInstancesGuideEmpty'
 import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
-import { YTraySetup } from '../ytray/YTraySetup'
+import { useYTrayStatus, YTraySetup } from '../ytray/YTraySetup'
 import styles from './BrowserInstancesPanel.module.scss'
 import { Tooltip } from 'antd'
 
@@ -594,14 +594,19 @@ const BrowserPairingCard: React.FC<{
 
 export const BrowserInstancesPanel: React.FC = () => {
   const { t } = useI18nNamespaces(['aiAgent'])
+  const memfit = isMemfit()
   const { instances, history, historyError, pending, loading, error, autoApprovalErrors } = useBrowserInstances()
+  const { data: ytray, loading: checkingYTray, refresh: refreshYTray } = useYTrayStatus(memfit)
   const [onlineExpanded, setOnlineExpanded] = useState(true)
   const [pendingExpanded, setPendingExpanded] = useState(true)
   const [historyExpanded, setHistoryExpanded] = useState(false)
   const [manualVisible, setManualVisible] = useState(false)
   const [connectingId, setConnectingId] = useState<string>()
   const online = useMemo(() => instances.filter((instance) => instance.online), [instances])
-  const hasContent = Boolean(online.length || pending.length || history.length || historyError)
+  const showSetup = memfit && ytray !== undefined && ytray.state !== 'unsupported'
+  const awaitingYTray = memfit && !ytray && checkingYTray
+  const showHistoryError = Boolean(historyError && !awaitingYTray && (!showSetup || ytray.state === 'running'))
+  const hasContent = Boolean(online.length || pending.length || history.length || showHistoryError)
   useEffect(() => {
     if (!connectingId) return
     const stopWaiting = onYTrayBrowserConnected(connectingId, (deviceId) => {
@@ -639,12 +644,17 @@ export const BrowserInstancesPanel: React.FC = () => {
           icon={<RefreshOutlined color="currentColor" size={16} />}
           loading={loading}
           aria-label={t('BrowserInstances.refresh')}
-          onClick={() => void refreshBrowserInstances()}
+          onClick={() => {
+            if (memfit) refreshYTray()
+            void refreshBrowserInstances()
+          }}
         />
       }
     >
-      {isMemfit() && (
+      {showSetup && (
         <YTraySetup
+          status={ytray}
+          onRefresh={refreshYTray}
           onLaunch={(instanceId) => {
             setConnectingId(instanceId)
             void refreshBrowserInstances(true)
@@ -671,16 +681,17 @@ export const BrowserInstancesPanel: React.FC = () => {
               </YakitButton>
             </div>
           )}
-          {!hasContent ? (
+          {!hasContent && !showSetup && !awaitingYTray && (
             <BrowserInstancesGuideEmpty onOpenManual={() => setManualVisible(true)} />
-          ) : (
+          )}
+          {hasContent && (
             <>
-              {!!historyError && (
+              {showHistoryError && (
                 <div className={styles['service-unavailable']} role="status">
                   <GlobeOutlined color="currentColor" />
                   <div>
-                    <strong>{t('BrowserInstances.ytrayUnavailable')}</strong>
-                    <span>{t('BrowserInstances.ytrayUnavailableHint')}</span>
+                    <strong>{t(showSetup ? 'YTray.historyUnavailable' : 'BrowserInstances.ytrayUnavailable')}</strong>
+                    {!showSetup && <span>{t('BrowserInstances.ytrayUnavailableHint')}</span>}
                   </div>
                   <YakitButton type="text2" size="small" onClick={() => void refreshBrowserInstances()}>
                     {t('BrowserInstances.retry')}

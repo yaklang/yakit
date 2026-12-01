@@ -1,5 +1,6 @@
 import { useRequest } from 'ahooks'
 import { useState } from 'react'
+import { CloudDownloadOutlined, GlobeOutlined, PlusOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
@@ -7,32 +8,37 @@ import { yakitManagedBrowser } from '@/services/electronBridge'
 import { failed } from '@/utils/notification'
 import styles from './YTraySetup.module.scss'
 
-export function useYTrayStatus() {
+export function useYTrayStatus(enabled = true) {
   return useRequest(async () => yakitManagedBrowser?.getYTrayStatus?.(), {
-    ready: typeof yakitManagedBrowser?.getYTrayStatus === 'function',
+    ready: enabled && typeof yakitManagedBrowser?.getYTrayStatus === 'function',
     pollingInterval: 2500,
     pollingWhenHidden: false,
   })
 }
 
-export function YTraySetup({ onLaunch }: { onLaunch: (instanceId: string) => void }) {
+export function YTraySetup({
+  status,
+  onRefresh,
+  onLaunch,
+}: {
+  status: YTrayStatus
+  onRefresh: () => void
+  onLaunch: (instanceId: string) => void
+}) {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const { data: status, refresh } = useYTrayStatus()
   const [action, setAction] = useState<'install' | 'start' | 'launch'>()
   const [installerOpened, setInstallerOpened] = useState(false)
   const [chosenRuntimeId, setChosenRuntimeId] = useState<string>()
-  if (!status || status.state === 'unsupported') return null
-
   const runtimes = status.runtimes ?? []
   const runtimeId = runtimes.find(({ id }) => id === chosenRuntimeId)?.id ?? status.defaultRuntimeId ?? runtimes[0]?.id
+  const connected = status.state === 'running'
   const install = status.state === 'missing' || status.state === 'downloading'
   const downloading = action === 'install' || status.state === 'downloading'
   const onAction = async () => {
     if (action || downloading) return
-    const launch = status.state === 'running'
-    setAction(launch ? 'launch' : install ? 'install' : 'start')
+    setAction(connected ? 'launch' : install ? 'install' : 'start')
     try {
-      if (launch) {
+      if (connected) {
         onLaunch(await yakitManagedBrowser.launchYTrayBrowser(runtimeId))
       } else if (install) {
         await yakitManagedBrowser.installYTray()
@@ -44,32 +50,39 @@ export function YTraySetup({ onLaunch }: { onLaunch: (instanceId: string) => voi
       failed(t('YTray.actionFailed', { error: String(error) }))
     } finally {
       setAction(undefined)
-      refresh()
+      onRefresh()
     }
   }
 
-  return (
-    <section className={styles['ytray-setup']} aria-label={t('YTray.localYTray')}>
-      <div className={styles['ytray-detail']} role="status">
-        <strong>{t('YTray.localYTray')}</strong>
-        <span>
-          {status.state === 'running'
-            ? t(
-                status.protocolVersion === 0
-                  ? 'YTray.updateToManage'
-                  : status.runtimes?.length === 0
-                    ? 'YTray.noBrowserRuntime'
-                    : 'YTray.running',
-              )
-            : downloading
-              ? t('YTray.downloading', { progress: status.progress ?? 0 })
-              : install
-                ? t(installerOpened ? 'YTray.finishInstallation' : 'YTray.installDescription')
-                : t('YTray.stopped')}
-        </span>
-      </div>
-      <div className={styles['ytray-actions']}>
-        {status.state === 'running' && runtimes.length > 1 && (
+  if (connected) {
+    const hint =
+      status.protocolVersion === 0
+        ? t('YTray.updateToManage')
+        : status.runtimes?.length === 0
+          ? t('YTray.noBrowserRuntime')
+          : undefined
+    return (
+      <section className={styles['toolbar']} aria-label={t('YTray.localYTray')}>
+        <div className={styles['toolbar-header']}>
+          <span className={styles['connected-label']} role="status">
+            <span aria-hidden="true" />
+            <strong>YTray</strong>
+            {t('YTray.running')}
+          </span>
+          {runtimes.length > 0 && (
+            <YakitButton
+              type="outline2"
+              size="small"
+              icon={<PlusOutlined size={14} color="currentColor" />}
+              loading={!!action}
+              onClick={() => void onAction()}
+            >
+              {t('YTray.launchBrowser')}
+            </YakitButton>
+          )}
+        </div>
+        {hint && <span className={styles['toolbar-hint']}>{hint}</span>}
+        {runtimes.length > 1 && (
           <YakitSelect
             size="small"
             aria-label={t('YTray.browserRuntime')}
@@ -79,12 +92,40 @@ export function YTraySetup({ onLaunch }: { onLaunch: (instanceId: string) => voi
             disabled={!!action}
           />
         )}
-        {(status.state !== 'running' || runtimes.length > 0) && (
-          <YakitButton size="small" loading={!!action || downloading} onClick={() => void onAction()}>
-            {t(status.state === 'running' ? 'YTray.launchBrowser' : install ? 'YTray.install' : 'YTray.start')}
-          </YakitButton>
-        )}
+      </section>
+    )
+  }
+
+  return (
+    <section className={styles['setup-card']} aria-label={t('YTray.localYTray')}>
+      <div className={styles['setup-header']}>
+        <span className={styles['setup-icon']} aria-hidden="true">
+          <GlobeOutlined size={18} color="currentColor" />
+        </span>
+        <div className={styles['details']} role="status">
+          <strong>{t(install ? 'YTray.setupTitle' : 'YTray.localYTray')}</strong>
+          <span>
+            {downloading
+              ? t('YTray.downloading', { progress: status.progress ?? 0 })
+              : install
+                ? t(
+                    installerOpened
+                      ? 'YTray.finishInstallation'
+                      : status.windowsHost
+                        ? 'YTray.installWindowsDescription'
+                        : 'YTray.installDescription',
+                  )
+                : t('YTray.stopped')}
+          </span>
+        </div>
       </div>
+      <YakitButton
+        icon={install ? <CloudDownloadOutlined size={16} color="currentColor" /> : undefined}
+        loading={!!action || downloading}
+        onClick={() => void onAction()}
+      >
+        {t(install ? 'YTray.install' : 'YTray.start')}
+      </YakitButton>
     </section>
   )
 }
