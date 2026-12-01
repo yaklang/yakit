@@ -26,6 +26,9 @@ const { mocks, t } = vi.hoisted(() => {
       startYTray: vi.fn(async () => {}),
       launchYTrayBrowser: vi.fn<(runtimeId?: string) => Promise<string>>(),
       selectBrowserInstance: vi.fn(),
+      onYTrayBrowserConnected: vi.fn<(id: string, onConnected: (deviceId: string) => void) => () => void>(
+        () => () => {},
+      ),
       requestBrowserExtensionSnapshot: vi.fn(),
       approveBrowserExtensionPairing: vi.fn(),
       refreshBrowserInstances: vi.fn(),
@@ -117,6 +120,7 @@ vi.mock('../browserInstanceStore', async () => {
     restoreBrowserHistory: mocks.restoreBrowserHistory,
     readBrowserThumbnail: vi.fn(async () => undefined),
     selectBrowserInstance: mocks.selectBrowserInstance,
+    onYTrayBrowserConnected: mocks.onYTrayBrowserConnected,
   }
 })
 vi.mock('@/utils/openWebsite', () => ({
@@ -350,37 +354,15 @@ describe('BrowserInstancesPanel interactions', () => {
     })
     mocks.launchYTrayBrowser.mockResolvedValue(id)
     mocks.useBrowserInstances.mockReturnValue(state)
-    const panel = render(<BrowserInstancesPanel />)
+    render(<BrowserInstancesPanel />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'YTray.launchBrowser' }))
     expect(await screen.findByText('YTray.connectingBrowser')).toBeVisible()
     expect(mocks.launchYTrayBrowser).toHaveBeenCalledWith(id)
     expect(mocks.selectBrowserInstance).not.toHaveBeenCalled()
-    const instance: AIBrowserInstance = {
-      id: deviceId,
-      installationId: 'install',
-      name: 'Chrome',
-      client: 'Chrome',
-      clientVersion: '',
-      origin: '',
-      createdAt: 1,
-      lastSeenAt: 1,
-      online: true,
-      running: true,
-      connection: {
-        deviceId,
-        installationId: 'install',
-        managedInstance: { manager: 'ytray', instanceId: id, badge: 'A' },
-        client: 'Chrome',
-        clientVersion: '',
-        capabilities: [],
-        sessionId: 'session',
-        connectionId: 'connection',
-        connectedAt: 1,
-      },
-    }
-    mocks.useBrowserInstances.mockReturnValue({ ...state, instances: [instance] })
-    panel.rerender(<BrowserInstancesPanel />)
+    const [instanceId, onConnected] = mocks.onYTrayBrowserConnected.mock.calls[0]
+    expect(instanceId).toBe(id)
+    act(() => onConnected(deviceId))
     await waitFor(() => expect(mocks.selectBrowserInstance).toHaveBeenCalledWith(deviceId))
     expect(screen.queryByText('YTray.connectingBrowser')).not.toBeInTheDocument()
   })

@@ -40,6 +40,7 @@ import type { AIMentionCommandParams } from '../components/aiMilkdownInput/aiMil
 import {
   browserInstanceMentionName,
   formatLastSeen,
+  onYTrayBrowserConnected,
   readBrowserThumbnail,
   refreshBrowserInstances,
   restoreBrowserHistory,
@@ -608,23 +609,20 @@ export const BrowserInstancesPanel: React.FC = () => {
   const hasContent = Boolean(online.length || pending.length || history.length || historyError)
   useEffect(() => {
     if (!connectingId) return
-    const connected = online.find(({ connection }) => {
-      const managed = connection?.managedInstance
-      return managed?.manager === 'ytray' && managed.instanceId.toLowerCase() === connectingId.toLowerCase()
-    })
-    if (connected) {
-      selectBrowserInstance(connected.id)
+    const stopWaiting = onYTrayBrowserConnected(connectingId, (deviceId) => {
+      selectBrowserInstance(deviceId)
       setOnlineExpanded(true)
       setConnectingId(undefined)
-    }
-  }, [connectingId, online])
-  useEffect(() => {
-    if (!connectingId) return
+    })
     const timer = window.setTimeout(() => {
+      stopWaiting()
       setConnectingId(undefined)
       failed(t('YTray.connectionTimedOut'))
     }, 45_000)
-    return () => window.clearTimeout(timer)
+    return () => {
+      stopWaiting()
+      window.clearTimeout(timer)
+    }
   }, [connectingId, t])
   return (
     <AIAgentSideBox

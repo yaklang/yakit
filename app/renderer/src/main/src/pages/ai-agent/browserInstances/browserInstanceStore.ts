@@ -286,6 +286,28 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
+export const onYTrayBrowserConnected = (id: string, onConnected: (deviceId: string) => void) => {
+  const instanceId = id.toLowerCase()
+  let active = true
+  const checkConnection = () => {
+    if (!active) return
+    const connected = state.instances.find(({ online, connection }) => {
+      const managed = connection?.managedInstance
+      return online && managed?.manager === 'ytray' && managed.instanceId.toLowerCase() === instanceId
+    })
+    if (!connected) return
+    stopWaiting()
+    onConnected(connected.id)
+  }
+  const unsubscribe = subscribe(checkConnection)
+  const stopWaiting = () => {
+    active = false
+    unsubscribe()
+  }
+  queueMicrotask(checkConnection)
+  return stopWaiting
+}
+
 const getSnapshot = () => state
 
 export const useBrowserInstances = (enabled = true) => {
