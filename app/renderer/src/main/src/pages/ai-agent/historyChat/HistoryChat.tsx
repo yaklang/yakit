@@ -145,11 +145,12 @@ interface HistoryChatProps {
   aiSource: AISource[]
   /** 嵌入 Tooltip 等浮层场景：隐藏新建/固定按钮，弹层挂载到当前页面容器 */
   embedded?: boolean
+  openChatInNewTab?: boolean
   title?: ReactNode
   className?: string
 }
 
-const HistoryChat = memo(({ aiSource, embedded, title, className }: HistoryChatProps) => {
+const HistoryChat = memo(({ aiSource, embedded, openChatInNewTab, title, className }: HistoryChatProps) => {
   const { setActiveChat, getSetting } = useAIAgentDispatcher()
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const [historySourceFilter, setHistorySourceFilter] = useState<HistorySourceFilter>('local')
@@ -166,7 +167,8 @@ const HistoryChat = memo(({ aiSource, embedded, title, className }: HistoryChatP
     return getHistorySourceQueryPlatform(historySourceFilter)
   }, [enableHistorySourceFilter, historySourceFilter])
   const [{ sessions }, dispatcher] = useSessionList(historyQuerySources, historyQueryPlatform)
-  const { openChatInNewTab, activeChat, pageId } = useAIAgentStore()
+  const { openChatInNewTab: pageOpensChatInNewTab, activeChat, pageId } = useAIAgentStore()
+  const shouldOpenChatInNewTab = openChatInNewTab ?? pageOpensChatInNewTab
 
   const currentRouteKey = usePageInfo((state) => state.getCurrentPageTabRouteKey(), shallow)
 
@@ -564,7 +566,8 @@ const HistoryChat = memo(({ aiSource, embedded, title, className }: HistoryChatP
               <YakitButton
                 type="text2"
                 icon={<MessageCirclePlusOutlined color="currentColor" size={16} />}
-                onClick={() => onNewChat(openChatInNewTab, pageId)}
+                aria-label={t('HistoryChat.newChat')}
+                onClick={() => onNewChat(shouldOpenChatInNewTab, pageId)}
               />
             </Tooltip>
           )}
@@ -586,6 +589,7 @@ const HistoryChat = memo(({ aiSource, embedded, title, className }: HistoryChatP
           <HistoryChatList
             search={searchDebounce}
             sessionList={visibleSessions}
+            openChatInNewTab={shouldOpenChatInNewTab}
             aiSource={historyQuerySources}
             setSessions={dispatcher.setSessions}
             loadHistoryData={dispatcher.loadHistoryData}

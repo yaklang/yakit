@@ -114,6 +114,7 @@ const HistorySessionIcon: FC<{
 const HistoryChatList: FC<{
   search: string
   sessionList: AISession[]
+  openChatInNewTab?: boolean
   aiSource: AISource[]
   getSessions?: SessionListDispatcher['getSessions']
   setSessions?: SessionListDispatcher['setSessions']
@@ -124,6 +125,7 @@ const HistoryChatList: FC<{
 }> = ({
   search,
   sessionList,
+  openChatInNewTab,
   aiSource,
   getSessions,
   setSessions,
@@ -133,7 +135,7 @@ const HistoryChatList: FC<{
   embedded,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
-  const { activeChat, openChatInNewTab, pageId } = useAIAgentStore()
+  const { activeChat, pageId } = useAIAgentStore()
   const { setActiveChat, setSetting } = useAIAgentDispatcher()
   const listRef = useRef<HTMLDivElement | null>(null)
   const chatTotalRef = useRef(0)

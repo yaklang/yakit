@@ -76,7 +76,13 @@ export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
     let content: ReactNode = <></>
     switch (key) {
       case AIAgentTabListEnum.Session:
-        content = <HistoryChat aiSource={AI_AGENT_HISTORY_AI_SOURCES} title={t('AIRightPanel.sessionHistory')} />
+        content = (
+          <HistoryChat
+            aiSource={AI_AGENT_HISTORY_AI_SOURCES}
+            title={t('AIRightPanel.sessionHistory')}
+            openChatInNewTab
+          />
+        )
         break
       case AIAgentTabListEnum.File:
         content = <FileTreeList selected={filePreviewData} setSelected={setFilePreviewData} />
