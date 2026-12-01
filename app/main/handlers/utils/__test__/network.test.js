@@ -104,6 +104,34 @@ describe('engine artifact urls', () => {
     await expect(resolveEngineDownloadVersion('1.4.8-beta19')).resolves.toBe('1.4.8-beta19')
   })
 
+  const withPlatform = async (platform, electronVersion, run) => {
+    const originalElectron = process.versions.electron
+    const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')
+    process.versions.electron = electronVersion
+    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    try {
+      return await run()
+    } finally {
+      if (originalElectron === undefined) delete process.versions.electron
+      else process.versions.electron = originalElectron
+      Object.defineProperty(process, 'platform', platformDescriptor)
+    }
+  }
+
+  it('uses the legacy installer on macOS Electron 22 without a marker file', async () => {
+    flags.axiosGet = () => Promise.resolve({ status: 200, data: 'ok' })
+    const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+    const url = await withPlatform('darwin', '22.3.27', () => loadNetwork().getDownloadUrl('v1.2.3', 'YakitCE'))
+    expect(url).toBe(`https://oss-qn.yaklang.com/yak/v1.2.3/Yakit-v1.2.3-darwin-legacy-${arch}.dmg`)
+  })
+
+  it('keeps the normal macOS installer off the legacy suffix', async () => {
+    flags.axiosGet = () => Promise.resolve({ status: 200, data: 'ok' })
+    const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+    const url = await withPlatform('darwin', '44.11.3', () => loadNetwork().getDownloadUrl('v1.2.3', 'YakitCE'))
+    expect(url).toBe(`https://oss-qn.yaklang.com/yak/v1.2.3/Yakit-v1.2.3-darwin-${arch}.dmg`)
+  })
+
   it('keeps dev downloads off the legacy artifact', async () => {
     writeLegacy()
     flags.dev = true
