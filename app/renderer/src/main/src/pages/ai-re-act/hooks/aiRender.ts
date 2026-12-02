@@ -251,6 +251,13 @@ export interface BashGuardSecurity {
   description?: string
 }
 
+export interface AIToolImageReference {
+  sessionId: string
+  scope: string
+  resourceId: string
+  originalName?: string
+}
+
 /** 工具结果的信息内容 */
 export interface AIToolResult {
   type: 'create' | 'stream' | 'result'
@@ -293,6 +300,7 @@ export interface AIToolResult {
     resultDetails: string
     /** 工具回调的结构化结果；不要从 stdout/resultDetails 反向解析 */
     executionResult?: unknown
+    images?: AIToolImageReference[]
     /** review参数信息 */
     reviewParams?: AIAgentGrpcApi.ToolUseReviewRequire['params']
     /** 工具调用理由 */

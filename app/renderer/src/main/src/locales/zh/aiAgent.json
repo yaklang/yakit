@@ -788,6 +788,11 @@
     "relatedRisks": "漏洞",
     "httpTraffic": "流量",
     "refreshCodeBlockData": "刷新代码块数据",
+    "imagePreview": {
+      "image": "工具图片",
+      "loading": "正在加载图片",
+      "unavailable": "图片无法加载"
+    },
     "paramsGenerating": "参数生成中...",
     "executing": "执行中...",
     "bashGuard": {
