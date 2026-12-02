@@ -26,6 +26,14 @@ const mocks = vi.hoisted(() => {
   }
 })
 
+const hotPatchState = vi.hoisted(() => ({
+  info: { hotPatchCode: 'DEFAULT_HOT_PATCH', hotPatchOpen: false },
+}))
+
+vi.mock('@/pages/fuzzer/fuzzerHotPatchUtils', () => ({
+  getHotPatchCodeInfo: async () => hotPatchState.info,
+}))
+
 vi.mock('@/components/yakitUI/YakitModal/YakitModalConfirm', () => ({
   showYakitModal: (options: any) => {
     mocks.modal.options = options
@@ -100,6 +108,18 @@ const openYamlImport = () => {
   render(<>{mocks.modal.options.content}</>)
 }
 
+const mockYamlImport = (requests: ReturnType<typeof createRequest>[]) => {
+  mocks.invoke.mockImplementation((channel: string) => {
+    if (channel === 'ImportHTTPFuzzerTaskFromYaml') {
+      return Promise.resolve({
+        Status: { Ok: true, Reason: '' },
+        Requests: { Requests: requests },
+      })
+    }
+    return Promise.resolve(undefined)
+  })
+}
+
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
@@ -120,6 +140,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.modal.options = undefined
   mocks.menu.options = undefined
+  hotPatchState.info = { hotPatchCode: 'DEFAULT_HOT_PATCH', hotPatchOpen: false }
 })
 
 afterEach(() => {
@@ -128,16 +149,8 @@ afterEach(() => {
 })
 
 describe('ShareImportExportData YAML hot patch defaults', () => {
-  it('disables hot patch for multi-request YAML import', async () => {
-    mocks.invoke.mockImplementation((channel: string) => {
-      if (channel === 'ImportHTTPFuzzerTaskFromYaml') {
-        return Promise.resolve({
-          Status: { Ok: true, Reason: '' },
-          Requests: { Requests: [createRequest(), createRequest()] },
-        })
-      }
-      return Promise.resolve(undefined)
-    })
+  it('disables hot patch by default for multi-request YAML import', async () => {
+    mockYamlImport([createRequest(), createRequest()])
     const emitSpy = vi.spyOn(emiter, 'emit')
 
     openYamlImport()
@@ -152,19 +165,33 @@ describe('ShareImportExportData YAML hot patch defaults', () => {
     expect(payload.groupChildren).toHaveLength(2)
     payload.groupChildren.forEach((child: any) => {
       expect(child.pageParams.advancedConfigValue.disableHotPatch).toBe(true)
+      expect(child.pageParams.hotPatchCode).toBe('DEFAULT_HOT_PATCH')
+    })
+  })
+
+  it('follows shared hot patch config for multi-request YAML import', async () => {
+    hotPatchState.info = { hotPatchCode: 'OWNER_HOT_PATCH', hotPatchOpen: true }
+    mockYamlImport([createRequest(), createRequest()])
+    const emitSpy = vi.spyOn(emiter, 'emit')
+
+    openYamlImport()
+    emiter.emit('onImportYamlEditorChange', 'raw: []')
+    mocks.modal.options.onOk()
+
+    await waitFor(() =>
+      expect(emitSpy.mock.calls.some(([name]) => name === 'onFuzzerSequenceImportUpdateMenu')).toBe(true),
+    )
+    const call = emitSpy.mock.calls.find(([name]) => name === 'onFuzzerSequenceImportUpdateMenu') as any
+    const payload = JSON.parse(call[1] as string)
+    expect(payload.groupChildren).toHaveLength(2)
+    payload.groupChildren.forEach((child: any) => {
+      expect(child.pageParams.advancedConfigValue.disableHotPatch).toBe(false)
+      expect(child.pageParams.hotPatchCode).toBe('OWNER_HOT_PATCH')
     })
   })
 
   it('disables hot patch for single-request YAML import', async () => {
-    mocks.invoke.mockImplementation((channel: string) => {
-      if (channel === 'ImportHTTPFuzzerTaskFromYaml') {
-        return Promise.resolve({
-          Status: { Ok: true, Reason: '' },
-          Requests: { Requests: [createRequest()] },
-        })
-      }
-      return Promise.resolve(undefined)
-    })
+    mockYamlImport([createRequest()])
 
     openYamlImport()
     emiter.emit('onImportYamlEditorChange', 'raw: []')

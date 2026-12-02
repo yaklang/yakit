@@ -22,6 +22,7 @@ import { saveABSFileAnotherOpen } from '@/utils/openWebsite'
 import { Uint8ArrayToString } from '@/utils/str'
 import { YakitRoute } from '@/enums/yakitRoute'
 import type { FuzzerRequestProps } from '../../HTTPFuzzerPage'
+import { getHotPatchCodeInfo } from '../../fuzzerHotPatchUtils'
 import type { AdvancedConfigValueProps } from '../../HttpQueryAdvancedConfig/HttpQueryAdvancedConfigType'
 import emiter from '@/utils/eventBus/eventBus'
 import { randomString } from '@/utils/randomUtil'
@@ -284,7 +285,8 @@ export const ShareImportExportData: React.FC<ShareDataProps> = ({
             },
           })
         } else {
-          assemblyFuzzerSequenceData(Requests.Requests)
+          const hotPatchInfo = await getHotPatchCodeInfo()
+          assemblyFuzzerSequenceData(Requests.Requests, hotPatchInfo)
         }
       } else {
         throw new Error(Status.Reason)
@@ -295,7 +297,10 @@ export const ShareImportExportData: React.FC<ShareDataProps> = ({
   }
 
   // 序列导出组装数据
-  const assemblyFuzzerSequenceData = (Requests: FuzzerRequestProps[]) => {
+  const assemblyFuzzerSequenceData = (
+    Requests: FuzzerRequestProps[],
+    hotPatchInfo: { hotPatchCode: string; hotPatchOpen: boolean },
+  ) => {
     // 组装菜单组信息
     const groupId = generateGroupId()
     const groupChildren: MultipleNodeInfo[] = []
@@ -308,8 +313,12 @@ export const ShareImportExportData: React.FC<ShareDataProps> = ({
         id: tabId,
         pageParams: {
           id: tabId,
-          advancedConfigValue: toFuzzerAdvancedConfigValue(item),
+          advancedConfigValue: {
+            ...toFuzzerAdvancedConfigValue(item),
+            disableHotPatch: !hotPatchInfo.hotPatchOpen,
+          },
           request: Uint8ArrayToString(item.RequestRaw),
+          hotPatchCode: hotPatchInfo.hotPatchCode,
         },
         sortFieId: index + 1,
         verbose: `WF-[${index + 1}]`,
