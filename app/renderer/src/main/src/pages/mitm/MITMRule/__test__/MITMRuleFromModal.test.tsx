@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { failed } from '@/utils/notification'
 import type { MITMContentReplacerRule } from '../MITMRuleType'
 import { MITMRuleFromModal } from '../MITMRuleFromModal'
 
@@ -140,5 +141,27 @@ describe('MITMRuleFromModal Header 删除保存', () => {
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
     expect(onSave.mock.calls[0][0].Result).toBe('new-result')
+  })
+
+  it('保存抛异常时提示错误，不再静默吞掉', async () => {
+    const { onSave } = renderModal(makeRule())
+    onSave.mockImplementation(() => {
+      throw new Error('save failed')
+    })
+
+    fireEvent.click(screen.getByTestId('rule-modal-ok'))
+
+    await waitFor(() => expect(failed).toHaveBeenCalledWith('YakitNotification.saveFailed'))
+    expect(onSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('必填项校验失败时不调用 onSave，也不提示保存失败', async () => {
+    const { onSave } = renderModal(makeRule({ SecondaryStages: [], Rule: '' }))
+
+    fireEvent.click(screen.getByTestId('rule-modal-ok'))
+
+    await waitFor(() => expect(screen.getByText('YakitForm.requiredField')).toBeInTheDocument())
+    expect(onSave).not.toHaveBeenCalled()
+    expect(failed).not.toHaveBeenCalled()
   })
 })
