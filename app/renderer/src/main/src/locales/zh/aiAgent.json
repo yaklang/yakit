@@ -871,6 +871,9 @@
     "runtime": "运行时间",
     "toolCallCount": "工具调用数"
   },
+  "AIContextHeader": {
+    "title": "本次上下文"
+  },
   "AISkillLoadingPane": {
     "loaded": "已加载",
     "available": "可加载",
