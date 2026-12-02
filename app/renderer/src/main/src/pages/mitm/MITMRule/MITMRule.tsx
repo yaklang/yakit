@@ -761,7 +761,10 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
       }
       if (isEdit) {
         const index = rules.findIndex((item) => item.Id === val.Id)
-        if (index === -1) return
+        if (index === -1) {
+          failed(t('MITMRule.save_rule_not_found_tip'))
+          return
+        }
         setRules(rules.map((item) => (item.Id === val.Id ? obj : { ...item })))
       } else {
         setAddRule((prev) => [obj, ...prev])
