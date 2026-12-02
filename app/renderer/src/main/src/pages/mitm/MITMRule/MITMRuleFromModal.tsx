@@ -118,10 +118,14 @@ export const MITMRuleFromModal: React.FC<MITMRuleFromModalProps> = (props) => {
     form
       .validateFields()
       .then((values: MITMContentReplacerRule) => {
-        const newValues = { ...currentItem, ...values }
+        // validateFields 只返回当前已挂载字段；切换「替换结果」时 Header/Cookie/文本字段会卸载，
+        // 需要用完整 store 兜底，避免已删除的 ExtraHeaders/ExtraCookies 从 currentItem 的旧值回退。
+        const newValues = { ...currentItem, ...form.getFieldsValue(true), ...values }
         if (!Array.isArray(newValues.SecondaryStages)) {
           newValues.SecondaryStages = []
         }
+        newValues.ExtraHeaders = Array.isArray(newValues.ExtraHeaders) ? newValues.ExtraHeaders : []
+        newValues.ExtraCookies = Array.isArray(newValues.ExtraCookies) ? newValues.ExtraCookies : []
         const hasEmptyRegexp = newValues.SecondaryStages.some((item) => !`${item?.Regexp || ''}`.trim())
         if (hasEmptyRegexp) {
           form.setFields([
@@ -146,7 +150,11 @@ export const MITMRuleFromModal: React.FC<MITMRuleFromModalProps> = (props) => {
         }
         onSave(newValues)
       })
-      .catch((errorInfo) => {})
+      .catch((errorInfo) => {
+        // 校验失败由 Form 自行展示错误；其余异常需要提示，避免用户点了保存却没有任何反馈
+        if (Array.isArray(errorInfo?.errorFields)) return
+        failed(t('YakitNotification.saveFailed', { error: errorInfo + '' }))
+      })
   })
   const getRule = useMemoizedFn((val: string) => {
     form.setFieldsValue({

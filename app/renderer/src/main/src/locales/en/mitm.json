@@ -23,6 +23,7 @@
     "replace_rule_effect_warning": "A replacement rule has been detected. This may affect interception. Are you sure you want to enable it?",
     "drag_disabled_tip": "Dragging is disabled. You can only drag rules within the same status",
     "save_rule_and_close_prompt": "Do you want to save the rule content and close the pop-up window?",
+    "save_rule_not_found_tip": "The rule has changed. Please cancel and reopen it to edit.",
     "content_rule_configuration": "Content Rule Configuration",
     "official_website": "Official Website",
     "existing_mitm_content_rules": "Rules",

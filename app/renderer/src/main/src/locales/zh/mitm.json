@@ -23,6 +23,7 @@
     "replace_rule_effect_warning": "检测到开启了替换规则，可能会影响劫持，是否确认开启？",
     "drag_disabled_tip": "拖拽已失效，只能在同一状态下的规则中进行拖拽",
     "save_rule_and_close_prompt": "请问是否要保存规则内容并关闭弹框？",
+    "save_rule_not_found_tip": "规则已发生变化，请取消后重新打开编辑",
     "content_rule_configuration": "内容规则配置",
     "official_website": "官方网站",
     "existing_mitm_content_rules": "现有 MITM 内容规则",
