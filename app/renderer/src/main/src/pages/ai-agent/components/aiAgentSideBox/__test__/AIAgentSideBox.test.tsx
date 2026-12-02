@@ -46,3 +46,40 @@ describe('AIAgentSideBox 图钉', () => {
     expect(onParentClick).not.toHaveBeenCalled()
   })
 })
+
+describe('AIAgentSideBox header', () => {
+  it('未传 header 时渲染默认标题栏和固定按钮', () => {
+    render(
+      <AIAgentSideBox title="默认标题" extra={<span>额外操作</span>}>
+        内容
+      </AIAgentSideBox>,
+    )
+    expect(screen.getByText('默认标题')).toBeInTheDocument()
+    expect(screen.getByText('额外操作')).toBeInTheDocument()
+    expect(screen.getByRole('button')).toBeInTheDocument()
+    expect(screen.getByText('内容')).toBeInTheDocument()
+  })
+
+  it('传入 header 时替换默认标题栏', () => {
+    render(
+      <AIAgentSideBox header={<div>自定义头部</div>} title="默认标题">
+        内容
+      </AIAgentSideBox>,
+    )
+    expect(screen.getByText('自定义头部')).toBeInTheDocument()
+    expect(screen.queryByText('默认标题')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.getByText('内容')).toBeInTheDocument()
+  })
+
+  it('header 为 null 时不渲染标题栏', () => {
+    render(
+      <AIAgentSideBox header={null} title="默认标题">
+        内容
+      </AIAgentSideBox>,
+    )
+    expect(screen.queryByText('默认标题')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.getByText('内容')).toBeInTheDocument()
+  })
+})

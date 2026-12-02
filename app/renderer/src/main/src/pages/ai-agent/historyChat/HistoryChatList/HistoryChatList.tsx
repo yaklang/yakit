@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef, useState, type FC, type MouseEvent } from 'react'
 import { Virtuoso } from 'react-virtuoso'
 import styles from './HistoryChatList.module.scss'
-import { PencilAltOutlined, TrashOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { DotsHorizontalOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { ChatAlt2Solid, UserSolid, UsersSolid } from '@yakit-libs/yakit-ui-icons/solid'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
@@ -31,6 +31,7 @@ import { YakitSolidLoading } from '@/components/yakitUI/YakitSolidLoading/YakitS
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { syncAIAgentPageInfo } from '../../utils/syncAIAgentPageInfo'
 import emiter from '@/utils/eventBus/eventBus'
+import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
 
 export const HOUR_MS = 60 * 60 * 1000
 export const DAY_MS = 24 * HOUR_MS
@@ -379,6 +380,7 @@ const HistoryChatListItem: FC<HistoryChatListItemProps> = memo((props) => {
   )
   const [delLoading, setDelLoading] = useState<boolean>(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [dropdownOpen, setDropdownOpen] = useState(false)
   const displayTitle = useCreation(() => {
     return getSessionDisplayTitle(item)
   }, [item])
@@ -404,6 +406,17 @@ const HistoryChatListItem: FC<HistoryChatListItemProps> = memo((props) => {
     setDeleteConfirmOpen(false)
   })
 
+  const extraVisible = deleteConfirmOpen || delLoading || dropdownOpen
+
+  const handleMenuClick = useMemoizedFn(({ key }: { key: string }) => {
+    setDropdownOpen(false)
+    if (key === 'delete') {
+      setDeleteConfirmOpen(true)
+      return
+    }
+    if (key === 'edit') handleOpenEditName(item)
+  })
+
   return (
     <div
       key={item.SessionID}
@@ -423,38 +436,49 @@ const HistoryChatListItem: FC<HistoryChatListItemProps> = memo((props) => {
         </div>
       </div>
 
-      <div className={styles['item-extra']} style={deleteConfirmOpen || delLoading ? { display: 'flex' } : undefined}>
-        <Tooltip
-          title={t('HistoryChatList.editTitle')}
-          placement="topRight"
-          classNames={{ root: classNames(styles['history-item-extra-tooltip'], overlayClassName) }}
-          getPopupContainer={getPopupContainer}
+      <div
+        className={styles['item-extra']}
+        style={extraVisible ? { display: 'flex' } : undefined}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <YakitDropdownMenu
+          dropdown={{
+            trigger: ['click'],
+            placement: 'bottomRight',
+            getPopupContainer,
+            overlayClassName,
+            open: dropdownOpen,
+            onOpenChange: (open) => setDropdownOpen(open),
+          }}
+          menu={{
+            data: [
+              { key: 'edit', label: t('HistoryChatList.editTitle') },
+              { key: 'delete', label: t('HistoryChatList.delete'), type: 'danger' },
+            ],
+            onClick: handleMenuClick,
+          }}
         >
           <YakitButton
             type="text2"
-            icon={<PencilAltOutlined color="currentColor" />}
-            onClick={(e) => {
-              e.stopPropagation()
-              handleOpenEditName(item)
-            }}
+            size="small"
+            loading={delLoading}
+            icon={<DotsHorizontalOutlined color="currentColor" />}
+            aria-label={t('HistoryChatList.more')}
           />
-        </Tooltip>
+        </YakitDropdownMenu>
         <YakitPopconfirm
           title={t('HistoryChatList.deleteConfirm')}
           open={deleteConfirmOpen}
-          onOpenChange={setDeleteConfirmOpen}
-          placement="bottom"
+          onOpenChange={(open) => {
+            if (!open) setDeleteConfirmOpen(false)
+          }}
+          placement="bottomRight"
           getPopupContainer={getPopupContainer}
           classNames={{ root: overlayClassName }}
           onConfirm={handleConfirmDelete}
           onCancel={handleCancelDelete}
         >
-          <YakitButton
-            loading={delLoading}
-            type="text2"
-            icon={<TrashOutlined className={styles['del-icon']} color="currentColor" />}
-            onClick={(e) => e.stopPropagation()}
-          />
+          <span className={styles['delete-anchor']} />
         </YakitPopconfirm>
       </div>
     </div>
