@@ -5,7 +5,13 @@
   width: 100%;
   display: flex;
   z-index: 9;
-  border-top: 1px solid var(--Colors-Use-Neutral-Border);
+  .side-tab-button:first-child {
+    border-top: 1px solid var(--Colors-Use-Neutral-Border);
+
+    &.first-tab-selected {
+      border-top-color: transparent;
+    }
+  }
   .tab-wrap {
     width: 100%;
     height: 100%;
@@ -21,6 +27,7 @@
     flex-direction: column;
     overflow: hidden;
     border-left: 1px solid var(--Colors-Use-Neutral-Border);
+    border-top: 1px solid var(--Colors-Use-Neutral-Border);
   }
   .tab-content-hidden {
     width: 0;

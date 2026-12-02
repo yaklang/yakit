@@ -289,6 +289,7 @@ const FileTreeNode: React.FC<FileTreeNodeProps> = memo((props) => {
   const isEditRef = useRef<boolean>(false)
   const [value, setValue] = useState<string>(info.name)
   const inputRef = useRef<any>(null)
+  const nodeRef = useRef<HTMLDivElement>(null)
 
   const [removeCheckVisible, setRemoveCheckVisible] = useState<boolean>(false)
 
@@ -302,6 +303,7 @@ const FileTreeNode: React.FC<FileTreeNodeProps> = memo((props) => {
 
   const handleClick = useMemoizedFn(() => {
     if (isInput) return
+    nodeRef.current?.focus({ preventScroll: true })
     if (info.isLeaf) {
       handleSelect()
     } else {
@@ -409,6 +411,8 @@ const FileTreeNode: React.FC<FileTreeNodeProps> = memo((props) => {
 
   const onOperationFileTreeFun = useMemoizedFn((type: string) => {
     if (!isFoucsed) return
+    // 节点选中后焦点仍可移到弹窗或重命名输入框，文件剪贴板命令只由当前持有焦点的节点处理。
+    if ((type === 'copy' || type === 'paste') && document.activeElement !== nodeRef.current) return
     switch (type) {
       case 'rename':
         isEditRef.current = true
@@ -784,6 +788,8 @@ const FileTreeNode: React.FC<FileTreeNodeProps> = memo((props) => {
         <div className={styles['tree-bottom']}>{info.name}</div>
       ) : (
         <div
+          ref={nodeRef}
+          tabIndex={-1}
           className={classNames(styles['file-tree-node'], {
             // [styles["node-selected"]]: isSelected,
             [styles['node-foucsed']]: isFoucsed,

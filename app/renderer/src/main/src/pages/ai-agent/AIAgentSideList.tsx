@@ -118,6 +118,9 @@ export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
         activeKey={active}
         onActiveKey={(v) => handleSetActive(v as AIAgentTabListEnum)}
         className={styles['tab-wrap']}
+        btnItemClassName={classNames(styles['side-tab-button'], {
+          [styles['first-tab-selected']]: show && active === AiAgentTabList[0]?.value,
+        })}
         show={show}
         setShow={setShow}
         t={t}

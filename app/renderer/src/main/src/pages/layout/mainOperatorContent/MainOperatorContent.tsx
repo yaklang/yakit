@@ -103,6 +103,8 @@ import type { AdvancedConfigValueProps } from '@/pages/fuzzer/HttpQueryAdvancedC
 import { RenderFuzzerSequence, RenderSubPage } from './renderSubPage/RenderSubPage'
 import { SubTabCountDropdown } from './SubTabCountDropdown'
 import FirstTabRouteMenu from './FirstTabRouteMenu/FirstTabRouteMenu'
+import MemfitTabItem from './MemfitTabItem/MemfitTabItem'
+import { getItemStyle } from './getItemStyle'
 import {
   initSubTabGlobalListeners,
   registerSubTabPageHandlers,
@@ -680,19 +682,6 @@ const getInitActiveTabKey = (softMode: SoftMode) => {
     return ''
   }
   return ''
-}
-
-/**@description 拖拽样式 */
-const getItemStyle = (isDragging, draggableStyle) => {
-  let transform: string = draggableStyle['transform'] || ''
-  if (isDragging) {
-    const index = transform.indexOf(',')
-    if (index !== -1) transform = transform.substring(0, index) + ',0px)'
-  }
-  return {
-    ...draggableStyle,
-    transform,
-  }
 }
 
 const reorder = (list: any[], startIndex: number, endIndex: number) => {
@@ -4131,7 +4120,7 @@ const TabContent: React.FC<TabContentProps> = React.memo((props) => {
   })
 
   return (
-    <div className={styles['tab-menu']}>
+    <div className={classNames(styles['tab-menu'], { [styles['memfit-tab-menu']]: isMemfit() })}>
       <ReactResizeDetector
         onResize={(_, height) => {
           if (!height) return
@@ -4143,6 +4132,7 @@ const TabContent: React.FC<TabContentProps> = React.memo((props) => {
         refreshRate={50}
       />
       <TabList
+        ItemComponent={isMemfit() ? MemfitTabItem : TabItem}
         softMode={softMode}
         pageCache={pageCache}
         setPageCache={setPageCache}
@@ -4306,8 +4296,19 @@ const PageBodyItem: React.FC<PageBodyItemProps> = React.memo((props) => {
   )
 })
 
+// 选中的页签优先保留宽度，其余页签按固定或普通页签的最小宽度压缩。
+const getTabSizeClass = (isActive: boolean, isFixed: boolean) => {
+  if (isActive) return 'tab-size-active'
+  return isFixed ? 'tab-size-fixed' : 'tab-size'
+}
+
 const TabList: React.FC<TabListProps> = React.memo((props) => {
-  const { softMode, pageCache, setPageCache, currentTabKey, setCurrentTabKey, onDragEnd, onRemove } = props
+  const { ItemComponent, softMode, pageCache, setPageCache, currentTabKey, setCurrentTabKey, onDragEnd, onRemove } =
+    props
+  const fixedRoutes = getDefaultFixedTabs(softMode)
+  // 按当前模式的默认路由判断固定页签。AI Agent 只固定主页，多开的会话可单独关闭。
+  const isFixedTab = ({ route, routeKey }: PageCache) =>
+    fixedRoutes.includes(route) && (route !== YakitRoute.AI_Agent || routeKey === route)
   const { t } = useI18nNamespaces(['layout', 'yakitUi'])
   const [routeMenuOpen, setRouteMenuOpen] = useState(false)
   const { clearFuzzerSequence } = useFuzzerSequence(
@@ -4370,12 +4371,7 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
       onOkText: (modalT) => modalT('MainOperatorContent.closeAll'),
       icon: <ExclamationCircleOutlined />,
       onOk: () => {
-        // 固定页只保默认 AI Agent Tab：多开的 AIAgent-N 虽是固定路由但要被关闭
-        const fixedTabs = pageCache.filter(
-          (ele) =>
-            getDefaultFixedTabs(softMode).includes(ele.route) &&
-            !(ele.route === YakitRoute.AI_Agent && ele.routeKey !== YakitRoute.AI_Agent),
-        )
+        const fixedTabs = pageCache.filter(isFixedTab)
         if (fixedTabs.length > 0) {
           const key = fixedTabs[fixedTabs.length - 1].routeKey
           setPageCache([...fixedTabs])
@@ -4409,12 +4405,7 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
       icon: <ExclamationCircleOutlined />,
       onOk: () => {
         if (pageCache.length <= 0) return
-        // 固定页只保默认 AI Agent Tab：多开的 AIAgent-N 虽是固定路由但要被关闭
-        const fixedTabs = pageCache.filter(
-          (ele) =>
-            getDefaultFixedTabs(softMode).includes(ele.route) &&
-            !(ele.route === YakitRoute.AI_Agent && ele.routeKey !== YakitRoute.AI_Agent),
-        )
+        const fixedTabs = pageCache.filter(isFixedTab)
         const newPage: PageCache[] = [...fixedTabs.filter((page) => page.routeKey !== item.routeKey), item]
         setPageCache(newPage)
         setCurrentTabKey(item.routeKey)
@@ -4449,22 +4440,20 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
                 ref={provided.innerRef}
               >
                 {pageCache.map((item, index) => {
+                  const isFixed = isFixedTab(item)
+                  const sizeClass = getTabSizeClass(item.routeKey === currentTabKey, isFixed)
                   return (
-                    <React.Fragment key={item.routeKey}>
-                      <TabItem
-                        softMode={softMode}
-                        item={item}
-                        index={index}
-                        currentTabKey={currentTabKey}
-                        onSelect={(val, k) => {
-                          setCurrentTabKey(k)
-                        }}
-                        onRemove={onRemove}
-                        onContextMenu={(e) => {
-                          onRightClickOperation(e, index)
-                        }}
-                      />
-                    </React.Fragment>
+                    <ItemComponent
+                      key={item.routeKey}
+                      className={styles[sizeClass]}
+                      isFixed={isFixed}
+                      item={item}
+                      index={index}
+                      currentTabKey={currentTabKey}
+                      onSelect={(_, key) => setCurrentTabKey(key)}
+                      onRemove={onRemove}
+                      onContextMenu={(event) => onRightClickOperation(event, index)}
+                    />
                   )
                 })}
                 {provided.placeholder}
@@ -4491,7 +4480,7 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
               className={styles['tab-menu-first-add-button']}
               aria-label={t('YakitButton.add')}
             >
-              <PlusSmOutlined size={12} />
+              <PlusSmOutlined size={isMemfit() ? 16 : 12} />
             </YakitButton>
           </div>
         </YakitPopover>
@@ -4500,16 +4489,14 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
   )
 })
 const TabItem: React.FC<TabItemProps> = React.memo((props) => {
-  const { softMode, index, item, currentTabKey, onSelect, onRemove, onContextMenu } = props
+  const { className, isFixed, index, item, currentTabKey, onSelect, onRemove, onContextMenu } = props
   const { t, i18n } = useI18nNamespaces(['yakitRoute'])
 
   return (
     <>
-      {/* 固定页中的 AI Agent 多开 Tab（routeKey 非 ai-agent）按普通 Tab 渲染，保留关闭钮 */}
-      {getDefaultFixedTabs(softMode).includes(item.route) &&
-      !(item.route === YakitRoute.AI_Agent && item.routeKey !== YakitRoute.AI_Agent) ? (
+      {isFixed ? (
         <div
-          className={classNames(styles['tab-menu-first-item'], styles['tab-menu-item-fixed'], {
+          className={classNames(className, styles['tab-menu-first-item'], styles['tab-menu-item-fixed'], {
             [styles['tab-menu-first-item-active']]: item.routeKey === currentTabKey,
           })}
           key={item.routeKey}
@@ -4530,7 +4517,7 @@ const TabItem: React.FC<TabItemProps> = React.memo((props) => {
               {...provided.draggableProps}
               {...provided.dragHandleProps}
               style={getItemStyle(snapshot.isDragging, provided.draggableProps.style)}
-              className={classNames(styles['tab-menu-first-item'], {
+              className={classNames(className, styles['tab-menu-first-item'], {
                 [styles['tab-menu-first-item-active']]: item.routeKey === currentTabKey,
                 [styles['tab-menu-first-item-dragging']]: snapshot.isDragging,
               })}
