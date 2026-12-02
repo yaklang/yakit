@@ -3455,7 +3455,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
                   ...nodeItem.pageParams?.advancedConfigValue,
                 },
                 request: nodeItem.pageParams?.request || '',
-                hotPatchCode: nodeItem.pageParams?.hotPatchCode || '',
+                hotPatchCode: nodeItem.pageParams?.hotPatchCode || HotPatchDefaultContent,
                 browserTransformSelection: nodeItem.pageParams?.browserTransformSelection,
                 lastSelectedHistory: nodeItem.pageParams?.lastSelectedHistory,
               },

@@ -44,7 +44,8 @@ const toFuzzerAdvancedConfigValue = (value: FuzzerRequestProps) => {
     proxy: value.Proxy ? value.Proxy.split(',') : [],
     noSystemProxy: value.NoSystemProxy,
     disableUseConnPool: value.DisableUseConnPool,
-    disableHotPatch: value.DisableHotPatch,
+    // YAML 不携带热加载配置，导入时默认禁用热加载
+    disableHotPatch: true,
     resNumlimit: DefFuzzerTableMaxData,
     fuzzTagMode: value.FuzzTagMode,
     sNI: value.SNI,

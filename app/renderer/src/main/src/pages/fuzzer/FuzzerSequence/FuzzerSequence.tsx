@@ -2617,7 +2617,7 @@ const SequenceResponseHeard: React.FC<SequenceResponseHeardProps> = React.memo((
   const onlyOneResponse: boolean = useCreation(() => {
     return cachedTotal === 1
   }, [cachedTotal])
-  const hotPatchEnabled = !advancedConfigValue?.disableHotPatch
+  const hotPatchEnabled = !(advancedConfigValue?.disableHotPatch ?? defaultAdvancedConfigValue.disableHotPatch)
   const onChangeHotPatchEnabled = useMemoizedFn((enabled: boolean) => {
     setAdvancedConfigValue({
       ...(advancedConfigValue || defaultAdvancedConfigValue),

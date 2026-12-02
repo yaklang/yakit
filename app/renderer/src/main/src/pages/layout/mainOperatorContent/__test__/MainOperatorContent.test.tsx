@@ -2166,3 +2166,63 @@ describe('WebFuzzer new tabs always start with header hiding off', () => {
     expect(context.notify).not.toHaveBeenCalled()
   })
 })
+
+describe('WebFuzzer sequence import hot patch defaults', () => {
+  it('falls back to hot patch disabled with the default template code', () => {
+    const pageCache = [{ route: YakitRoute.HTTPFuzzer, multipleNode: [] as any[] }]
+    const setPageCache = vi.fn()
+    const setPagesData = vi.fn()
+    const addFuzzerSequenceCacheData = vi.fn()
+    const yakitFailed = vi.fn()
+    const bindings = {
+      YakitRoute,
+      useMemoizedFn: (fn: unknown) => fn,
+      pageCache,
+      getGroupLength: () => 0,
+      pickWebFuzzerGroupColor: () => 'red',
+      theme: 'light',
+      setPageCache,
+      pages: new Map([[YakitRoute.HTTPFuzzer, { pageList: [] }]]),
+      defPage: {},
+      cloneDeep: (value: unknown) => value,
+      setPagesData,
+      addFuzzerSequenceCacheData,
+      defaultAdvancedConfigValue: { disableHotPatch: true },
+      randomString: () => 'random',
+      JSONParseLog: JSON.parse,
+      yakitFailed,
+      HotPatchDefaultContent: 'DEFAULT_HOT_PATCH',
+    }
+    const onFuzzerSequenceImportUpdateMenu = execute(
+      `return ${declaration('onFuzzerSequenceImportUpdateMenu')!.initializer!.getText(source)}`,
+      bindings,
+    )
+
+    onFuzzerSequenceImportUpdateMenu(
+      JSON.stringify({
+        groupId: 'group',
+        id: 'group-page',
+        verbose: '',
+        sortFieId: 1,
+        groupChildren: [
+          {
+            id: 'tab-1',
+            groupId: 'group',
+            verbose: 'WF-1',
+            sortFieId: 1,
+            pageParams: { advancedConfigValue: {} },
+          },
+        ],
+      }),
+    )
+
+    expect(yakitFailed).not.toHaveBeenCalled()
+    expect(setPagesData).toHaveBeenCalledOnce()
+    const pageList = setPagesData.mock.calls[0][1].pageList as any[]
+    const child = pageList.find((item) => item.pageId === 'tab-1')
+    expect(child.pageParamsInfo.webFuzzerPageInfo).toMatchObject({
+      hotPatchCode: 'DEFAULT_HOT_PATCH',
+      advancedConfigValue: { disableHotPatch: true },
+    })
+  })
+})
