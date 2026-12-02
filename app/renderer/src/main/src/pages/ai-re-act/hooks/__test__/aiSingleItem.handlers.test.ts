@@ -1,12 +1,19 @@
 import { describe, it, expect, vi } from 'vitest'
 import { aiSingleItemDataHandlers } from '../grpcStreamHandler/aiSingleItem'
+import { aiToolResultDataHandlers } from '../grpcStreamHandler/aiToolResult'
 import { makeGrpcJsonRes, makeHandlerRequest } from './fixtures'
 import { AIChatQSDataTypeEnum, type ChatTaskNodeGroup } from '../aiRender'
-import { persistIndependentItem } from '../persist/contentPersistHelper'
+import {
+  persistIndependentItem,
+  persistToolResultIfTerminal,
+  upsertSessionContent,
+} from '../persist/contentPersistHelper'
 import { AITaskStatus } from '../grpcApi'
 
 vi.mock('../persist/contentPersistHelper', () => ({
   persistIndependentItem: vi.fn(),
+  persistToolResultIfTerminal: vi.fn(),
+  upsertSessionContent: vi.fn(),
 }))
 
 describe('aiSingleItem handlers', () => {
@@ -67,6 +74,54 @@ describe('aiSingleItem handlers', () => {
       parentTaskId: item.TaskId,
       node: { token: item.id, kind: 'item', type: item.type, isHistory: true },
     })
+  })
+
+  it('stores registered image references on the matching tool result before and after completion', async () => {
+    const req = makeHandlerRequest({
+      res: makeGrpcJsonRes('tool_call_start', { call_tool_id: 'read-1', tool: { name: 'read_image' } }),
+    })
+    aiToolResultDataHandlers.tool_call_start(req)
+    aiToolResultDataHandlers.tool_call_start({
+      ...req,
+      res: makeGrpcJsonRes('tool_call_start', { call_tool_id: 'read-2', tool: { name: 'read_image' } }),
+    })
+    const tool = req.rawData.contents.get('read-1')
+    const otherTool = req.rawData.contents.get('read-2')
+    if (tool?.type !== AIChatQSDataTypeEnum.TOOL_RESULT || otherTool?.type !== AIChatQSDataTypeEnum.TOOL_RESULT) {
+      throw new Error('missing tool fixtures')
+    }
+    const register = (resourceId: string, originalName: string) =>
+      aiSingleItemDataHandlers.image_context({
+        ...req,
+        res: makeGrpcJsonRes('structured', {
+          state: 'registered',
+          scope: 'child-scope',
+          observation: {
+            id: resourceId,
+            image: {
+              id: 'same-content',
+              path: '/engine/private/store',
+              source: { tool_call_id: 'read-1', original_name: originalName },
+            },
+          },
+        }),
+      })
+
+    await register('obs-first', 'first.png')
+    await register('obs-first', 'first.png')
+    expect(tool.data.tool.images).toEqual([
+      { sessionId: req.sessionId, scope: 'child-scope', resourceId: 'obs-first', originalName: 'first.png' },
+    ])
+    expect(otherTool.data.tool.images).toBeUndefined()
+
+    await aiToolResultDataHandlers.tool_call_done({
+      ...req,
+      res: makeGrpcJsonRes('tool_call_done', { call_tool_id: 'read-1' }),
+    })
+    expect(upsertSessionContent).toHaveBeenLastCalledWith(req.sessionId, 'read-1', tool, req.meta.lifecycle)
+    await register('obs-second', 'second.png')
+    expect(tool.data.tool.images?.map((image) => image.originalName)).toEqual(['first.png', 'second.png'])
+    expect(persistToolResultIfTerminal).toHaveBeenLastCalledWith(req.sessionId, tool, req.meta.lifecycle)
   })
 
   it('D5: result inserts when not after_stream', () => {

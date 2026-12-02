@@ -49,6 +49,49 @@ const ensureToolResultContent = async (
   return item
 }
 
+export const handleToolImageRegistration = async (
+  requestInfo: AIMessageHandlerParams,
+  event: {
+    scope?: unknown
+    observation?: {
+      id?: unknown
+      image?: { source?: { tool_call_id?: unknown; original_name?: unknown; original_image_id?: unknown } }
+    }
+  },
+) => {
+  const { scope, observation } = event
+  const resourceId = observation?.id
+  const source = observation?.image?.source
+  const callToolId = source?.tool_call_id
+  if (
+    typeof scope !== 'string' ||
+    !scope ||
+    typeof resourceId !== 'string' ||
+    !resourceId ||
+    typeof callToolId !== 'string' ||
+    !callToolId ||
+    source?.original_image_id
+  )
+    return
+
+  const toolResult = await ensureToolResultContent(requestInfo, callToolId)
+  if (!toolResult) return
+  const images = toolResult.data.tool.images ?? []
+  if (images.some((image) => image.scope === scope && image.resourceId === resourceId)) return
+
+  toolResult.data.tool.images = [
+    ...images,
+    {
+      sessionId: requestInfo.sessionId,
+      scope,
+      resourceId,
+      originalName: typeof source?.original_name === 'string' ? source.original_name : undefined,
+    },
+  ]
+  if (toolResult.data.type !== 'create') ensureToolResultOnUI(requestInfo, toolResult)
+  persistToolResultIfTerminal(requestInfo.sessionId, toolResult, requestInfo.meta.lifecycle)
+}
+
 const handleToolCallStart: AIMessageHandler = (requestInfo) => {
   const { res, chatType, store, rawData } = requestInfo
   if (res.Type !== 'tool_call_start') return

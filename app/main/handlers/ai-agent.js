@@ -706,6 +706,18 @@ module.exports = (win, getClient) => {
   // #endregion
 
   // region AI-Image
+  ipcMain.handle('ReadAIImage', (_event, params) => {
+    return new Promise((resolve, reject) => {
+      getClient().ReadAIImage(params, (err, data) => {
+        if (err) {
+          reject(err)
+          return
+        }
+        resolve(data)
+      })
+    })
+  })
+
   const imageWrites = new Map()
   ipcMain.handle('discard-ai-image-draft', async (_event, params) => {
     const writes = imageWrites.get(`${params.chatDataStoreKey}/${params.draftId}`)
