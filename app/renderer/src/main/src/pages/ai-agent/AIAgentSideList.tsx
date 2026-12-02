@@ -14,6 +14,7 @@ import { isSideAutoHidden } from './store/sideHiddenModeStore'
 import type { FileNodeProps } from '@/pages/yakRunner/FileTree/FileTreeType'
 import { BrowserInstancesPanel } from './browserInstances/BrowserInstancesPanel'
 import HistoryChat from './historyChat/HistoryChat'
+import AIWorkspace from './aiWorkspace/AIWorkspace'
 import { AI_AGENT_HISTORY_AI_SOURCES } from '../ai-re-act/hooks/useGetChatDataStoreKey'
 import { clearPendingAIAgentTabSwitch, takePendingAIAgentTabSwitch } from './aiAgentTabNavigation'
 
@@ -83,6 +84,9 @@ export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
             openChatInNewTab
           />
         )
+        break
+      case AIAgentTabListEnum.Workspace:
+        content = <AIWorkspace />
         break
       case AIAgentTabListEnum.File:
         content = <FileTreeList selected={filePreviewData} setSelected={setFilePreviewData} />

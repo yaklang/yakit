@@ -19,9 +19,11 @@ import {
   PointerOutlined,
   PlusCircleOutlined,
   PuzzleOutlined,
+  ViewGridOutlined,
   Wrench2Outlined,
   Wrench1Outlined,
   ChatAlt2Outlined,
+  CodepenOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import type { YakitSideTabProps, YakitTabsProps } from '@/components/yakitSideTab/YakitSideTabType'
 import { genDefaultPagination, type PaginationSchema } from '../invoker/schema'
@@ -72,6 +74,7 @@ export const createWelcomeChat = (): AISession => ({
 
 export enum AIAgentTabListEnum {
   Session = 'session',
+  Workspace = 'workspace',
   File = 'file',
   MCP = 'mcp',
   Scheduled = 'scheduled',
@@ -82,6 +85,11 @@ export const AiAgentTabList: YakitTabsProps[] = [
     value: AIAgentTabListEnum.Session,
     label: 'AIAgentTabs.session',
     icon: <ChatAlt2Outlined color="currentColor" />,
+  },
+  {
+    value: AIAgentTabListEnum.Workspace,
+    label: 'AIAgentTabs.workspace',
+    icon: <CodepenOutlined color="currentColor" />,
   },
   {
     value: AIAgentTabListEnum.File,

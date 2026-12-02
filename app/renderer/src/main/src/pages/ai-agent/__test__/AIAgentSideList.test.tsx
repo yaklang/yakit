@@ -71,6 +71,9 @@ vi.mock('../browserInstances/BrowserInstancesPanel', () => ({
 vi.mock('../historyChat/HistoryChat', () => ({
   default: () => <div data-testid="history-chat">历史会话</div>,
 }))
+vi.mock('../aiWorkspace/AIWorkspace', () => ({
+  default: () => <div data-testid="ai-workspace">工作空间</div>,
+}))
 
 const SideList = () => {
   const [show, setShow] = useState(true)
@@ -104,9 +107,14 @@ describe('AIAgentSideList', () => {
         .map((button) => button.textContent)
         .filter(
           (text) =>
-            text === 'session' || text === 'file' || text === 'browser' || text === 'scheduled' || text === 'mcp',
+            text === 'session' ||
+            text === 'workspace' ||
+            text === 'file' ||
+            text === 'browser' ||
+            text === 'scheduled' ||
+            text === 'mcp',
         ),
-    ).toEqual(['session', 'file', 'browser', 'scheduled', 'mcp'])
+    ).toEqual(['session', 'workspace', 'file', 'browser', 'scheduled', 'mcp'])
     expect(screen.getByTestId('history-chat')).toBeInTheDocument()
     expect(screen.queryByText('文件列表')).not.toBeInTheDocument()
   })
@@ -152,6 +160,9 @@ describe('AIAgentSideList', () => {
 
   it('点击 scheduled/browser/mcp 切换对应内容，file 切换显隐文件系统', async () => {
     render(<SideList />)
+    fireEvent.click(screen.getByRole('button', { name: 'workspace' }))
+    expect(screen.getByLabelText('active')).toHaveTextContent('workspace')
+    expect(screen.getByTestId('ai-workspace')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'scheduled' }))
     expect(await screen.findByText('定时任务')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'browser' }))

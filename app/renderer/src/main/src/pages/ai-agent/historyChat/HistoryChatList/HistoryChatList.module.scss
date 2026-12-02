@@ -108,10 +108,11 @@
       .info-title {
         flex: 1;
         overflow: hidden;
-        color: var(--Colors-Use-Neutral-Text-2-Primary);
         font-size: 12px;
-        font-weight: 600;
+        color: var(--Colors-Use-Neutral-Text-1-Title);
         line-height: 16px;
+        font-weight: 400;
+        letter-spacing: 0.5px;
       }
     }
     .item-extra {
@@ -123,10 +124,11 @@
       align-items: center;
       gap: 4px;
       flex-shrink: 0;
-      .del-icon {
-        svg {
-          color: var(--Colors-Use-Error-Primary);
-        }
+      .delete-anchor {
+        width: 0;
+        height: 24px;
+        overflow: hidden;
+        pointer-events: none;
       }
     }
   }

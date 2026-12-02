@@ -1,0 +1,34 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 8px 12px;
+  min-width: 0;
+  flex-shrink: 0;
+  .scope-radio {
+    height: 24px;
+    label {
+      height: 24px;
+    }
+  }
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.search-row {
+  padding: 0 12px;
+  flex-shrink: 0;
+
+  .search-icon {
+    svg {
+      width: 16px;
+      height: 16px;
+      color: var(--Colors-Use-Neutral-Disable);
+    }
+  }
+}

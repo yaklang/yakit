@@ -508,12 +508,38 @@
   },
   "AIAgentTabs": {
     "session": "会话",
+    "workspace": "工作空间",
     "historyChat": "历史",
     "scheduled": "定时任务",
     "skill": "技能",
     "tool": "工具",
     "fileSystem": "文件系统",
     "browser": "浏览器实例"
+  },
+  "AIWorkspace": {
+    "empty": "暂无工作空间",
+    "selectPlaceholder": "选择工作空间",
+    "add": "添加",
+    "addWorkspace": "新建工作空间",
+    "name": "名称",
+    "namePlaceholder": "例如:某项目代码审计",
+    "nameRequired": "请输入名称",
+    "create": "创建",
+    "addFolder": "添加文件夹",
+    "addFile": "添加文件",
+    "switchWorkspace": "切换工作空间",
+    "folderCount": "{{count}} 个文件夹",
+    "sessionCount": "{{count}} 个会话",
+    "activeSessionCount": "{{count}} 个活跃会话"
+  },
+  "SessionSpace": {
+    "spaceSessions": "本空间会话",
+    "all": "全部",
+    "statusFilter": "会话状态",
+    "unlimited": "不限",
+    "active": "活跃",
+    "inactive": "不活跃",
+    "noContent": "暂无内容"
   },
   "AIMentionTabs": {
     "recent": "近期添加",
@@ -1123,7 +1149,9 @@
     "updateTitleFailed": "修改对话标题失败：{{error}}",
     "chatNotFound": "未找到对应的对话",
     "deleteFailed": "删除会话失败：{{error}}",
+    "more": "更多",
     "editTitle": "编辑对话标题",
+    "delete": "删除",
     "deleteConfirm": "是否确认删除该历史对话，删除后将无法恢复"
   },
   "ConcurrentStreamCard": {
