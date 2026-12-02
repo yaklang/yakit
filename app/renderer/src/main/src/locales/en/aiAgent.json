@@ -871,6 +871,9 @@
     "runtime": "Runtime",
     "toolCallCount": "Tool Call Count"
   },
+  "AIContextHeader": {
+    "title": "Current Context"
+  },
   "AISkillLoadingPane": {
     "loaded": "Loaded",
     "available": "Available",
