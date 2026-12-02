@@ -87,18 +87,20 @@ Function FinishPageShow
 FunctionEnd
 
 Function FinishLeave
-    ${NSD_GetState} $mui.FinishPage.Run $0
+    ${NSD_GetState} $DeleteOldEngine $0
     ${If} $0 <> 0
-    ExecShell "open" "$INSTDIR\$EXE_NAME.exe"
+        ; 删除旧引擎代码（需在启动主程序前执行，避免旧引擎被占用）
+        Delete /REBOOTOK "$INSTDIR\yakit-projects\yak-engine\yak.exe"
+        Delete /REBOOTOK "$INSTDIR\yakit-projects\yak-engine\yak.build-in"
+        Delete /REBOOTOK "$INSTDIR\yakit-projects\yak-engine\*yak-*"
     ${EndIf}
     ${NSD_GetState} $mui.FinishPage.ShowReadme $0
     ${If} $0 <> 0
     CreateShortCut "$DESKTOP\$EXE_NAME.lnk" "$INSTDIR\$EXE_NAME.exe"
     ${EndIf}
-    ${NSD_GetState} $DeleteOldEngine $0
+    ${NSD_GetState} $mui.FinishPage.Run $0
     ${If} $0 <> 0
-        ; 删除旧引擎代码
-        Delete /REBOOTOK $INSTDIR\yakit-projects\yak-engine\*yak-*
+    ExecShell "open" "$INSTDIR\$EXE_NAME.exe"
     ${EndIf}
     Quit
 FunctionEnd
