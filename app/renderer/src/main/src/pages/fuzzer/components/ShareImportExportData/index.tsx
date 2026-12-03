@@ -78,8 +78,15 @@ const toFuzzerAdvancedConfigValue = (value: FuzzerRequestProps) => {
     followJSRedirect: value.FollowJSRedirect,
     dnsServers: value.DNSServers,
     etcHosts: value.EtcHosts,
-    matchers: value.Matchers,
-    extractors: value.Extractors,
+    matchers: Array.isArray(value.Matchers)
+      ? value.Matchers.filter((item) => Array.isArray(item?.SubMatchers) && item.SubMatchers.length > 0).map(
+          (item) => ({
+            ...item,
+            SubMatchers: item.SubMatchers,
+          }),
+        )
+      : [],
+    extractors: Array.isArray(value.Extractors) ? value.Extractors : [],
     params: value.Params,
     cookie: value.MutateMethods.find((item) => item.Type === 'Cookie')?.Value || [{ Key: '', Value: '' }],
     headers: value.MutateMethods.find((item) => item.Type === 'Headers')?.Value || [{ Key: '', Value: '' }],

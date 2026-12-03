@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type { WebFuzzerPageProps, WebFuzzerType } from './WebFuzzerPageType'
 import styles from './WebFuzzerPage.module.scss'
 import {
@@ -26,6 +26,7 @@ import ShortcutKeyFocusHook from '@/utils/globalShortcutKey/shortcutKeyFocusHook
 import { type TFunction, useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useFuzzerSequence } from '@/store/fuzzerSequence'
 import { JSONParseLog } from '@/utils/tool'
+import { WebFuzzerSidePanelContext } from './webFuzzerSidePanel'
 const { ipcRenderer } = window.require('electron')
 
 export const webFuzzerTabs = (t: TFunction) => {
@@ -95,8 +96,9 @@ const WebFuzzerPage: React.FC<WebFuzzerPageProps> = React.memo((props) => {
   const [inViewport] = useInViewport(webFuzzerRef)
   const [type, setType] = useState<WebFuzzerType>(props.defaultType || 'config')
   // 高级配置的隐藏/显示
-  const [advancedConfigShow, setAdvancedConfigShow] = useState<AdvancedConfigShowProps>({
-    ...defaultAdvancedConfigShow,
+  const [advancedConfigShow, setAdvancedConfigShow] = useState<AdvancedConfigShowProps>(() => {
+    const cached = initWebFuzzerPageInfo().advancedConfigShow
+    return { ...defaultAdvancedConfigShow, ...(cached || {}) }
   })
 
   const { fuzzerSequenceList, addFuzzerSequenceList } = useFuzzerSequence(
@@ -220,33 +222,37 @@ const WebFuzzerPage: React.FC<WebFuzzerPageProps> = React.memo((props) => {
     }
   }, [type, advancedConfigShow])
 
+  const sidePanelState = useMemo(() => ({ type, open: !isUnShow }), [type, isUnShow])
+
   return (
-    <ShortcutKeyFocusHook
-      className={styles['web-fuzzer']}
-      boxRef={webFuzzerRef}
-      focusId={props.id ? [props.id] : undefined}
-      isUpdateFocus={false}
-    >
-      <div className={styles['web-fuzzer-tab']}>
-        {webFuzzerTabs(t).map((item) => (
-          <div
-            key={item.key}
-            className={classNames(styles['web-fuzzer-tab-item'], {
-              [styles['web-fuzzer-tab-item-active']]: type === item.key,
-              [styles['web-fuzzer-tab-item-advanced-config-unShow']]: item.key === type && isUnShow,
-            })}
-            onClick={() => {
-              const keyType = item.key as WebFuzzerType
-              onSetType(keyType)
-            }}
-          >
-            {item.icon}
-            <span className={styles['web-fuzzer-tab-label']}>{item.label}</span>
-          </div>
-        ))}
-      </div>
-      <div className={classNames(styles['web-fuzzer-tab-content'])}>{props.children}</div>
-    </ShortcutKeyFocusHook>
+    <WebFuzzerSidePanelContext.Provider value={sidePanelState}>
+      <ShortcutKeyFocusHook
+        className={styles['web-fuzzer']}
+        boxRef={webFuzzerRef}
+        focusId={props.id ? [props.id] : undefined}
+        isUpdateFocus={false}
+      >
+        <div className={styles['web-fuzzer-tab']}>
+          {webFuzzerTabs(t).map((item) => (
+            <div
+              key={item.key}
+              className={classNames(styles['web-fuzzer-tab-item'], {
+                [styles['web-fuzzer-tab-item-active']]: type === item.key,
+                [styles['web-fuzzer-tab-item-advanced-config-unShow']]: item.key === type && isUnShow,
+              })}
+              onClick={() => {
+                const keyType = item.key as WebFuzzerType
+                onSetType(keyType)
+              }}
+            >
+              {item.icon}
+              <span className={styles['web-fuzzer-tab-label']}>{item.label}</span>
+            </div>
+          ))}
+        </div>
+        <div className={classNames(styles['web-fuzzer-tab-content'])}>{props.children}</div>
+      </ShortcutKeyFocusHook>
+    </WebFuzzerSidePanelContext.Provider>
   )
 })
 

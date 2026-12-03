@@ -44,6 +44,7 @@ export const MatchersPanel: React.FC<MatchersPanelProps> = React.memo((props) =>
   const { t, i18n } = useI18nNamespaces(['yakitUi', 'webFuzzer'])
   const form = Form.useFormInstance()
   const matchers: HTTPResponseMatcher[] = Form.useWatch('matchers', form) || []
+  const matcherCount = matchers.filter((item) => (item?.SubMatchers || []).length > 0).length
   const onReset = useMemoizedFn((restValue) => {
     form.setFieldsValue({
       ...restValue,
@@ -100,7 +101,7 @@ export const MatchersPanel: React.FC<MatchersPanelProps> = React.memo((props) =>
         header={
           <div className={styles['matchers-panel']}>
             {t('MatchersPanel.matcher')}
-            <div className={styles['matchers-number']}>{matchers?.length}</div>
+            <div className={styles['matchers-number']}>{matcherCount}</div>
           </div>
         }
         key="匹配器"
