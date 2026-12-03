@@ -44,7 +44,8 @@ export const MatchersPanel: React.FC<MatchersPanelProps> = React.memo((props) =>
   const { onAddMatchingAndExtractionCard, onEdit, onSetValue, onApply, ...restProps } = props
   const { t, i18n } = useI18nNamespaces(['yakitUi', 'webFuzzer'])
   const form = Form.useFormInstance()
-  const matchers: HTTPResponseMatcher[] = Form.useWatch('matchers', form) || []
+  // 规则折叠会卸载未展开的面板。useWatch 默认只读已挂载字段，收起后标题会变成 0
+  const matchers: HTTPResponseMatcher[] = Form.useWatch('matchers', { form, preserve: true }) || []
   const matcherCount = matchers.filter(hasSubMatchers).length
   const onReset = useMemoizedFn((restValue) => {
     form.setFieldsValue({
@@ -169,7 +170,7 @@ export const ExtractorsPanel: React.FC<ExtractorsPanelProps> = React.memo((props
   const { onAddMatchingAndExtractionCard, onEdit, onSetValue, onApply, ...restProps } = props
   const { t, i18n } = useI18nNamespaces(['yakitUi', 'webFuzzer'])
   const form = Form.useFormInstance()
-  const extractors = Form.useWatch('extractors', form) || []
+  const extractors = Form.useWatch('extractors', { form, preserve: true }) || []
   const onReset = useMemoizedFn((restValue) => {
     form.setFieldsValue({
       ...restValue,
