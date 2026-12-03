@@ -380,7 +380,7 @@ describe('MessageCenterModal web read state', () => {
     render(<MessageCenterModal visible={true} setVisible={vi.fn()} initialChannel="web" />)
     await waitFor(() => expect(currentState()).toHaveLength(1))
     fireEvent.click(screen.getAllByText('invalid-task')[0])
-    expect(mocks.failed).toHaveBeenCalled()
+    expect(mocks.failed).toHaveBeenCalledWith('MessageCenter.incompleteTaskNotification')
     expect(mocks.readWeb).not.toHaveBeenCalled()
     expect(currentState()[0].isRead).toBe(false)
   })

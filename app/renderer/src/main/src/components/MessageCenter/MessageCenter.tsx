@@ -338,7 +338,7 @@ export const MessageItem: React.FC<MessageItemProps> = (props) => {
     const { upPluginType, status } = data
     // 新任务需引入项目，结束任务需确认，均由任务流程完成后标记已读
     if (useWebApi && upPluginType === 'task' && (!data.hash || ![1, 2, 3].includes(status))) {
-      failed('任务通知数据不完整，已保留未读状态')
+      failed(t('MessageCenter.incompleteTaskNotification'))
       return
     }
     if (useWebApi && upPluginType === 'task' && (status === 1 || status === 2)) {
