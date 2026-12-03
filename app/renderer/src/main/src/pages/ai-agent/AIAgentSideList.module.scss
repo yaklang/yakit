@@ -40,6 +40,16 @@
 .ai-agent-side-list.floating {
   position: relative;
 
+  // 分隔线跟随始终可见的标签栏，浮层收起后仍贯穿整栏。
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 auto;
+    border-right: 1px solid var(--yakit-colors-Neutral-40);
+    z-index: 11;
+    pointer-events: none;
+  }
+
   .tab-wrap {
     overflow: visible;
   }
@@ -50,6 +60,7 @@
     left: 24px;
     width: min(336px, calc(100cqw - 24px));
     background: var(--Colors-Use-Basic-Background);
+    border-left: 0;
     border-right: 1px solid var(--Colors-Use-Neutral-Border);
     box-shadow: 0 4px 12px var(--Colors-Use-Basic-Shadow);
     z-index: 10;

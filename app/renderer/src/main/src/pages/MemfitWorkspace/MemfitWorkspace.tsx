@@ -114,7 +114,7 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
         secondMinSize={contentMinWidth}
         firstNodeStyle={{
           padding: 0,
-          borderRight: show ? '' : '1px solid var(--Colors-Use-Neutral-Border)',
+          borderRight: !show && !floating ? '1px solid var(--Colors-Use-Neutral-Border)' : undefined,
           ...(floating && { overflow: 'visible', position: 'relative', zIndex: 2 }),
         }}
         secondNodeStyle={{ padding: 0 }}
