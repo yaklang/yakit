@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // 先注册 electron stub：AIRightPanel → @/store 依赖链会顶层 window.require('electron')（imControl）
 import '@/pages/ai-re-act/hooks/__test__/setupElectron'
 // 依赖链经 AI 组件会拉到 lottie-web / xterm，模块加载期探测 canvas，jsdom 不支持
@@ -59,10 +59,24 @@ import { grpcQueryHTTPFlows } from '../../../grpc'
 const flowCallbacks: PluginExecuteWebsiteTreeProps[] = []
 const riskCallbacks: VulnerabilitiesRisksTableProps[] = []
 let unknownHttpFlowTotal = false
+const notifyResize = new Map<Element, () => void>()
 
 beforeEach(() => {
+  notifyResize.clear()
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private callback: (entries: { target: Element }[]) => void) {}
+      observe(target: Element) {
+        notifyResize.set(target, () => this.callback([{ target }]))
+      }
+      disconnect() {}
+    },
+  )
   Element.prototype.scrollIntoView = vi.fn()
 })
+
+afterEach(() => vi.unstubAllGlobals())
 
 const { AIChatWorkspace } = await compileReactModule<typeof AIChatWorkspaceModule>(
   import.meta.url,
@@ -1165,6 +1179,15 @@ describe('AIChatWorkspace 标签页右键菜单', () => {
     expect(screen.getByRole('menuitem', { name: 'AIChatWorkspace.closeRight' })).toBeDisabled()
   })
 
+  it('从页签栏右侧关闭全部页签', () => {
+    const onTabsChange = openTabs()
+    const closeAll = screen.getByRole('button', { name: 'AIChatWorkspace.closeAll' })
+    expect(screen.getByTestId('workspace-tab-bar')).not.toContainElement(closeAll)
+    fireEvent.click(closeAll)
+    expect(onTabsChange).toHaveBeenLastCalledWith(0)
+    expect(closeAll).not.toBeInTheDocument()
+  })
+
   it('关闭全部：清空所有标签', () => {
     const onTabsChange = openTabs()
     openContextMenuOn(AITabs.http.label)
@@ -1227,6 +1250,71 @@ describe('AIChatWorkspace 标签页右键菜单', () => {
 })
 
 describe('AIChatWorkspace tabs horizontal scroll', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('随可视宽度变化显示或隐藏滚动条', async () => {
+    render(<AIChatWorkspace setFilePreviewData={vi.fn()} />)
+    act(() => emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.HTTP })))
+    const bar = screen.getByTestId('workspace-tab-bar')
+    const scrollbar = screen.getByTestId('workspace-tab-scrollbar')
+    const list = bar.firstElementChild!
+    Object.defineProperty(list, 'clientWidth', { value: 400 })
+    Object.defineProperty(bar, 'clientWidth', { configurable: true, value: 200 })
+    notifyResize.get(list)!()
+    notifyResize.get(bar)!()
+    await waitFor(() => expect(scrollbar.hidden).toBe(false))
+    Object.defineProperty(bar, 'clientWidth', { value: 500 })
+    notifyResize.get(bar)!()
+    await waitFor(() => expect(scrollbar.hidden).toBe(true))
+  })
+
+  it('追加页签滚到新列表最右端，忽略浮层旧滚动范围的回写', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    render(<AIChatWorkspace setFilePreviewData={vi.fn()} />)
+    act(() => emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.HTTP })))
+    const bar = screen.getByTestId('workspace-tab-bar')
+    const scrollbar = screen.getByTestId('workspace-tab-scrollbar')
+    Object.defineProperty(bar, 'clientWidth', { value: 200 })
+    Object.defineProperty(bar, 'scrollWidth', { value: 800 })
+    Object.defineProperty(scrollbar, 'scrollWidth', { value: 600, configurable: true })
+
+    act(() => emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.Risk })))
+    expect(bar.scrollLeft).toBe(600)
+    fireEvent.scroll(bar)
+    vi.advanceTimersToNextFrame()
+    expect(scrollbar.scrollLeft).toBe(0)
+    fireEvent.scroll(scrollbar, { target: { scrollLeft: 400 } })
+    vi.advanceTimersToNextFrame()
+    expect(bar.scrollLeft).toBe(600)
+
+    Object.defineProperty(scrollbar, 'scrollWidth', { value: 800 })
+    fireEvent.scroll(bar)
+    vi.advanceTimersToNextFrame()
+    expect(scrollbar.scrollLeft).toBe(600)
+  })
+
+  it('每帧只同步最后的横向位置，两个方向均可连续滚动', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    render(<AIChatWorkspace setFilePreviewData={vi.fn()} />)
+    const bar = screen.getByTestId('workspace-tab-bar')
+    const scrollbar = screen.getByTestId('workspace-tab-scrollbar')
+    expect(bar).not.toContainElement(scrollbar)
+    fireEvent.scroll(bar, { target: { scrollLeft: 20 } })
+    fireEvent.scroll(bar, { target: { scrollLeft: 40 } })
+    expect(scrollbar.scrollLeft).toBe(0)
+    vi.advanceTimersToNextFrame()
+    expect(scrollbar.scrollLeft).toBe(40)
+    fireEvent.scroll(scrollbar, { target: { scrollLeft: 80 } })
+    fireEvent.scroll(scrollbar, { target: { scrollLeft: 100 } })
+    expect(bar.scrollLeft).toBe(40)
+    vi.advanceTimersToNextFrame()
+    expect(bar.scrollLeft).toBe(100)
+    fireEvent.scroll(scrollbar, { target: { scrollLeft: 120 } })
+    fireEvent.scroll(bar)
+    vi.advanceTimersToNextFrame()
+    expect(bar.scrollLeft).toBe(120)
+  })
+
   it('scrolls active tab into view and converts wheel deltaY to horizontal scroll', () => {
     const onTabsChange = vi.fn()
     render(<AIChatWorkspace setFilePreviewData={vi.fn()} onTabsChange={onTabsChange} />)
@@ -1234,6 +1322,7 @@ describe('AIChatWorkspace tabs horizontal scroll', () => {
     act(() => emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.Risk })))
     act(() => emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.Operation_Log })))
 
+    fireEvent.click(screen.getByText(AITabs.http.label))
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ inline: 'nearest', block: 'nearest' })
 
