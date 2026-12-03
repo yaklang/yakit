@@ -155,6 +155,16 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
     true,
   )
   const draftSessionId = activeChat.isDraftSession ? activeChat.SessionID : undefined
+  const needsDraftSync = usePageInfo((state) => {
+    if (pageId !== YakitRoute.AI_Agent) return false
+    const node = state.queryPagesDataById(YakitRoute.AI_Agent, pageId)
+    return !!node && node.pageParamsInfo.aiAgentPageInfo?.draftSessionId !== draftSessionId
+  })
+  useLayoutEffect(() => {
+    if (!needsDraftSync) return
+    syncAIAgentPageInfo({ pageId, aiAgentPageInfo: { draftSessionId }, emitSessionData: false })
+  }, [needsDraftSync, pageId, draftSessionId])
+
   const previousDraftId = useRef<string>()
   // 取消建联后当前页可能用同一个 ID 重建草稿数据，需要重新登记归属。
   useLayoutEffect(() => {

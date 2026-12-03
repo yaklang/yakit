@@ -215,7 +215,7 @@ vi.mock('../../ai-re-act/hooks/useChatIPC', () => ({
 }))
 
 vi.mock('@/store/pageInfo', () => ({
-  usePageInfo: Object.assign(() => YakitRoute.AI_Agent, { getState: () => ipc }),
+  usePageInfo: Object.assign((select: (state: typeof ipc) => unknown) => select(ipc), { getState: () => ipc }),
 }))
 vi.mock('../../ai-re-act/hooks/ChatMultiSessionController', async () => {
   const { createStore } = await import('zustand/vanilla')
@@ -226,6 +226,8 @@ vi.mock('../../ai-re-act/hooks/ChatMultiSessionController', async () => {
     globalSessionEngine: {
       sessionStores,
       canStartExecutingSession: vi.fn(() => true),
+      isSessionClosing: () => false,
+      getSessionExecute: () => false,
       registerDraftSession: vi.fn(),
       discardUnsentDraft: vi.fn(),
       updateSessionConfig: vi.fn(),
@@ -250,8 +252,10 @@ vi.mock('../../KnowledgeBase/hooks/useKnowledgeBase', () => ({
 }))
 vi.mock('../aiAgentChat/AIAgentChatLayout/AIAgentChatLayout', () => ({
   AIAgentChatLayout: ({ mode, initialDraft, onTriageSubmit }: AIAgentChatLayoutProps) =>
-    mode === 'welcome' && initialDraft ? (
-      <button onClick={() => onTriageSubmit({ qs: initialDraft.markdown })}>retry-draft</button>
+    mode === 'welcome' ? (
+      <button onClick={() => onTriageSubmit({ qs: initialDraft?.markdown ?? '首问' })}>
+        {initialDraft ? 'retry-draft' : 'submit-welcome'}
+      </button>
     ) : null,
 }))
 vi.mock('@/components/yakitUI/YakitHint/YakitHint', () => ({ YakitHint: () => null }))
@@ -452,6 +456,33 @@ describe('AIAgent 配置广播', () => {
     )
     act(broadcast)
     expect(ipc.onSend).not.toHaveBeenCalled()
+  })
+
+  it('固定欢迎页保留被拒绝的草稿，交接首问后切换新 ID，进入正式会话后清除草稿 ID', () => {
+    ipc.renderRealChat = true
+    const pageId = YakitRoute.AI_Agent
+    const params = { defualtAIMentionCommandParams: [] }
+    const node = { pageId, pageName: 'AI Agent', pageParamsInfo: { aiAgentPageInfo: params } }
+    ipc.pages.set(pageId, { pageList: [node] })
+    ipc.queryPagesDataById.mockImplementation((route, id) =>
+      ipc.pages.get(route)?.pageList.find((page) => page.pageId === id),
+    )
+    const pageInfo = () => ipc.queryPagesDataById(pageId, pageId).pageParamsInfo.aiAgentPageInfo
+    const draft = createWelcomeChat()
+    render(<AIAgent pageId={pageId} initialSession={draft} />)
+    expect(pageInfo()).toEqual({ ...params, draftSessionId: draft.SessionID })
+    vi.mocked(globalSessionEngine.canStartExecutingSession).mockReturnValueOnce(false)
+    fireEvent.click(screen.getByText('submit-welcome'))
+    expect(pageInfo().draftSessionId).toBe(draft.SessionID)
+    fireEvent.click(screen.getByText('submit-welcome'))
+    expect(globalSessionEngine.ensureSession(draft.SessionID).meta.pendingWelcomeInput?.qs).toBe('首问')
+    const nextId = screen.getByTestId('welcome-session').textContent
+    expect(nextId).not.toBe(draft.SessionID)
+    expect(pageInfo().draftSessionId).toBe(nextId)
+    expect(pageInfo().session).toBeUndefined()
+    fireEvent.click(screen.getByText('select-history'))
+    expect(pageInfo().session.SessionID).toBe('history')
+    expect(pageInfo().draftSessionId).toBeUndefined()
   })
 
   it('草稿重置和切到历史时释放旧草稿，StrictMode 首次挂载不清理', () => {

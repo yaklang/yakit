@@ -6,6 +6,8 @@ import type { MemfitWorkspaceProps } from './type'
 import styles from './MemfitWorkspace.module.scss'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
+import { yakitNotify } from '@/utils/notification'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useDebounceFn, useMemoizedFn } from 'ahooks'
 import useListenWidth from '../pluginHub/hooks/useListenWidth'
 import { useSideHiddenMode } from '../ai-agent/store/sideHiddenModeStore'
@@ -15,7 +17,11 @@ const minDockedContentWidth = 800
 const tabBarWidth = 24
 
 const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
-  const [sidebarExpanded, setSidebarExpanded] = useState<boolean>()
+  const { t } = useI18nNamespaces(['yakitUi'])
+  const [savedExpanded, setSavedExpanded] = useState<boolean>()
+  const [selectedExpanded, setSelectedExpanded] = useState<boolean>()
+  const sidebarExpanded = selectedExpanded ?? savedExpanded
+  const latestSaveId = useRef(0)
   // undefined 使用常规分栏，布尔值表示窄屏浮层是否打开。
   const [floatingOpen, setFloatingOpen] = useState<boolean>()
   const floating = floatingOpen !== undefined
@@ -35,7 +41,7 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
     let active = true
     getRemoteValue(RemoteAIAgentGV.AIAgentSideShowStatus)
       .then((value) => {
-        if (active) setSidebarExpanded((current) => current ?? value !== 'false')
+        if (active) setSavedExpanded((current) => current ?? value !== 'false')
       })
       .catch(() => {})
     return () => {
@@ -44,10 +50,18 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
   }, [])
 
   const { run: updateShow, cancel: cancelUpdateShow } = useDebounceFn(
-    (next: boolean) => {
+    async (next: boolean) => {
       if (sidebarExpanded === next) return
-      setSidebarExpanded(next)
-      setRemoteValue(RemoteAIAgentGV.AIAgentSideShowStatus, String(next)).catch(() => {})
+      const saveId = ++latestSaveId.current
+      setSelectedExpanded(next)
+      try {
+        await setRemoteValue(RemoteAIAgentGV.AIAgentSideShowStatus, String(next))
+        setSavedExpanded(next)
+      } catch (error) {
+        if (saveId !== latestSaveId.current) return
+        setSelectedExpanded(undefined)
+        yakitNotify('error', t('YakitNotification.saveFailed', { error: String(error) }))
+      }
     },
     { wait: 200, leading: true },
   )

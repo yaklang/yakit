@@ -1,6 +1,9 @@
+import { create } from 'zustand'
+import { createStore } from 'zustand/vanilla'
+import { previewOpenFilesStore } from '../../store/usePreviewOpenFiles'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import FileTreeSearchView from '../FileTreeSearchView'
+
 import { FileTreeSearchScope } from '../constants'
 
 const { invoke, emit, aiPaths, openedPaths, setSearchResponse, pendingSearches, setHoldSearch } = vi.hoisted(() => {
@@ -104,6 +107,36 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
     t: (key: string, options?: { count?: number }) => (options ? `${key}:${options.count}` : key),
   }),
 }))
+const pages = create(() => ({
+  currentPageTabRouteKey: 'ai-agent',
+  selectedPageId: 'ai-agent-first',
+  getCurrentSelectPageId: () => pages.getState().selectedPageId,
+  queryPagesDataById: (_route: string, pageId: string) =>
+    pageId.startsWith('ai-agent-')
+      ? {
+          route: 'ai-agent',
+          pageParamsInfo: {
+            aiAgentPageInfo: { session: { SessionID: pageId === 'ai-agent-second' ? 'second' : 'first' } },
+          },
+        }
+      : undefined,
+}))
+const firstStore = createStore(() => ({ grpcFolders: aiPaths }))
+const secondStore = createStore(() => ({ grpcFolders: [{ path: 'second/report.md', isFolder: false }] }))
+
+const sessionStores = createStore(
+  () =>
+    new Map([
+      ['first', { renderStore: firstStore }],
+      ['second', { renderStore: secondStore }],
+    ]),
+)
+vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
+  globalSessionEngine: {
+    sessionStores,
+  },
+}))
+vi.mock('@/store/pageInfo', () => ({ usePageInfo: pages }))
 vi.mock('@/utils/eventBus/eventBus', () => ({ default: { emit } }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/i18n/i18n', () => ({
@@ -111,15 +144,6 @@ vi.mock('@/i18n/i18n', () => ({
     getFixedT: () => (key: string, options?: { count?: number }) => (options ? `${key}:${options.count}` : key),
   },
 }))
-vi.mock('@/pages/ai-re-act/hooks/useCurrentDataBySession', () => ({ useCurrentStore: () => ({}) }))
-vi.mock('zustand', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>()
-  return {
-    ...actual,
-    useStore: (_store: unknown, selector: (state: { grpcFolders: unknown }) => unknown) =>
-      selector({ grpcFolders: aiPaths }),
-  }
-})
 vi.mock('../../../../components/aiFileSystemList/store/useCustomFolder', () => ({
   useCustomFolder: () => openedPaths,
 }))
@@ -215,7 +239,13 @@ const selectScope = (label: string) => {
   fireEvent.click(within(screen.getByTestId('file-tree-search-scope-menu')).getByText(label))
 }
 
+const { default: FileTreeSearchView } = await import('../FileTreeSearchView')
+const { registerWelcomeFilePreview } = await import('../../sidebarFilePreview')
+
 beforeEach(() => {
+  registerWelcomeFilePreview(vi.fn())()
+  pages.setState({ currentPageTabRouteKey: 'ai-agent', selectedPageId: 'ai-agent-first' })
+  previewOpenFilesStore.clearAll()
   vi.clearAllMocks()
   setSearchResponse()
   setHoldSearch(false)
@@ -229,6 +259,71 @@ afterEach(() => {
 })
 
 describe('FileTreeSearchView', () => {
+  it('公共侧栏搜索当前页签的文件，切换会话后自动搜索新会话', async () => {
+    openedPaths.splice(0)
+    render(<FileTreeSearchView />)
+    searchByEnter('Report')
+    await waitFor(() =>
+      expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual(['ai-output']),
+    )
+    await screen.findByTestId('file-tree-search-result-item')
+    invoke.mockClear()
+    setSearchResponse({
+      Resources: [
+        {
+          Path: 'second/report.md',
+          ResourceName: 'report.md',
+          Extra: [
+            {
+              Key: 'search_result',
+              Value: JSON.stringify({
+                match_count: 1,
+                results: [
+                  { line: 1, text: 'Report from second session', matches: [{ start_column: 1, end_column: 7 }] },
+                ],
+              }),
+            },
+          ],
+        },
+      ],
+    })
+    act(() => pages.setState({ currentPageTabRouteKey: 'ai-agent-second' }))
+    await waitFor(() =>
+      expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual([
+        'second/report.md',
+      ]),
+    )
+    await screen.findByText('from second session', { exact: false })
+    expect(screen.queryByText('demo.txt')).not.toBeInTheDocument()
+  })
+
+  it('基础 AI 页签的子页切换更新当前打开文件的搜索路径', async () => {
+    openedPaths.splice(0)
+    previewOpenFilesStore.setPreviewOpenFiles('ai-agent-first', [{ path: 'first/open.md', name: 'open.md' }])
+    previewOpenFilesStore.setPreviewOpenFiles('ai-agent-second', [{ path: 'second/open.md', name: 'open.md' }])
+    render(<FileTreeSearchView />)
+    selectScope('FileTreeSearch.currentOpen')
+    searchByEnter('Report')
+    await waitFor(() =>
+      expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual(['first/open.md']),
+    )
+    invoke.mockClear()
+    act(() => pages.setState({ selectedPageId: 'ai-agent-second' }))
+    await waitFor(() =>
+      expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual([
+        'second/open.md',
+      ]),
+    )
+  })
+  it('非 AI 页点击搜索结果先选择固定 AI 欢迎页', async () => {
+    pages.setState({ currentPageTabRouteKey: 'plugin-store' })
+    render(<FileTreeSearchView />)
+    searchByEnter('hello')
+    const item = await screen.findByTestId('file-tree-search-result-item')
+    fireEvent.click(item.querySelector('[data-testid="file-tree-search-result-line"]')!)
+    expect(emit).toHaveBeenCalledWith('switchMenuItem', JSON.stringify({ route: 'ai-agent' }))
+    expect(emit.mock.calls.some(([event]) => event === 'switchAIActTab')).toBe(false)
+  })
   it('展示组合搜索，左侧可选关键字 / 正则', () => {
     render(<FileTreeSearchView />)
     expect(screen.getByTestId('file-tree-search-view')).toBeInTheDocument()

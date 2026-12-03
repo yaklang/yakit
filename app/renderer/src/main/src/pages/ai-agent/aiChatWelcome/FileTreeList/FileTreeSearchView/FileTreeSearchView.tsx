@@ -17,12 +17,11 @@ import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import type { FileNodeProps } from '@/pages/yakRunner/FileTree/FileTreeType'
 import { getFileIconByName } from '@/pages/yakRunner/FileTree/icon'
 import { TextDropdownTrigger } from '@/pages/ai-agent/components/TextDropdownTrigger/TextDropdownTrigger'
-import { useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
 import { useCustomFolder } from '../../../components/aiFileSystemList/store/useCustomFolder'
 import emiter from '@/utils/eventBus/eventBus'
 import { getPathBaseName } from '@/utils/str'
-import { AITabsEnum } from '../../../defaultConstant'
-import useAIAgentStore from '../../../useContext/useStore'
+import { openSidebarFilePreview } from '../sidebarFilePreview'
+import { useSidebarSession } from '../../../hooks/useSidebarSession'
 import { usePreviewOpenFiles } from '../store/usePreviewOpenFiles'
 import { resolveSearchPaths } from './utils'
 import {
@@ -88,9 +87,8 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   setSelected,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const { pageId } = useAIAgentStore()
-  const store = useCurrentStore()
-  const grpcFolders = useStore(store, (state) => state.grpcFolders)
+  const { pageId, renderStore } = useSidebarSession()
+  const grpcFolders = useStore(renderStore, (state) => state.grpcFolders)
   const customFolder = useCustomFolder()
   const previewOpenFiles = usePreviewOpenFiles(pageId)
   const prevActiveRef = useRef(active)
@@ -284,14 +282,7 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
     const name = getPathBaseName(path)
     const highlights = resolveOpenHighlights(line, fileItem)
     // 先开预览，树选中降到 transition，减少点击瞬间主线程争用
-    emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.File_Preview, value: path, highlights }))
-    const hit = highlights[0]
-    if (hit) {
-      emiter.emit(
-        'revealAIFilePreviewSearchHit',
-        JSON.stringify({ path, lineNumber: hit.startLineNumber, column: hit.startColumn }),
-      )
-    }
+    openSidebarFilePreview(path, highlights)
     startTransition(() => {
       setSelected?.({
         parent: null,

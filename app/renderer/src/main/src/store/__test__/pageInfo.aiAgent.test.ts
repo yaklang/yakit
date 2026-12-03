@@ -110,6 +110,21 @@ describe('AI pageInfo route persistence through existing actions', () => {
     expect(savedPages()).toEqual([connected])
   })
 
+  it('keeps the fixed welcome draft ID in memory only', () => {
+    const page = node(YakitRoute.AI_Agent)
+    page.pageParamsInfo.aiAgentPageInfo = { draftSessionId: 'welcome-draft', defualtAIMentionCommandParams: [] }
+    const store = api.usePageInfo.getState()
+    store.addPagesDataCache(YakitRoute.AI_Agent, page)
+    expect(store.queryPagesDataById(YakitRoute.AI_Agent, page.pageId)?.pageParamsInfo.aiAgentPageInfo).toEqual(
+      page.pageParamsInfo.aiAgentPageInfo,
+    )
+    expect(savedPages()[0].pageParamsInfo.aiAgentPageInfo).toEqual({ defualtAIMentionCommandParams: [] })
+    const cached = JSON.parse(sessionStorage.getItem('page-info')!)
+    expect(cached.state.pages[0][1].pageList[0].pageParamsInfo.aiAgentPageInfo).toEqual({
+      defualtAIMentionCommandParams: [],
+    })
+  })
+
   it('debounces title changes for 500ms and saves the latest page and session title', async () => {
     const store = api.usePageInfo.getState()
     const page = node('ai-one')

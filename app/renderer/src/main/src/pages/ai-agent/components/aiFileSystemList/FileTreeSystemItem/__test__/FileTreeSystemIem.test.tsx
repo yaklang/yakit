@@ -8,6 +8,7 @@ import emiter from '@/utils/eventBus/eventBus'
 import { yakitNotify } from '@/utils/notification'
 import { showByRightContext } from '@/components/yakitUI/YakitMenu/showByRightContext'
 import { setClipboardText } from '@/utils/clipboard'
+import { YakitRoute } from '@/enums/yakitRoute'
 import {
   getPathJoin,
   grpcFetchCreateFile,
@@ -15,6 +16,11 @@ import {
   grpcFetchRenameFileTree,
 } from '@/pages/yakRunner/utils'
 
+const pageState = vi.hoisted(() => ({
+  currentPageTabRouteKey: '',
+  queryPagesDataById: vi.fn(),
+}))
+vi.mock('@/store/pageInfo', () => ({ usePageInfo: { getState: () => pageState } }))
 vi.mock('@/pages/yakRunner/FileTree/icon', () => ({ KeyToIcon: { file: { iconPath: 'file.svg' } } }))
 vi.mock('@/components/yakitUI/YakitMenu/showByRightContext', () => ({
   showByRightContext: vi.fn(),
@@ -56,6 +62,8 @@ const base: FileNodeProps = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  pageState.currentPageTabRouteKey = YakitRoute.AI_Agent
+  pageState.queryPagesDataById.mockReset()
   vi.useFakeTimers()
 })
 afterEach(() => {
@@ -72,6 +80,13 @@ const submit = async (name: string) => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(300)
   })
+}
+
+const getLastMenuData = () => {
+  const menu = vi.mocked(showByRightContext).mock.lastCall?.[0] as {
+    data: Array<{ key?: string; type?: string }>
+  }
+  return menu.data
 }
 
 describe('FileTreeSystemItem（启用 React Compiler）', () => {
@@ -285,6 +300,42 @@ describe('FileTreeSystemItem（启用 React Compiler）', () => {
 
       menuProps.onClick({ key: 'path' })
       expect(setClipboardText).toHaveBeenCalledWith(base.path)
+    })
+
+    it.each([
+      [YakitRoute.AI_Agent, true],
+      ['ai-session-page', true],
+      [YakitRoute.HTTPHacker, false],
+      [YakitRoute.AI_REPOSITORY, false],
+    ])('页面 %s 的发送到自由对话菜单可见性为 %s', (routeKey, visible) => {
+      pageState.currentPageTabRouteKey = routeKey
+      pageState.queryPagesDataById.mockImplementation((route, pageId) =>
+        route === YakitRoute.AI_Agent && pageId === 'ai-session-page' ? { pageId } : undefined,
+      )
+      render(<FileTreeSystemItem watchToken="watch" data={base} setSelected={vi.fn()} />)
+
+      fireEvent.contextMenu(screen.getByText('old.txt'))
+
+      const data = getLastMenuData()
+      expect(data.some((item) => item?.key === 'sendToChat')).toBe(visible)
+      expect(data[0]?.type).not.toBe('divider')
+    })
+
+    it('页面切换后再次打开右键菜单读取当前页面，不保留旧的发送入口', () => {
+      render(<FileTreeSystemItem watchToken="watch" data={base} setSelected={vi.fn()} />)
+      const item = screen.getByText('old.txt')
+      fireEvent.contextMenu(item)
+      expect(getLastMenuData().some((entry) => entry.key === 'sendToChat')).toBe(true)
+
+      pageState.currentPageTabRouteKey = YakitRoute.HTTPHacker
+      fireEvent.contextMenu(item)
+      const menu = getLastMenuData()
+      expect(menu?.some((entry) => entry?.key === 'sendToChat')).toBe(false)
+      expect(menu?.[0]?.key).toBe('path')
+
+      pageState.currentPageTabRouteKey = YakitRoute.AI_Agent
+      fireEvent.contextMenu(item)
+      expect(getLastMenuData().some((entry) => entry.key === 'sendToChat')).toBe(true)
     })
 
     it('isShowRightMenu=false 时右键不应弹出菜单', () => {

@@ -24,11 +24,21 @@ const { openDialog, invoke, translate, dragState } = vi.hoisted(() => {
   }
 })
 const taskStore = createStore(() => ({ grpcFolders: [] as HistoryItem[] }))
-vi.mock('@/pages/ai-re-act/hooks/useCurrentDataBySession', () => ({
-  useCurrentRawData: () => ({ draftMaterials: { files: [] } }),
-  useCurrentStore: () => taskStore,
+const sessionStores = createStore(() => new Map([['session-1', { renderStore: taskStore }]]))
+vi.mock('@/store/pageInfo', () => ({
+  usePageInfo: (selector: (state: object) => unknown) =>
+    selector({
+      currentPageTabRouteKey: 'ai-agent',
+      getCurrentSelectPageId: () => 'ai-agent',
+      queryPagesDataById: () => ({ pageParamsInfo: { aiAgentPageInfo: { session: { SessionID: 'session-1' } } } }),
+    }),
 }))
-vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: () => 'session-1' }))
+vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
+  globalSessionEngine: {
+    sessionStores,
+    ensureSession: () => ({ rawData: { draftMaterials: { files: [] } } }),
+  },
+}))
 vi.mock('@/i18n/useI18nNamespaces', () => ({ useI18nNamespaces: () => ({ t: translate }) }))
 vi.mock('@/utils/fileSystemDialog', () => ({ handleOpenFileSystemDialog: openDialog }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))

@@ -25,7 +25,7 @@ import i18n from '@/i18n/i18n'
 import type { YakExecutorParam } from '@/pages/invoker/YakExecutorParams'
 import type { CodecResponseProps, RightItemsProps } from '@/pages/codec/NewCodec'
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
-import { serializeAIAgentTabCache } from './aiAgentTabCache'
+import { omitAIAgentDraftSessionId, serializeAIAgentTabCache } from './aiAgentTabCache'
 const tOriginal = i18n.getFixedT(null, 'store')
 
 /**
@@ -151,6 +151,8 @@ export interface SimpleDetectPageInfoProps {
 
 export interface AIAgentPageInfoProps {
   session?: AISession
+  /** 固定欢迎页当前的草稿，仅在本次运行期间有效。 */
+  draftSessionId?: string
   defualtAIMentionCommandParams?: AIMentionCommandParams[]
   /**
    * 可选：从其他页面跳转到 AI Agent 并自动触发 Forge 执行
@@ -684,7 +686,12 @@ export const usePageInfo = createWithEqualityFn<PageInfoStoreProps>()(
             const str = JSON.stringify({
               state: {
                 ...value.state,
-                pages: Array.from(value.state.pages.entries()),
+                pages: Array.from(value.state.pages, ([route, page]) => [
+                  route,
+                  route === YakitRoute.AI_Agent
+                    ? { ...page, pageList: page.pageList.map(omitAIAgentDraftSessionId) }
+                    : page,
+                ]),
                 selectGroupId: Array.from(value.state.selectGroupId.entries()),
               },
             })

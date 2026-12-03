@@ -1,13 +1,18 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as OutlineIcons from '@yakit-libs/yakit-ui-icons/outline'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { setRemoteValue } from '@/utils/kv'
 import emiter from '@/utils/eventBus/eventBus'
-import buttonStyles from '@/components/yakitUI/YakitButton/yakitButton.module.scss'
 import { isSideAutoHidden, setSideHiddenMode } from '../../../store/sideHiddenModeStore'
 import AIAgentSideBox from '../AIAgentSideBox'
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({ useI18nNamespaces: () => ({ t: (key: string) => key }) }))
+vi.mock('@yakit-libs/yakit-ui-icons/outline', async (importOriginal) => ({
+  ...(await importOriginal<typeof OutlineIcons>()),
+  PinOutlined: () => <svg data-testid="pin-on" />,
+  PinOffOutlined: () => <svg data-testid="pin-off" />,
+}))
 vi.mock('@/utils/kv', () => ({
   getRemoteValue: vi.fn().mockResolvedValue(undefined),
   setRemoteValue: vi.fn().mockResolvedValue(undefined),
@@ -30,11 +35,11 @@ describe('AIAgentSideBox 图钉', () => {
       </div>,
     )
     const pin = screen.getByRole('button')
-    expect(pin).toHaveClass(buttonStyles[autoHidden ? 'yakit-button-text2' : 'yakit-button-text'])
+    expect(pin).toContainElement(screen.getByTestId(autoHidden ? 'pin-off' : 'pin-on'))
 
     fireEvent.click(pin)
 
-    expect(pin).toHaveClass(buttonStyles[autoHidden ? 'yakit-button-text' : 'yakit-button-text2'])
+    expect(pin).toContainElement(screen.getByTestId(autoHidden ? 'pin-on' : 'pin-off'))
     expect(isSideAutoHidden()).toBe(!autoHidden)
     expect(setRemoteValue).toHaveBeenCalledWith(RemoteAIAgentGV.AIAgentSideShowMode, `${!autoHidden}`)
     expect(emit).toHaveBeenCalledWith('switchSideHiddenMode', `${!autoHidden}`)

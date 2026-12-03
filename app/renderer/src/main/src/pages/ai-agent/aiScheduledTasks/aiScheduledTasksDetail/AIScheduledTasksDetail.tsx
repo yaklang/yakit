@@ -25,7 +25,7 @@ import { YakitModalConfirm } from '@/components/yakitUI/YakitModal/YakitModalCon
 import styles from './AIScheduledTasksDetail.module.scss'
 import classNames from 'classnames'
 import type { AIScheduledTasksDetailProps } from './type'
-import useAIAgentDispatcher from '../../useContext/useDispatcher'
+import { openAIAgentChatTab } from '../../historyChat/HistoryChat'
 
 const scheduleOutcomeColor: Record<string, YakitTagColor> = {
   succeeded: 'success',
@@ -73,7 +73,6 @@ const DetailRow = ({ label, children, multiline = false }: DetailRowProps) => {
 const AIScheduledTasksDetail: React.FC<AIScheduledTasksDetailProps> = React.memo((props) => {
   const { initialSchedule, onClose, onDataChange, onEdit, onRunNow, onDeleteAfter } = props
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
-  const { setSetting, setActiveChat } = useAIAgentDispatcher()
   const [schedule, setSchedule] = useState<AIReActSchedule>(initialSchedule)
   const [relatedSession, setRelatedSession] = useState<AISession>()
   const [toggling, setToggling] = useState(false)
@@ -179,20 +178,7 @@ const AIScheduledTasksDetail: React.FC<AIScheduledTasksDetailProps> = React.memo
 
   const openRelatedChat = useMemoizedFn(() => {
     if (!relatedSession) return
-    setSetting?.((old) => ({
-      ...old,
-      SyncPerceptionTrigger: relatedSession.StartParams?.SyncPerceptionTrigger ?? false,
-      EnablePlan: relatedSession.StartParams?.EnablePlan ?? false,
-      SingleModelMode: relatedSession.StartParams?.SingleModelMode ?? false,
-      DisableMemoryTriage: relatedSession.StartParams?.DisableMemoryTriage ?? false,
-      Strategy: {
-        EnableMultiAgent: relatedSession.StartParams?.Strategy?.EnableMultiAgent ?? false,
-        EnableGoalMode: relatedSession.StartParams?.Strategy?.EnableGoalMode ?? false,
-        GoalMinIterations: relatedSession.StartParams?.Strategy?.GoalMinIterations ?? 0,
-        MaxSubAgents: relatedSession.StartParams?.Strategy?.MaxSubAgents ?? 0,
-      },
-    }))
-    setActiveChat?.(relatedSession)
+    openAIAgentChatTab(relatedSession)
   })
 
   const isCompleted = schedule.Status === 'completed'

@@ -55,6 +55,10 @@ import type {
 import { useHttpFlowSelection } from '@/components/useHttpFlowSelection'
 import { MAX_FILE_SIZE_BYTES } from '@/pages/yakRunner/utils'
 import { previewOpenFilesStore } from '../../../aiChatWelcome/FileTreeList/store/usePreviewOpenFiles'
+import { openSidebarFilePreview } from '../../../aiChatWelcome/FileTreeList/sidebarFilePreview'
+import { usePageInfo } from '@/store/pageInfo'
+import { YakitRoute } from '@/enums/yakitRoute'
+import type { FileNodeProps } from '@/pages/yakRunner/FileTree/FileTreeType'
 import { grpcQueryHTTPFlows } from '../../../grpc'
 const flowCallbacks: PluginExecuteWebsiteTreeProps[] = []
 const riskCallbacks: VulnerabilitiesRisksTableProps[] = []
@@ -269,6 +273,62 @@ beforeEach(() => {
   mockGetCodeSizeByPath.mockResolvedValue({ size: 1, isPlainText: true })
   mockNotify.mockReset()
   previewOpenFilesStore.clearAll()
+})
+
+describe('侧栏跨页面文件预览', () => {
+  let previousRoute: string
+  beforeEach(() => {
+    previousRoute = usePageInfo.getState().currentPageTabRouteKey
+  })
+  afterEach(() => {
+    usePageInfo.setState({ currentPageTabRouteKey: previousRoute })
+  })
+  const PreviewWorkspace = ({ visible = true, welcome = true }: { visible?: boolean; welcome?: boolean }) => {
+    const [filePreviewData, setFilePreviewData] = React.useState<FileNodeProps>()
+    return (
+      <AIChatWorkspace
+        welcome={welcome}
+        inViewPort={visible}
+        filePreviewData={filePreviewData}
+        setFilePreviewData={setFilePreviewData}
+      />
+    )
+  }
+
+  it('非 AI 页点击文件后，固定欢迎页延迟挂载仍接收一次且保留搜索高亮', async () => {
+    usePageInfo.setState({ currentPageTabRouteKey: YakitRoute.AI_REPOSITORY })
+    const emit = vi.spyOn(emiter, 'emit')
+    const highlights = [{ startLineNumber: 3, startColumn: 2, endLineNumber: 3, endColumn: 6 }]
+    act(() => openSidebarFilePreview('/tmp/from-sidebar.ts', highlights))
+    expect(emit).toHaveBeenCalledWith('switchMenuItem', JSON.stringify({ route: YakitRoute.AI_Agent }))
+    expect(mockGetCodeSizeByPath).not.toHaveBeenCalled()
+    agentStore.setState({ pageId: YakitRoute.AI_Agent })
+    const view = render(<PreviewWorkspace />)
+    await waitFor(() => expect(screen.getByTestId('file-preview')).toHaveTextContent('/tmp/from-sidebar.ts'))
+    expect(screen.getByTestId('file-preview')).toHaveAttribute('data-highlights', '1')
+    expect(mockGetCodeSizeByPath).toHaveBeenCalledTimes(1)
+    view.unmount()
+    render(<PreviewWorkspace />)
+    expect(screen.queryByTestId('file-preview')).not.toBeInTheDocument()
+    expect(mockGetCodeSizeByPath).toHaveBeenCalledTimes(1)
+    emit.mockRestore()
+  })
+
+  it('其他 AI 页和隐藏固定页不消费，固定页成为可见欢迎页后才打开', async () => {
+    usePageInfo.setState({ currentPageTabRouteKey: YakitRoute.AI_REPOSITORY })
+    act(() => openSidebarFilePreview('/tmp/only-fixed.ts'))
+    agentStore.setState({ pageId: 'ai-agent-other' })
+    const view = render(<PreviewWorkspace />)
+    expect(mockGetCodeSizeByPath).not.toHaveBeenCalled()
+    view.rerender(<PreviewWorkspace visible={false} />)
+    act(() => agentStore.setState({ pageId: YakitRoute.AI_Agent }))
+    expect(mockGetCodeSizeByPath).not.toHaveBeenCalled()
+    view.rerender(<PreviewWorkspace welcome={false} />)
+    expect(mockGetCodeSizeByPath).not.toHaveBeenCalled()
+    view.rerender(<PreviewWorkspace />)
+    await waitFor(() => expect(screen.getByTestId('file-preview')).toHaveTextContent('/tmp/only-fixed.ts'))
+    expect(mockGetCodeSizeByPath).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('AIChatWorkspace 菜单切换', () => {

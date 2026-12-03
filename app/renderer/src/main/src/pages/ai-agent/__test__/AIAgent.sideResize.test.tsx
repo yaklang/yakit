@@ -7,6 +7,7 @@ import { AIAgent } from '../AIAgent'
 import MemfitWorkspace from '../../MemfitWorkspace/MemfitWorkspace'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { setSideHiddenMode } from '../store/sideHiddenModeStore'
+import { yakitNotify } from '@/utils/notification'
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key, i18nRefresh: 0 }),
@@ -184,6 +185,7 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     vi.useFakeTimers()
     getRemoteValueMock.mockReset()
     setRemoteValueMock.mockReset()
+    vi.mocked(yakitNotify).mockClear()
     getRemoteValueMock.mockResolvedValue('')
     setRemoteValueMock.mockResolvedValue(undefined)
     act(() => setSideHiddenMode(false))
@@ -299,6 +301,98 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
   })
 
+  it.each([true, false])('展开偏好保存失败后恢复已保存的 %s，并允许重试相同操作', async (saved) => {
+    getRemoteValueMock.mockResolvedValue(String(saved))
+    await act(async () => {
+      render(<MemfitWorkspace>工具页面</MemfitWorkspace>)
+    })
+    let rejectSave!: (error: Error) => void
+    setRemoteValueMock.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        rejectSave = reject
+      }),
+    )
+    const action = screen.getByRole('button', { name: saved ? '收起侧栏' : '展开侧栏' })
+    fireEvent.click(action)
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(!saved))
+
+    await act(async () => rejectSave(new Error('保存失败')))
+
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(saved))
+    expect(yakitNotify).toHaveBeenCalledWith('error', expect.any(String))
+    await act(async () => {
+      vi.advanceTimersByTime(200)
+      fireEvent.click(action)
+    })
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(!saved))
+    expect(setRemoteValueMock).toHaveBeenCalledTimes(2)
+    expect(setRemoteValueMock).toHaveBeenLastCalledWith(RemoteAIAgentGV.AIAgentSideShowStatus, String(!saved))
+  })
+
+  it('初始缓存尚未返回时保存失败，后续按缓存恢复展开状态', async () => {
+    let resolveCache!: (value: string) => void
+    let rejectSave!: (error: Error) => void
+    getRemoteValueMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveCache = resolve
+      }),
+    )
+    setRemoteValueMock.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        rejectSave = reject
+      }),
+    )
+    render(<MemfitWorkspace>工具页面</MemfitWorkspace>)
+    fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
+
+    await act(async () => rejectSave(new Error('保存失败')))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
+
+    await act(async () => resolveCache('false'))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
+    expect(setRemoteValueMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('防抖到期后独立保存最新选择，旧请求失败后保持新选择', async () => {
+    let rejectFirstSave!: (error: Error) => void
+    await act(async () => {
+      render(<MemfitWorkspace>工具页面</MemfitWorkspace>)
+    })
+    setRemoteValueMock.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        rejectFirstSave = reject
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
+    fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    await act(async () => vi.advanceTimersByTime(200))
+    expect(setRemoteValueMock).toHaveBeenCalledTimes(2)
+    expect(setRemoteValueMock).toHaveBeenLastCalledWith(RemoteAIAgentGV.AIAgentSideShowStatus, 'true')
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
+
+    await act(async () => rejectFirstSave(new Error('较早的保存失败')))
+
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
+  })
+
+  it('连续切换的最后一次保存失败时恢复前一次已保存状态', async () => {
+    await act(async () => {
+      render(<MemfitWorkspace>工具页面</MemfitWorkspace>)
+    })
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '收起侧栏' })))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
+    setRemoteValueMock.mockRejectedValueOnce(new Error('第二次保存失败'))
+    await act(async () => {
+      vi.advanceTimersByTime(200)
+      fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
+    })
+
+    expect(setRemoteValueMock).toHaveBeenCalledTimes(2)
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
+    expect(yakitNotify).toHaveBeenCalledWith('error', expect.any(String))
+  })
+
   it('内容初始宽度为 800px 时保留普通侧栏', async () => {
     await act(async () => {
       render(
@@ -380,7 +474,7 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '模拟拖拽结束' }))
     fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
-    act(() => vi.advanceTimersByTime(200))
+    await act(async () => vi.advanceTimersByTime(200))
     notifyContentWidth(width)
     setRemoteValueMock.mockClear()
 
@@ -470,7 +564,7 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
   })
 
-  it('首次切换立即生效，连续切换仅在最后一次调用 200ms 后应用最终状态', () => {
+  it('首次切换立即生效，连续切换仅在最后一次调用 200ms 后应用最终状态', async () => {
     render(
       <MemfitWorkspace>
         <div>chat</div>
@@ -487,7 +581,7 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     act(() => vi.advanceTimersByTime(199))
     expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
     expect(setRemoteValueMock).toHaveBeenCalledTimes(1)
-    act(() => vi.advanceTimersByTime(1))
+    await act(async () => vi.advanceTimersByTime(1))
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
     expect(setRemoteValueMock).toHaveBeenCalledTimes(2)
     expect(setRemoteValueMock).toHaveBeenLastCalledWith(RemoteAIAgentGV.AIAgentSideShowStatus, 'true')

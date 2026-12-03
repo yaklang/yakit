@@ -6,9 +6,9 @@ import FileTreeDrop from '../../FileTreeDrop/FileTreeDrop'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import emiter from '@/utils/eventBus/eventBus'
-import { AITabsEnum } from '../../../defaultConstant'
-import { useCurrentRawData, useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
-import useCurrentSessionId from '@/pages/ai-re-act/hooks/useCurrentSessionId'
+import { openSidebarFilePreview } from '../sidebarFilePreview'
+import { useSidebarSession } from '../../../hooks/useSidebarSession'
+import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import { useStore } from 'zustand'
 import { SplitView } from '@/pages/yakRunner/SplitView/SplitView'
 import { FileTreeSearchScope } from '../FileTreeSearchView/constants'
@@ -23,16 +23,18 @@ interface FileTreeSplitPanelsProps {
 
 const FileTreeSplitPanels: React.FC<FileTreeSplitPanelsProps> = memo(({ selected, setSelected, onOpenSearch }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const store = useCurrentStore()
-  const sessionId = useCurrentSessionId()
-  const grpcFolders = useStore(store, (state) => state.grpcFolders)
-  const rawData = useCurrentRawData()
-  const draftMaterialsUpdate = useStore(store, (state) => state.draftMaterialsUpdate)
+  const { sessionId, sessionStore, renderStore } = useSidebarSession()
+  const grpcFolders = useStore(renderStore, (state) => state.grpcFolders)
+  const draftMaterialsUpdate = useStore(renderStore, (state) => state.draftMaterialsUpdate)
   const addedFilePaths = useCreation(
-    () => rawData.draftMaterials.files.map((file) => file.path),
-    [sessionId, draftMaterialsUpdate],
+    () =>
+      sessionStore
+        ? globalSessionEngine.ensureSession(sessionId).rawData.draftMaterials.files.map((file) => file.path)
+        : [],
+    [sessionId, sessionStore, draftMaterialsUpdate],
   )
   const onRemoveAddedFile = useMemoizedFn((path: string) => {
+    if (!sessionId) return
     emiter.emit('removeAIFileMaterial', JSON.stringify({ sessionId, path }))
   })
   const customFolder = useCustomFolder()
@@ -41,7 +43,7 @@ const FileTreeSplitPanels: React.FC<FileTreeSplitPanelsProps> = memo(({ selected
   const onSelect = useMemoizedFn((node?: FileNodeProps) => {
     setSelected(node)
     if (node && !node.isFolder) {
-      emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.File_Preview, value: node.path }))
+      openSidebarFilePreview(node.path)
     }
   })
 

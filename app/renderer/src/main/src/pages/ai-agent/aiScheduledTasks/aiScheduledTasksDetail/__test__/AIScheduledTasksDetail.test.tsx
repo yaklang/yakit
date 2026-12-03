@@ -9,8 +9,7 @@ import type { AISession } from '../../../type/aiChat'
 
 const mockGetAIReActSchedule = vi.fn()
 const mockQueryAISession = vi.fn()
-const mockSetSetting = vi.fn()
-const mockSetActiveChat = vi.fn()
+const mockOpenAIAgentChatTab = vi.fn()
 
 vi.mock('../../utils', () => ({
   grpcGetAIReActSchedule: (...args: unknown[]) => mockGetAIReActSchedule(...args),
@@ -26,8 +25,8 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
 }))
 
-vi.mock('../../../useContext/useDispatcher', () => ({
-  default: () => ({ setSetting: mockSetSetting, setActiveChat: mockSetActiveChat }),
+vi.mock('../../../historyChat/HistoryChat', () => ({
+  openAIAgentChatTab: (...args: unknown[]) => mockOpenAIAgentChatTab(...args),
 }))
 
 const makeSchedule = (overrides: Partial<AIReActSchedule> = {}): AIReActSchedule => ({
@@ -54,8 +53,7 @@ describe('AIScheduledTasksDetail 数据同步', () => {
     vi.clearAllMocks()
     mockGetAIReActSchedule.mockReset()
     mockQueryAISession.mockReset()
-    mockSetSetting.mockReset()
-    mockSetActiveChat.mockReset()
+    mockOpenAIAgentChatTab.mockReset()
   })
 
   it('详情为纯 prop 视图：直接展示 initialSchedule，挂载不发起拉取与回写', () => {
@@ -159,7 +157,7 @@ describe('AIScheduledTasksDetail 数据同步', () => {
     expect(screen.getByText('paused by system')).toBeInTheDocument()
   })
 
-  it.each([undefined, 0, 1700000000])('LastRunAt=%s 时可打开关联会话并恢复 SingleModelMode', async (LastRunAt) => {
+  it.each([undefined, 0, 1700000000])('LastRunAt=%s 时独立侧栏通过路由打开关联会话并携带设置', async (LastRunAt) => {
     const related = {
       SessionID: 'sess-linked',
       Title: 'linked-chat',
@@ -194,13 +192,7 @@ describe('AIScheduledTasksDetail 数据同步', () => {
     expect(screen.queryByRole('button', { name: 'linked-chat' })).not.toBeInTheDocument()
     await userEvent.click(openBtn)
 
-    await waitFor(() => expect(mockSetSetting).toHaveBeenCalled())
-    const updater = mockSetSetting.mock.calls[0][0] as (old: Record<string, unknown>) => Record<string, unknown>
-    expect(updater({ SingleModelMode: false })).toMatchObject({
-      SingleModelMode: true,
-      EnablePlan: true,
-    })
-    expect(mockSetActiveChat).toHaveBeenCalledWith(related)
+    expect(mockOpenAIAgentChatTab).toHaveBeenCalledExactlyOnceWith(related)
   })
 
   it('关联会话不存在时不显示跳转入口', async () => {
@@ -213,7 +205,7 @@ describe('AIScheduledTasksDetail 数据同步', () => {
 
     await waitFor(() => expect(mockQueryAISession).toHaveBeenCalled())
     expect(screen.queryByRole('button', { name: 'AIScheduledTasks.openChat' })).not.toBeInTheDocument()
-    expect(mockSetActiveChat).not.toHaveBeenCalled()
+    expect(mockOpenAIAgentChatTab).not.toHaveBeenCalled()
   })
 })
 
