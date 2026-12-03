@@ -408,7 +408,23 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     expect(setRemoteValueMock).not.toHaveBeenCalled()
   })
 
-  it('内容小于 800px 时浮层默认关闭，打开后保持 24px 栏宽且保留展开偏好', async () => {
+  it('分栏拖拽的右侧下限与浮层阈值一致，拖到边界再拖回时保持分栏', async () => {
+    await act(async () => {
+      render(<MemfitWorkspace>工具页面</MemfitWorkspace>)
+    })
+    notifyWidth(1400)
+    const dragLimit = Number(screen.getByLabelText('second-min-size').textContent)
+    notifyContentWidth(dragLimit)
+    expect(screen.getByLabelText('side-floating')).toHaveTextContent('false')
+    expect(dragLimit).toBe(800)
+    notifyContentWidth(900)
+    expect(screen.getByLabelText('separator-size')).toHaveTextContent('1')
+    expect(setRemoteValueMock).not.toHaveBeenCalled()
+  })
+
+  it('未固定时内容小于 800px 自动关闭，手动展开浮层后仍保留分栏偏好', async () => {
+    setSideHiddenMode(true)
+    setRemoteValueMock.mockClear()
     getRemoteValueMock.mockResolvedValue('true')
     await act(async () => {
       render(
@@ -455,8 +471,6 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
       )
     })
     notifyContentWidth(799)
-    fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
-    act(() => vi.advanceTimersByTime(200))
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
     notifyContentWidth(1200)
     expect(screen.getByLabelText('side-floating')).toHaveTextContent('false')
@@ -601,44 +615,59 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     fireEvent.click(screen.getByRole('button', { name: '模拟拖拽结束' }))
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
 
-    // 跌破原小屏阈值后仍保持 ResizeBox，宽度沿用 sideRatio
+    // 浮层仅占用标签栏宽度，恢复分栏后沿用拖拽宽度。
     notifyWidth(1200)
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
 
     fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
     act(() => vi.advanceTimersByTime(200))
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
     act(() => vi.advanceTimersByTime(200))
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
 
     notifyWidth(1400)
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
   })
 
-  it('宽度跌破 1230 时自动收起已展开的侧栏', () => {
-    render(
-      <MemfitWorkspace>
-        <div>chat</div>
-      </MemfitWorkspace>,
-    )
+  it('缩窄窗口放不下已拖宽的侧栏时进入浮层，空间恢复后还原拖拽宽度', async () => {
+    await act(async () => {
+      render(<MemfitWorkspace>工具页面</MemfitWorkspace>)
+    })
+    notifyWidth(1400)
+    fireEvent.click(screen.getByRole('button', { name: '模拟拖拽结束' }))
+    notifyContentWidth(800)
+    // 固定侧栏 480px、分隔线 1px、主内容 800px，分栏至少需要 1281px。
+    notifyWidth(1280)
+    expect(screen.getByLabelText('side-floating')).toHaveTextContent('true')
+    notifyContentWidth(1256)
+    notifyWidth(1281)
+    notifyContentWidth(1257)
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
+    expect(setRemoteValueMock).not.toHaveBeenCalled()
+  })
 
-    // 首次回调只跳过收起（skipFirstClose）
-    notifyWidth(1200)
-    fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
-    act(() => vi.advanceTimersByTime(200))
+  it.each([true, false])('快速缩窄窗口时按图钉状态展示浮层，恢复宽屏后保留展开偏好（pin=%s）', async (pinned) => {
+    setSideHiddenMode(!pinned)
+    setRemoteValueMock.mockClear()
+    await act(async () => {
+      render(<MemfitWorkspace>chat</MemfitWorkspace>)
+    })
+    notifyWidth(1400)
+    notifyContentWidth(1039)
+    // 外层先收到缩窄通知，右侧内容的测量值此时仍为宽屏值。
+    notifyWidth(1100)
+    expect(screen.getByLabelText('side-floating')).toHaveTextContent('true')
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(pinned))
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
+    notifyContentWidth(1076)
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(pinned))
+    notifyWidth(1400)
+    notifyContentWidth(1376)
+    expect(screen.getByLabelText('side-floating')).toHaveTextContent('false')
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('360px')
-
-    // 跌破 1230：强制收起，仍为 ResizeBox 布局
-    notifyWidth(1100)
-    expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
-
-    // 回升后保持收起态
-    notifyWidth(1400)
-    expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
+    expect(setRemoteValueMock).not.toHaveBeenCalled()
   })
 
   it.each([900, 940, 941, 1200])('固定 %spx 宽度下展开侧栏，传入的两侧最小宽度不会撑出容器', (width) => {
@@ -656,8 +685,8 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     const firstMin = Number(screen.getByLabelText('first-min-size').textContent)
     const secondMin = Number(screen.getByLabelText('second-min-size').textContent)
     const separator = Number(screen.getByLabelText('separator-size').textContent)
-    expect(firstMin).toBe(260)
-    expect(secondMin).toBe(Math.min(680, width - firstMin - separator))
+    expect(firstMin).toBe(24)
+    expect(secondMin).toBe(680)
     expect(firstMin + secondMin + separator).toBeLessThanOrEqual(width)
   })
 
@@ -671,7 +700,7 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
     act(() => vi.advanceTimersByTime(200))
     fireEvent.click(screen.getByRole('button', { name: '模拟拖拽结束' }))
-    expect(screen.getByLabelText('second-min-size')).toHaveTextContent('639')
+    expect(screen.getByLabelText('second-min-size')).toHaveTextContent('680')
 
     fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
     act(() => vi.advanceTimersByTime(200))
@@ -681,12 +710,12 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
     act(() => vi.advanceTimersByTime(200))
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
-    expect(screen.getByLabelText('second-min-size')).toHaveTextContent('639')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
+    expect(screen.getByLabelText('second-min-size')).toHaveTextContent('680')
 
     notifyWidth(1400)
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
-    expect(screen.getByLabelText('second-min-size')).toHaveTextContent('680')
+    expect(screen.getByLabelText('second-min-size')).toHaveTextContent('800')
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
   })
 })

@@ -28,6 +28,9 @@ const mocks = vi.hoisted(() => ({
   realEditModal: false,
 }))
 const ctx = vi.hoisted(() => ({ activeChat: undefined as AISession | undefined }))
+vi.mock('../HistoryChatList.module.scss', () => ({
+  default: { 'history-item-active': 'history-item-active' },
+}))
 vi.mock('../../../useContext/useStore', () => ({
   default: () => ({ setting: { Source: 'ai' }, activeChat: ctx.activeChat }),
 }))

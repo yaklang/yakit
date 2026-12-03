@@ -159,8 +159,8 @@ const confirmScheduleImpact = async (sessionIds: string[]): Promise<boolean> => 
 /**
  * @description 删除历史会话数据（本方法只编排入参，关闭与本地删除由 deleteSessions 完成）
  * 0.预检：会话被活跃 continue_session 定时任务绑定时弹确认，取消则抛 AISessionDeleteCancelledError
- * 1.关闭执行中会话并清除 store / IDB
- * 2.删除grpc数据
+ * 1.请求引擎删除会话
+ * 2.成功后停流、清理 store / IDB 并关闭对应页签
  * 3.删除图片数据
  */
 export const handAIHistoryChatRemove = async (params: HandAIHistoryChatRemoveParams) => {
@@ -172,10 +172,11 @@ export const handAIHistoryChatRemove = async (params: HandAIHistoryChatRemovePar
   const confirmed = await confirmScheduleImpact(sessionIds)
   if (!confirmed) throw new AISessionDeleteCancelledError('AI session deletion cancelled')
 
-  await globalSessionEngine.deleteSessions(deleteSessionsParams, async () => {
-    await grpcDeleteAISession(grpcDeleteAISessionParams, true)
+  await globalSessionEngine.deleteSessions(
+    deleteSessionsParams,
+    () => grpcDeleteAISession(grpcDeleteAISessionParams, true),
     // Deleted 状态发布前读取最新绑定，包含等待期间新打开的页签。
-    await closeDeletedSessionTabs(grpcDeleteAISessionParams)
-  })
+    () => closeDeletedSessionTabs(grpcDeleteAISessionParams),
+  )
   handleClearAIImage(handleClearAIImageParams)
 }

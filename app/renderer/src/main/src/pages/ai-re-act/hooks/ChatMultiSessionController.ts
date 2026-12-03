@@ -2430,24 +2430,18 @@ export class ChatMultiSessionController {
    * - sessionIds 非空：只处理集合
    * - sessionIds 空 + source[]：这些 source 下全部，再逐 source persistDeleteBySource 扫孤儿
    * - deleteAll: true：所有 source，再 deleteAllPersist 清库
-   * - grpc 删除由上层负责
+   * - 有远端删除回调时，先等待成功，再停流和清理本地数据
    */
-  public async deleteSessions(params: DeleteSessionsParams, deleteRemote?: () => Promise<void>): Promise<void> {
+  public async deleteSessions(
+    params: DeleteSessionsParams,
+    deleteRemote?: () => Promise<void>,
+    beforeDeleted?: () => Promise<void>,
+  ): Promise<void> {
     const { sessionIds, source, deleteAll } = params
-    // 未绑定的会话尚不在正式索引中；按来源或全量删除时也要停止它们并清理草稿。
-    for (const connection of [...this.connectionsByToken.values()]) {
-      if (connection.registered) continue
-      const source = connection.input.localSource ?? connection.input.params.Params?.Source ?? AISourceEnum.aiAgent
-      if (
-        params.deleteAll ||
-        params.sessionIds?.includes(connection.sessionId) ||
-        (!params.sessionIds?.length && params.source?.includes(source))
-      )
-        this.cancelPendingConnection(connection.token)
-    }
-    const ids = this.resolveDeleteSessionIds(params)
+    let ids = this.resolveDeleteSessionIds(params)
     if (!ids) {
       await deleteRemote?.()
+      await beforeDeleted?.()
       return
     }
     // 标记目标会话为 deleting（UI 立即显示 loading + 禁用点击）
@@ -2455,6 +2449,26 @@ export class ChatMultiSessionController {
     this.pendingDeletes.add(params)
 
     try {
+      if (deleteRemote) {
+        await deleteRemote()
+        // 等待服务端时，原有的待绑定会话可能完成握手并进入来源索引。
+        if (!sessionIds?.length || deleteAll) {
+          ids = [...new Set([...ids, ...(this.resolveDeleteSessionIds(params) ?? [])])]
+        }
+      }
+      // 未绑定的会话尚不在正式索引中，删除成功后再取消连接并清理草稿。
+      for (const connection of [...this.connectionsByToken.values()]) {
+        if (connection.registered) continue
+        const connectionSource =
+          connection.input.localSource ?? connection.input.params.Params?.Source ?? AISourceEnum.aiAgent
+        if (
+          deleteAll ||
+          sessionIds?.includes(connection.sessionId) ||
+          (!sessionIds?.length && source?.includes(connectionSource))
+        ) {
+          this.cancelPendingConnection(connection.token)
+        }
+      }
       const executingIds = new Set(this.filterExecutingSessionIds(ids))
       const tasks: Promise<void>[] = []
 
@@ -2479,7 +2493,7 @@ export class ChatMultiSessionController {
         }
       }
       // 页签监听 Deleted 后会清空会话绑定，等远端删除和页签同步完成后再通知。
-      await deleteRemote?.()
+      await beforeDeleted?.()
       sessionStatusStore.getState().setSessionsDeleteStatus(ids, SessionDeleteStatus.Deleted)
     } catch (error) {
       sessionStatusStore.getState().setSessionsDeleteStatus(ids, SessionDeleteStatus.Idle)

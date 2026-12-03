@@ -1239,10 +1239,14 @@ describe('AIChatWorkspace 标签页右键菜单', () => {
     expect(screen.getByRole('menuitem', { name: 'AIChatWorkspace.closeRight' })).toBeDisabled()
   })
 
-  it('从页签栏右侧关闭全部页签', () => {
+  it('悬停页签栏右侧按钮显示关闭全部提示，点击后关闭所有页签', async () => {
     const onTabsChange = openTabs()
     const closeAll = screen.getByRole('button', { name: 'AIChatWorkspace.closeAll' })
+    expect(closeAll).not.toHaveAttribute('title')
     expect(screen.getByTestId('workspace-tab-bar')).not.toContainElement(closeAll)
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    fireEvent.mouseEnter(closeAll)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('AIChatWorkspace.closeAll')
     fireEvent.click(closeAll)
     expect(onTabsChange).toHaveBeenLastCalledWith(0)
     expect(closeAll).not.toBeInTheDocument()

@@ -259,6 +259,57 @@ afterEach(() => {
 })
 
 describe('FileTreeSearchView', () => {
+  it('空页提交搜索后，新会话的文件延迟到达时只重搜已提交的关键词', async () => {
+    openedPaths.splice(0)
+    pages.setState({ currentPageTabRouteKey: 'plugin-store' })
+    const { grpcFolders } = secondStore.getState()
+    secondStore.setState({ grpcFolders: [] })
+    try {
+      render(<FileTreeSearchView />)
+      searchByEnter('Report')
+      await screen.findByTestId('file-tree-search-view-result-total')
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Draft' } })
+      act(() => pages.setState({ currentPageTabRouteKey: 'ai-agent-second' }))
+      expect(getRequestYakURLParams(invoke.mock.calls)).toHaveLength(0)
+      act(() => secondStore.setState({ grpcFolders }))
+      await screen.findByTestId('file-tree-search-result-item')
+      const requests = getRequestYakURLParams(invoke.mock.calls)
+      expect(requests.map((request) => request?.Url?.Path)).toEqual(['second/report.md'])
+      expect(requests[0]?.Url?.Query).toContainEqual({ Key: 'keyword', Value: 'Report' })
+      expect(screen.getByRole('searchbox')).toHaveValue('Draft')
+    } finally {
+      secondStore.setState({ grpcFolders })
+    }
+  })
+
+  it.each([
+    ['切换一级页签', { currentPageTabRouteKey: 'ai-agent-second' }],
+    ['切换基础 AI 页签的子页', { selectedPageId: 'ai-agent-second' }],
+  ] as const)('%s时即使搜索路径相同也取消旧请求，忽略其迟到的空结果', async (_name, nextPage) => {
+    render(<FileTreeSearchView />)
+    selectScope('FileTreeSystem.myOpenedFiles')
+    setHoldSearch(true)
+    searchByEnter('Report')
+    await waitFor(() => expect(pendingSearches).toHaveLength(1))
+    setHoldSearch(false)
+    act(() => pages.setState(nextPage))
+    await screen.findByTestId('file-tree-search-result-item')
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'cancel-RequestYakURL')).toHaveLength(1)
+    expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual([
+      'opened-file.txt',
+      'opened-file.txt',
+    ])
+    await act(async () => pendingSearches[0]({ Resources: [] }))
+    expect(screen.getByTestId('file-tree-search-result-item')).toBeInTheDocument()
+  })
+
+  it('只输入关键词而未提交时，切换会话不会发起搜索', async () => {
+    render(<FileTreeSearchView />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Draft' } })
+    await act(async () => pages.setState({ currentPageTabRouteKey: 'ai-agent-second' }))
+    expect(getRequestYakURLParams(invoke.mock.calls)).toHaveLength(0)
+  })
+
   it('公共侧栏搜索当前页签的文件，切换会话后自动搜索新会话', async () => {
     openedPaths.splice(0)
     render(<FileTreeSearchView />)

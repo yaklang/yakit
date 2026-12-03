@@ -5,6 +5,9 @@ import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { shallow } from 'zustand/shallow'
+import { usePageInfo } from '@/store/pageInfo'
+import { selectSidebarTab } from '@/pages/ai-agent/hooks/useSidebarSession'
 import FileSearchResultItem from '../FileSearchResultItem/FileSearchResultItem'
 import { useFileContentSearch } from '../hooks/useFileContentSearch'
 import {
@@ -67,6 +70,7 @@ const FileTreeContentSearchView: FC<FileTreeContentSearchViewProps> = ({
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const rootRef = useRef<HTMLDivElement>(null)
+  const currentTab = usePageInfo((state) => (active || resolveRoots ? selectSidebarTab(state) : undefined), shallow)
   const {
     keyword,
     setKeyword,
@@ -79,7 +83,7 @@ const FileTreeContentSearchView: FC<FileTreeContentSearchViewProps> = ({
     onSearch,
     onCancelSearch,
     onReset,
-  } = useFileContentSearch({ roots, resolveRoots })
+  } = useFileContentSearch({ roots, resolveRoots, currentTab })
   const [showCancel, setShowCancel] = useState(false)
   const wasActiveRef = useRef(false)
 

@@ -14,6 +14,7 @@ import { useSideHiddenMode } from '../ai-agent/store/sideHiddenModeStore'
 
 // 分栏时主内容区（secondNode）至少保留 800px；不足时侧栏改为浮层展示。
 const minDockedContentWidth = 800
+const minDockedWorkspaceWidth = 1230
 const tabBarWidth = 24
 
 const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
@@ -22,20 +23,23 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
   const [selectedExpanded, setSelectedExpanded] = useState<boolean>()
   const sidebarExpanded = selectedExpanded ?? savedExpanded
   const latestSaveId = useRef(0)
-  // undefined 使用常规分栏，布尔值表示窄屏浮层是否打开。
-  const [floatingOpen, setFloatingOpen] = useState<boolean>()
+  // 进入浮层时跟随图钉；手动开关只覆盖本次浮层的可见性。
+  const [floatingOpen, setFloatingOpen] = useState<boolean | 'auto'>()
   const floating = floatingOpen !== undefined
   const show = !floating && (sidebarExpanded ?? true)
-  const sideListVisible = floatingOpen ?? show
   const autoHide = useSideHiddenMode()
+  const sideListVisible = floatingOpen === 'auto' ? !autoHide : (floatingOpen ?? show)
   const [sideWidth, setSideWidth] = useState(360)
-  const [panelWidth, setPanelWidth] = useState(0)
   const panelsRef = useRef<HTMLDivElement>(null)
+  const panelWidth = useListenWidth(panelsRef)
   const secondNodeContentRef = useRef<HTMLDivElement>(null)
   // 展开分栏时主内容减少的宽度，等于侧栏宽度加上 1px 分隔线，再减去已占用的 24px 标签栏。
   const sidebarSpace = sideWidth + 1 - tabBarWidth
   const sideMinWidth = show ? 260 : tabBarWidth
-  const contentMinWidth = panelWidth ? Math.max(0, Math.min(680, panelWidth - sideMinWidth - (show ? 1 : 0))) : 680
+  const contentMin = show ? minDockedContentWidth : 680
+  const contentMinWidth = panelWidth
+    ? Math.max(0, Math.min(contentMin, panelWidth - sideMinWidth - (show ? 1 : 0)))
+    : contentMin
 
   useEffect(() => {
     let active = true
@@ -67,21 +71,24 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
   )
 
   const secondNodeContentWidth = useListenWidth(secondNodeContentRef)
-  const measureContent = useMemoizedFn((width: number) => {
-    if (!width) return
-    if (!floating && width < minDockedContentWidth) {
-      cancelUpdateShow()
-      setFloatingOpen(false)
+  const measureContent = useMemoizedFn((width: number, workspaceWidth: number) => {
+    const dockedWidth = (sidebarExpanded ?? true) ? sideWidth + 1 + minDockedContentWidth : 0
+    const narrowWorkspace = workspaceWidth > 0 && workspaceWidth < Math.max(minDockedWorkspaceWidth, dockedWidth)
+    if (narrowWorkspace || (width > 0 && width < minDockedContentWidth)) {
+      if (!floating) {
+        cancelUpdateShow()
+        setFloatingOpen('auto')
+      }
     } else if (floating) {
       // 恢复分栏后仍需留足 800px，避免侧栏收起释放的宽度触发反复切换。
-      const restoredWidth = width - ((sidebarExpanded ?? true) ? sidebarSpace : 0)
+      const restoredWidth = (width || workspaceWidth - tabBarWidth) - ((sidebarExpanded ?? true) ? sidebarSpace : 0)
       if (restoredWidth >= minDockedContentWidth) setFloatingOpen(undefined)
     }
   })
 
   useEffect(() => {
-    measureContent(secondNodeContentWidth)
-  }, [secondNodeContentWidth])
+    measureContent(secondNodeContentWidth, panelWidth)
+  }, [secondNodeContentWidth, panelWidth])
 
   const setSideListVisible = (next: boolean) => {
     const width = secondNodeContentWidth
@@ -92,25 +99,6 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
       updateShow(next)
     }
   }
-
-  const collapseOnResize = useMemoizedFn(() => {
-    const width = secondNodeContentWidth
-    if (!floating && (!width || width >= minDockedContentWidth)) updateShow(false)
-  })
-
-  useEffect(() => {
-    if (!panelsRef.current || typeof ResizeObserver === 'undefined') return
-    let previousWidth = 0
-    const observer = new ResizeObserver(([entry]) => {
-      const width = entry?.contentRect.width
-      if (!width || width === previousWidth) return
-      if (previousWidth && width < 1230) collapseOnResize()
-      previousWidth = width
-      setPanelWidth(width)
-    })
-    observer.observe(panelsRef.current)
-    return () => observer.disconnect()
-  }, [])
 
   return (
     <div className={styles.panels} ref={panelsRef}>

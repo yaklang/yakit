@@ -244,13 +244,14 @@ export const AIChatWorkspaceTabs: React.FC<AIChatWorkspaceTabsProps> = React.mem
         </div>
       </div>
       {tabs.length > 0 && (
-        <YakitButton
-          type="text2"
-          icon={<XOutlined size={16} color="currentColor" />}
-          aria-label={t('AIChatWorkspace.closeAll')}
-          title={t('AIChatWorkspace.closeAll')}
-          onClick={onCloseAll}
-        />
+        <Tooltip title={t('AIChatWorkspace.closeAll')}>
+          <YakitButton
+            type="text2"
+            icon={<XOutlined size={16} color="currentColor" />}
+            aria-label={t('AIChatWorkspace.closeAll')}
+            onClick={onCloseAll}
+          />
+        </Tooltip>
       )}
     </div>
   )

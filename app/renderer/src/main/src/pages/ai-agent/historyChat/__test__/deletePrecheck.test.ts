@@ -60,8 +60,9 @@ describe('handAIHistoryChatRemove 定时任务预检', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockedDeleteGrpc.mockResolvedValue(undefined)
-    mockedDeleteSessions.mockImplementation(async (_params, deleteRemote) => {
+    mockedDeleteSessions.mockImplementation(async (_params, deleteRemote, beforeDeleted) => {
       await deleteRemote?.()
+      await beforeDeleted?.()
     })
     pageList.splice(0)
     addTab('tab-1', { SessionID: 's1' })

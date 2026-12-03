@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMemoizedFn, useUpdateEffect } from 'ahooks'
 import ReactResizeDetector from 'react-resize-detector'
 import classNames from 'classnames'
@@ -46,7 +46,7 @@ export interface YakitResizeLineProps {
   resizeRef: any
 
   onStart?: () => void
-  onEnd?: () => void
+  onEnd?: (cancelled?: boolean) => void
   onMouseUp: (distance: number) => void
   dragMoveSize: (v: number) => void
 }
@@ -79,7 +79,7 @@ export const YakitResizeLine: React.FC<YakitResizeLineProps> = (props) => {
   // 解决闭包问题 实时更新状态
   const getIsVer = useMemoizedFn(() => isVer)
   const getDragResize = useMemoizedFn(() => dragResize)
-  const onPointerDown = (event: any) => {
+  const onPointerDown = useMemoizedFn((event: any) => {
     if (!lineRef.current || !resizeRef.current || !bodyRef.current) return
     if (event.button !== 0) return // 只响应左键
     const isVer = getIsVer()
@@ -101,9 +101,9 @@ export const YakitResizeLine: React.FC<YakitResizeLineProps> = (props) => {
       if (isVer) line.style.transform = `translateY(${start.current}px)`
       else line.style.transform = `translateX(${start.current}px)`
     }
-  }
+  })
 
-  const onPointerMove = (event: PointerEvent) => {
+  const onPointerMove = useMemoizedFn((event: PointerEvent) => {
     if (!isMove.current) return
     if (event.pointerId !== activePointerId.current) return
 
@@ -136,18 +136,20 @@ export const YakitResizeLine: React.FC<YakitResizeLineProps> = (props) => {
     line.style.display = 'inline-block'
     if (isVer) line.style.transform = `translateY(${moveLen.current}px)`
     else line.style.transform = `translateX(${moveLen.current}px)`
-  }
+  })
 
   /** 统一结束 */
-  const endPointer = () => {
+  const endPointer = useMemoizedFn((cancelled = false) => {
     if (!isMove.current) return
 
     const dragResize = getDragResize()
     const line = lineRef.current
 
-    onEnd?.()
+    isMove.current = false
+    activePointerId.current = null
+    onEnd?.(cancelled)
 
-    if (!dragResize) {
+    if (!cancelled && !dragResize) {
       const delta = moveLen.current - start.current
       if (delta !== 0) onMouseUp(delta)
     }
@@ -157,30 +159,32 @@ export const YakitResizeLine: React.FC<YakitResizeLineProps> = (props) => {
       line.style.willChange = 'auto'
     }
 
-    isMove.current = false
-    activePointerId.current = null
     moveLen.current = 0
-  }
+  })
+
+  // 在拖拽热区被移除、触发 lostpointercapture 之前清理，避免回报切换布局后的宽度。
+  useLayoutEffect(() => () => endPointer(true), [])
 
   useEffect(() => {
     const body = bodyRef.current
     const resize = resizeRef.current
     if (!body || !resize) return
+    const onPointerEnd = () => endPointer()
 
     resize.addEventListener('pointerdown', onPointerDown)
     body.addEventListener('pointermove', onPointerMove)
-    body.addEventListener('pointerup', endPointer)
-    body.addEventListener('pointercancel', endPointer)
-    body.addEventListener('lostpointercapture', endPointer)
+    body.addEventListener('pointerup', onPointerEnd)
+    body.addEventListener('pointercancel', onPointerEnd)
+    body.addEventListener('lostpointercapture', onPointerEnd)
 
     return () => {
       resize.removeEventListener('pointerdown', onPointerDown)
       body.removeEventListener('pointermove', onPointerMove)
-      body.removeEventListener('pointerup', endPointer)
-      body.removeEventListener('pointercancel', endPointer)
-      body.removeEventListener('lostpointercapture', endPointer)
+      body.removeEventListener('pointerup', onPointerEnd)
+      body.removeEventListener('pointercancel', onPointerEnd)
+      body.removeEventListener('lostpointercapture', onPointerEnd)
     }
-  }, [min, max])
+  }, [])
 
   return (
     <div
@@ -410,11 +414,11 @@ export const YakitResizeBox: React.FC<YakitResizeBoxProps> = React.memo((props) 
     }
   })
   // 拖动结束 - 鼠标抬起
-  const moveEnd = useMemoizedFn(() => {
+  const moveEnd = useMemoizedFn((cancelled = false) => {
     if (!maskRef || !maskRef.current) return
     maskRef.current.style.display = 'none'
     // dragResize 实时改宽已落在 DOM，结束时补上报最终尺寸供外部缓存（非 dragResize 由 moveSize 上报）
-    if (dragResize && onMouseUp && firstRef.current && secondRef.current) {
+    if (!cancelled && dragResize && onMouseUp && firstRef.current && secondRef.current) {
       const first = firstRef.current
       const second = secondRef.current
       const firstSizeNum = isVer ? first.clientHeight : first.clientWidth

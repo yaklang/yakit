@@ -23,7 +23,7 @@ import { getPathBaseName } from '@/utils/str'
 import { openSidebarFilePreview } from '../sidebarFilePreview'
 import { useSidebarSession } from '../../../hooks/useSidebarSession'
 import { usePreviewOpenFiles } from '../store/usePreviewOpenFiles'
-import { resolveSearchPaths } from './utils'
+import { getScopePaths, resolveSearchPaths } from './utils'
 import {
   FILE_TREE_SEARCH_SCOPE_OPTIONS,
   FileTreeSearchScope,
@@ -99,7 +99,8 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   const [userScopePath, setUserScopePath] = useState<string>()
   /** CurrentOpen 下指定单个预览文件路径 */
   const [currentOpenPath, setCurrentOpenPath] = useState<string>()
-  const [roots, setRoots] = useState<{ path: string }[]>([])
+  const scopePaths = { userScopePath, previewOpenFiles, currentOpenPath }
+  const roots = getScopePaths(scope, grpcFolders, customFolder, scopePaths)
 
   // 仅在进入搜索面板时应用 preset，避免面板内改范围被父级旧值冲掉
   useEffect(() => {
@@ -151,20 +152,6 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
       setCurrentOpenPath(undefined)
     }
   }, [scope, previewOpenFiles, currentOpenPath])
-
-  useEffect(() => {
-    let cancelled = false
-    resolveSearchPaths(scope, grpcFolders, customFolder, {
-      userScopePath,
-      previewOpenFiles,
-      currentOpenPath,
-    }).then((next) => {
-      if (!cancelled) setRoots(next)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [scope, grpcFolders, customFolder, userScopePath, previewOpenFiles, currentOpenPath])
 
   const scopeOptions = useMemo(() => {
     return FILE_TREE_SEARCH_SCOPE_OPTIONS.filter((item) => {
@@ -269,14 +256,7 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
     [scopeMenuData, scope, userScopePath, currentOpenPath, onSelectScope],
   )
 
-  // Enter 时按当前 state 解析，避免 roots effect 尚未写回
-  const resolveRoots = useMemoizedFn(() =>
-    resolveSearchPaths(scope, grpcFolders, customFolder, {
-      userScopePath,
-      previewOpenFiles,
-      currentOpenPath,
-    }),
-  )
+  const resolveRoots = useMemoizedFn(() => resolveSearchPaths(scope, grpcFolders, customFolder, scopePaths))
 
   const onOpenFile = useMemoizedFn((path: string, line?: FileSearchLine, fileItem?: FileSearchFileItem) => {
     const name = getPathBaseName(path)
