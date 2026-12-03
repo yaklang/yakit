@@ -46,6 +46,7 @@ const {
   setSampling,
   screenshotCapture,
   screenshotOpenSpecifiedFile,
+  startTaskNotification,
 } = vi.hoisted(() => {
   // UIOpNotice 更新链路的可变 mock 状态（describe「UIOpNotice 更新按钮状态与文案」中按用例赋值）
   const eeConfig = { value: [] as Array<{ configName: string; isOpen: boolean }> }
@@ -74,7 +75,8 @@ const {
       setLoginShow: vi.fn(),
       onUpdateApiKey: vi.fn(),
     },
-    userInfo: { isLogin: false, platform: 'github' },
+    userInfo: { isLogin: false, platform: 'github', user_id: 0, token: '' },
+    startTaskNotification: vi.fn(),
     screenRecorderState: { isRecording: false },
     performanceSamplingState,
     setSampling: vi.fn((b: boolean) => {
@@ -296,7 +298,7 @@ vi.mock('../../MessageCenter/useEETaskNotificationHook', () => ({
     false,
     { visible: false, title: '', okButtonText: '', data: [] },
     { visible: false, title: '', okButtonText: '', data: [] },
-    { startT: vi.fn(), sureT: vi.fn(), coverP: vi.fn(), waitP: vi.fn() },
+    { startT: startTaskNotification, sureT: vi.fn(), coverP: vi.fn(), waitP: vi.fn() },
   ],
 }))
 
@@ -1106,6 +1108,23 @@ describe('UIOpNotice 更新按钮状态与文案', () => {
     )
     edition.enterprise = false
     eeConfig.value = []
+    Object.assign(userInfo, { isLogin: false, platform: 'github', user_id: 0, token: '' })
+  })
+
+  it('退出后重新登录会触发任务检查，仅刷新凭证不会重复触发', () => {
+    Object.assign(userInfo, { isLogin: true, platform: 'company', user_id: 1, token: 'account-one' })
+    startTaskNotification.mockClear()
+    const view = render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(startTaskNotification).toHaveBeenCalledTimes(1)
+    Object.assign(userInfo, { token: 'refreshed-token' })
+    view.rerender(<UIOpNotice isEngineLink={false} isRemoteMode={false} />)
+    expect(startTaskNotification).toHaveBeenCalledTimes(1)
+    Object.assign(userInfo, { isLogin: false, user_id: 0, token: '' })
+    view.rerender(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(startTaskNotification).toHaveBeenCalledTimes(2)
+    Object.assign(userInfo, { isLogin: true, user_id: 2, token: 'account-two' })
+    view.rerender(<UIOpNotice isEngineLink={false} isRemoteMode={false} />)
+    expect(startTaskNotification).toHaveBeenCalledTimes(3)
   })
 
   // css modules 在 vitest 中被 stub 为空对象（见 vitest.config.ts stub-style-modules），

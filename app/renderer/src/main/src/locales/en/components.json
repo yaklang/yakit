@@ -215,6 +215,7 @@
     "coverProject": "Overwrite project",
     "later": "Later",
     "notepadNotFound": "Notepad info not found",
+    "incompleteTaskNotification": "Task notification data is incomplete. It has been kept unread.",
     "judgeRepeatError": "Task name duplicate check error: {{error}}",
     "getTaskNotificationError": "Failed to get task notification: {{error}}",
     "createTaskProjectSuccess": "Task project created successfully: {{successInfo}}",
