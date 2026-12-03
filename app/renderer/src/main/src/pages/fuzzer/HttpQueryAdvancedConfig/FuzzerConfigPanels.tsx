@@ -24,6 +24,7 @@ import { VariableList } from '@/pages/httpRequestBuilder/HTTPRequestBuilder'
 import { PlusOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { defMatcherAndExtractionCode } from '../MatcherAndExtractionCard/constants'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { hasSubMatchers } from '../matcherUtils'
 
 const { YakitPanel } = YakitCollapse
 const { ipcRenderer } = window.require('electron')
@@ -44,7 +45,7 @@ export const MatchersPanel: React.FC<MatchersPanelProps> = React.memo((props) =>
   const { t, i18n } = useI18nNamespaces(['yakitUi', 'webFuzzer'])
   const form = Form.useFormInstance()
   const matchers: HTTPResponseMatcher[] = Form.useWatch('matchers', form) || []
-  const matcherCount = matchers.filter((item) => (item?.SubMatchers || []).length > 0).length
+  const matcherCount = matchers.filter(hasSubMatchers).length
   const onReset = useMemoizedFn((restValue) => {
     form.setFieldsValue({
       ...restValue,

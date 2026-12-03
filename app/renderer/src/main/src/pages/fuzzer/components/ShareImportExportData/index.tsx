@@ -23,6 +23,7 @@ import { Uint8ArrayToString } from '@/utils/str'
 import { YakitRoute } from '@/enums/yakitRoute'
 import type { FuzzerRequestProps } from '../../HTTPFuzzerPage'
 import { getHotPatchCodeInfo } from '../../fuzzerHotPatchUtils'
+import { hasSubMatchers } from '../../matcherUtils'
 import type { AdvancedConfigValueProps } from '../../HttpQueryAdvancedConfig/HttpQueryAdvancedConfigType'
 import emiter from '@/utils/eventBus/eventBus'
 import { randomString } from '@/utils/randomUtil'
@@ -78,14 +79,7 @@ const toFuzzerAdvancedConfigValue = (value: FuzzerRequestProps) => {
     followJSRedirect: value.FollowJSRedirect,
     dnsServers: value.DNSServers,
     etcHosts: value.EtcHosts,
-    matchers: Array.isArray(value.Matchers)
-      ? value.Matchers.filter((item) => Array.isArray(item?.SubMatchers) && item.SubMatchers.length > 0).map(
-          (item) => ({
-            ...item,
-            SubMatchers: item.SubMatchers,
-          }),
-        )
-      : [],
+    matchers: Array.isArray(value.Matchers) ? value.Matchers.filter(hasSubMatchers) : [],
     extractors: Array.isArray(value.Extractors) ? value.Extractors : [],
     params: value.Params,
     cookie: value.MutateMethods.find((item) => item.Type === 'Cookie')?.Value || [{ Key: '', Value: '' }],

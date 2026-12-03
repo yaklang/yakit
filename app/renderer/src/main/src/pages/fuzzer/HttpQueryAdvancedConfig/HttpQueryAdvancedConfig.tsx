@@ -36,6 +36,7 @@ import 'hint.css'
 import YakitCollapse from '@/components/yakitUI/YakitCollapse/YakitCollapse'
 import emiter from '@/utils/eventBus/eventBus'
 import { VariableList } from '@/pages/httpRequestBuilder/HTTPRequestBuilder'
+import { hasSubMatchers } from '../matcherUtils'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitFormDraggerContent } from '@/components/yakitUI/YakitForm/YakitForm'
 import {
@@ -1532,8 +1533,8 @@ export const MatchersList: React.FC<MatchersListProps> = React.memo((props) => {
         {() => (
           <>
             {(matchersList || []).map((matcherItem, index) => {
-              const subMatchers = matcherItem?.SubMatchers || []
-              if (subMatchers.length === 0) return null
+              if (!hasSubMatchers(matcherItem)) return null
+              const subMatchers = matcherItem.SubMatchers
               return (
                 <Form.Item noStyle key={`ID:${index}`}>
                   <div className={styles['matchers-item']}>
@@ -1607,7 +1608,7 @@ export const MatchersList: React.FC<MatchersListProps> = React.memo((props) => {
           </>
         )}
       </Form.List>
-      {!matchersList?.some((item) => (item?.SubMatchers || []).length > 0) && (
+      {!matchersList?.some(hasSubMatchers) && (
         <>
           <YakitButton
             type="outline2"

@@ -85,7 +85,7 @@ const createRequest = () => ({
   FollowJSRedirect: false,
   DNSServers: [],
   EtcHosts: [],
-  Matchers: [],
+  Matchers: [] as any[],
   Extractors: [],
   Params: [],
   MutateMethods: [],
@@ -200,5 +200,43 @@ describe('ShareImportExportData YAML hot patch defaults', () => {
     await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('send-to-tab', expect.anything()))
     const call = mocks.invoke.mock.calls.find(([channel]) => channel === 'send-to-tab')!
     expect(call[1].data.advancedConfigValue.disableHotPatch).toBe(true)
+  })
+})
+
+const validMatcher = { SubMatchers: [{ Group: ['admin'] }] }
+const emptyMatcher = { SubMatchers: [] }
+const missingSubMatchersMatcher = {}
+
+describe('ShareImportExportData YAML matcher import', () => {
+  it('drops matchers without sub matchers for multi-request YAML import', async () => {
+    mockYamlImport([
+      { ...createRequest(), Matchers: [emptyMatcher, validMatcher, missingSubMatchersMatcher] },
+      { ...createRequest(), Matchers: [emptyMatcher] },
+    ])
+    const emitSpy = vi.spyOn(emiter, 'emit')
+
+    openYamlImport()
+    emiter.emit('onImportYamlEditorChange', 'raw: []')
+    mocks.modal.options.onOk()
+
+    await waitFor(() =>
+      expect(emitSpy.mock.calls.some(([name]) => name === 'onFuzzerSequenceImportUpdateMenu')).toBe(true),
+    )
+    const call = emitSpy.mock.calls.find(([name]) => name === 'onFuzzerSequenceImportUpdateMenu') as any
+    const payload = JSON.parse(call[1] as string)
+    expect(payload.groupChildren[0].pageParams.advancedConfigValue.matchers).toEqual([validMatcher])
+    expect(payload.groupChildren[1].pageParams.advancedConfigValue.matchers).toEqual([])
+  })
+
+  it('drops matchers without sub matchers for single-request YAML import', async () => {
+    mockYamlImport([{ ...createRequest(), Matchers: [emptyMatcher, validMatcher, missingSubMatchersMatcher] }])
+
+    openYamlImport()
+    emiter.emit('onImportYamlEditorChange', 'raw: []')
+    mocks.modal.options.onOk()
+
+    await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('send-to-tab', expect.anything()))
+    const call = mocks.invoke.mock.calls.find(([channel]) => channel === 'send-to-tab')!
+    expect(call[1].data.advancedConfigValue.matchers).toEqual([validMatcher])
   })
 })
