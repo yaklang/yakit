@@ -251,7 +251,7 @@ const HistoryChatList: FC<{
         setSessions && setSessions(newChats)
         emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
         // 删光或删的是当前会话：回欢迎页
-        if (newChats.length === 0 || activeSessionId === SessionID) {
+        if ((embedded || !openChatInNewTab) && (newChats.length === 0 || activeSessionId === SessionID)) {
           onNewChat(false, pageId)
           setActiveChat?.(undefined) // 嵌入页没有 pageId，NEW_CHAT 事件不会被消费，这里直接清空
         }

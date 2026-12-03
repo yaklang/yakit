@@ -770,6 +770,40 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     _.cloneDeepWith(getInitPageCache(softMode)) || [],
   )
   const [currentTabKey, setCurrentTabKey] = useState<YakitRoute | string>(getInitActiveTabKey(softMode))
+  const onCloseDeletedAISessionTabs = useMemoizedFn((pageIds: string[]) => {
+    const route = YakitRoute.AI_Agent
+    const pages = getPageCache()
+    const deletedPageIds = new Set(pageIds)
+    const closed = new Set(
+      pages
+        .filter((page) => page.route === route && page.routeKey !== route && deletedPageIds.has(page.routeKey))
+        .map((page) => page.routeKey),
+    )
+    if (!closed.size) return
+
+    const remaining = pages.filter((page) => !closed.has(page.routeKey))
+    setPageCache(remaining)
+    const store = usePageInfo.getState()
+    closed.forEach((id) => store.removePagesDataCacheById(route, id))
+    const fixed = remaining.find((page) => page.routeKey === route)
+    if (closed.has(store.getCurrentSelectPageId(route))) {
+      store.setCurrentSelectPageId(route, fixed?.routeKey ?? '')
+    }
+    setCurrentTabKey((active) => {
+      if (!closed.has(active)) return active
+      if (fixed) return fixed.routeKey
+      const index = pages.findIndex((page) => page.routeKey === active)
+      const previous = pages
+        .slice(0, index)
+        .reverse()
+        .find((page) => !closed.has(page.routeKey))
+      return previous?.routeKey ?? remaining[0]?.routeKey ?? ''
+    })
+  })
+  useEffect(() => {
+    emiter.on('closeDeletedAISessionTabs', onCloseDeletedAISessionTabs)
+    return () => emiter.off('closeDeletedAISessionTabs', onCloseDeletedAISessionTabs)
+  }, [onCloseDeletedAISessionTabs])
   useEffect(() => {
     if (currentTabKey === YakitRoute.Settings) return
     if (softMode === YakitModeEnum.SecurityExpert) {

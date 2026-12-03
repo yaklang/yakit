@@ -237,8 +237,10 @@ const HistoryChat = memo(({ aiSource, embedded, openChatInNewTab, title, classNa
           ? []
           : Array.from(new Set([...visibleSessions.map((item) => item.SessionID), ...getRouteSessionIds(sources)])),
       })
-      onNewChat(false, pageId)
-      setActiveChat?.(undefined)
+      if (embedded || !shouldOpenChatInNewTab) {
+        onNewChat(false, pageId)
+        setActiveChat?.(undefined)
+      }
       dispatcher.setSessions?.([])
       dispatcher.resetPagination?.()
       setSearch('')
@@ -292,8 +294,10 @@ const HistoryChat = memo(({ aiSource, embedded, openChatInNewTab, title, classNa
       const activeDeleted = !!activeChat && sessionIds.includes(activeChat.SessionID)
       // 删光或删到当前会话：回欢迎页
       if (nextChats.length === 0 || activeDeleted) {
-        onNewChat(false, pageId)
-        setActiveChat?.(undefined)
+        if (embedded || !shouldOpenChatInNewTab) {
+          onNewChat(false, pageId)
+          setActiveChat?.(undefined)
+        }
         setSearch('')
       }
 

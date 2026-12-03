@@ -1,6 +1,7 @@
 import './setupElectron'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ChatMultiSessionController } from '../ChatMultiSessionController'
+import { SessionDeleteStatus, sessionStatusStore } from '../sessionStatus/sessionStatusStore'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { ipcRendererMock, resetIpcMocks } from './setupElectron'
 import { AIInputEventSyncTypeEnum, AITaskStatus } from '../grpcApi'
@@ -362,6 +363,24 @@ describe('ChatMultiSessionController lifecycle', async () => {
     await vi.advanceTimersByTimeAsync(5000)
     await done
     expect(ctrl.isSessionReady('s-life')).toBe(false)
+  })
+
+  it('远端删除失败后恢复空闲状态，重试成功后才通知会话页', async () => {
+    const id = 'remote-delete-retry'
+    const params = { sessionIds: [id] }
+    const status = () => sessionStatusStore.getState().deleteStatuses.get(id)
+    await expect(
+      ctrl.deleteSessions(params, async () => {
+        expect(status()).toBe(SessionDeleteStatus.Deleting)
+        throw new Error('remote delete failed')
+      }),
+    ).rejects.toThrow('remote delete failed')
+    expect(status()).toBe(SessionDeleteStatus.Idle)
+
+    await ctrl.deleteSessions(params, async () => {
+      expect(status()).toBe(SessionDeleteStatus.Deleting)
+    })
+    expect(status()).toBe(SessionDeleteStatus.Deleted)
   })
 
   it('A24: deleteSessions orphan path deletes IDB without cancel', async () => {

@@ -806,6 +806,47 @@ describe('MainOperatorContent route picker', () => {
   })
 })
 
+describe('MainOperatorContent 删除历史会话后的页签', () => {
+  const setupDelete = (active: string, hasFixed = true) => {
+    const { tabs, fixed, first, second, settings, bindings, store } = setupTabActions()
+    const pages = hasFixed ? tabs : tabs.filter((page) => page !== fixed)
+    const pageStore = {
+      ...store,
+      getCurrentSelectPageId: () => first.routeKey,
+      setCurrentSelectPageId: vi.fn(),
+    }
+    const close = execute(`return ${declaration('onCloseDeletedAISessionTabs')!.initializer!.getText(source)}`, {
+      ...bindings,
+      getPageCache: () => pages,
+      usePageInfo: { getState: () => pageStore },
+      setCurrentTabKey: (select: (key: string) => string) => {
+        active = select(active)
+      },
+    })
+    close([first.routeKey, second.routeKey, fixed.routeKey, settings.routeKey, first.routeKey])
+    return { active, pages, fixed, first, second, bindings, pageStore }
+  }
+
+  it('批量关闭指定会话并选中原固定欢迎页，保留其他路由和固定页内容', () => {
+    const { active, pages, fixed, first, second, bindings, pageStore } = setupDelete('ai-second')
+    expect(active).toBe(fixed.routeKey)
+    expect(bindings.setPageCache).toHaveBeenCalledExactlyOnceWith(pages.filter((p) => p !== first && p !== second))
+    expect(pageStore.removePagesDataCacheById.mock.calls).toEqual([
+      ['ai', first.routeKey],
+      ['ai', second.routeKey],
+    ])
+    expect(pageStore.setCurrentSelectPageId).toHaveBeenCalledWith('ai', fixed.routeKey)
+  })
+
+  it('后台删除时保留删除完成时正在浏览的页签', () => {
+    expect(setupDelete('settings').active).toBe('settings')
+  })
+
+  it('没有固定欢迎页时回到最近的前一个存活页签', () => {
+    expect(setupDelete('ai-second', false).active).toBe('wf')
+  })
+})
+
 describe('MainOperatorContent openPage dispatch', () => {
   const setupDispatch = () => {
     const extraOpenMenuPage = vi.fn()

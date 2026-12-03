@@ -2432,7 +2432,7 @@ export class ChatMultiSessionController {
    * - deleteAll: true：所有 source，再 deleteAllPersist 清库
    * - grpc 删除由上层负责
    */
-  public async deleteSessions(params: DeleteSessionsParams): Promise<void> {
+  public async deleteSessions(params: DeleteSessionsParams, deleteRemote?: () => Promise<void>): Promise<void> {
     const { sessionIds, source, deleteAll } = params
     // 未绑定的会话尚不在正式索引中；按来源或全量删除时也要停止它们并清理草稿。
     for (const connection of [...this.connectionsByToken.values()]) {
@@ -2446,7 +2446,10 @@ export class ChatMultiSessionController {
         this.cancelPendingConnection(connection.token)
     }
     const ids = this.resolveDeleteSessionIds(params)
-    if (!ids) return
+    if (!ids) {
+      await deleteRemote?.()
+      return
+    }
     // 标记目标会话为 deleting（UI 立即显示 loading + 禁用点击）
     sessionStatusStore.getState().setSessionsDeleteStatus(ids, SessionDeleteStatus.Deleting)
     this.pendingDeletes.add(params)
@@ -2470,16 +2473,13 @@ export class ChatMultiSessionController {
 
       if (deleteAll) {
         await this.persistDeleteAll()
-        // 标记 deleted
-        sessionStatusStore.getState().setSessionsDeleteStatus(ids, SessionDeleteStatus.Deleted)
-        return
-      }
-      if (!sessionIds?.length && source?.length) {
+      } else if (!sessionIds?.length && source?.length) {
         for (const s of source) {
           await this.persistDeleteBySource(s)
         }
       }
-      // 标记 deleted
+      // 页签监听 Deleted 后会清空会话绑定，等远端删除和页签同步完成后再通知。
+      await deleteRemote?.()
       sessionStatusStore.getState().setSessionsDeleteStatus(ids, SessionDeleteStatus.Deleted)
     } catch (error) {
       sessionStatusStore.getState().setSessionsDeleteStatus(ids, SessionDeleteStatus.Idle)
