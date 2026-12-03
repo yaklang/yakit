@@ -70,11 +70,11 @@ const renderModal = (rule: MITMContentReplacerRule) => {
   return { container, onSave }
 }
 
-const removeHeaderTag = async (container: HTMLElement) => {
+const removeTag = async (container: HTMLElement, text: string) => {
   const closeIcon = container.querySelector('.ant-tag-close-icon')
   expect(closeIcon).not.toBeNull()
   fireEvent.click(closeIcon as Element)
-  await waitFor(() => expect(screen.queryByText('Authorization')).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByText(text)).not.toBeInTheDocument())
 }
 
 const switchResultType = (container: HTMLElement, value: 1 | 2) => {
@@ -110,7 +110,7 @@ describe('MITMRuleFromModal Header 删除保存', () => {
 
     expect(screen.getByText('Authorization')).toBeInTheDocument()
 
-    await removeHeaderTag(container)
+    await removeTag(container, 'Authorization')
     switchResultType(container, 1)
 
     fireEvent.click(screen.getByTestId('rule-modal-ok'))
@@ -122,7 +122,7 @@ describe('MITMRuleFromModal Header 删除保存', () => {
   it('删除 Header 后直接保存，ExtraHeaders 为空', async () => {
     const { container, onSave } = renderModal(makeRule())
 
-    await removeHeaderTag(container)
+    await removeTag(container, 'Authorization')
 
     fireEvent.click(screen.getByTestId('rule-modal-ok'))
 
@@ -141,6 +141,38 @@ describe('MITMRuleFromModal Header 删除保存', () => {
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
     expect(onSave.mock.calls[0][0].Result).toBe('new-result')
+  })
+
+  it('删除 Cookie 后切到文本再保存，ExtraCookies 为空且退出替换模式', async () => {
+    const { container, onSave } = renderModal(
+      makeRule({
+        ExtraHeaders: [],
+        ExtraCookies: [
+          {
+            Key: 'session',
+            Value: 'abc',
+            Path: '/',
+            Domain: '',
+            Expires: 0,
+            MaxAge: 0,
+            Secure: false,
+            HttpOnly: false,
+            SameSiteMode: 'default',
+          },
+        ],
+      }),
+    )
+
+    expect(screen.getByText('session')).toBeInTheDocument()
+
+    await removeTag(container, 'session')
+    switchResultType(container, 1)
+
+    fireEvent.click(screen.getByTestId('rule-modal-ok'))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0][0].ExtraCookies).toEqual([])
+    expect(onSave.mock.calls[0][0].NoReplace).toBe(true)
   })
 
   it('保存抛异常时提示错误，不再静默吞掉', async () => {
