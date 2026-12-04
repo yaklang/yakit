@@ -923,7 +923,6 @@
   },
   "AIReActChatReview": {
     "autoExecuteSuffix": "后将自动执行",
-    "rejectExecute": "拒绝执行",
     "error": "异常错误",
     "toolCall": "工具调用",
     "userPrompt": "主动询问",
