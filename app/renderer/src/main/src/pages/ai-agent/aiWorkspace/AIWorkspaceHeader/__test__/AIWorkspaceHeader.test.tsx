@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import AIWorkspaceHeader from '../AIWorkspaceHeader'
-import { setCurrentWorkspace } from '../../workspaceSelection'
+import { getCurrentWorkspace, getWorkspaceNames, setCurrentWorkspace } from '../../currentWorkspace'
 
 const mocks = vi.hoisted(() => ({
   onNewChat: vi.fn(),
@@ -86,6 +86,7 @@ const selectFolders = async (paths: string[]) => {
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.activeCounts = {}
+  mocks.getRemoteValue.mockResolvedValue('')
   setCurrentWorkspace(undefined)
   mocks.queryAIWorkSpace.mockResolvedValue({
     Pagination: { Page: 1, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
@@ -276,6 +277,71 @@ describe('AIWorkspaceHeader', () => {
     expect(mocks.confirm).not.toHaveBeenCalled()
     expect(mocks.deleteAIWorkSpace).not.toHaveBeenCalled()
     expect(mocks.notify).toHaveBeenCalledWith('warning', 'AIWorkspace.deleteBlockedByRunning')
+  })
+
+  it('查询失败时保留上一次工作空间列表', async () => {
+    render(<AIWorkspaceHeader />)
+    await waitFor(() => expect(getWorkspaceNames()['1']).toBe('红队演练 · redhaze'))
+    mocks.queryAIWorkSpace.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    expect(await screen.findByRole('option', { name: /红队演练 · redhaze/ })).toBeInTheDocument()
+    await waitFor(() => expect(mocks.queryAIWorkSpace).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('option', { name: /Yak 联调开发/ })).toBeInTheDocument()
+    expect(getWorkspaceNames()['2']).toBe('Yak 联调开发')
+  })
+
+  it('按 Total 翻页，已选空间只在后续页时仍保持选中', async () => {
+    mocks.getRemoteValue.mockResolvedValue('3')
+    const newer = Array.from({ length: 100 }, (_, index) => ({
+      Id: index + 10,
+      Name: `space-${index + 10}`,
+      Directories: ['/a'],
+    }))
+    mocks.queryAIWorkSpace.mockImplementation(async (request: { Pagination: { Page: number } }) => {
+      if (request.Pagination.Page === 1) {
+        return { Pagination: request.Pagination, Total: '101', Data: newer }
+      }
+      return {
+        Pagination: request.Pagination,
+        Total: '101',
+        Data: [{ Id: 3, Name: 'default', Directories: ['/memfit'] }],
+      }
+    })
+    render(<AIWorkspaceHeader />)
+    expect(await screen.findByRole('button', { name: 'AIWorkspace.defaultName' })).toBeInTheDocument()
+    expect(getCurrentWorkspace()?.id).toBe('3')
+    expect(mocks.queryAIWorkSpace).toHaveBeenCalledTimes(2)
+    expect(mocks.queryAIWorkSpace.mock.calls[1][0]).toMatchObject({
+      Pagination: { Page: 2, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
+    })
+    expect(getWorkspaceNames()['3']).toBe('default')
+  })
+
+  it('后续页查询失败时不改已选工作空间', async () => {
+    mocks.getRemoteValue.mockResolvedValue('3')
+    mocks.queryAIWorkSpace.mockResolvedValue({
+      Pagination: { Page: 1, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
+      Total: 1,
+      Data: [{ Id: 3, Name: 'default', Directories: ['/memfit'] }],
+    })
+    render(<AIWorkspaceHeader />)
+    expect(await screen.findByRole('button', { name: 'AIWorkspace.defaultName' })).toBeInTheDocument()
+    const newer = Array.from({ length: 100 }, (_, index) => ({
+      Id: index + 10,
+      Name: `space-${index + 10}`,
+      Directories: ['/a'],
+    }))
+    mocks.queryAIWorkSpace.mockImplementation(async (request: { Pagination: { Page: number } }) => {
+      if (request.Pagination.Page === 1) {
+        return { Pagination: request.Pagination, Total: 101, Data: newer }
+      }
+      throw new Error('offline')
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.defaultName' }))
+    await waitFor(() => expect(mocks.queryAIWorkSpace).toHaveBeenCalledTimes(3))
+    expect(getCurrentWorkspace()?.id).toBe('3')
+    expect(getWorkspaceNames()['3']).toBe('default')
+    expect(screen.getByRole('option', { name: /^AIWorkspace.defaultName/ })).toBeInTheDocument()
   })
 
   it('没有已保存的工作空间时选中并记住 default', async () => {
