@@ -7,6 +7,7 @@ const WINDOWS_PIPE = '\\\\.\\pipe\\ytray-control-v1'
 const MAX_RESPONSE_BYTES = 1024 * 1024
 const INSTANCE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const CONTROL_CHARACTER_PATTERN = /[\x00-\x1f\x7f]/
+const MCP_SERVICES = new Set(['instances', 'browser', 'computer'])
 const POWERSHELL_PIPE_CLIENT = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -99,18 +100,19 @@ function requestWindowsPipeFromWSL(payload, timeoutMs = 4_000) {
   })
 }
 
-async function requestYTrayControl(payload, socketPath) {
+async function requestYTrayControl(payload, socketPath, timeoutMs) {
   let response
   try {
-    if (socketPath) response = await requestSocket(socketPath, payload)
-    else if (process.platform === 'win32') response = await requestSocket(WINDOWS_PIPE, payload)
+    if (socketPath) response = await requestSocket(socketPath, payload, timeoutMs)
+    else if (process.platform === 'win32') response = await requestSocket(WINDOWS_PIPE, payload, timeoutMs)
     else if (process.platform === 'darwin') {
       response = await requestSocket(
         path.join(os.homedir(), 'Library', 'Application Support', 'YTray', 'control.sock'),
         payload,
+        timeoutMs,
       )
-    } else if (process.env.WSL_INTEROP || os.release().toLowerCase().includes('microsoft')) {
-      response = await requestWindowsPipeFromWSL(payload)
+    } else if (require('./ytrayInstaller').isWSL()) {
+      response = await requestWindowsPipeFromWSL(payload, timeoutMs)
     } else {
       throw new Error('当前系统不支持 YTray')
     }
@@ -119,6 +121,83 @@ async function requestYTrayControl(payload, socketPath) {
   }
   if (!response || response.ok !== true) throw new Error(response?.error || 'YTray 原生控制调用失败')
   return response
+}
+
+let installProgress
+
+async function getYTrayStatus() {
+  const { currentYTrayInstallerTarget, findInstalledYTray, isWSL } = require('./ytrayInstaller')
+  const platform = { canInstall: Boolean(currentYTrayInstallerTarget()), windowsHost: isWSL() }
+  if (installProgress !== undefined) return { state: 'downloading', progress: installProgress, ...platform }
+  if (!platform.canInstall) return { state: 'unsupported', ...platform }
+  try {
+    const { version, protocolVersion, runtimes, defaultRuntimeId, services } = await requestYTrayControl(
+      { action: 'get_status' },
+      undefined,
+      platform.windowsHost ? 2000 : undefined,
+    )
+    return {
+      state: 'running',
+      ...platform,
+      version,
+      protocolVersion,
+      defaultRuntimeId,
+      runtimes: Array.isArray(runtimes)
+        ? runtimes
+            .filter((runtime) => typeof runtime?.name === 'string' && INSTANCE_ID_PATTERN.test(runtime.id))
+            .map(({ id, name }) => ({ id, name: name.slice(0, 160) }))
+        : undefined,
+      services: normalizeMcpServices(services),
+    }
+  } catch (error) {
+    if (error.message === '不支持的原生控制命令') return { state: 'running', protocolVersion: 0, ...platform }
+  }
+  const installed = await findInstalledYTray().catch(() => undefined)
+  return { state: installed ? 'stopped' : 'missing', ...platform }
+}
+
+async function installYTray() {
+  if (installProgress !== undefined) return
+  installProgress = 0
+  try {
+    const { downloadYTrayInstaller } = require('./ytrayInstaller')
+    await downloadYTrayInstaller((progress) => {
+      installProgress = progress
+    })
+  } finally {
+    installProgress = undefined
+  }
+}
+
+async function launchYTrayBrowser(runtimeId, socketPath) {
+  if (runtimeId !== undefined && (typeof runtimeId !== 'string' || !INSTANCE_ID_PATTERN.test(runtimeId))) {
+    throw new Error('YTray 浏览器运行时 ID 无效')
+  }
+  const { instanceId } = await requestYTrayControl({ action: 'launch_browser', runtimeId }, socketPath, 15_000)
+  if (typeof instanceId !== 'string' || !INSTANCE_ID_PATTERN.test(instanceId)) {
+    throw new Error('YTray 返回了无效的浏览器实例 ID')
+  }
+  return instanceId
+}
+
+function normalizeMcpServices(services) {
+  if (!Array.isArray(services)) return []
+  return services
+    .filter((service) => MCP_SERVICES.has(service?.id) && typeof service.enabled === 'boolean')
+    .map(({ id, enabled, ready }) => ({ id, enabled, ready: enabled && ready === true }))
+}
+
+async function setYTrayMcpEnabled(service, enabled, socketPath) {
+  if (!MCP_SERVICES.has(service) || typeof enabled !== 'boolean') throw new Error('YTray MCP 请求无效')
+  const { services } = await requestYTrayControl({ action: 'set_mcp_enabled', service, enabled }, socketPath, 60_000)
+  return normalizeMcpServices(services)
+}
+
+async function getYTrayMcpConfiguration(service, socketPath) {
+  if (!MCP_SERVICES.has(service)) throw new Error('YTray MCP 请求无效')
+  const { configuration } = await requestYTrayControl({ action: 'get_mcp_configuration', service }, socketPath)
+  if (typeof configuration !== 'string' || !configuration) throw new Error('YTray MCP 配置无效')
+  return configuration
 }
 
 function normalizeInstance(value) {
@@ -183,11 +262,20 @@ function registerYTrayControlHandlers({ ipcMain, assertTrustedAppSender }) {
   })
   handle('ClaimYTrayLaunchApproval', (input) => claimYTrayLaunchApproval(input?.id, input?.requestId))
   handle('RestoreYTrayBrowserInstance', (input) => restoreYTrayBrowserInstance(input?.id))
+  handle('GetYTrayStatus', getYTrayStatus)
+  handle('InstallYTray', installYTray)
+  handle('StartYTray', () => require('./ytrayInstaller').startInstalledYTray())
+  handle('LaunchYTrayBrowser', (input) => launchYTrayBrowser(input?.runtimeId))
+  handle('SetYTrayMcpEnabled', (input) => setYTrayMcpEnabled(input?.service, input?.enabled))
+  handle('GetYTrayMcpConfiguration', (input) => getYTrayMcpConfiguration(input?.service))
 }
 
 module.exports = {
   claimYTrayLaunchApproval,
+  launchYTrayBrowser,
+  getYTrayMcpConfiguration,
   listYTrayBrowserHistory,
   registerYTrayControlHandlers,
   restoreYTrayBrowserInstance,
+  setYTrayMcpEnabled,
 }

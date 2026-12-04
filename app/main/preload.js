@@ -165,6 +165,12 @@ process.on('loaded', function () {
       },
       claimYTrayApproval: (id, requestId) => invoke('ClaimYTrayLaunchApproval', { id, requestId }),
       restoreYTray: (id) => invoke('RestoreYTrayBrowserInstance', { id }),
+      getYTrayStatus: () => invoke('GetYTrayStatus'),
+      installYTray: () => invoke('InstallYTray'),
+      startYTray: () => invoke('StartYTray'),
+      launchYTrayBrowser: (runtimeId) => invoke('LaunchYTrayBrowser', { runtimeId }),
+      setYTrayMcpEnabled: (service, enabled) => invoke('SetYTrayMcpEnabled', { service, enabled }),
+      getYTrayMcpConfiguration: (service) => invoke('GetYTrayMcpConfiguration', { service }),
     },
     browserExtension: {
       requestYakURL: (params) => invoke('RequestYakURL', params),

@@ -26,6 +26,7 @@ import emiter from '@/utils/eventBus/eventBus'
 import { usePageInfo } from '@/store/pageInfo'
 import { selectCanSendToAIChat } from '../utils/selectCanSendToAIChat'
 import { failed, success } from '@/utils/notification'
+import { isMemfit } from '@/utils/envfile'
 import {
   approveBrowserExtensionPairing,
   callBrowserExtensionCapability,
@@ -39,6 +40,7 @@ import type { AIMentionCommandParams } from '../components/aiMilkdownInput/aiMil
 import {
   browserInstanceMentionName,
   formatLastSeen,
+  onYTrayBrowserConnected,
   readBrowserThumbnail,
   refreshBrowserInstances,
   restoreBrowserHistory,
@@ -53,6 +55,7 @@ import {
   BrowserInstancesGuideManual,
 } from './BrowserInstancesGuideEmpty/BrowserInstancesGuideEmpty'
 import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
+import { useYTrayStatus, YTraySetup } from '../ytray/YTraySetup'
 import styles from './BrowserInstancesPanel.module.scss'
 import { Tooltip } from 'antd'
 
@@ -384,9 +387,11 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({ instan
                   <YakitButton
                     type="text2"
                     icon={<PaperAirplaneOutlined color="currentColor" />}
-                    aria-label={t('BrowserInstances.reference')}
+                    aria-label={t(isMemfit() ? 'YTray.useBrowser' : 'BrowserInstances.reference')}
                     onClick={() => insertBrowserInstanceMention(instance)}
-                  />
+                  >
+                    {isMemfit() && t('YTray.useBrowser')}
+                  </YakitButton>
                 )}
                 <YakitButton
                   type="text2"
@@ -416,10 +421,11 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({ instan
   )
 }
 
-const BrowserHistoryRow: React.FC<{ instance: YTrayBrowserHistoryInstance; disabled?: boolean }> = ({
-  instance,
-  disabled,
-}) => {
+const BrowserHistoryRow: React.FC<{
+  instance: YTrayBrowserHistoryInstance
+  disabled?: boolean
+  onRestored?: (id: string) => void
+}> = ({ instance, disabled, onRestored }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const [restoring, setRestoring] = useState(false)
   const restore = useMemoizedFn(async () => {
@@ -427,6 +433,7 @@ const BrowserHistoryRow: React.FC<{ instance: YTrayBrowserHistoryInstance; disab
     setRestoring(true)
     try {
       await restoreBrowserHistory(instance.id)
+      onRestored?.(instance.id)
       await refreshBrowserInstances(true)
       success(t('BrowserInstances.restoreStarted', { name: instance.name }))
     } catch (error) {
@@ -468,10 +475,10 @@ const BrowserHistoryRow: React.FC<{ instance: YTrayBrowserHistoryInstance; disab
               icon={<RefreshOutlined color="currentColor" />}
               loading={restoring}
               disabled={disabled}
-              aria-label={t('BrowserInstances.restore')}
+              aria-label={t(onRestored ? 'YTray.restoreAndSelect' : 'BrowserInstances.restore')}
               onClick={() => void restore()}
             >
-              {t('BrowserInstances.restore')}
+              {t(onRestored ? 'YTray.restoreAndSelect' : 'BrowserInstances.restore')}
             </YakitButton>
           </div>
         </div>
@@ -592,13 +599,36 @@ const BrowserPairingCard: React.FC<{
 
 export const BrowserInstancesPanel: React.FC = () => {
   const { t } = useI18nNamespaces(['aiAgent'])
+  const memfit = isMemfit()
   const { instances, history, historyError, pending, loading, error, autoApprovalErrors } = useBrowserInstances()
+  const { data: ytray, loading: checkingYTray, refresh: refreshYTray } = useYTrayStatus(memfit)
   const [onlineExpanded, setOnlineExpanded] = useState(true)
   const [pendingExpanded, setPendingExpanded] = useState(true)
   const [historyExpanded, setHistoryExpanded] = useState(false)
   const [manualVisible, setManualVisible] = useState(false)
+  const [connectingId, setConnectingId] = useState<string>()
   const online = useMemo(() => instances.filter((instance) => instance.online), [instances])
-  const hasContent = Boolean(online.length || pending.length || history.length || historyError)
+  const showSetup = memfit && ytray !== undefined && ytray.state !== 'unsupported'
+  const awaitingYTray = memfit && !ytray && checkingYTray
+  const showHistoryError = Boolean(historyError && !awaitingYTray && (!showSetup || ytray.state === 'running'))
+  const hasContent = Boolean(online.length || pending.length || history.length || showHistoryError)
+  useEffect(() => {
+    if (!connectingId) return
+    const stopWaiting = onYTrayBrowserConnected(connectingId, (deviceId) => {
+      selectBrowserInstance(deviceId)
+      setOnlineExpanded(true)
+      setConnectingId(undefined)
+    })
+    const timer = window.setTimeout(() => {
+      stopWaiting()
+      setConnectingId(undefined)
+      failed(t('YTray.connectionTimedOut'))
+    }, 45_000)
+    return () => {
+      stopWaiting()
+      window.clearTimeout(timer)
+    }
+  }, [connectingId, t])
   return (
     <AIAgentSideBox
       className={styles['browser-instances-panel']}
@@ -619,12 +649,31 @@ export const BrowserInstancesPanel: React.FC = () => {
           icon={<RefreshOutlined color="currentColor" size={16} />}
           loading={loading}
           aria-label={t('BrowserInstances.refresh')}
-          onClick={() => void refreshBrowserInstances()}
+          onClick={() => {
+            if (memfit) refreshYTray()
+            void refreshBrowserInstances()
+          }}
         />
       }
     >
+      {showSetup && (
+        <YTraySetup
+          status={ytray}
+          onRefresh={refreshYTray}
+          onLaunch={(instanceId) => {
+            setConnectingId(instanceId)
+            void refreshBrowserInstances(true)
+          }}
+        />
+      )}
       <YakitSpin spinning={loading && !hasContent} wrapperClassName={styles['panel-spin']}>
         <div className={styles['panel-body']}>
+          {connectingId && (
+            <div className={styles['service-unavailable']} role="status">
+              <GlobeOutlined color="currentColor" />
+              <strong>{t('YTray.connectingBrowser')}</strong>
+            </div>
+          )}
           {!!error && (
             <div className={styles['service-unavailable']} role="alert">
               <GlobeOutlined color="currentColor" />
@@ -637,16 +686,17 @@ export const BrowserInstancesPanel: React.FC = () => {
               </YakitButton>
             </div>
           )}
-          {!hasContent ? (
+          {!hasContent && !showSetup && !awaitingYTray && (
             <BrowserInstancesGuideEmpty onOpenManual={() => setManualVisible(true)} />
-          ) : (
+          )}
+          {hasContent && (
             <>
-              {!!historyError && (
+              {showHistoryError && (
                 <div className={styles['service-unavailable']} role="status">
                   <GlobeOutlined color="currentColor" />
                   <div>
-                    <strong>{t('BrowserInstances.ytrayUnavailable')}</strong>
-                    <span>{t('BrowserInstances.ytrayUnavailableHint')}</span>
+                    <strong>{t(showSetup ? 'YTray.historyUnavailable' : 'BrowserInstances.ytrayUnavailable')}</strong>
+                    {!showSetup && <span>{t('BrowserInstances.ytrayUnavailableHint')}</span>}
                   </div>
                   <YakitButton type="text2" size="small" onClick={() => void refreshBrowserInstances()}>
                     {t('BrowserInstances.retry')}
@@ -732,7 +782,12 @@ export const BrowserInstancesPanel: React.FC = () => {
                   {historyExpanded && (
                     <div className={styles['offline-list']}>
                       {history.map((instance) => (
-                        <BrowserHistoryRow key={instance.id} instance={instance} disabled={Boolean(historyError)} />
+                        <BrowserHistoryRow
+                          key={instance.id}
+                          instance={instance}
+                          disabled={Boolean(historyError)}
+                          onRestored={isMemfit() ? setConnectingId : undefined}
+                        />
                       ))}
                     </div>
                   )}

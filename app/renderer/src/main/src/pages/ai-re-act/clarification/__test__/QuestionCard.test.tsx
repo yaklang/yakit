@@ -5,8 +5,10 @@ import { QuestionCard } from '../QuestionCard/QuestionCard'
 import { AIChatQSDataTypeEnum } from '../../hooks/aiRender'
 import type { QuestionRequest } from '../../interactive-ui/types'
 import { questionText } from '../../interactive-ui/utils'
+import { callBrowserExtensionCapability } from '@/pages/browserExtension/browserExtensionClient'
 
 const send = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+vi.mock('@/pages/browserExtension/browserExtensionClient', () => ({ callBrowserExtensionCapability: vi.fn() }))
 vi.mock('../../hooks/ChatMultiSessionController', () => ({
   globalSessionEngine: { sendUIInteraction: send, persistUIState: vi.fn() },
 }))
@@ -16,7 +18,11 @@ vi.mock('@/i18n/useI18nNamespaces', async () => {
   return {
     useI18nNamespaces: () => ({
       t: (key: string, options?: Record<string, unknown>) => {
-        const label = (locale.InteractiveUI as Record<string, string>)[key.replace('InteractiveUI.', '')] || key
+        const [namespace, id] = key.split('.')
+        const labels = locale[namespace as 'InteractiveUI' | 'AIBrowserHandoffCard'] as
+          | Record<string, string>
+          | undefined
+        const label = labels?.[id] || key
         return label.replace(/\{\{(\w+)\}\}/g, (_, name) => String(options?.[name] ?? ''))
       },
     }),
@@ -52,6 +58,117 @@ const item = (q = request()): React.ComponentProps<typeof QuestionCard>['item'] 
   AIService: '',
   AIModelName: '',
   data: { sessionId: 'session', request: q },
+})
+
+const handoffItem = (reason: 'captcha' | 'qr_code' = 'captcha') => {
+  const q = request()
+  q.mode = 'blocking'
+  q.deadline = undefined
+  q.questions[0] = {
+    ...q.questions[0],
+    allowFreeText: false,
+    options: [{ id: 'completed', label: '我已完成' }],
+  }
+  const data = item(q)
+  data.data.browserHandoff = {
+    handoffId: 'handoff',
+    deviceId: 'browser',
+    reason,
+    state: 'waiting_for_user',
+    tabId: 1,
+    frameId: 0,
+  }
+  return data
+}
+
+describe('browser handoff in the clarification panel', () => {
+  beforeEach(() => {
+    send.mockClear()
+    vi.mocked(callBrowserExtensionCapability).mockReset()
+  })
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+  })
+
+  it('keeps the question pending after a failed confirmation and resolves the original handoff on retry', async () => {
+    vi.mocked(callBrowserExtensionCapability)
+      .mockRejectedValueOnce(new Error('browser unavailable'))
+      .mockResolvedValueOnce(undefined)
+    render(<QuestionCard item={handoffItem()} floating />)
+    const submit = screen.getByRole('button', { name: '提交' })
+    expect(submit).toBeDisabled()
+    expect(screen.queryByRole('button', { name: '跳过此题' })).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: /我已完成/ }))
+    await act(async () => {
+      fireEvent.click(submit)
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent('browser unavailable')
+    await act(async () => {
+      fireEvent.click(submit)
+    })
+    expect(screen.getByText('已回答')).toBeInTheDocument()
+    expect(callBrowserExtensionCapability).toHaveBeenCalledWith(
+      'browser',
+      'browser.handoff.resolve',
+      { handoffId: 'handoff', outcome: 'completed' },
+      20_000,
+    )
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('cancels the original browser handoff from the clarification panel', async () => {
+    vi.mocked(callBrowserExtensionCapability).mockResolvedValueOnce(undefined)
+    render(<QuestionCard item={handoffItem()} floating />)
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '取消等待' }))
+    })
+
+    expect(callBrowserExtensionCapability).toHaveBeenCalledWith(
+      'browser',
+      'browser.handoff.resolve',
+      { handoffId: 'handoff', outcome: 'cancelled' },
+      20_000,
+    )
+    expect(screen.getByText('已取消等待')).toBeInTheDocument()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('displays the local QR code and opens the tab only on request', async () => {
+    vi.useFakeTimers()
+    const qr = 'data:image/png;base64,AA=='
+    vi.mocked(callBrowserExtensionCapability).mockImplementation(async (_id, method) =>
+      method === 'browser.handoff.presentation.get' ? { state: 'waiting_for_user', dataUrl: qr } : undefined,
+    )
+    const data = handoffItem('qr_code')
+    const view = render(<QuestionCard item={data} floating />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000)
+    })
+    expect(screen.getByRole('img', { name: /登录二维码/ })).toHaveAttribute('src', qr)
+    expect(JSON.stringify(data)).not.toContain(qr)
+    expect(
+      vi
+        .mocked(callBrowserExtensionCapability)
+        .mock.calls.every(([, method]) => method === 'browser.handoff.presentation.get'),
+    ).toBe(true)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '打开 浏览器' }))
+    })
+    expect(callBrowserExtensionCapability).toHaveBeenCalledWith(
+      'browser',
+      'browser.handoff.focus',
+      { handoffId: 'handoff' },
+      20_000,
+    )
+    const calls = vi.mocked(callBrowserExtensionCapability).mock.calls.length
+    view.unmount()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(callBrowserExtensionCapability).toHaveBeenCalledTimes(calls)
+  })
 })
 
 describe('structured questions', () => {

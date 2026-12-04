@@ -18,6 +18,7 @@ import type { AIChatQSData } from '../../hooks/aiRender'
 import type { AIChatQSDataTypeEnum } from '../../hooks/aiRender'
 import { globalSessionEngine } from '../../hooks/ChatMultiSessionController'
 import type { QuestionOption, QuestionDraft } from '../../interactive-ui/types'
+import { resolveBrowserHandoff } from '../../interactive-ui/browserHandoff'
 import { emptyAnswer, questionAnswers, questionText, formAnswerText } from '../../interactive-ui/utils'
 import { questionStatusLabel } from '../questionStatus'
 import styles from './QuestionCard.module.scss'
@@ -25,6 +26,7 @@ import { QuestionFormFields } from '../QuestionFormFields/QuestionFormFields'
 import { readQuestionForm } from '../formValidation'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { QuestionQueue, type QuestionQueueItem } from '../QuestionQueue/QuestionQueue'
+import { BrowserHandoffDetails } from './BrowserHandoffDetails'
 
 export function QuestionCard({
   item,
@@ -41,7 +43,7 @@ export function QuestionCard({
   onSelectQueue?: (id: string) => void
   onRefreshQueue?: () => void
 }) {
-  const { request, sessionId } = item.data
+  const { request, sessionId, browserHandoff } = item.data
   const { t } = useI18nNamespaces(['aiAgent'])
   const [draft, setDraft] = useState<QuestionDraft>(
     () =>
@@ -87,7 +89,7 @@ export function QuestionCard({
   const touch = () => {
     if (current.current.touched || request.touched || terminal) return
     save({ ...current.current, touched: true })
-    void control('touch').catch((reason) => setError(String(reason)))
+    if (!browserHandoff) void control('touch').catch((reason) => setError(String(reason)))
   }
   useEffect(() => {
     if (request.state === 'expired' && !current.current.touched && !request.touched) {
@@ -96,10 +98,10 @@ export function QuestionCard({
   }, [request.state])
   useEffect(() => {
     // A persisted local touch is retried after reconnect; it never restarts a timer.
-    if (draft.touched && !request.touched && !submitted) {
+    if (!browserHandoff && draft.touched && !request.touched && !submitted) {
       void control('touch').catch((reason) => setError(String(reason)))
     }
-  }, [request, submitted])
+  }, [request, submitted, browserHandoff])
   useEffect(() => {
     if (!request.deadline || draft.touched || request.touched || outcome !== 'pending') return
     let expired = false
@@ -136,36 +138,57 @@ export function QuestionCard({
     updateAnswer({ ...answer, selected, skipped: false })
   }
   const submit = async (next = current.current) => {
-    if (submitting.current || submitted || Boolean(current.current.outcome)) return
+    if (submitting.current || terminal || Boolean(current.current.outcome)) return
+    const answers = questionAnswers(request, next)
+    if (browserHandoff && !answers[0]?.selected.includes('completed')) return
     submitting.current = true
     setBusy(true)
     setError('')
     const id = next.submissionId || crypto.randomUUID()
     save({ ...next, submissionId: id })
-    const answers = questionAnswers(request, next)
     const values = form ? next.values || {} : undefined
     const text = form ? formAnswerText(form, values!) : questionText(request, answers)
     try {
-      await globalSessionEngine.sendUIInteraction(
-        sessionId,
-        {
-          IsFreeInput: true,
-          FreeInput: text,
-          UserInteraction: JSON.stringify({
-            id,
-            source: 'questionnaire',
-            requestId: request.id,
-            ...(form ? { values } : { answers }),
-          }),
-        },
-        id,
-      )
+      if (browserHandoff) {
+        await resolveBrowserHandoff(browserHandoff, 'completed')
+      } else {
+        await globalSessionEngine.sendUIInteraction(
+          sessionId,
+          {
+            IsFreeInput: true,
+            FreeInput: text,
+            UserInteraction: JSON.stringify({
+              id,
+              source: 'questionnaire',
+              requestId: request.id,
+              ...(form ? { values } : { answers }),
+            }),
+          },
+          id,
+        )
+      }
       save({
         ...current.current,
         answers: Object.fromEntries(answers.map((answer) => [answer.questionId, answer])),
         collapsed: true,
         outcome: text ? 'submitted' : 'skipped',
       })
+    } catch (reason) {
+      setError(String(reason))
+    } finally {
+      submitting.current = false
+      setBusy(false)
+    }
+  }
+  const cancel = async () => {
+    if (terminal || submitting.current) return
+    submitting.current = true
+    setBusy(true)
+    setError('')
+    try {
+      if (browserHandoff) await resolveBrowserHandoff(browserHandoff, 'cancelled')
+      else await control('cancel')
+      save({ ...current.current, collapsed: true, outcome: 'cancelled' })
     } catch (reason) {
       setError(String(reason))
     } finally {
@@ -384,6 +407,7 @@ export function QuestionCard({
                   <div>{q.title}</div>
                   <div className={styles.prompt}>{q.prompt}</div>
                 </div>
+                {browserHandoff && <BrowserHandoffDetails handoff={browserHandoff} disabled={busy} />}
                 {q.multiple ? (
                   <div role="group" aria-label={q.title} className={styles.options}>
                     {q.options.map((option, index) => (
@@ -457,6 +481,7 @@ export function QuestionCard({
                 iconPosition="end"
                 icon={form || page === questions.length - 1 ? <CheckOutlined /> : <ChevronRightOutlined />}
                 loading={busy}
+                disabled={!!browserHandoff && !answer.selected.includes('completed')}
                 onClick={nextPage}
               >
                 {form || page === questions.length - 1 ? t('InteractiveUI.submit') : t('InteractiveUI.next')}
@@ -464,15 +489,7 @@ export function QuestionCard({
             </div>
             <div className={`${styles.questionActionGroup} ${styles.questionSecondaryActions}`}>
               {request.mode === 'blocking' && request.state === 'pending' && (
-                <YakitButton
-                  type="text2"
-                  disabled={busy}
-                  onClick={() => {
-                    void control('cancel')
-                      .then(() => save({ ...current.current, collapsed: true, outcome: 'cancelled' }))
-                      .catch((reason) => setError(String(reason)))
-                  }}
-                >
+                <YakitButton type="text2" disabled={busy} onClick={() => void cancel()}>
                   {t('InteractiveUI.cancelWait')}
                 </YakitButton>
               )}
@@ -493,9 +510,11 @@ export function QuestionCard({
                   </span>
                 </span>
               ) : null}
-              <YakitButton type="text2" disabled={busy} onClick={skip}>
-                {t('InteractiveUI.skipQuestion')}
-              </YakitButton>
+              {!browserHandoff && (
+                <YakitButton type="text2" disabled={busy} onClick={skip}>
+                  {t('InteractiveUI.skipQuestion')}
+                </YakitButton>
+              )}
             </div>
           </div>
         </>
