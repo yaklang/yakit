@@ -50,6 +50,18 @@ const settingWithModel: AIAgentSetting = {
 }
 
 describe('serializeAIAgentChatSetting', () => {
+  it.each([true, false])('序列化时过滤全局安全开关（%s）', (disabled) => {
+    const parsed: unknown = JSON.parse(
+      serializeAIAgentChatSetting({
+        ...settingWithModel,
+        DisableCommandSecurityRules: disabled,
+        DisableBuiltinSyntaxFlowRules: disabled,
+      }),
+    )
+    expect(parsed).not.toHaveProperty('DisableCommandSecurityRules')
+    expect(parsed).not.toHaveProperty('DisableBuiltinSyntaxFlowRules')
+  })
+
   it('持久化时过滤两个旧阈值', () => {
     const setting = {
       ...settingWithModel,
@@ -77,6 +89,16 @@ describe('serializeAIAgentChatSetting', () => {
 })
 
 describe('mergeAIAgentChatSettingCache', () => {
+  it.each([true, false])('读取缓存时过滤全局安全开关（%s）', (disabled) => {
+    const merged = mergeAIAgentChatSettingCache({
+      ...settingWithModel,
+      DisableCommandSecurityRules: disabled,
+      DisableBuiltinSyntaxFlowRules: disabled,
+    })
+    expect(merged).not.toHaveProperty('DisableCommandSecurityRules')
+    expect(merged).not.toHaveProperty('DisableBuiltinSyntaxFlowRules')
+  })
+
   it('用默认值铺底，同时丢掉缓存里的模型字段', () => {
     const merged = mergeAIAgentChatSettingCache({
       AIService: 'openai',

@@ -62,10 +62,14 @@ export const AIReviewResult: React.FC<AIReviewResultProps> = memo((props) => {
           break
         case AIChatQSDataTypeEnum.REQUIRE_USER_INTERACTIVE: {
           const aiSelected = JSON.parse(info.data.selected || '')
-          const aiSelectType = info.data.options.find(
+          const optionType = info.data.options?.find(
             (item) => (item.prompt || item.prompt_title) === info.data.optionValue,
           )
-          btnText = aiSelectType?.prompt || aiSelectType?.prompt_title || t('AIReviewResult.unknownAction')
+          const selectorType = info.data.selectors?.find(
+            (item) => item.value === info.data.optionValue || item.prompt === info.data.optionValue,
+          )
+          btnText =
+            optionType?.prompt || optionType?.prompt_title || selectorType?.prompt || t('AIReviewResult.unknownAction')
           userInput = aiSelected.suggestion || ''
           break
         }

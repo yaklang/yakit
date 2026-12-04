@@ -8,7 +8,14 @@ import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import type { AIAgentSetting } from '../aiAgentType'
 import { AIAgentSettingDefault } from '../defaultConstant'
 
-const omitPersistKeys = ['AIService', 'AIModelName', 'TimelineContentSizeLimit', 'RuntimeContextSizeLimit'] as const
+const omitPersistKeys = [
+  'AIService',
+  'AIModelName',
+  'TimelineContentSizeLimit',
+  'RuntimeContextSizeLimit',
+  'DisableCommandSecurityRules',
+  'DisableBuiltinSyntaxFlowRules',
+] as const
 const omitSessionRuntimeKeys = ['EnablePlan', 'SyncPerceptionTrigger', 'SingleModelMode', 'Source'] as const
 export const reviewSettingKeys = ['ReviewPolicy', 'AIReviewRiskControlScore'] as const
 

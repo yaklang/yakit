@@ -193,6 +193,18 @@ export interface AIStartParams {
    * @default false
    */
   DisableMemoryTriage?: boolean
+
+  /**
+   * 会话级命令执行安全规则总开关覆盖；为 true 时关闭全部内置与自定义规则。
+   * 未设置时使用 AIGlobalConfig 中的全局默认值；Yakit 会将当前会话同步到全局配置。
+   */
+  DisableCommandSecurityRules?: boolean
+
+  /**
+   * 会话级内置规则开关覆盖；为 true 时仅关闭内置规则，自定义规则继续生效。
+   * 未设置时使用 AIGlobalConfig 中的全局默认值；总开关关闭时不生效。
+   */
+  DisableBuiltinSyntaxFlowRules?: boolean
 }
 
 /** 执行策略，对应后端 AIExecutionStrategy */
@@ -244,6 +256,7 @@ export enum AIInputEventHotPatchTypeEnum {
   HotPatchType_Strategy = 'ExecutionStrategy',
   /** 调整当前会话的目标时限。 */
   HotPatchType_GoalTime = 'GoalTime',
+  HotPatchType_SyntaxFlowRules = 'SyntaxFlowRules',
 
   HotPatchType_EnabledCapabilities = 'EnabledCapabilities',
   HotPatchType_DisabledCapabilities = 'DisabledCapabilities',
@@ -1146,6 +1159,7 @@ export declare namespace AIAgentGrpcApi {
   /** AI交互 review 的选项数据 */
   export interface AIRequireOption {
     index: number
+    value?: string
     prompt_title: string
     prompt: string
   }
@@ -1153,7 +1167,10 @@ export declare namespace AIAgentGrpcApi {
   export interface AIReviewRequire {
     id: string
     prompt: string
-    options: AIRequireOption[]
+    /** 澄清、迭代续期等交互通过 options 下发快捷选项 */
+    options?: AIRequireOption[]
+    /** 安全规则人工询问通过 selectors 下发选项，allow_extra_prompt 决定展示位置 */
+    selectors?: ReviewSelector[]
   }
 
   /** 工具相关信息、执行结果与总结 */

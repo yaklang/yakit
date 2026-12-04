@@ -1,4 +1,5 @@
 import '@/pages/ai-re-act/hooks/__test__/setupElectron'
+import type { ReactNode } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
@@ -52,10 +53,38 @@ vi.mock('@/pages/compare/DataCompare', () => ({ CodeComparison: () => null }))
 vi.mock('@/pages/ai-re-act/aiReActChatContents/AIReActChatContents', () => ({
   AIReferenceNode: () => <div data-testid="tool-references">参考资料</div>,
 }))
-vi.mock('@/components/yakitUI/YakitTag/YakitTag', () => ({ CopyComponents: () => null }))
+vi.mock('@/components/yakitUI/YakitTag/YakitTag', () => ({
+  CopyComponents: () => null,
+  YakitTag: ({
+    children,
+    className,
+    color,
+    fullRadius,
+  }: {
+    children?: ReactNode
+    className?: string
+    color?: string
+    fullRadius?: boolean
+  }) => (
+    <span data-testid="bash-guard-tag" data-color={color} data-rounded={fullRadius} className={className}>
+      {children}
+    </span>
+  ),
+}))
 vi.mock('@/components/yakitUI/YakitModal/YakitModal', () => ({ YakitModal: () => null }))
 vi.mock('../ToolInvokerCard.module.scss', () => ({
-  default: { 'tool-loading-status-icon': 'tool-loading-status-icon' },
+  default: {
+    'tool-loading-status-icon': 'tool-loading-status-icon',
+    'tool-invoker-card-extra': 'tool-invoker-card-extra',
+    'tool-invoker-card-title-extra': 'tool-invoker-card-title-extra',
+    'bash-guard-tag': 'bash-guard-tag',
+    'bash-guard-tag-ask': 'bash-guard-tag-ask',
+    'bash-guard-card': 'bash-guard-card',
+    'bash-guard-card-warn': 'bash-guard-card-warn',
+    'bash-guard-card-deny': 'bash-guard-card-deny',
+    'bash-guard-alert': 'bash-guard-alert',
+    'output-content': 'output-content',
+  },
 }))
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({
@@ -195,5 +224,105 @@ describe('ToolInvokerCard 执行中折叠', () => {
     [zhTW, '執行中...'],
   ] as const)('执行状态文案已提供对应翻译 %#', (messages, text) => {
     expect(messages.ToolInvokerCard.executing).toBe(text)
+  })
+})
+
+describe('ToolInvokerCard Bash 安全规则命中', () => {
+  const createBashItem = (security: Record<string, unknown>) => {
+    const item = createItem('result')
+    item.data.toolName = 'bash'
+    item.data.tool = {
+      ...DefaultAIToolResult.tool,
+      reviewParams: { command: 'rm -rf /' },
+      resultDetails: '',
+      executionResult: {
+        stdout: 'stdout 输出',
+        combined_output: '合并输出',
+        result: { security },
+      },
+    }
+    return item
+  }
+
+  it.each([
+    ['deny', 'ToolInvokerCard.bashGuard.deny', 'ToolInvokerCard.bashGuard.reason'],
+    ['warn', 'ToolInvokerCard.bashGuard.warn', 'ToolInvokerCard.bashGuard.description'],
+    ['ask', 'ToolInvokerCard.bashGuard.ask', 'ToolInvokerCard.bashGuard.description'],
+  ])('%s 命中时展示标签与规则详情', (action, tagKey, descriptionKey) => {
+    const { container } = render(
+      <ToolInvokerCard
+        itemData={createBashItem({ action, rule: 'rule-1', title: '规则标题', description: '规则说明' })}
+        renderNum={1}
+        fileList={[]}
+      />,
+    )
+
+    const tag = screen.getByTestId('bash-guard-tag')
+    expect(tag).toHaveTextContent(tagKey)
+    if (action === 'ask') {
+      expect(tag).toHaveClass('bash-guard-tag-ask')
+      expect(tag.closest('.tool-invoker-card-title-extra')).not.toBeNull()
+    } else {
+      expect(tag).toHaveClass('bash-guard-alert')
+      expect(tag).toHaveAttribute('data-color', action === 'warn' ? 'warning' : 'serious')
+      expect(tag).toHaveAttribute('data-rounded', 'true')
+      expect(tag.closest(`[class*="bash-guard-card-${action}"]`)).not.toBeNull()
+      expect(tag.closest('.tool-invoker-card-extra')).not.toBeNull()
+      expect(tag.querySelector('svg')).not.toBeNull()
+    }
+
+    fireEvent.click(screen.getByText('bash'))
+    const text = container.textContent || ''
+    expect(text).toContain('ToolInvokerCard.bashGuard.rule: 规则标题')
+    expect(text).toContain(`${descriptionKey}: 规则说明`)
+    expect(text).toContain('ToolInvokerCard.bashGuard.executionLog')
+    expect(text).toContain('合并输出')
+  })
+
+  it('未命中安全规则时不展示标签', () => {
+    const item = createItem('result')
+    item.data.toolName = 'bash'
+    item.data.tool = { ...DefaultAIToolResult.tool, resultDetails: '最终工具输出' }
+    const { container } = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+
+    expect(screen.queryByTestId('bash-guard-tag')).not.toBeInTheDocument()
+    expect(container.querySelector('.bash-guard-card-warn, .bash-guard-card-deny')).toBeNull()
+  })
+
+  it('安全规则结果从顶部展示，普通工具结果仍自动滚动到底部', () => {
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300)
+    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(140)
+    try {
+      const guarded = render(
+        <ToolInvokerCard itemData={createBashItem({ action: 'deny' })} renderNum={1} fileList={[]} />,
+      )
+      fireEvent.click(screen.getByText('bash'))
+      expect(guarded.container.querySelector('.output-content')?.scrollTop).toBe(0)
+      guarded.unmount()
+
+      store.setState({ uiExpandMap: {} })
+      const ordinary = render(<ToolInvokerCard itemData={createItem('result')} renderNum={1} fileList={[]} />)
+      fireEvent.click(screen.getByText('测试工具'))
+      expect(ordinary.container.querySelector('.output-content')?.scrollTop).toBe(300)
+    } finally {
+      scrollHeight.mockRestore()
+      clientHeight.mockRestore()
+    }
+  })
+
+  it('结构化结果归一化后仍展示顶层安全规则命中', () => {
+    const item = createBashItem({ action: 'deny' })
+    item.data.tool.executionResult = {
+      result: '执行结果',
+      security: { action: 'warn', title: '顶层规则', description: '规则说明' },
+      combined_output: '合并输出',
+    }
+    const { container } = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+
+    expect(screen.getByTestId('bash-guard-tag')).toHaveTextContent('ToolInvokerCard.bashGuard.warn')
+    fireEvent.click(screen.getByText('bash'))
+    expect(container.textContent).toContain('ToolInvokerCard.bashGuard.rule: 顶层规则')
+    expect(container.textContent).toContain('ToolInvokerCard.bashGuard.description: 规则说明')
+    expect(container.textContent).toContain('合并输出')
   })
 })
