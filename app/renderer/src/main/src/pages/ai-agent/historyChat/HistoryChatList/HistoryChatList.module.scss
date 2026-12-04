@@ -33,9 +33,9 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 0px 12px;
+    padding: 0px 12px 0 8px;
     color: var(--Colors-Use-Neutral-Text-3-Secondary);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     line-height: 16px;
     &.history-group-spaced {
@@ -48,6 +48,12 @@
   .history-group-arrow {
     flex-shrink: 0;
     transition: transform 0.2s;
+  }
+  .history-group-label {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .history-group-arrow-collapsed {
     transform: rotate(-90deg);
@@ -81,7 +87,7 @@
         svg {
           width: 16px;
           height: 16px;
-          color: var(--Colors-Use-Neutral-Text-3-Secondary);
+          color: var(--Colors-Use-Neutral-Disable);
         }
       }
       .item-icon-local {
@@ -144,6 +150,9 @@
         pointer-events: none;
       }
     }
+  }
+  &.history-chat-list-embedded .history-item {
+    padding-left: 4px;
   }
   .history-item:hover {
     background: var(--Colors-Use-Neutral-Bg-Hover);

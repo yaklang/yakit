@@ -216,7 +216,7 @@ describe('HistoryChatList viewport rendering', () => {
     await screen.findByText('Session 0')
     await openEditMenu('Session 0')
 
-    const input = await screen.findByRole('textbox', { name: '对话框标题' })
+    const input = await screen.findByRole('textbox')
     await waitFor(() => expect(input).toBeVisible())
     expect(document.getElementById('main-operator-page-body-active-ai')).toContainElement(input)
     expect(input).toHaveValue('Session 0')

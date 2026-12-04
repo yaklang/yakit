@@ -391,7 +391,11 @@ const HistoryChatList: FC<{
 
   return (
     <YakitSpin spinning={closeLoading}>
-      <div className={styles['history-chat-list-virtual']}>
+      <div
+        className={classNames(styles['history-chat-list-virtual'], {
+          [styles['history-chat-list-embedded']]: embedded,
+        })}
+      >
         <Virtuoso
           className={styles['history-virtual-list']}
           style={{ height: '100%', width: '100%' }}
@@ -418,7 +422,9 @@ const HistoryChatList: FC<{
                     color="currentColor"
                   />
                 )}
-                {row.translate ? t(row.label) : row.label}
+                <span className={styles['history-group-label']} title={row.translate ? t(row.label) : row.label}>
+                  {row.translate ? t(row.label) : row.label}
+                </span>
               </div>
             ) : (
               <HistoryChatListItem

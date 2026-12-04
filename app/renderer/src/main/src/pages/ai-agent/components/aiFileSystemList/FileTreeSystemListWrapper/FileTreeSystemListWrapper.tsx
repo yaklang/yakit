@@ -8,12 +8,7 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import styles from './FileTreeSystemListWrapper.module.scss'
 import FileTreeSystemList from '../FileTreeSystemList/FileTreeSystemList'
-import {
-  ChevronDownOutlined,
-  DocumentAddOutlined,
-  FolderAddOutlined,
-  SearchOutlined,
-} from '@yakit-libs/yakit-ui-icons/outline'
+import { ChevronDownOutlined, FolderAddOutlined, SearchOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { mergePathArray } from '../utils'
 import { addToCurrentWorkspace } from '../../../aiWorkspace/workspaceSelection'
@@ -68,9 +63,6 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
           <div className={styles['file-tree-system-title-btn']}>
             <YakitButton hidden={!isOpen} onClick={() => menuSelect(FileListTileMenu.OpenFolder)}>
               打开文件夹
-            </YakitButton>
-            <YakitButton hidden={!isOpen} type="outline1" onClick={() => menuSelect(FileListTileMenu.OpenFile)}>
-              打开文件
             </YakitButton>
           </div>
         </div>
@@ -169,24 +161,14 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
               />
             )}
             {showTitleActions && (
-              <>
-                <YakitButton
-                  hidden={!isOpen}
-                  type="text2"
-                  title={t('YakitButton.openFile')}
-                  aria-label={t('YakitButton.openFile')}
-                  onClick={() => menuSelect(FileListTileMenu.OpenFile)}
-                  icon={<DocumentAddOutlined color="currentColor" />}
-                />
-                <YakitButton
-                  hidden={!isOpen}
-                  type="text2"
-                  title={t('YakitButton.openFolder')}
-                  aria-label={t('YakitButton.openFolder')}
-                  onClick={() => menuSelect(FileListTileMenu.OpenFolder)}
-                  icon={<FolderAddOutlined color="currentColor" />}
-                />
-              </>
+              <YakitButton
+                hidden={!isOpen}
+                type="text2"
+                title={t('YakitButton.openFolder')}
+                aria-label={t('YakitButton.openFolder')}
+                onClick={() => menuSelect(FileListTileMenu.OpenFolder)}
+                icon={<FolderAddOutlined color="currentColor" />}
+              />
             )}
           </div>
         )}

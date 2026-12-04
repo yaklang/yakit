@@ -44,13 +44,17 @@
   &:hover {
     background: var(--Colors-Use-Neutral-Bg-Hover);
 
+    .item-main {
+      padding-right: 54px;
+    }
+
     .item-actions {
       opacity: 1;
       pointer-events: auto;
     }
 
     .item-check {
-      visibility: hidden;
+      display: none;
     }
   }
 }

@@ -156,14 +156,14 @@ describe('AIWorkspaceHeader', () => {
     expect(onCreateWorkspace).toHaveBeenCalledWith('新空间')
   })
 
-  it('加号菜单可新建空间、会话、文件夹和文件', async () => {
+  it('加号菜单可新建空间、会话和文件夹', async () => {
     const onCreateWorkspace = vi.fn()
     render(<AIWorkspaceHeader onCreateWorkspace={onCreateWorkspace} />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
     expect(await screen.findByRole('menuitem', { name: 'AIWorkspace.addWorkspace' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'HistoryChat.newChat' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'AIWorkspace.addFolder' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'AIWorkspace.addFile' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'AIWorkspace.addFile' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'HistoryChat.newChat' }))
     expect(mocks.onNewChat).toHaveBeenCalledWith(false, 'page-1')
@@ -179,17 +179,6 @@ describe('AIWorkspaceHeader', () => {
         Id: 1,
         Name: '红队演练 · redhaze',
         Directories: ['/a', '/b', '/new-folder'],
-      }),
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
-    mocks.openFileSystemDialog.mockResolvedValueOnce({ canceled: false, filePaths: ['/new-file'] })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'AIWorkspace.addFile' }))
-    await waitFor(() =>
-      expect(mocks.updateAIWorkSpace).toHaveBeenCalledWith({
-        Id: 1,
-        Name: '红队演练 · redhaze',
-        Directories: ['/a', '/b', '/new-folder', '/new-file'],
       }),
     )
 
@@ -217,6 +206,11 @@ describe('AIWorkspaceHeader', () => {
 
     const nameInput = await screen.findByPlaceholderText('AIWorkspace.namePlaceholder')
     expect(nameInput).toHaveValue('红队演练 · redhaze')
+    expect(screen.getByText('AIWorkspace.name').closest('label')).not.toHaveClass('ant-form-item-required')
+    fireEvent.change(nameInput, { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
+    expect(await screen.findByText('AIWorkspace.nameRequired')).toBeInTheDocument()
+    expect(mocks.updateAIWorkSpace).not.toHaveBeenCalled()
     expect(screen.queryByText('AIWorkspace.directory')).not.toBeInTheDocument()
     expect(screen.queryByText('/a')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'AIWorkspace.selectFolder' })).not.toBeInTheDocument()

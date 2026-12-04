@@ -100,7 +100,6 @@ const AIWorkspace: FC = () => {
                         isOpen
                         title={t('FileTreeSystem.myOpenedFiles')}
                         path={workspaceDirectories}
-                        onOpenFile={() => addToCurrentWorkspace(false)}
                         onOpenFolder={() => addToCurrentWorkspace(true)}
                         onTitleSearch={() => openSearch(FileTreeSearchScope.UserFolder)}
                         onRootSearch={(path) => openSearch(FileTreeSearchScope.UserFolder, path)}
