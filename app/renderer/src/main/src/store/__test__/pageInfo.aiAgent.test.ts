@@ -7,6 +7,8 @@ import type * as PageInfoModule from '../pageInfo'
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
 
 const kv = vi.hoisted(() => ({ set: vi.fn(), project: vi.fn() }))
+const isMemfit = vi.hoisted(() => vi.fn(() => true))
+vi.mock('@/utils/envfile', () => ({ isMemfit }))
 const notifications = vi.hoisted(() => ({
   notify: vi.fn(),
   translate: vi.fn((key: string, options?: { error: string }) => `${key}: ${options?.error ?? ''}`),
@@ -44,6 +46,7 @@ beforeEach(async () => {
   vi.resetModules()
   vi.useFakeTimers()
   sessionStorage.clear()
+  isMemfit.mockReturnValue(true)
   notifications.notify.mockClear()
   notifications.translate.mockClear()
   kv.set.mockReset().mockResolvedValue(undefined)
@@ -62,6 +65,27 @@ const savedPages = (): PageNodeItemProps[] =>
   JSON.parse(kv.project.mock.calls.filter(([key]) => key === RemoteAIAgentGV.AIAgentTabs).at(-1)![1]).pageList
 
 describe('AI pageInfo route persistence through existing actions', () => {
+  it('skips stored AI pages outside Memfit while keeping live pages and other route caches', async () => {
+    const store = api.usePageInfo.getState()
+    store.addPagesDataCache(YakitRoute.AI_Agent, node('cached-ai'))
+    store.addPagesDataCache(YakitRoute.Settings, { ...node('settings'), routeKey: YakitRoute.Settings })
+    const previousCache = sessionStorage.getItem('page-info')!
+    isMemfit.mockReturnValue(false)
+    kv.project.mockClear()
+    store.addPagesDataCache(YakitRoute.AI_Agent, node('local-ai'))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(store.queryPagesDataById(YakitRoute.AI_Agent, 'local-ai')).toBeDefined()
+    expect(kv.project).not.toHaveBeenCalled()
+    expect(JSON.parse(sessionStorage.getItem('page-info')!).state.pages.map(([route]) => route)).toEqual([
+      YakitRoute.Settings,
+    ])
+
+    sessionStorage.setItem('page-info', previousCache)
+    await api.usePageInfo.persist.rehydrate()
+    expect(store.queryPagesDataById(YakitRoute.AI_Agent, 'cached-ai')).toBeUndefined()
+    expect(store.queryPagesDataById(YakitRoute.Settings, 'settings')).toBeDefined()
+  })
+
   it('reports cache failures with the translated message and error details', async () => {
     kv.project.mockRejectedValueOnce(new Error('offline'))
     api.usePageInfo.getState().addPagesDataCache(YakitRoute.AI_Agent, node('ai-one'))

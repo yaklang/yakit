@@ -20,9 +20,10 @@ export const selectSidebarTab = (state: ReturnType<typeof usePageInfo.getState>)
 }
 
 export const useSidebarSession = () => {
-  const { pageId, sessionId } = usePageInfo(selectSidebarTab, shallow)
+  const currentTab = usePageInfo(selectSidebarTab, shallow)
+  const { pageId, sessionId } = currentTab
   const sessionStore = useStore(globalSessionEngine.sessionStores, (stores) =>
     sessionId ? stores.get(sessionId) : undefined,
   )
-  return { pageId, sessionId, sessionStore, renderStore: sessionStore?.renderStore ?? emptyFileStore }
+  return { currentTab, pageId, sessionId, sessionStore, renderStore: sessionStore?.renderStore ?? emptyFileStore }
 }

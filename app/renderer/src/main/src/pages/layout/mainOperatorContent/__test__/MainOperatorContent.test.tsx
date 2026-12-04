@@ -1453,10 +1453,11 @@ describe('MainOperatorContent initial cache loading', () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 100))
       projectCaches.set(project, value)
     })
-    const app = setup({ memfit: false })
+    const app = setup()
     Object.assign(app.bindings, {
       saveAIAgentCache: execute(`return ${saver.initializer!.getText(cacheSource)}`, {
         debounce,
+        isMemfit: app.bindings.isMemfit,
         serializeAIAgentTabCache,
         setRemoteProjectValue: write,
         RemoteAIAgentGV: app.bindings.RemoteAIAgentGV,
@@ -1540,20 +1541,23 @@ describe('MainOperatorContent initial cache loading', () => {
     expect.soft(JSON.parse(projectCaches.get('original')!)).toEqual({ version: 1, pageList: [updated] })
     expect.soft(projectCaches.get('target')).toBe(targetCache)
 
-    const restored = setup({ memfit: false })
+    const restored = setup()
     restored.bindings.getRemoteProjectValue.mockImplementation(async () => projectCaches.get('original')!)
     restored.mount()
     restored.wf.resolve('[]')
     await settle()
     expect
       .soft(restored.bindings.setPagesData)
-      .toHaveBeenCalledExactlyOnceWith('ai', expect.objectContaining({ pageList: [updated] }))
+      .toHaveBeenCalledExactlyOnceWith(
+        'ai',
+        expect.objectContaining({ pageList: [expect.objectContaining({ pageId: 'ai' }), updated] }),
+      )
     expect(write).toHaveBeenCalledTimes(2)
     restored.dispose()
   })
 
   it.each([false, true])('restores limits in KB (versioned cache=%s)', async (versioned) => {
-    const app = setup({ memfit: false })
+    const app = setup()
     const page = {
       pageId: 'cached-ai',
       sortFieId: 1,
@@ -1576,7 +1580,7 @@ describe('MainOperatorContent initial cache loading', () => {
     app.wf.resolve('[]')
     await settle()
 
-    const restored = app.bindings.setPagesData.mock.calls[0][1].pageList[0]
+    const restored = app.bindings.setPagesData.mock.calls[0][1].pageList[1]
     expect(restored.pageParamsInfo.aiAgentPageInfo.session).toEqual({
       SessionID: 'cached-session',
       StartParams: { AICallTokenLimit: 40, EnablePlan: true },
@@ -1694,39 +1698,36 @@ describe('MainOperatorContent initial cache loading', () => {
     app.dispose()
   })
 
-  it.each([true, false])(
-    'preserves the saved cache after read failure while allowing local title sync (Memfit=%s)',
-    async (memfit) => {
-      const app = setup({ memfit })
-      app.bindings.setPagesData.mockImplementation((route, page) => {
-        app.bindings.usePageInfo.getState().pages.set(route, page)
-        const sync = app.bindings.usePageInfo.subscribe.mock.calls[0][1] as (page: unknown) => void
-        sync(page)
-      })
-      app.mount()
-      app.ai.reject(new Error('read failed'))
-      app.wf.resolve('[]')
-      await settle()
-      expect(app.bindings.setPagesData).not.toHaveBeenCalled()
-      expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
-      expect(app.bindings.showYakitModal).toHaveBeenCalledOnce()
-      expect(app.locked()).toBe(false)
-
+  it('preserves the saved cache after read failure while allowing local title sync', async () => {
+    const app = setup()
+    app.bindings.setPagesData.mockImplementation((route, page) => {
+      app.bindings.usePageInfo.getState().pages.set(route, page)
       const sync = app.bindings.usePageInfo.subscribe.mock.calls[0][1] as (page: unknown) => void
-      const local = { pageId: 'local', pageName: 'New title', sortFieId: 1, pageParamsInfo: {} }
-      sync({ pageList: [local] })
-      expect(app.bindings.mergeAIAgentPageTabs).toHaveBeenLastCalledWith(expect.any(Array), { pageList: [local] })
-      expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
-      await vi.advanceTimersByTimeAsync(6000)
-      expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledOnce()
-      app.dispose()
-    },
-  )
+      sync(page)
+    })
+    app.mount()
+    app.ai.reject(new Error('read failed'))
+    app.wf.resolve('[]')
+    await settle()
+    expect(app.bindings.setPagesData).not.toHaveBeenCalled()
+    expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
+    expect(app.bindings.showYakitModal).toHaveBeenCalledOnce()
+    expect(app.locked()).toBe(false)
+
+    const sync = app.bindings.usePageInfo.subscribe.mock.calls[0][1] as (page: unknown) => void
+    const local = { pageId: 'local', pageName: 'New title', sortFieId: 1, pageParamsInfo: {} }
+    sync({ pageList: [local] })
+    expect(app.bindings.mergeAIAgentPageTabs).toHaveBeenLastCalledWith(expect.any(Array), { pageList: [local] })
+    expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledOnce()
+    app.dispose()
+  })
 
   it.each(['{', '{}', '{"version":2,"pageList":[]}'])(
     'aborts restoration and opens recovery for invalid cache data: %s',
     async (raw) => {
-      const app = setup({ memfit: false })
+      const app = setup()
       app.mount()
       app.ai.resolve(raw)
       app.wf.resolve('[]')
@@ -1742,7 +1743,7 @@ describe('MainOperatorContent initial cache loading', () => {
   )
 
   it('skips AI recovery and saves subsequent local tab changes', async () => {
-    const app = setup({ memfit: false })
+    const app = setup()
     app.mount()
     app.ai.reject(new Error('read failed'))
     await settle()
@@ -1767,7 +1768,7 @@ describe('MainOperatorContent initial cache loading', () => {
   })
 
   it('retries AI recovery without losing local tabs or unlocking while WF is pending', async () => {
-    const app = setup({ memfit: false })
+    const app = setup()
     app.bindings.setPagesData.mockImplementation((route, page) => {
       app.bindings.usePageInfo.getState().pages.set(route, page)
       const sync = app.bindings.usePageInfo.subscribe.mock.calls[0][1] as (page: unknown) => void
@@ -1785,7 +1786,9 @@ describe('MainOperatorContent initial cache loading', () => {
     const retry = modal.onOk()
     await settle()
     expect(app.locked()).toBe(true)
-    expect(app.bindings.saveAIAgentCache).toHaveBeenCalledWith(expect.objectContaining({ pageList: [cached, local] }))
+    expect(app.bindings.saveAIAgentCache).toHaveBeenCalledWith(
+      expect.objectContaining({ pageList: [expect.objectContaining({ pageId: 'ai' }), cached, local] }),
+    )
     app.wf.resolve('[]')
     await retry
     expect(app.locked()).toBe(false)
@@ -1811,7 +1814,7 @@ describe('MainOperatorContent initial cache loading', () => {
   })
 
   it('preserves live title updates received while an AI retry is pending', async () => {
-    const app = setup({ memfit: false })
+    const app = setup()
     const pending = deferred()
     app.mount()
     app.ai.reject(new Error('read failed'))
@@ -1825,7 +1828,10 @@ describe('MainOperatorContent initial cache loading', () => {
     app.bindings.usePageInfo.getState().pages.set('ai', { pageList: [updated] })
     pending.resolve('[]')
     await retry
-    expect(app.bindings.setPagesData).toHaveBeenCalledWith('ai', expect.objectContaining({ pageList: [updated] }))
+    expect(app.bindings.setPagesData).toHaveBeenCalledWith(
+      'ai',
+      expect.objectContaining({ pageList: [expect.objectContaining({ pageId: 'ai' }), updated] }),
+    )
     app.dispose()
   })
 
@@ -2056,19 +2062,19 @@ describe('MainOperatorContent initial cache loading', () => {
     app.dispose()
   })
 
-  it('reloads previously loaded AI cache after enterprise cleanup without saving the empty state', async () => {
-    const app = setup({ enterprise: true, memfit: false })
-    const cached = { pageId: 'restored-ai', sortFieId: 0, pageParamsInfo: {} }
-    app.bindings.aiCacheLoaded.current = true
-    app.bindings.usePageInfo.getState().pages.set('ai', { pageList: [cached] })
+  it.each([false, true])('syncs AI tabs only in memory outside Memfit (enterprise=%s)', async (enterprise) => {
+    const app = setup({ enterprise, memfit: false })
     app.mount()
-    expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledExactlyOnceWith('ai-tabs')
-    expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
-    app.ai.resolve(JSON.stringify([cached]))
     app.wf.resolve('[]')
     await settle()
-    expect(app.bindings.setPagesData).toHaveBeenCalledWith('ai', expect.objectContaining({ pageList: [cached] }))
-    expect(app.bindings.yakitNotify).not.toHaveBeenCalled()
+
+    const sync = app.bindings.usePageInfo.subscribe.mock.calls[0][1] as (page: unknown) => void
+    const page = { pageList: [{ pageId: 'local', pageName: 'Local conversation' }] }
+    sync(page)
+    expect(app.bindings.mergeAIAgentPageTabs).toHaveBeenLastCalledWith(expect.any(Array), page)
+    expect(app.bindings.getRemoteProjectValue).not.toHaveBeenCalled()
+    expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
+    expect(app.bindings.setPagesData).not.toHaveBeenCalled()
     expect(app.locked()).toBe(false)
     app.dispose()
   })

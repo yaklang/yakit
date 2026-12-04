@@ -8,7 +8,6 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import {
   FileTreeContentSearchView,
   resolveOpenHighlights,
-  useClearFileSearchHighlights,
   type FileSearchFileItem,
   type FileSearchLine,
   type FileTreeSearchEmptyContext,
@@ -79,6 +78,9 @@ const ScopeDropdown: React.FC<ScopeDropdownProps> = ({
   </YakitDropdownMenu>
 )
 
+// 用户更改搜索条件或关闭面板时清理高亮，切页后的后台重搜保留刚打开的命中。
+const clearPreviewHighlights = () => emiter.emit('clearAIFilePreviewSearchHighlights')
+
 /** AI 文件树内容搜索：复用通用面板，仅保留范围选择与打开预览逻辑 */
 const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   active = false,
@@ -87,10 +89,10 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   setSelected,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const { pageId, renderStore } = useSidebarSession()
+  const { currentTab, renderStore } = useSidebarSession()
   const grpcFolders = useStore(renderStore, (state) => state.grpcFolders)
   const customFolder = useCustomFolder()
-  const previewOpenFiles = usePreviewOpenFiles(pageId)
+  const previewOpenFiles = usePreviewOpenFiles(currentTab.pageId)
   const prevActiveRef = useRef(active)
   const [scopeOpen, setScopeOpen] = useState(false)
   const [emptyScopeOpen, setEmptyScopeOpen] = useState(false)
@@ -105,6 +107,7 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   // 仅在进入搜索面板时应用 preset，避免面板内改范围被父级旧值冲掉
   useEffect(() => {
     const entered = active && !prevActiveRef.current
+    if (!active && prevActiveRef.current) clearPreviewHighlights()
     prevActiveRef.current = active
     if (!entered || scopePreset === undefined) return
 
@@ -171,9 +174,17 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
     return scopeOptions.find((item) => item.value === scope)?.label || t('FileTreeSearch.all')
   }, [scope, userScopePath, currentOpenPath, scopeOptions, t])
 
+  const selectedScopeKey =
+    scope === FileTreeSearchScope.UserFolder && userScopePath
+      ? toUserScopeMenuKey(userScopePath)
+      : scope === FileTreeSearchScope.CurrentOpen && currentOpenPath
+        ? toCurrentOpenMenuKey(currentOpenPath)
+        : scope
+
   /** 范围或候选路径变化时，由 useFileContentSearch 重搜已提交的关键词。 */
   const onSelectScope = useMemoizedFn(({ key }: { key: string }) => {
     if (!key) return
+    if (key !== selectedScopeKey) clearPreviewHighlights()
 
     const userPath = parseUserScopeMenuKey(key)
     if (userPath !== undefined) {
@@ -242,18 +253,12 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   const scopeMenu = useCreation(
     () => ({
       data: scopeMenuData,
-      selectedKeys: [
-        scope === FileTreeSearchScope.UserFolder && userScopePath
-          ? toUserScopeMenuKey(userScopePath)
-          : scope === FileTreeSearchScope.CurrentOpen && currentOpenPath
-            ? toCurrentOpenMenuKey(currentOpenPath)
-            : scope,
-      ],
+      selectedKeys: [selectedScopeKey],
       // 有二级菜单时，点击父项仍可选中该范围下全部路径
       parentTitleClick: true,
       onClick: onSelectScope,
     }),
-    [scopeMenuData, scope, userScopePath, currentOpenPath, onSelectScope],
+    [scopeMenuData, selectedScopeKey, onSelectScope],
   )
 
   const resolveRoots = useMemoizedFn(() => resolveSearchPaths(scope, grpcFolders, customFolder, scopePaths))
@@ -274,10 +279,6 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
         isLeaf: true,
       })
     })
-  })
-
-  const { onSearchSettled } = useClearFileSearchHighlights(!!active, () => {
-    emiter.emit('clearAIFilePreviewSearchHighlights')
   })
 
   // 空态与工具栏共用 scopeMenu。
@@ -326,11 +327,12 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   return (
     <FileTreeContentSearchView
       active={active}
+      currentTab={currentTab}
       roots={roots}
       searchScope={scope}
       resolveRoots={resolveRoots}
       onOpen={onOpenFile}
-      onSearchSettled={onSearchSettled}
+      onSearchInputSubmit={clearPreviewHighlights}
       toolbarExtra={toolbarExtra}
       emptyDescription={emptyDescription}
       data-testid="file-tree-search-view"

@@ -32,7 +32,7 @@ import {
 import type { FileMonitorProps } from '@/utils/duplex/duplex'
 import { yakitNotify } from '@/utils/notification'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import { YakitRoute } from '@/enums/yakitRoute'
+import { selectCanSendToAIChat } from '@/pages/ai-agent/utils/selectCanSendToAIChat'
 import { usePageInfo } from '@/store/pageInfo'
 
 // 检测原始路径分隔符
@@ -248,10 +248,7 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
 
   // 菜单数据
   const getMenuData = () => {
-    const { currentPageTabRouteKey, queryPagesDataById } = usePageInfo.getState()
-    const canSendToChat =
-      currentPageTabRouteKey === YakitRoute.AI_Agent ||
-      !!queryPagesDataById(YakitRoute.AI_Agent, currentPageTabRouteKey)
+    const canSendToChat = selectCanSendToAIChat(usePageInfo.getState())
     const showRootActions = data.depth === 1 && isOpen
     const menu = [
       {

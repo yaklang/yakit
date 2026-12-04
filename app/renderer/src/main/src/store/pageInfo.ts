@@ -5,6 +5,7 @@ import { subscribeWithSelector, persist, type StorageValue } from 'zustand/middl
 import type { AdvancedConfigShowProps } from '@/pages/fuzzer/HTTPFuzzerPage'
 import { yakitNotify } from '@/utils/notification'
 import { setRemoteProjectValue } from '@/utils/kv'
+import { isMemfit } from '@/utils/envfile'
 import debounce from 'lodash/debounce'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import cloneDeep from 'lodash/cloneDeep'
@@ -670,11 +671,17 @@ export const usePageInfo = createWithEqualityFn<PageInfoStoreProps>()(
               const str = sessionStorage.getItem(name)
               if (!str) return null
               const { state } = JSONParseLog(str, { page: 'pageInfo' })
+              const pages = new Map<string, PageProps>(state.pages)
+              const selectGroupId = new Map<string, string>(state.selectGroupId)
+              if (!isMemfit()) {
+                pages.delete(YakitRoute.AI_Agent)
+                selectGroupId.delete(YakitRoute.AI_Agent)
+              }
               return {
                 state: {
                   ...state,
-                  pages: new Map(state.pages),
-                  selectGroupId: new Map(state.selectGroupId),
+                  pages,
+                  selectGroupId,
                 },
               }
             } catch (error) {
@@ -683,16 +690,19 @@ export const usePageInfo = createWithEqualityFn<PageInfoStoreProps>()(
             }
           },
           setItem: async (name, value: StorageValue<PageInfoStoreProps>) => {
+            const includeRoute = ([route]: [string, unknown]) => route !== YakitRoute.AI_Agent || isMemfit()
             const str = JSON.stringify({
               state: {
                 ...value.state,
-                pages: Array.from(value.state.pages, ([route, page]) => [
-                  route,
-                  route === YakitRoute.AI_Agent
-                    ? { ...page, pageList: page.pageList.map(omitAIAgentDraftSessionId) }
-                    : page,
-                ]),
-                selectGroupId: Array.from(value.state.selectGroupId.entries()),
+                pages: [...value.state.pages]
+                  .filter(includeRoute)
+                  .map(([route, page]) => [
+                    route,
+                    route === YakitRoute.AI_Agent
+                      ? { ...page, pageList: page.pageList.map(omitAIAgentDraftSessionId) }
+                      : page,
+                  ]),
+                selectGroupId: [...value.state.selectGroupId].filter(includeRoute),
               },
             })
             sessionStorage.setItem(name, str)
@@ -710,6 +720,7 @@ export const usePageInfo = createWithEqualityFn<PageInfoStoreProps>()(
 // 与 Web Fuzzer 一样，由路由数据订阅触发防抖保存。
 export const saveAIAgentCache = debounce(
   (page?: PageProps) => {
+    if (!isMemfit()) return
     const pageList =
       page?.pageList.filter((node) => !node.pageParamsInfo?.aiAgentPageInfo?.session?.isDraftSession) ?? []
     return setRemoteProjectValue(RemoteAIAgentGV.AIAgentTabs, serializeAIAgentTabCache(pageList)).catch((error) => {

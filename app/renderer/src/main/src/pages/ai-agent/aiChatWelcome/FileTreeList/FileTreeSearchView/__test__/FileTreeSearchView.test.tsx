@@ -240,6 +240,10 @@ const selectScope = (label: string) => {
 }
 
 const { default: FileTreeSearchView } = await import('../FileTreeSearchView')
+const { RunnerFileTreeSearchView: YakRunnerSearch } =
+  await import('@/pages/yakRunner/RunnerFileTree/RunnerFileTreeSearchView')
+const { RunnerFileTreeSearchView: IRifySearch } =
+  await import('@/pages/irifyAiCodeAudit/RunnerFileTree/RunnerFileTreeSearchView')
 const { registerWelcomeFilePreview } = await import('../../sidebarFilePreview')
 
 beforeEach(() => {
@@ -259,6 +263,20 @@ afterEach(() => {
 })
 
 describe('FileTreeSearchView', () => {
+  it.each([
+    ['YakRunner', YakRunnerSearch],
+    ['IRify', IRifySearch],
+  ] as const)('%s 搜索期间切换一级页签会保留原请求', async (_name, SearchView) => {
+    render(<SearchView active roots={[{ path: 'project' }]} />)
+    setHoldSearch(true)
+    searchByEnter('Report')
+    await waitFor(() => expect(pendingSearches).toHaveLength(1))
+    act(() => pages.setState({ currentPageTabRouteKey: 'plugin-store' }))
+    await act(async () => pendingSearches[0]({ Resources: [] }))
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'cancel-RequestYakURL')).toHaveLength(0)
+    expect(getRequestYakURLParams(invoke.mock.calls)).toHaveLength(1)
+  })
+
   it('空页提交搜索后，新会话的文件延迟到达时只重搜已提交的关键词', async () => {
     openedPaths.splice(0)
     pages.setState({ currentPageTabRouteKey: 'plugin-store' })
@@ -374,6 +392,38 @@ describe('FileTreeSearchView', () => {
     fireEvent.click(item.querySelector('[data-testid="file-tree-search-result-line"]')!)
     expect(emit).toHaveBeenCalledWith('switchMenuItem', JSON.stringify({ route: 'ai-agent' }))
     expect(emit.mock.calls.some(([event]) => event === 'switchAIActTab')).toBe(false)
+  })
+  it('跨页打开搜索命中后，欢迎页的自动重搜保留高亮，再次提交搜索才清除', async () => {
+    pages.setState({ currentPageTabRouteKey: 'plugin-store' })
+    render(<FileTreeSearchView active />)
+    selectScope('FileTreeSystem.myOpenedFiles')
+    searchByEnter('hello')
+    const item = await screen.findByTestId('file-tree-search-result-item')
+    emit.mockClear()
+    fireEvent.click(within(item).getAllByTestId('file-tree-search-result-line')[0])
+    expect(emit).toHaveBeenCalledWith('switchMenuItem', JSON.stringify({ route: 'ai-agent' }))
+
+    setHoldSearch(true)
+    act(() => pages.setState({ currentPageTabRouteKey: 'ai-agent', selectedPageId: 'ai-agent' }))
+    await waitFor(() => expect(pendingSearches).toHaveLength(1))
+    const open = vi.fn()
+    const unregister = registerWelcomeFilePreview(open)
+    try {
+      expect(JSON.parse(open.mock.calls[0][0])).toMatchObject({
+        value: 'ai-output/demo.txt',
+        highlights: expect.arrayContaining([expect.objectContaining({ startLineNumber: 3 })]),
+      })
+      await act(async () => pendingSearches[0]({ Resources: [] }))
+      expect(screen.getByTestId('file-tree-search-view-result-total')).toHaveTextContent('0')
+      expect(emit).not.toHaveBeenCalledWith('clearAIFilePreviewSearchHighlights')
+
+      setHoldSearch(false)
+      searchByEnter('hello')
+      await screen.findByTestId('file-tree-search-result-item')
+      expect(emit).toHaveBeenCalledWith('clearAIFilePreviewSearchHighlights')
+    } finally {
+      unregister()
+    }
   })
   it('展示组合搜索，左侧可选关键字 / 正则', () => {
     render(<FileTreeSearchView />)
@@ -543,7 +593,9 @@ describe('FileTreeSearchView', () => {
     await waitFor(() => expect(screen.getAllByTestId('file-tree-search-result-item')).toHaveLength(1))
 
     const callsAfterFirst = getRequestYakURLParams(invoke.mock.calls).length
+    emit.mockClear()
     selectScope('FileTreeSystem.aiArtifacts')
+    expect(emit).toHaveBeenCalledWith('clearAIFilePreviewSearchHighlights')
     expect(screen.getByTestId('file-tree-search-scope')).toHaveAttribute('title', 'FileTreeSystem.aiArtifacts')
 
     await waitFor(() => {
@@ -589,6 +641,7 @@ describe('FileTreeSearchView', () => {
     render(<FileTreeSearchView />)
 
     fireEvent.change(screen.getByTestId('file-tree-search-type'), { target: { value: 'regexp' } })
+    expect(emit).toHaveBeenCalledWith('clearAIFilePreviewSearchHighlights')
     searchByEnter('foo.*bar')
 
     await waitFor(() => {

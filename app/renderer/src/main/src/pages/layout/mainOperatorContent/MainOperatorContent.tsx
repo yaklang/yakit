@@ -3026,7 +3026,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     )
     const restoreAI = async () => {
       try {
-        if (aiCacheLoaded.current) {
+        if (!isMemfit() || aiCacheLoaded.current) {
           syncAI(usePageInfo.getState().pages.get(YakitRoute.AI_Agent))
           return
         }
@@ -3119,7 +3119,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
           .map((node) => [node.pageId, node]),
       )
       const fixed = nodes.get(YakitRoute.AI_Agent)
-      if (isMemfit() && fixed) {
+      if (fixed) {
         nodes.delete(YakitRoute.AI_Agent)
         if (fixed.pageParamsInfo.aiAgentPageInfo?.session) {
           const { tabId: pageId } = generateTabIdentity(routeConvertKey(YakitRoute.AI_Agent, ''))
@@ -3150,7 +3150,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         singleNode: true,
         pageList: restoredPageList,
       })
-      if (isMemfit() && !stayOnSettings) {
+      if (!stayOnSettings) {
         setCurrentTabKey(restoredPageList.at(-1)?.pageId || YakitRoute.AI_Agent)
       }
     },
