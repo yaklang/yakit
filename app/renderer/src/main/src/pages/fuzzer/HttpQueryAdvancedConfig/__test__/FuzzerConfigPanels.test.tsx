@@ -62,14 +62,18 @@ beforeAll(() => {
   })
 })
 
-const Harness: React.FC<{ open: boolean }> = ({ open }) => {
+const Harness: React.FC<{ open: boolean; matchers?: any[]; extractors?: any[] }> = ({
+  open,
+  matchers = [{ SubMatchers: [{ Group: ['admin'] }] }],
+  extractors = [{ Name: 'data_0', Groups: ['admin'] }],
+}) => {
   const [form] = Form.useForm()
   return (
     <Form
       form={form}
       initialValues={{
-        matchers: [{ SubMatchers: [{ Group: ['admin'] }] }],
-        extractors: [{ Name: 'data_0', Groups: ['admin'] }],
+        matchers,
+        extractors,
       }}
     >
       <YakitCollapse activeKey={open ? ['匹配器', '数据提取器'] : []} destroyInactivePanel={true} onChange={noop}>
@@ -90,5 +94,12 @@ describe('config panel counts when the collapse destroys its content', () => {
     expect(screen.queryByTestId('matchers-field')).toBeNull()
     expect(screen.queryByTestId('extractors-field')).toBeNull()
     expect(screen.getAllByText('1')).toHaveLength(2)
+  })
+
+  it('counts a legacy flat matcher restored from old cache', () => {
+    const legacyMatcher = { SubMatchers: [], MatcherType: 'word', Group: ['admin'] }
+    const { rerender } = render(<Harness open={true} matchers={[legacyMatcher]} extractors={[]} />)
+    rerender(<Harness open={false} matchers={[legacyMatcher]} extractors={[]} />)
+    expect(screen.getByText('1')).toBeTruthy()
   })
 })

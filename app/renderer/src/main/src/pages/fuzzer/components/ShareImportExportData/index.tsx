@@ -23,7 +23,7 @@ import { Uint8ArrayToString } from '@/utils/str'
 import { YakitRoute } from '@/enums/yakitRoute'
 import type { FuzzerRequestProps } from '../../HTTPFuzzerPage'
 import { getHotPatchCodeInfo } from '../../fuzzerHotPatchUtils'
-import { hasSubMatchers } from '../../matcherUtils'
+import { hasMatcherContent } from '../../matcherUtils'
 import type { AdvancedConfigValueProps } from '../../HttpQueryAdvancedConfig/HttpQueryAdvancedConfigType'
 import emiter from '@/utils/eventBus/eventBus'
 import { randomString } from '@/utils/randomUtil'
@@ -46,8 +46,7 @@ const toFuzzerAdvancedConfigValue = (value: FuzzerRequestProps) => {
     proxy: value.Proxy ? value.Proxy.split(',') : [],
     noSystemProxy: value.NoSystemProxy,
     disableUseConnPool: value.DisableUseConnPool,
-    // YAML 不携带热加载配置，导入时默认禁用热加载
-    disableHotPatch: true,
+    disableHotPatch: value.DisableHotPatch,
     resNumlimit: DefFuzzerTableMaxData,
     fuzzTagMode: value.FuzzTagMode,
     sNI: value.SNI,
@@ -79,7 +78,7 @@ const toFuzzerAdvancedConfigValue = (value: FuzzerRequestProps) => {
     followJSRedirect: value.FollowJSRedirect,
     dnsServers: value.DNSServers,
     etcHosts: value.EtcHosts,
-    matchers: Array.isArray(value.Matchers) ? value.Matchers.filter(hasSubMatchers) : [],
+    matchers: Array.isArray(value.Matchers) ? value.Matchers.filter(hasMatcherContent) : [],
     extractors: Array.isArray(value.Extractors) ? value.Extractors : [],
     params: value.Params,
     cookie: value.MutateMethods.find((item) => item.Type === 'Cookie')?.Value || [{ Key: '', Value: '' }],

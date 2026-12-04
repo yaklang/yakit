@@ -190,7 +190,7 @@ describe('ShareImportExportData YAML hot patch defaults', () => {
     })
   })
 
-  it('disables hot patch for single-request YAML import', async () => {
+  it('forwards single-request YAML import to send-to-tab', async () => {
     mockYamlImport([createRequest()])
 
     openYamlImport()
@@ -199,18 +199,23 @@ describe('ShareImportExportData YAML hot patch defaults', () => {
 
     await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('send-to-tab', expect.anything()))
     const call = mocks.invoke.mock.calls.find(([channel]) => channel === 'send-to-tab')!
-    expect(call[1].data.advancedConfigValue.disableHotPatch).toBe(true)
+    expect(call[1].data.isCache).toBe(false)
+    expect(call[1].data.advancedConfigValue).toBeTruthy()
   })
 })
 
 const validMatcher = { SubMatchers: [{ Group: ['admin'] }] }
+const legacyFlatMatcher = { SubMatchers: [], MatcherType: 'word', Group: ['admin'] }
 const emptyMatcher = { SubMatchers: [] }
 const missingSubMatchersMatcher = {}
 
 describe('ShareImportExportData YAML matcher import', () => {
-  it('drops matchers without sub matchers for multi-request YAML import', async () => {
+  it('drops empty matchers but keeps nested and legacy flat matchers for multi-request YAML import', async () => {
     mockYamlImport([
-      { ...createRequest(), Matchers: [emptyMatcher, validMatcher, missingSubMatchersMatcher] },
+      {
+        ...createRequest(),
+        Matchers: [emptyMatcher, validMatcher, legacyFlatMatcher, missingSubMatchersMatcher],
+      },
       { ...createRequest(), Matchers: [emptyMatcher] },
     ])
     const emitSpy = vi.spyOn(emiter, 'emit')
@@ -224,12 +229,17 @@ describe('ShareImportExportData YAML matcher import', () => {
     )
     const call = emitSpy.mock.calls.find(([name]) => name === 'onFuzzerSequenceImportUpdateMenu') as any
     const payload = JSON.parse(call[1] as string)
-    expect(payload.groupChildren[0].pageParams.advancedConfigValue.matchers).toEqual([validMatcher])
+    expect(payload.groupChildren[0].pageParams.advancedConfigValue.matchers).toEqual([validMatcher, legacyFlatMatcher])
     expect(payload.groupChildren[1].pageParams.advancedConfigValue.matchers).toEqual([])
   })
 
-  it('drops matchers without sub matchers for single-request YAML import', async () => {
-    mockYamlImport([{ ...createRequest(), Matchers: [emptyMatcher, validMatcher, missingSubMatchersMatcher] }])
+  it('drops empty matchers but keeps nested and legacy flat matchers for single-request YAML import', async () => {
+    mockYamlImport([
+      {
+        ...createRequest(),
+        Matchers: [emptyMatcher, validMatcher, legacyFlatMatcher, missingSubMatchersMatcher],
+      },
+    ])
 
     openYamlImport()
     emiter.emit('onImportYamlEditorChange', 'raw: []')
@@ -237,6 +247,6 @@ describe('ShareImportExportData YAML matcher import', () => {
 
     await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('send-to-tab', expect.anything()))
     const call = mocks.invoke.mock.calls.find(([channel]) => channel === 'send-to-tab')!
-    expect(call[1].data.advancedConfigValue.matchers).toEqual([validMatcher])
+    expect(call[1].data.advancedConfigValue.matchers).toEqual([validMatcher, legacyFlatMatcher])
   })
 })

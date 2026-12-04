@@ -3242,10 +3242,8 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
   })
 
   const openAiPanel = useMemoizedFn(() => {
-    emiter.emit('sendSwitchSequenceToMainOperatorContent', JSON.stringify({ type: 'ai' }))
-    emiter.emit('onSwitchTypeWebFuzzerPage', JSON.stringify({ type: 'ai' }))
-    emiter.emit('onSetAdvancedConfigShow', JSON.stringify({ type: 'ai', open: true }))
-    emiter.emit('onCurrentFuzzerPage', true)
+    // 走外层页签入口：同时更新页签高亮、内层面板 type 与显隐，避免同步 effect 把 AI 面板拉回原页签
+    emiter.emit('sequenceOrCodeSendSwitchTypeToFuzzer', JSON.stringify({ type: 'ai' }))
     setShowFreeChat(true)
   })
 

@@ -24,7 +24,7 @@ import { VariableList } from '@/pages/httpRequestBuilder/HTTPRequestBuilder'
 import { PlusOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { defMatcherAndExtractionCode } from '../MatcherAndExtractionCard/constants'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import { hasSubMatchers } from '../matcherUtils'
+import { hasMatcherContent } from '../matcherUtils'
 
 const { YakitPanel } = YakitCollapse
 const { ipcRenderer } = window.require('electron')
@@ -46,7 +46,7 @@ export const MatchersPanel: React.FC<MatchersPanelProps> = React.memo((props) =>
   const form = Form.useFormInstance()
   // 规则折叠会卸载未展开的面板。useWatch 默认只读已挂载字段，收起后标题会变成 0
   const matchers: HTTPResponseMatcher[] = Form.useWatch('matchers', { form, preserve: true }) || []
-  const matcherCount = matchers.filter(hasSubMatchers).length
+  const matcherCount = matchers.filter(hasMatcherContent).length
   const onReset = useMemoizedFn((restValue) => {
     form.setFieldsValue({
       ...restValue,

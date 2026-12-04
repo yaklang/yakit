@@ -2091,6 +2091,7 @@ describe('MainOperatorContent initial cache loading', () => {
 describe('WebFuzzer new tabs always start with header hiding off', () => {
   const setup = () => {
     const addPagesDataCache = vi.fn()
+    const getHotPatchCodeInfo = vi.fn(async () => ({ hotPatchCode: '', hotPatchOpen: false }))
     const bindings = {
       YakitRoute,
       useMemoizedFn: (fn: unknown) => fn,
@@ -2102,7 +2103,7 @@ describe('WebFuzzer new tabs always start with header hiding off', () => {
       defaultAdvancedConfigValue: {},
       defaultAdvancedConfigShow: {},
       JSONParseLog: JSON.parse,
-      getHotPatchCodeInfo: vi.fn(async () => ({ hotPatchCode: '', hotPatchOpen: false })),
+      getHotPatchCodeInfo,
       systemRef: { current: 'test' },
       yakitNotify: vi.fn(),
       t: (key: string) => key,
@@ -2125,7 +2126,7 @@ describe('WebFuzzer new tabs always start with header hiding off', () => {
     )[0] as ts.CallExpression
     const receive = execute(`return ${registration.arguments[1].getText(source)}`, { YakitRoute, addFuzzer })
     const page = () => addPagesDataCache.mock.calls.at(-1)?.[1].pageParamsInfo.webFuzzerPageInfo
-    return { addFuzzer, receive, page, notify: bindings.yakitNotify }
+    return { addFuzzer, receive, page, notify: bindings.yakitNotify, getHotPatchCodeInfo }
   }
 
   it('expands request and response headers for tabs created from sent packets', async () => {
@@ -2164,6 +2165,20 @@ describe('WebFuzzer new tabs always start with header hiding off', () => {
       advancedConfigValue: { isHttps: true },
     })
     expect(context.notify).not.toHaveBeenCalled()
+  })
+
+  it('follows shared hot patch for single-packet imports', async () => {
+    const context = setup()
+    context.getHotPatchCodeInfo.mockResolvedValue({ hotPatchCode: 'OWNER_HOT_PATCH', hotPatchOpen: true })
+    await context.addFuzzer({
+      isCache: false,
+      request: 'POST / HTTP/1.1\r\nHost: example.com\r\n\r\n',
+      advancedConfigValue: {},
+    })
+    expect(context.page()).toMatchObject({
+      hotPatchCode: 'OWNER_HOT_PATCH',
+      advancedConfigValue: { disableHotPatch: false },
+    })
   })
 })
 
