@@ -115,6 +115,24 @@ describe('browser handoff in the clarification panel', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
+  it('cancels the original browser handoff from the clarification panel', async () => {
+    vi.mocked(callBrowserExtensionCapability).mockResolvedValueOnce(undefined)
+    render(<QuestionCard item={handoffItem()} floating />)
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '取消等待' }))
+    })
+
+    expect(callBrowserExtensionCapability).toHaveBeenCalledWith(
+      'browser',
+      'browser.handoff.resolve',
+      { handoffId: 'handoff', outcome: 'cancelled' },
+      20_000,
+    )
+    expect(screen.getByText('已取消等待')).toBeInTheDocument()
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('displays the local QR code and opens the tab only on request', async () => {
     vi.useFakeTimers()
     const qr = 'data:image/png;base64,AA=='
