@@ -718,6 +718,10 @@
   "AIBrowserHandoffCard": {
     "browser": "浏览器",
     "login": "扫码登录",
+    "verification": "请完成浏览器验证",
+    "slider": "请完成登录滑块验证",
+    "confirmPrompt": "请在原标签页完成操作，然后在这里确认继续。",
+    "scanPrompt": "请扫码登录，完成后在这里确认继续。",
     "actionRequired": "需要你在浏览器中操作",
     "localOnly": "仅在本机显示",
     "qrAlt": "{{browser}} 实例的登录二维码",
