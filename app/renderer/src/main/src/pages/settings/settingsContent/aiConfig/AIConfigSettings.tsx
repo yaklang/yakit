@@ -8,7 +8,7 @@ import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitInputNumber } from '@/components/yakitUI/YakitInputNumber/YakitInputNumber'
 import { YakitRadioButtons } from '@/components/yakitUI/YakitRadioButtons/YakitRadioButtons'
 import { YakitSwitch } from '@/components/yakitUI/YakitSwitch/YakitSwitch'
-import { RefreshOutlined, RotateCcwOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { CogOutlined, RefreshOutlined, RotateCcwOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import type { AIAgentSetting } from '@/pages/ai-agent/aiAgentType'
 import { setWelcomeAnimationDisabled, useWelcomeAnimationDisabled } from '@/pages/ai-agent/store/welcomeAnimationStore'
 import { AIAgentSettingDefault, AIReviewRuleOptions } from '@/pages/ai-agent/defaultConstant'
@@ -22,6 +22,7 @@ import emiter from '@/utils/eventBus/eventBus'
 import { yakitNotify } from '@/utils/notification'
 import useAIGlobalConfig from '@/pages/ai-re-act/hooks/useAIGlobalConfig'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { openAIBashGuardRulesDrawer } from '@/pages/ai-agent/aiBashGuardRules/openAIBashGuardRulesDrawer'
 import classNames from 'classnames'
 import { SettingsSections } from '../../constants'
 import styles from './AIConfigSettings.module.scss'
@@ -100,6 +101,13 @@ export const AIConfigSettings: React.FC = () => {
     if (!readyRef.current || globalWriteDisabled) return
     void globalEvents.setAIGlobalConfig(patch).catch(() => undefined)
   }
+  const onCommandSecurityRulesChange = useMemoizedFn(async (enabled: boolean) => {
+    try {
+      await globalEvents.setAIGlobalConfig({ DisableCommandSecurityRules: !enabled })
+    } catch (error) {
+      yakitNotify('error', t('AIChatSetting.saveFailed', { error: String(error) }))
+    }
+  })
   const resetGlobal = () => saveGlobal({ ModelRequestsPerMinute: 0, RetryForever: false, NetworkDebug: false })
   const saveRPM = () => {
     if (modelRPM === null) {
@@ -251,6 +259,23 @@ export const AIConfigSettings: React.FC = () => {
               <span className={styles['slider-value']}>
                 {setting.AIReviewRiskControlScore ?? AIAgentSettingDefault.AIReviewRiskControlScore}
               </span>
+            </div>
+          </SettingRow>
+          <SettingRow
+            title={t('AIReActTaskChatContent.enableCommandSecurityRules')}
+            desc={t('AIReActTaskChatContent.enableCommandSecurityRulesTip')}
+          >
+            <div className={styles['setting-row-controls']}>
+              <YakitButton type="text" icon={<CogOutlined color="currentColor" />} onClick={openAIBashGuardRulesDrawer}>
+                {t('AIReActTaskChatContent.configureCustomSyntaxFlowRules')}
+              </YakitButton>
+              <YakitSwitch
+                size="middle"
+                aria-label={t('AIReActTaskChatContent.enableCommandSecurityRules')}
+                checked={!(globalConfig?.DisableCommandSecurityRules ?? false)}
+                disabled={globalWriteDisabled}
+                onChange={onCommandSecurityRulesChange}
+              />
             </div>
           </SettingRow>
           <SettingRow title={t('AIChatSetting.disableWelcomeAnimation')}>

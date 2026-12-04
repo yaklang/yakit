@@ -103,6 +103,12 @@
   justify-content: flex-end;
 }
 
+.setting-row-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .control-stack-end {
   display: flex;
   flex-direction: column;

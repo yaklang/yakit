@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   emit: vi.fn(),
   setting: { Source: 'ai', TimelineSessionID: 'stale-setting' },
   workspace: { id: '11' } as { id: string } | undefined,
+  globalRules: {} as Record<string, boolean>,
 }))
 vi.mock('@/pages/ai-agent/useContext/useStore', () => ({ default: () => ({ activeChat: mocks.activeChat }) }))
 vi.mock('@/pages/ai-agent/useContext/useDispatcher', () => ({
@@ -24,6 +25,7 @@ vi.mock('@/pages/ai-agent/utils', () => ({
   createActiveChatSessionId: () => 'client-session',
   formatAIAgentSetting: (setting: unknown) => setting,
   getAIReActRequestParams: mocks.prepare,
+  getGlobalCommandRulesParams: () => mocks.globalRules,
 }))
 vi.mock('@/utils/eventBus/eventBus', () => ({ default: { emit: mocks.emit } }))
 vi.mock('@/pages/ai-agent/utils/syncAIAgentPageInfo', () => ({
@@ -40,6 +42,7 @@ beforeEach(() => {
   mocks.activeChat = undefined
   mocks.workspace = { id: '11' }
   mocks.setting = { Source: 'ai', TimelineSessionID: 'stale-setting' }
+  mocks.globalRules = {}
 })
 afterEach(cleanup)
 
@@ -133,6 +136,14 @@ describe('submission identity', () => {
       }
     },
   )
+
+  it.each(['new', 'resume'] as const)('%s start uses the global command security rules, not page defaults', (kind) => {
+    mocks.setting = { Source: 'ai', DisableCommandSecurityRules: false, DisableBuiltinSyntaxFlowRules: false }
+    mocks.globalRules = { DisableCommandSecurityRules: true, DisableBuiltinSyntaxFlowRules: true }
+    const { result } = renderHook(() => useStartAIChat())
+    act(() => result.current({ qs: 'hello', target: { kind, sessionId: 'session' } }))
+    expect(mocks.onStart.mock.calls[0][0].params.Params).toMatchObject(mocks.globalRules)
+  })
 
   it('falls back to the captured target when business preparation rejects after switching history', async () => {
     let reject!: (error: Error) => void

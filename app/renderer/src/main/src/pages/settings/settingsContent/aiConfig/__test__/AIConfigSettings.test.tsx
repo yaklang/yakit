@@ -289,7 +289,9 @@ describe('AIConfigSettings', () => {
     const reset =
       scope === 'all'
         ? screen.getByRole('button', { name: 'YakitButton.reset' })
-        : within(document.querySelector('[data-settings-section="permissions"]') as HTMLElement).getByRole('button')
+        : within(document.querySelector('[data-settings-section="permissions"]') as HTMLElement).getAllByRole(
+            'button',
+          )[0]
     await act(async () => fireEvent.click(reset))
     if (scope === 'all') {
       expect(persistAIAgentChatSetting).toHaveBeenLastCalledWith(undefined)
@@ -634,6 +636,22 @@ describe('AIConfigSettings', () => {
     )
     await waitFor(() => expect(debug).toHaveAttribute('aria-checked', 'false'))
     expect(retry).toHaveAttribute('aria-checked', 'true')
+    expect(persistAIAgentChatSetting).not.toHaveBeenCalled()
+  })
+
+  it('命令执行安全规则开关写入全局配置而非会话设置', async () => {
+    render(<AIConfigSettings />)
+    await waitReady()
+    const control = screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' })
+    expect(control).toHaveAttribute('aria-checked', 'true')
+
+    fireEvent.click(control)
+
+    await waitFor(() =>
+      expect(grpcSetAIGlobalConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ DisableCommandSecurityRules: true }),
+      ),
+    )
     expect(persistAIAgentChatSetting).not.toHaveBeenCalled()
   })
 

@@ -5,7 +5,7 @@ import type { AIChatTextareaRefProps } from '@/pages/ai-agent/template/type'
 import { rememberSessionWorkSpaces } from '@/pages/ai-agent/sessionWorkSpaceIndex'
 import useAIAgentDispatcher from '@/pages/ai-agent/useContext/useDispatcher'
 import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
-import { formatAIAgentSetting, getAIReActRequestParams } from '@/pages/ai-agent/utils'
+import { formatAIAgentSetting, getAIReActRequestParams, getGlobalCommandRulesParams } from '@/pages/ai-agent/utils'
 import { syncAIAgentPageInfo } from '@/pages/ai-agent/utils/syncAIAgentPageInfo'
 import { getCurrentWorkspace } from '@/pages/ai-agent/aiWorkspace/currentWorkspace'
 import { AISourceEnum, isAIAgentWorkspaceSource, type AIInputEvent, type AIStartParams } from './grpcApi'
@@ -40,6 +40,7 @@ export function useStartAIChat({
     const formattedSetting = formatAIAgentSetting(getSetting())
     const request: AIStartParams = {
       ...formattedSetting,
+      ...getGlobalCommandRulesParams(),
       UserQuery: qs,
       CoordinatorId: '',
       Sequence: 1,

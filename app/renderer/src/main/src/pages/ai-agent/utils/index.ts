@@ -8,6 +8,7 @@ import type { AIChatSubmitParams } from '../aiAgentChat/type'
 import omit from 'lodash/omit'
 import { v4 as uuidv4 } from 'uuid'
 import { isIRify } from '@/utils/envfile'
+import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
 import type { UseChatIPCStartParams } from '../useContext/AIAgentContext'
 import type { AISession } from '../type/aiChat'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
@@ -291,6 +292,23 @@ const resolveLocalSource = (activeChat: AISession): DeleteSessionsAISourceType |
   }
 }
 
+/**
+ * 命令执行安全规则（总开关、内置规则开关）以全局配置为准：新建、恢复会话时都用它，
+ * 不沿用页面默认值或历史会话里保存的旧值。运行中的会话保持原值，结束后下次启动才跟随全局。
+ * 全局配置尚未加载时返回空对象，保持原参数。
+ */
+export const getGlobalCommandRulesParams = (): Pick<
+  AIStartParams,
+  'DisableCommandSecurityRules' | 'DisableBuiltinSyntaxFlowRules'
+> => {
+  const { aiGlobalConfig, persistedAiGlobalConfig } = useAIGlobalConfigStore.getState()
+  if (!persistedAiGlobalConfig) return {}
+  return {
+    DisableCommandSecurityRules: !!aiGlobalConfig.DisableCommandSecurityRules,
+    DisableBuiltinSyntaxFlowRules: !!aiGlobalConfig.DisableBuiltinSyntaxFlowRules,
+  }
+}
+
 /** 重启会话 */
 export const onReStart = (props: ReStartParams) => {
   const { setting, activeChat, onStart, shouldStart } = props
@@ -311,6 +329,7 @@ export const onReStart = (props: ReStartParams) => {
       IsStart: true,
       Params: {
         ...omitLegacyAIContextLimits(request),
+        ...getGlobalCommandRulesParams(),
         TimelineSessionID: activeChat.SessionID,
       },
     }

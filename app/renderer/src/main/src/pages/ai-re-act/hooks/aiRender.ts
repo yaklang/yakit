@@ -243,6 +243,14 @@ export interface AIToolCallResultOutput extends AIStreamOutput {
   executionResult: unknown
 }
 
+/** bash 安全规则命中信息；仅 bash 工具返回 */
+export interface BashGuardSecurity {
+  action: 'warn' | 'deny' | 'ask'
+  rule?: string
+  title?: string
+  description?: string
+}
+
 /** 工具结果的信息内容 */
 export interface AIToolResult {
   type: 'create' | 'stream' | 'result'
