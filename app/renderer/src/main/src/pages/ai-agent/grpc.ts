@@ -29,6 +29,7 @@ import { genBaseAIChatData, isToolExecStream } from '../ai-re-act/hooks/utils'
 import { Uint8ArrayToString } from '@/utils/str'
 import { convertNodeIdToVerbose } from '../ai-re-act/hooks/defaultConstant'
 import { JSONParseLog } from '@/utils/tool'
+import { normalizeSessionWorkSpaceId, rememberSessionWorkSpaces } from './sessionWorkSpaceIndex'
 import type { DeleteAISessionRequest, QueryAISessionRequest, QueryAISessionResponse } from './type/aiChat'
 import type {
   AIWorkSpace,
@@ -396,9 +397,11 @@ export const grpcQueryAISession: APIFunc<QueryAISessionRequest, QueryAISessionRe
           ...response,
           Data: response.Data.map((session) => ({
             ...session,
+            WorkSpaceId: normalizeSessionWorkSpaceId(session.WorkSpaceId),
             StartParams: session.StartParams ? fromServerAIStartParams(session.StartParams) : session.StartParams,
           })),
         }
+        rememberSessionWorkSpaces(result.Data)
         return result
       })
       .then(resolve)

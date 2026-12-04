@@ -3,6 +3,7 @@ import { useStore } from 'zustand'
 import { AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import type { ChatStoreState } from '@/pages/ai-re-act/hooks/aiRender'
+import { activeSessionWorkSpaceId, sessionWorkSpaceIndex } from '../../sessionWorkSpaceIndex'
 import { useWorkspaceNames } from '../currentWorkspace'
 import { resolveWorkspaceGroupKey } from '../defaultWorkspace'
 import { isActiveSessionKind, type SessionItemKind } from './type'
@@ -58,6 +59,7 @@ export const useSessionItemKinds = (sessionIds: string[]) => {
 /** 按工作空间统计当前内存里的活跃会话（执行中、审阅中）。 */
 export const useActiveSessionCountByWorkspace = () => {
   const storeMap = useStore(globalSessionEngine.sessionStores)
+  const workSpaceBySession = useStore(sessionWorkSpaceIndex, (state) => state.ids)
   const names = useWorkspaceNames()
   const sessionIds = useMemo(() => [...storeMap.keys()], [storeMap])
   const kinds = useSessionItemKinds(sessionIds)
@@ -66,10 +68,15 @@ export const useActiveSessionCountByWorkspace = () => {
     const counts: Record<string, number> = {}
     for (const sessionId of sessionIds) {
       if (!isActiveSessionKind(kinds[sessionId])) continue
-      const key = resolveWorkspaceGroupKey(globalSessionEngine.getSession(sessionId)?.request.WorkSpaceId, names)
+      const workSpaceId = activeSessionWorkSpaceId(
+        sessionId,
+        workSpaceBySession,
+        globalSessionEngine.getSession(sessionId)?.request.WorkSpaceId,
+      )
+      const key = resolveWorkspaceGroupKey(workSpaceId, names)
       if (key === 'default') continue
       counts[key] = (counts[key] ?? 0) + 1
     }
     return counts
-  }, [sessionIds, kinds, names])
+  }, [sessionIds, kinds, names, workSpaceBySession])
 }

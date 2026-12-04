@@ -159,7 +159,7 @@ const workspaceNameOf = (
   currentName: string,
   currentId?: string,
 ) => {
-  const key = resolveWorkspaceGroupKey(item.StartParams?.WorkSpaceId, names)
+  const key = resolveWorkspaceGroupKey(item.WorkSpaceId, names)
   if (key === 'default' || isDefaultWorkspaceName(names[key])) return DEFAULT_WORKSPACE_NAME
   return names[key] || (key === currentId ? currentName : '')
 }

@@ -23,6 +23,7 @@ import {
   grpcUpdateAIWorkSpace,
 } from '@/pages/ai-agent/grpc'
 import { YakitModalConfirm } from '@/components/yakitUI/YakitModal/YakitModalConfirm'
+import { yakitNotify } from '@/utils/notification'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
 import type { AIWorkSpace } from '@/pages/ai-agent/type/aiWorkSpace'
@@ -188,6 +189,10 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
 
   const handleDeleteWorkspace = useMemoizedFn((item: WorkspaceItem) => {
     if (isDefaultWorkspaceName(item.name)) return
+    if ((activeCounts[item.id] ?? 0) > 0) {
+      yakitNotify('warning', t('AIWorkspace.deleteBlockedByRunning'))
+      return
+    }
     const modal = YakitModalConfirm({
       width: 420,
       type: 'white',

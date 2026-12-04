@@ -534,6 +534,7 @@
     "defaultName": "默认空间",
     "deleteWorkspace": "删除工作空间",
     "deleteConfirm": "确定删除工作空间「{{name}}」吗？",
+    "deleteBlockedByRunning": "该工作空间有正在运行的会话，无法删除",
     "addFolder": "添加文件夹",
     "addFile": "添加文件",
     "removeFromWorkspace": "从工作空间移除",

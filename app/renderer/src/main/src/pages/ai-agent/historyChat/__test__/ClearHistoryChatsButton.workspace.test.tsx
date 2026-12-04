@@ -40,7 +40,8 @@ const session = (id: string, workSpaceId?: number | string | null): AISession =>
     Title: id,
     Source: 'ai',
     UpdatedAt: 1,
-    StartParams: { WorkSpaceId: workSpaceId },
+    WorkSpaceId: typeof workSpaceId === 'number' ? workSpaceId : 0,
+    StartParams: { WorkSpaceId: 999 },
   }) as AISession
 
 const renderButton = (props?: Partial<ComponentProps<typeof ClearHistoryChatsButton>>) =>
