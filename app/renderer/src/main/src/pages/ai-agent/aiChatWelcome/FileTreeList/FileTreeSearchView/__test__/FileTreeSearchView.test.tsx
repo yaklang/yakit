@@ -1,6 +1,9 @@
+import { create } from 'zustand'
+import { createStore } from 'zustand/vanilla'
+import { previewOpenFilesStore } from '../../store/usePreviewOpenFiles'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import FileTreeSearchView from '../FileTreeSearchView'
+
 import { FileTreeSearchScope } from '../constants'
 
 const { invoke, emit, aiPaths, openedPaths, setSearchResponse, pendingSearches, setHoldSearch } = vi.hoisted(() => {
@@ -104,6 +107,36 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
     t: (key: string, options?: { count?: number }) => (options ? `${key}:${options.count}` : key),
   }),
 }))
+const pages = create(() => ({
+  currentPageTabRouteKey: 'ai-agent',
+  selectedPageId: 'ai-agent-first',
+  getCurrentSelectPageId: () => pages.getState().selectedPageId,
+  queryPagesDataById: (_route: string, pageId: string) =>
+    pageId.startsWith('ai-agent-')
+      ? {
+          route: 'ai-agent',
+          pageParamsInfo: {
+            aiAgentPageInfo: { session: { SessionID: pageId === 'ai-agent-second' ? 'second' : 'first' } },
+          },
+        }
+      : undefined,
+}))
+const firstStore = createStore(() => ({ grpcFolders: aiPaths }))
+const secondStore = createStore(() => ({ grpcFolders: [{ path: 'second/report.md', isFolder: false }] }))
+
+const sessionStores = createStore(
+  () =>
+    new Map([
+      ['first', { renderStore: firstStore }],
+      ['second', { renderStore: secondStore }],
+    ]),
+)
+vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
+  globalSessionEngine: {
+    sessionStores,
+  },
+}))
+vi.mock('@/store/pageInfo', () => ({ usePageInfo: pages }))
 vi.mock('@/utils/eventBus/eventBus', () => ({ default: { emit } }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/i18n/i18n', () => ({
@@ -111,15 +144,6 @@ vi.mock('@/i18n/i18n', () => ({
     getFixedT: () => (key: string, options?: { count?: number }) => (options ? `${key}:${options.count}` : key),
   },
 }))
-vi.mock('@/pages/ai-re-act/hooks/useCurrentDataBySession', () => ({ useCurrentStore: () => ({}) }))
-vi.mock('zustand', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>()
-  return {
-    ...actual,
-    useStore: (_store: unknown, selector: (state: { grpcFolders: unknown }) => unknown) =>
-      selector({ grpcFolders: aiPaths }),
-  }
-})
 vi.mock('../../../../components/aiFileSystemList/store/useCustomFolder', () => ({
   useCustomFolder: () => openedPaths,
 }))
@@ -215,7 +239,17 @@ const selectScope = (label: string) => {
   fireEvent.click(within(screen.getByTestId('file-tree-search-scope-menu')).getByText(label))
 }
 
+const { default: FileTreeSearchView } = await import('../FileTreeSearchView')
+const { RunnerFileTreeSearchView: YakRunnerSearch } =
+  await import('@/pages/yakRunner/RunnerFileTree/RunnerFileTreeSearchView')
+const { RunnerFileTreeSearchView: IRifySearch } =
+  await import('@/pages/irifyAiCodeAudit/RunnerFileTree/RunnerFileTreeSearchView')
+const { registerWelcomeFilePreview } = await import('../../sidebarFilePreview')
+
 beforeEach(() => {
+  registerWelcomeFilePreview(vi.fn())()
+  pages.setState({ currentPageTabRouteKey: 'ai-agent', selectedPageId: 'ai-agent-first' })
+  previewOpenFilesStore.clearAll()
   vi.clearAllMocks()
   setSearchResponse()
   setHoldSearch(false)
@@ -229,6 +263,168 @@ afterEach(() => {
 })
 
 describe('FileTreeSearchView', () => {
+  it.each([
+    ['YakRunner', YakRunnerSearch],
+    ['IRify', IRifySearch],
+  ] as const)('%s 搜索期间切换一级页签会保留原请求', async (_name, SearchView) => {
+    render(<SearchView active roots={[{ path: 'project' }]} />)
+    setHoldSearch(true)
+    searchByEnter('Report')
+    await waitFor(() => expect(pendingSearches).toHaveLength(1))
+    act(() => pages.setState({ currentPageTabRouteKey: 'plugin-store' }))
+    await act(async () => pendingSearches[0]({ Resources: [] }))
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'cancel-RequestYakURL')).toHaveLength(0)
+    expect(getRequestYakURLParams(invoke.mock.calls)).toHaveLength(1)
+  })
+
+  it('空页提交搜索后，新会话的文件延迟到达时只重搜已提交的关键词', async () => {
+    openedPaths.splice(0)
+    pages.setState({ currentPageTabRouteKey: 'plugin-store' })
+    const { grpcFolders } = secondStore.getState()
+    secondStore.setState({ grpcFolders: [] })
+    try {
+      render(<FileTreeSearchView />)
+      searchByEnter('Report')
+      await screen.findByTestId('file-tree-search-view-result-total')
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Draft' } })
+      act(() => pages.setState({ currentPageTabRouteKey: 'ai-agent-second' }))
+      expect(getRequestYakURLParams(invoke.mock.calls)).toHaveLength(0)
+      act(() => secondStore.setState({ grpcFolders }))
+      await screen.findByTestId('file-tree-search-result-item')
+      const requests = getRequestYakURLParams(invoke.mock.calls)
+      expect(requests.map((request) => request?.Url?.Path)).toEqual(['second/report.md'])
+      expect(requests[0]?.Url?.Query).toContainEqual({ Key: 'keyword', Value: 'Report' })
+      expect(screen.getByRole('searchbox')).toHaveValue('Draft')
+    } finally {
+      secondStore.setState({ grpcFolders })
+    }
+  })
+
+  it.each([
+    ['切换一级页签', { currentPageTabRouteKey: 'ai-agent-second' }],
+    ['切换基础 AI 页签的子页', { selectedPageId: 'ai-agent-second' }],
+  ] as const)('%s时即使搜索路径相同也取消旧请求，忽略其迟到的空结果', async (_name, nextPage) => {
+    render(<FileTreeSearchView />)
+    selectScope('FileTreeSystem.myOpenedFiles')
+    setHoldSearch(true)
+    searchByEnter('Report')
+    await waitFor(() => expect(pendingSearches).toHaveLength(1))
+    setHoldSearch(false)
+    act(() => pages.setState(nextPage))
+    await screen.findByTestId('file-tree-search-result-item')
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'cancel-RequestYakURL')).toHaveLength(1)
+    expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual([
+      'opened-file.txt',
+      'opened-file.txt',
+    ])
+    await act(async () => pendingSearches[0]({ Resources: [] }))
+    expect(screen.getByTestId('file-tree-search-result-item')).toBeInTheDocument()
+  })
+
+  it('只输入关键词而未提交时，切换会话不会发起搜索', async () => {
+    render(<FileTreeSearchView />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Draft' } })
+    await act(async () => pages.setState({ currentPageTabRouteKey: 'ai-agent-second' }))
+    expect(getRequestYakURLParams(invoke.mock.calls)).toHaveLength(0)
+  })
+
+  it('公共侧栏搜索当前页签的文件，切换会话后自动搜索新会话', async () => {
+    openedPaths.splice(0)
+    render(<FileTreeSearchView />)
+    searchByEnter('Report')
+    await waitFor(() =>
+      expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual(['ai-output']),
+    )
+    await screen.findByTestId('file-tree-search-result-item')
+    invoke.mockClear()
+    setSearchResponse({
+      Resources: [
+        {
+          Path: 'second/report.md',
+          ResourceName: 'report.md',
+          Extra: [
+            {
+              Key: 'search_result',
+              Value: JSON.stringify({
+                match_count: 1,
+                results: [
+                  { line: 1, text: 'Report from second session', matches: [{ start_column: 1, end_column: 7 }] },
+                ],
+              }),
+            },
+          ],
+        },
+      ],
+    })
+    act(() => pages.setState({ currentPageTabRouteKey: 'ai-agent-second' }))
+    await waitFor(() =>
+      expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual([
+        'second/report.md',
+      ]),
+    )
+    await screen.findByText('from second session', { exact: false })
+    expect(screen.queryByText('demo.txt')).not.toBeInTheDocument()
+  })
+
+  it('基础 AI 页签的子页切换更新当前打开文件的搜索路径', async () => {
+    openedPaths.splice(0)
+    previewOpenFilesStore.setPreviewOpenFiles('ai-agent-first', [{ path: 'first/open.md', name: 'open.md' }])
+    previewOpenFilesStore.setPreviewOpenFiles('ai-agent-second', [{ path: 'second/open.md', name: 'open.md' }])
+    render(<FileTreeSearchView />)
+    selectScope('FileTreeSearch.currentOpen')
+    searchByEnter('Report')
+    await waitFor(() =>
+      expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual(['first/open.md']),
+    )
+    invoke.mockClear()
+    act(() => pages.setState({ selectedPageId: 'ai-agent-second' }))
+    await waitFor(() =>
+      expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual([
+        'second/open.md',
+      ]),
+    )
+  })
+  it('非 AI 页点击搜索结果先选择固定 AI 欢迎页', async () => {
+    pages.setState({ currentPageTabRouteKey: 'plugin-store' })
+    render(<FileTreeSearchView />)
+    searchByEnter('hello')
+    const item = await screen.findByTestId('file-tree-search-result-item')
+    fireEvent.click(item.querySelector('[data-testid="file-tree-search-result-line"]')!)
+    expect(emit).toHaveBeenCalledWith('switchMenuItem', JSON.stringify({ route: 'ai-agent' }))
+    expect(emit.mock.calls.some(([event]) => event === 'switchAIActTab')).toBe(false)
+  })
+  it('跨页打开搜索命中后，欢迎页的自动重搜保留高亮，再次提交搜索才清除', async () => {
+    pages.setState({ currentPageTabRouteKey: 'plugin-store' })
+    render(<FileTreeSearchView active />)
+    selectScope('FileTreeSystem.myOpenedFiles')
+    searchByEnter('hello')
+    const item = await screen.findByTestId('file-tree-search-result-item')
+    emit.mockClear()
+    fireEvent.click(within(item).getAllByTestId('file-tree-search-result-line')[0])
+    expect(emit).toHaveBeenCalledWith('switchMenuItem', JSON.stringify({ route: 'ai-agent' }))
+
+    setHoldSearch(true)
+    act(() => pages.setState({ currentPageTabRouteKey: 'ai-agent', selectedPageId: 'ai-agent' }))
+    await waitFor(() => expect(pendingSearches).toHaveLength(1))
+    const open = vi.fn()
+    const unregister = registerWelcomeFilePreview(open)
+    try {
+      expect(JSON.parse(open.mock.calls[0][0])).toMatchObject({
+        value: 'ai-output/demo.txt',
+        highlights: expect.arrayContaining([expect.objectContaining({ startLineNumber: 3 })]),
+      })
+      await act(async () => pendingSearches[0]({ Resources: [] }))
+      expect(screen.getByTestId('file-tree-search-view-result-total')).toHaveTextContent('0')
+      expect(emit).not.toHaveBeenCalledWith('clearAIFilePreviewSearchHighlights')
+
+      setHoldSearch(false)
+      searchByEnter('hello')
+      await screen.findByTestId('file-tree-search-result-item')
+      expect(emit).toHaveBeenCalledWith('clearAIFilePreviewSearchHighlights')
+    } finally {
+      unregister()
+    }
+  })
   it('展示组合搜索，左侧可选关键字 / 正则', () => {
     render(<FileTreeSearchView />)
     expect(screen.getByTestId('file-tree-search-view')).toBeInTheDocument()
@@ -397,7 +593,9 @@ describe('FileTreeSearchView', () => {
     await waitFor(() => expect(screen.getAllByTestId('file-tree-search-result-item')).toHaveLength(1))
 
     const callsAfterFirst = getRequestYakURLParams(invoke.mock.calls).length
+    emit.mockClear()
     selectScope('FileTreeSystem.aiArtifacts')
+    expect(emit).toHaveBeenCalledWith('clearAIFilePreviewSearchHighlights')
     expect(screen.getByTestId('file-tree-search-scope')).toHaveAttribute('title', 'FileTreeSystem.aiArtifacts')
 
     await waitFor(() => {
@@ -407,10 +605,43 @@ describe('FileTreeSearchView', () => {
     })
   })
 
+  it('AI 文件夹和当前打开列出相同文件时，切换范围只重搜打开的文件', async () => {
+    const root = '/aispace/session-1'
+    const files = ['a.md', 'b.md'].map((name) => ({ name, path: `${root}/${name}` }))
+    aiPaths.splice(0, aiPaths.length, ...files.map(({ path }) => ({ path, isFolder: false })))
+    previewOpenFilesStore.setPreviewOpenFiles('ai-agent-first', files)
+    setSearchResponse({
+      Resources: [
+        {
+          ResourceName: 'closed.md',
+          Path: `${root}/closed.md`,
+          Extra: [{ Key: 'search_result', Value: JSON.stringify({ match_count: 1, results: [] }) }],
+        },
+      ],
+    })
+    render(<FileTreeSearchView />)
+    selectScope('FileTreeSystem.aiArtifacts')
+    searchByEnter('hello')
+    expect(await screen.findByText('closed.md')).toBeInTheDocument()
+    expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual([root])
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'draft' } })
+    setSearchResponse({ Resources: [] })
+    selectScope('FileTreeSearch.currentOpen')
+    await waitFor(() => expect(screen.getByTestId('file-tree-search-view-result-total')).toHaveTextContent(/^0$/))
+    expect(screen.queryByText('closed.md')).not.toBeInTheDocument()
+    const requests = getRequestYakURLParams(invoke.mock.calls).slice(1)
+    expect(requests.map((request) => request?.Url?.Path)).toEqual(files.map(({ path }) => path))
+    for (const request of requests) {
+      expect(request?.Url?.Query).toContainEqual({ Key: 'keyword', Value: 'hello' })
+    }
+  })
+
   it('正则模式下请求携带 regex=true', async () => {
     render(<FileTreeSearchView />)
 
     fireEvent.change(screen.getByTestId('file-tree-search-type'), { target: { value: 'regexp' } })
+    expect(emit).toHaveBeenCalledWith('clearAIFilePreviewSearchHighlights')
     searchByEnter('foo.*bar')
 
     await waitFor(() => {

@@ -23,6 +23,8 @@ import { YakitModalConfirm } from '@/components/yakitUI/YakitModal/YakitModalCon
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import emiter from '@/utils/eventBus/eventBus'
+import { usePageInfo } from '@/store/pageInfo'
+import { selectCanSendToAIChat } from '../utils/selectCanSendToAIChat'
 import { failed, success } from '@/utils/notification'
 import {
   approveBrowserExtensionPairing,
@@ -236,6 +238,7 @@ export interface BrowserInstanceCardProps {
 export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({ instance, removal, variant }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const isMaterial = variant === 'material'
+  const canSendToChat = usePageInfo(selectCanSendToAIChat)
   const [focusing, setFocusing] = useState(false)
   const thumbnailKey = thumbnailCacheKey(instance)
   const thumbnailRequestId = useRef(0)
@@ -377,12 +380,14 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({ instan
             )}
             {!isMaterial && !removal && (
               <>
-                <YakitButton
-                  type="text2"
-                  icon={<PaperAirplaneOutlined color="currentColor" />}
-                  aria-label={t('BrowserInstances.reference')}
-                  onClick={() => insertBrowserInstanceMention(instance)}
-                />
+                {canSendToChat && (
+                  <YakitButton
+                    type="text2"
+                    icon={<PaperAirplaneOutlined color="currentColor" />}
+                    aria-label={t('BrowserInstances.reference')}
+                    onClick={() => insertBrowserInstanceMention(instance)}
+                  />
+                )}
                 <YakitButton
                   type="text2"
                   icon={<PositionOutlined color="currentColor" />}

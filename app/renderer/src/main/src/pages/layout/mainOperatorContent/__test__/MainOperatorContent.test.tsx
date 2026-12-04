@@ -124,7 +124,10 @@ const setupTabActions = () => {
     useMemoizedFn: (fn: unknown) => fn,
     usePageInfo: { getState: () => store },
     YakitRoute: { AI_Agent: 'ai', HTTPFuzzer: 'wf' },
-    getDefaultFixedTabs: () => ['ai', 'knowledge'],
+    isFixedTab: execute(`return ${declaration('isFixedTab')!.initializer!.getText(source)}`, {
+      fixedRoutes: ['ai', 'knowledge'],
+      YakitRoute: { AI_Agent: 'ai' },
+    }),
     isRouteKeyScopedTab: (route: string) => route === 'ai',
     softMode: 'classic',
     setPageCache: vi.fn(),
@@ -155,11 +158,59 @@ const setupTabActions = () => {
 }
 
 describe('MainOperatorContent first-level tab layout', () => {
-  it.each([0, 3, 40])('keeps the plus outside the scrolling list with %i tabs', (count) => {
+  it.each([true, false])('TabContent 按 Memfit 版本选择一级页签组件：%s', (memfit) => {
+    const initializer = declaration('TabContent')!.initializer as ts.CallExpression
+    const component = initializer.arguments[0] as ts.ArrowFunction
+    const markup = (component.body as ts.Block).statements.find(ts.isReturnStatement)!.expression!
+    const normal = () => null
+    const specialized = () => null
+    const tabList = vi.fn((_props: Record<string, unknown>) => null)
+    const pageCache = [{ routeKey: 'page' }]
+    const onRemove = vi.fn()
+    const element = execute(`return ${markup.getText(source)}`, {
+      React,
+      styles: {},
+      classNames,
+      ReactResizeDetector: () => null,
+      onUpdateMenuBodyHeight: vi.fn(),
+      TabList: tabList,
+      TabChildren: () => null,
+      isMemfit: () => memfit,
+      MemfitTabItem: specialized,
+      TabItem: normal,
+      softMode: 'classic',
+      pageCache,
+      setPageCache: vi.fn(),
+      currentTabKey: 'page',
+      setCurrentTabKey: vi.fn(),
+      onRemove,
+      onDragEnd: vi.fn(),
+      openMultipleMenuPage: vi.fn(),
+      onSetPageCache: vi.fn(),
+      onRestoreHistory: vi.fn(),
+      onSaveHistory: vi.fn(),
+    })
+    renderToStaticMarkup(element)
+    expect(tabList.mock.calls[0][0]).toMatchObject({
+      ItemComponent: memfit ? specialized : normal,
+      pageCache,
+      onRemove,
+    })
+  })
+
+  it.each([
+    [0, false],
+    [3, false],
+    [40, false],
+    [40, true],
+  ] as const)('keeps the plus outside the scrolling list with %i tabs (Memfit: %s)', (count, memfit) => {
     const initializer = declaration('TabList')!.initializer as ts.CallExpression
     const component = initializer.arguments[0] as ts.ArrowFunction
     const markup = (component.body as ts.Block).statements.find(ts.isReturnStatement)!.expression!
-    const pageCache = Array.from({ length: count }, (_, index) => ({ routeKey: `tab-${index}` }))
+    const pageCache = Array.from({ length: count }, (_, index) => ({
+      route: index < 2 ? YakitRoute.AI_Agent : index === 2 ? YakitRoute.AI_REPOSITORY : YakitRoute.DB_HTTPHistory,
+      routeKey: index === 0 ? YakitRoute.AI_Agent : `tab-${index}`,
+    }))
     const droppable = vi.fn(({ children }) =>
       children({
         droppableProps: { 'data-droppable-id': 'droppable1' },
@@ -173,13 +224,14 @@ describe('MainOperatorContent first-level tab layout', () => {
       classNames,
       pageCache,
       softMode: 'classic',
-      currentTabKey: 'tab-0',
+      currentTabKey: YakitRoute.AI_Agent,
       onDragEnd: vi.fn(),
       onRemove: vi.fn(),
       setCurrentTabKey: vi.fn(),
       onRightClickOperation: vi.fn(),
       t: (key: string) => key,
       isCommunityEdition: () => true,
+      isMemfit: () => memfit,
       MENU_VISIBILITY_GUIDE_TAB_ADD_TARGET: 'menu-visibility-guide-tab-add',
       isMenuVisible: false,
       routeMenuOpen: false,
@@ -188,7 +240,21 @@ describe('MainOperatorContent first-level tab layout', () => {
       FirstTabRouteMenu: () => null,
       DragDropContext: ({ children }: { children: ReactNode }) => children,
       Droppable: droppable,
-      TabItem: ({ item }: { item: { routeKey: string } }) => <span data-tab={item.routeKey} />,
+      ItemComponent: ({
+        item,
+        className,
+        isFixed,
+      }: {
+        item: { routeKey: string }
+        className: string
+        isFixed: boolean
+      }) => <span data-tab={item.routeKey} className={className} data-fixed={isFixed} />,
+      isFixedTab: execute(`return ${declaration('isFixedTab')!.initializer!.getText(source)}`, {
+        fixedRoutes: [YakitRoute.AI_Agent, YakitRoute.AI_REPOSITORY],
+        YakitRoute,
+      }),
+      getTabSizeClass: execute(`return ${declaration('getTabSizeClass')!.initializer!.getText(source)}`, {}),
+      YakitRoute,
       PlusSmOutlined: ({ size }: { size: number }) => <svg width={size} height={size} />,
       YakitButton: ({
         children,
@@ -213,11 +279,22 @@ describe('MainOperatorContent first-level tab layout', () => {
     expect(plus.parentElement).toHaveClass('tab-menu-first-bar')
     expect(list.contains(plus)).toBe(false)
     expect(plus.querySelector('button')).toHaveAttribute('aria-label', 'YakitButton.add')
-    expect(plus.querySelector('svg')).toHaveAttribute('width', '12')
-    expect(plus.querySelector('svg')).toHaveAttribute('height', '12')
+    expect(plus.querySelector('svg')).toHaveAttribute('width', memfit ? '16' : '12')
+    expect(plus.querySelector('svg')).toHaveAttribute('height', memfit ? '16' : '12')
     expect(Array.from(list.querySelectorAll('[data-tab]'), (tab) => tab.getAttribute('data-tab'))).toEqual(
       pageCache.map((tab) => tab.routeKey),
     )
+    if (count) {
+      const tabs = list.querySelectorAll('[data-tab]')
+      expect(tabs[0]).toHaveClass('tab-size-active')
+      expect(tabs[0]).not.toHaveClass('tab-size-fixed')
+      expect(tabs[0]).toHaveAttribute('data-fixed', 'true')
+      expect(tabs[1]).toHaveClass('tab-size')
+      expect(tabs[1]).not.toHaveClass('tab-size-fixed', 'tab-size-active')
+      expect(tabs[1]).toHaveAttribute('data-fixed', 'false')
+      expect(tabs[2]).toHaveClass('tab-size-fixed')
+      expect(tabs[2]).not.toHaveClass('tab-size-active')
+    }
     expect(list.lastElementChild).toHaveAttribute('data-placeholder', 'true')
     expect(droppable.mock.calls[0][0]).toMatchObject({ droppableId: 'droppable1', direction: 'horizontal' })
   })
@@ -270,6 +347,7 @@ describe('MainOperatorContent route picker', () => {
     getPublicRouteMenu.mockReset().mockReturnValue([{ page: undefined, label: 'AI', children: [agent, tools] }])
     const Component = execute(`return ${declaration('TabList')!.initializer!.getText(source)}`, {
       React,
+      getDefaultFixedTabs: () => [],
       useState: React.useState,
       useI18nNamespaces: () => ({ t: routeMenuI18n.t }),
       useMenuHeight: (select: (state: { isMenuVisible: boolean }) => unknown) =>
@@ -278,6 +356,7 @@ describe('MainOperatorContent route picker', () => {
       shallow: () => true,
       useMemoizedFn: (fn: unknown) => fn,
       isCommunityEdition: () => community,
+      isMemfit: () => false,
       MENU_VISIBILITY_GUIDE_TAB_ADD_TARGET: 'menu-visibility-guide-tab-add',
       styles: new Proxy({}, { get: (_, key) => key }),
       classNames,
@@ -291,6 +370,7 @@ describe('MainOperatorContent route picker', () => {
       PlusSmOutlined: () => <svg />,
     })
     const props = {
+      ItemComponent: () => null,
       softMode,
       pageCache: [],
       setPageCache: vi.fn(),
@@ -723,6 +803,47 @@ describe('MainOperatorContent route picker', () => {
     const app = setupPicker(true, false, 'securityExpert')
     await app.open()
     expect(app.getPublicRouteMenu).toHaveBeenCalledWith('classic')
+  })
+})
+
+describe('MainOperatorContent 删除历史会话后的页签', () => {
+  const setupDelete = (active: string, hasFixed = true) => {
+    const { tabs, fixed, first, second, settings, bindings, store } = setupTabActions()
+    const pages = hasFixed ? tabs : tabs.filter((page) => page !== fixed)
+    const pageStore = {
+      ...store,
+      getCurrentSelectPageId: () => first.routeKey,
+      setCurrentSelectPageId: vi.fn(),
+    }
+    const close = execute(`return ${declaration('onCloseDeletedAISessionTabs')!.initializer!.getText(source)}`, {
+      ...bindings,
+      getPageCache: () => pages,
+      usePageInfo: { getState: () => pageStore },
+      setCurrentTabKey: (select: (key: string) => string) => {
+        active = select(active)
+      },
+    })
+    close([first.routeKey, second.routeKey, fixed.routeKey, settings.routeKey, first.routeKey])
+    return { active, pages, fixed, first, second, bindings, pageStore }
+  }
+
+  it('批量关闭指定会话并选中原固定欢迎页，保留其他路由和固定页内容', () => {
+    const { active, pages, fixed, first, second, bindings, pageStore } = setupDelete('ai-second')
+    expect(active).toBe(fixed.routeKey)
+    expect(bindings.setPageCache).toHaveBeenCalledExactlyOnceWith(pages.filter((p) => p !== first && p !== second))
+    expect(pageStore.removePagesDataCacheById.mock.calls).toEqual([
+      ['ai', first.routeKey],
+      ['ai', second.routeKey],
+    ])
+    expect(pageStore.setCurrentSelectPageId).toHaveBeenCalledWith('ai', fixed.routeKey)
+  })
+
+  it('后台删除时保留删除完成时正在浏览的页签', () => {
+    expect(setupDelete('settings').active).toBe('settings')
+  })
+
+  it('没有固定欢迎页时回到最近的前一个存活页签', () => {
+    expect(setupDelete('ai-second', false).active).toBe('wf')
   })
 })
 
@@ -1332,10 +1453,11 @@ describe('MainOperatorContent initial cache loading', () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 100))
       projectCaches.set(project, value)
     })
-    const app = setup({ memfit: false })
+    const app = setup()
     Object.assign(app.bindings, {
       saveAIAgentCache: execute(`return ${saver.initializer!.getText(cacheSource)}`, {
         debounce,
+        isMemfit: app.bindings.isMemfit,
         serializeAIAgentTabCache,
         setRemoteProjectValue: write,
         RemoteAIAgentGV: app.bindings.RemoteAIAgentGV,
@@ -1419,20 +1541,23 @@ describe('MainOperatorContent initial cache loading', () => {
     expect.soft(JSON.parse(projectCaches.get('original')!)).toEqual({ version: 1, pageList: [updated] })
     expect.soft(projectCaches.get('target')).toBe(targetCache)
 
-    const restored = setup({ memfit: false })
+    const restored = setup()
     restored.bindings.getRemoteProjectValue.mockImplementation(async () => projectCaches.get('original')!)
     restored.mount()
     restored.wf.resolve('[]')
     await settle()
     expect
       .soft(restored.bindings.setPagesData)
-      .toHaveBeenCalledExactlyOnceWith('ai', expect.objectContaining({ pageList: [updated] }))
+      .toHaveBeenCalledExactlyOnceWith(
+        'ai',
+        expect.objectContaining({ pageList: [expect.objectContaining({ pageId: 'ai' }), updated] }),
+      )
     expect(write).toHaveBeenCalledTimes(2)
     restored.dispose()
   })
 
   it.each([false, true])('restores limits in KB (versioned cache=%s)', async (versioned) => {
-    const app = setup({ memfit: false })
+    const app = setup()
     const page = {
       pageId: 'cached-ai',
       sortFieId: 1,
@@ -1455,7 +1580,7 @@ describe('MainOperatorContent initial cache loading', () => {
     app.wf.resolve('[]')
     await settle()
 
-    const restored = app.bindings.setPagesData.mock.calls[0][1].pageList[0]
+    const restored = app.bindings.setPagesData.mock.calls[0][1].pageList[1]
     expect(restored.pageParamsInfo.aiAgentPageInfo.session).toEqual({
       SessionID: 'cached-session',
       StartParams: { AICallTokenLimit: 40, EnablePlan: true },
@@ -1573,39 +1698,36 @@ describe('MainOperatorContent initial cache loading', () => {
     app.dispose()
   })
 
-  it.each([true, false])(
-    'preserves the saved cache after read failure while allowing local title sync (Memfit=%s)',
-    async (memfit) => {
-      const app = setup({ memfit })
-      app.bindings.setPagesData.mockImplementation((route, page) => {
-        app.bindings.usePageInfo.getState().pages.set(route, page)
-        const sync = app.bindings.usePageInfo.subscribe.mock.calls[0][1] as (page: unknown) => void
-        sync(page)
-      })
-      app.mount()
-      app.ai.reject(new Error('read failed'))
-      app.wf.resolve('[]')
-      await settle()
-      expect(app.bindings.setPagesData).not.toHaveBeenCalled()
-      expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
-      expect(app.bindings.showYakitModal).toHaveBeenCalledOnce()
-      expect(app.locked()).toBe(false)
-
+  it('preserves the saved cache after read failure while allowing local title sync', async () => {
+    const app = setup()
+    app.bindings.setPagesData.mockImplementation((route, page) => {
+      app.bindings.usePageInfo.getState().pages.set(route, page)
       const sync = app.bindings.usePageInfo.subscribe.mock.calls[0][1] as (page: unknown) => void
-      const local = { pageId: 'local', pageName: 'New title', sortFieId: 1, pageParamsInfo: {} }
-      sync({ pageList: [local] })
-      expect(app.bindings.mergeAIAgentPageTabs).toHaveBeenLastCalledWith(expect.any(Array), { pageList: [local] })
-      expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
-      await vi.advanceTimersByTimeAsync(6000)
-      expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledOnce()
-      app.dispose()
-    },
-  )
+      sync(page)
+    })
+    app.mount()
+    app.ai.reject(new Error('read failed'))
+    app.wf.resolve('[]')
+    await settle()
+    expect(app.bindings.setPagesData).not.toHaveBeenCalled()
+    expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
+    expect(app.bindings.showYakitModal).toHaveBeenCalledOnce()
+    expect(app.locked()).toBe(false)
+
+    const sync = app.bindings.usePageInfo.subscribe.mock.calls[0][1] as (page: unknown) => void
+    const local = { pageId: 'local', pageName: 'New title', sortFieId: 1, pageParamsInfo: {} }
+    sync({ pageList: [local] })
+    expect(app.bindings.mergeAIAgentPageTabs).toHaveBeenLastCalledWith(expect.any(Array), { pageList: [local] })
+    expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledOnce()
+    app.dispose()
+  })
 
   it.each(['{', '{}', '{"version":2,"pageList":[]}'])(
     'aborts restoration and opens recovery for invalid cache data: %s',
     async (raw) => {
-      const app = setup({ memfit: false })
+      const app = setup()
       app.mount()
       app.ai.resolve(raw)
       app.wf.resolve('[]')
@@ -1621,7 +1743,7 @@ describe('MainOperatorContent initial cache loading', () => {
   )
 
   it('skips AI recovery and saves subsequent local tab changes', async () => {
-    const app = setup({ memfit: false })
+    const app = setup()
     app.mount()
     app.ai.reject(new Error('read failed'))
     await settle()
@@ -1646,7 +1768,7 @@ describe('MainOperatorContent initial cache loading', () => {
   })
 
   it('retries AI recovery without losing local tabs or unlocking while WF is pending', async () => {
-    const app = setup({ memfit: false })
+    const app = setup()
     app.bindings.setPagesData.mockImplementation((route, page) => {
       app.bindings.usePageInfo.getState().pages.set(route, page)
       const sync = app.bindings.usePageInfo.subscribe.mock.calls[0][1] as (page: unknown) => void
@@ -1664,7 +1786,9 @@ describe('MainOperatorContent initial cache loading', () => {
     const retry = modal.onOk()
     await settle()
     expect(app.locked()).toBe(true)
-    expect(app.bindings.saveAIAgentCache).toHaveBeenCalledWith(expect.objectContaining({ pageList: [cached, local] }))
+    expect(app.bindings.saveAIAgentCache).toHaveBeenCalledWith(
+      expect.objectContaining({ pageList: [expect.objectContaining({ pageId: 'ai' }), cached, local] }),
+    )
     app.wf.resolve('[]')
     await retry
     expect(app.locked()).toBe(false)
@@ -1690,7 +1814,7 @@ describe('MainOperatorContent initial cache loading', () => {
   })
 
   it('preserves live title updates received while an AI retry is pending', async () => {
-    const app = setup({ memfit: false })
+    const app = setup()
     const pending = deferred()
     app.mount()
     app.ai.reject(new Error('read failed'))
@@ -1704,7 +1828,10 @@ describe('MainOperatorContent initial cache loading', () => {
     app.bindings.usePageInfo.getState().pages.set('ai', { pageList: [updated] })
     pending.resolve('[]')
     await retry
-    expect(app.bindings.setPagesData).toHaveBeenCalledWith('ai', expect.objectContaining({ pageList: [updated] }))
+    expect(app.bindings.setPagesData).toHaveBeenCalledWith(
+      'ai',
+      expect.objectContaining({ pageList: [expect.objectContaining({ pageId: 'ai' }), updated] }),
+    )
     app.dispose()
   })
 
@@ -1935,19 +2062,19 @@ describe('MainOperatorContent initial cache loading', () => {
     app.dispose()
   })
 
-  it('reloads previously loaded AI cache after enterprise cleanup without saving the empty state', async () => {
-    const app = setup({ enterprise: true, memfit: false })
-    const cached = { pageId: 'restored-ai', sortFieId: 0, pageParamsInfo: {} }
-    app.bindings.aiCacheLoaded.current = true
-    app.bindings.usePageInfo.getState().pages.set('ai', { pageList: [cached] })
+  it.each([false, true])('syncs AI tabs only in memory outside Memfit (enterprise=%s)', async (enterprise) => {
+    const app = setup({ enterprise, memfit: false })
     app.mount()
-    expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledExactlyOnceWith('ai-tabs')
-    expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
-    app.ai.resolve(JSON.stringify([cached]))
     app.wf.resolve('[]')
     await settle()
-    expect(app.bindings.setPagesData).toHaveBeenCalledWith('ai', expect.objectContaining({ pageList: [cached] }))
-    expect(app.bindings.yakitNotify).not.toHaveBeenCalled()
+
+    const sync = app.bindings.usePageInfo.subscribe.mock.calls[0][1] as (page: unknown) => void
+    const page = { pageList: [{ pageId: 'local', pageName: 'Local conversation' }] }
+    sync(page)
+    expect(app.bindings.mergeAIAgentPageTabs).toHaveBeenLastCalledWith(expect.any(Array), page)
+    expect(app.bindings.getRemoteProjectValue).not.toHaveBeenCalled()
+    expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
+    expect(app.bindings.setPagesData).not.toHaveBeenCalled()
     expect(app.locked()).toBe(false)
     app.dispose()
   })

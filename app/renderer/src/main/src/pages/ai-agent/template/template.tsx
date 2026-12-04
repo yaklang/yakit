@@ -608,6 +608,10 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
                   <AIModelSelect
                     isOpen={isOpen}
                     {...item.props}
+                    onOpenModelSettings={() => {
+                      setFooterMoreOpen(false)
+                      item.props?.onOpenModelSettings?.()
+                    }}
                     className={classNames(styles['model-self-adaptive'], item.props?.className)}
                   />
                 )}

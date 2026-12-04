@@ -2,6 +2,7 @@ import type React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import emiter from '@/utils/eventBus/eventBus'
+import browserProcess from 'process'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { AIModelSelect } from '../AIModelSelect'
 import { EnterpriseAIModelSelect } from '../enterpriseAIModelSelect/EnterpriseAIModelSelect'
@@ -85,10 +86,16 @@ const createModel = (ModelName: string, Type: string, builtin = false): AIModelC
 })
 let config: AIGlobalConfig
 let latestConfig: AIGlobalConfig
+const originalEdition = browserProcess.env.YAKIT_EDITION
+const setEdition = (edition: string) => {
+  vi.stubEnv('YAKIT_EDITION', edition)
+  // 渲染端使用 Vite 注入的 process polyfill，需同步它的环境值。
+  browserProcess.env.YAKIT_EDITION = edition
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.stubEnv('YAKIT_EDITION', 'yakit')
+  setEdition('yakit')
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -136,6 +143,8 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
+  if (originalEdition === undefined) delete browserProcess.env.YAKIT_EDITION
+  else browserProcess.env.YAKIT_EDITION = originalEdition
   vi.restoreAllMocks()
 })
 
@@ -164,6 +173,29 @@ const expectModelRequest = (Type: string) =>
   })
 
 describe('AIModelSelect', () => {
+  it.each([
+    ['社区版', AIModelSelect, false],
+    ['社区版', AIModelSelect, true],
+    ['企业版', EnterpriseAIModelSelect, false],
+    ['企业版', EnterpriseAIModelSelect, true],
+  ] as const)('%s 点击管理模型关闭下拉并打开设置（用例 %#）', async (_edition, ModelSelect, withCallback) => {
+    const emit = vi.spyOn(emiter, 'emit')
+    const onOpenModelSettings = withCallback ? vi.fn() : undefined
+    render(<ModelSelect onOpenModelSettings={onOpenModelSettings} />)
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '打开选择' })))
+    const dropdown = screen.getByRole('region', { name: '模型列表' })
+
+    fireEvent.click(within(dropdown).getByRole('button', { name: 'AIModelSelect.manageModels' }))
+
+    expect(screen.queryByRole('region', { name: '模型列表' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '打开选择' })).toBeVisible()
+    expect(emit).toHaveBeenCalledWith(
+      'openPage',
+      JSON.stringify({ route: YakitRoute.Settings, params: { anchor: 'ai-model' } }),
+    )
+    if (onOpenModelSettings) expect(onOpenModelSettings).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ['社区版', AIModelSelect],
     ['企业版', EnterpriseAIModelSelect],
@@ -198,7 +230,7 @@ describe('AIModelSelect', () => {
   })
 
   it.each(['memfit', 'yakitEE'])('%s 的脚本模型使用已配置名称，不触发模型发现', async (edition) => {
-    vi.stubEnv('YAKIT_EDITION', edition)
+    setEdition(edition)
     config = {
       ...config,
       IntelligentModels: [createModel('script-model', 'yak-script')],
@@ -216,7 +248,7 @@ describe('AIModelSelect', () => {
   })
 
   it('脚本 Provider 更新后关闭旧编辑浮层，再次打开仍使用配置名称', async () => {
-    vi.stubEnv('YAKIT_EDITION', 'yakitEE')
+    setEdition('yakitEE')
     config = { ...config, IntelligentModels: [createModel('script-model', 'yak-script')] }
     useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
     const dropdown = await openModels()
@@ -244,7 +276,7 @@ describe('AIModelSelect', () => {
   })
 
   it.each(['yakitEE', 'yakitSE', 'irifyEE'])('%s 使用企业旧版模型列表并保存首选顺序', async (edition) => {
-    vi.stubEnv('YAKIT_EDITION', edition)
+    setEdition(edition)
     const dropdown = await openModels()
     expect(within(dropdown).queryByRole('button', { name: 'AIModelSelect.resetModel' })).not.toBeInTheDocument()
     expect(within(dropdown).getAllByRole('button', { name: 'YakitButton.edit' })).toHaveLength(2)
@@ -261,7 +293,7 @@ describe('AIModelSelect', () => {
   })
 
   it.each(['yakit', 'irify', 'memfit', 'breachtrace'])('%s 保持当前单层名称选择和重置入口', async (edition) => {
-    vi.stubEnv('YAKIT_EDITION', edition)
+    setEdition(edition)
     const dropdown = await openModels()
     expect(within(dropdown).getByRole('button', { name: 'AIModelSelect.resetModel' })).toBeVisible()
     expect(within(dropdown).queryByRole('button', { name: 'YakitButton.edit' })).not.toBeInTheDocument()
@@ -376,8 +408,7 @@ describe('AIModelSelect', () => {
     expect(mocks.latest).not.toHaveBeenCalled()
   })
 
-  it('管理模型打开配置页，刷新同时更新模型名称和当前模型的思考档位', async () => {
-    const emit = vi.spyOn(emiter, 'emit')
+  it('刷新同时更新模型名称和当前模型的思考档位', async () => {
     const currentModel = {
       ...config.IntelligentModels[0],
       Provider: { ...config.IntelligentModels[0].Provider, ReasoningEffort: 'max' },
@@ -387,11 +418,6 @@ describe('AIModelSelect', () => {
     useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
     const dropdown = await openModels()
     expect(within(dropdown).getByText('AIModelSelect.modelTitle')).toBeVisible()
-    fireEvent.click(within(dropdown).getByRole('button', { name: 'AIModelSelect.manageModels' }))
-    expect(emit).toHaveBeenCalledWith(
-      'openPage',
-      JSON.stringify({ route: YakitRoute.Settings, params: { anchor: 'ai-model' } }),
-    )
     mocks.names.mockResolvedValueOnce({ ModelName: ['refreshed-model'] })
     mocks.probe.mockResolvedValueOnce({
       XhighSupported: true,

@@ -6,7 +6,7 @@ import {
   FolderOutlined,
   SearchOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FC, MouseEvent } from 'react'
 import styles from './FileTreeSystemItem.module.scss'
 import { onOpenLocalFileByPath } from '@/pages/notepadManage/notepadManage/utils'
@@ -32,6 +32,8 @@ import {
 import type { FileMonitorProps } from '@/utils/duplex/duplex'
 import { yakitNotify } from '@/utils/notification'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { selectCanSendToAIChat } from '@/pages/ai-agent/utils/selectCanSendToAIChat'
+import { usePageInfo } from '@/store/pageInfo'
 
 // 检测原始路径分隔符
 const detectPathSep = (p: string) => {
@@ -81,7 +83,7 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
   addedFilePaths,
   onRemoveAddedFile,
 }) => {
-  const { t, i18nRefresh } = useI18nNamespaces(['aiAgent', 'yakitUi'])
+  const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const inputRef = useRef<InputRef>(null)
   const editingRequested = !!(data.isCreate || data.isRename)
   const [editTarget, setEditTarget] = useState({ isCreate: data.isCreate, isRename: data.isRename, name: data.name })
@@ -245,20 +247,23 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
   const FolderIcon = expanded ? FolderOpenOutlined : FolderOutlined
 
   // 菜单数据
-  const menuData = useMemo(() => {
+  const getMenuData = () => {
+    const canSendToChat = selectCanSendToAIChat(usePageInfo.getState())
+    const showRootActions = data.depth === 1 && isOpen
     const menu = [
       {
         key: 'refreshFolder',
         label: t('YakitButton.refresh'),
-        isHide: !(data.depth === 1 && isOpen),
+        isHide: !showRootActions,
       },
       {
         key: 'sendToChat',
         label: t('FileTreeSystemItem.sendToChat'),
-        isHide: false,
+        isHide: !canSendToChat,
       },
       {
         type: 'divider',
+        isHide: !showRootActions && !canSendToChat,
       },
       {
         key: 'path',
@@ -273,12 +278,12 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
       {
         key: 'closeFolder',
         label: <span style={{ color: 'var(--Colors-Use-Error-Primary)' }}>{t('YakitButton.remove')}</span>,
-        isHide: !(data.depth === 1 && isOpen),
+        isHide: !showRootActions,
       },
     ]
 
     return menu.filter((item) => !item.isHide) as YakitMenuItemType[]
-  }, [data.depth, isOpen, i18nRefresh, t])
+  }
 
   // 菜单点击事件
   const handleDropdown = (key: string) => {
@@ -327,7 +332,7 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
     e.stopPropagation()
     showByRightContext({
       width: 180,
-      data: treeMenuData?.(data) || menuData,
+      data: treeMenuData?.(data) || getMenuData(),
       onClick: ({ key }) => {
         handleDropdown(key)
       },

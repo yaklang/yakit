@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { ModalProps } from 'antd'
 
 export interface AIModelSelectProps {
+  onOpenModelSettings?: () => void
   isOpen?: boolean
   iconOnly?: boolean
   className?: string

@@ -1,6 +1,7 @@
 import './setupElectron'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ChatMultiSessionController } from '../ChatMultiSessionController'
+import { SessionDeleteStatus, sessionStatusStore } from '../sessionStatus/sessionStatusStore'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { ipcRendererMock, resetIpcMocks } from './setupElectron'
 import { AIInputEventSyncTypeEnum, AITaskStatus } from '../grpcApi'
@@ -362,6 +363,50 @@ describe('ChatMultiSessionController lifecycle', async () => {
     await vi.advanceTimersByTimeAsync(5000)
     await done
     expect(ctrl.isSessionReady('s-life')).toBe(false)
+  })
+
+  it('远端删除失败时保留连接和本地数据，重试成功后才清理并通知会话页', async () => {
+    const id = 's-life'
+    const params = { sessionIds: [id] }
+    const status = () => sessionStatusStore.getState().deleteStatuses.get(id)
+    await finishRecovery(ctrl, id)
+    const { store, rawData } = ctrl.ensureSession(id)
+    const persist = (await import('../persist/aiChatPersistStore')).default
+    vi.mocked(persist.deleteSessionPersist).mockClear()
+    const closeTabs = vi.fn(async () => {
+      expect(status()).toBe(SessionDeleteStatus.Deleting)
+      expect(persist.deleteSessionPersist).toHaveBeenCalledWith(id)
+    })
+    const failed = expect(
+      ctrl.deleteSessions(
+        params,
+        async () => {
+          expect(status()).toBe(SessionDeleteStatus.Deleting)
+          throw new Error('remote delete failed')
+        },
+        closeTabs,
+      ),
+    ).rejects.toThrow('remote delete failed')
+    await vi.advanceTimersByTimeAsync(5000)
+    await failed
+    expect(status()).toBe(SessionDeleteStatus.Idle)
+    expect(ctrl.isSessionReady(id)).toBe(true)
+    expect(ctrl.ensureSession(id).store).toBe(store)
+    expect(ctrl.ensureSession(id).rawData).toBe(rawData)
+    expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('cancel-ai-re-act', streamTokenFor(id))
+    expect(persist.deleteSessionPersist).not.toHaveBeenCalledWith(id)
+    expect(closeTabs).not.toHaveBeenCalled()
+    expect(
+      ctrl.handleSendMessage({ token: id, type: 'casual', params: { IsFreeInput: true, FreeInput: '继续' } }),
+    ).toBe(true)
+
+    const retry = ctrl.deleteSessions(params, async () => {}, closeTabs)
+    await vi.advanceTimersByTimeAsync(5000)
+    await retry
+    expect(closeTabs).toHaveBeenCalledOnce()
+    expect(ctrl.isSessionReady(id)).toBe(false)
+    expect(persist.deleteSessionPersist).toHaveBeenCalledWith(id)
+    expect(status()).toBe(SessionDeleteStatus.Deleted)
   })
 
   it('A24: deleteSessions orphan path deletes IDB without cancel', async () => {

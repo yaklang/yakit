@@ -2,20 +2,12 @@ import type React from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AIAgentProps, AIAgentSetting, ActiveChatAction } from './aiAgentType'
-import { AIAgentSideList } from './AIAgentSideList'
 import AIAgentContext from './useContext/AIAgentContext'
 import type { AIAgentContextDispatcher, AIAgentContextStore } from './useContext/AIAgentContext'
-import { getRemoteValue } from '@/utils/kv'
-import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import useGetSetState from '../pluginHub/hooks/useGetSetState'
 import type { AISession } from './type/aiChat'
-import { useCreation, useDebounceFn, useInViewport, useMemoizedFn, useRequest } from 'ahooks'
-import {
-  AIAgentSettingDefault,
-  createWelcomeChat,
-  SwitchAIAgentTabEventEnum,
-  YakitAIAgentPageID,
-} from './defaultConstant'
+import { useCreation, useInViewport, useMemoizedFn, useRequest } from 'ahooks'
+import { AIAgentSettingDefault, createWelcomeChat, YakitAIAgentPageID } from './defaultConstant'
 import cloneDeep from 'lodash/cloneDeep'
 import isEqual from 'lodash/isEqual'
 import omit from 'lodash/omit'
@@ -30,7 +22,6 @@ import {
   reviewSettingKeys,
 } from './utils/aiAgentChatSettingCache'
 import { AIAgentChat } from './aiAgentChat/AIAgentChat'
-import { YakitResizeBox } from '@/components/yakitUI/YakitResizeBox/YakitResizeBox'
 import { loadRemoteHistory } from './components/aiFileSystemList/store/useHistoryFolder'
 import { initCustomFolderStore } from './components/aiFileSystemList/store/useCustomFolder'
 import type { KnowledgeBaseContentProps } from '../KnowledgeBase/TKnowledgeBase'
@@ -53,6 +44,8 @@ import { usePageInfo } from '@/store/pageInfo'
 import { YakitRouteToPageInfo } from '@/routes/newRoute'
 import { syncAIAgentPageInfo } from './utils/syncAIAgentPageInfo'
 import { isChatSession } from './utils/isChatSession'
+import { mergeAISessionUpdate } from './historyChat/mergeAISessionUpdate'
+import { JSONParseLog } from '@/utils/tool'
 import { isMemfit } from '@/utils/envfile'
 import { BrowserPairingNotify } from './browserPairingNotify/BrowserPairingNotify'
 
@@ -71,6 +64,18 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
   const pageId = props.pageId || YakitRoute.AI_Agent
   // 当前展示对话
   const [activeChat, updateActiveChat] = useState<AISession>(() => props.initialSession || createWelcomeChat())
+  useEffect(() => {
+    const onSessionData = (data: string) => {
+      const event = JSONParseLog(data, { throwOnError: false })
+      if (event?.type === 'updateSession' && event.sessionId === activeChat.SessionID && event.updates) {
+        updateActiveChat((current) => mergeAISessionUpdate(current, event.sessionId, event.updates))
+      }
+    }
+    emiter.on('sessionData', onSessionData)
+    return () => {
+      emiter.off('sessionData', onSessionData)
+    }
+  }, [activeChat.SessionID])
   // 切换草稿时读取一次，子组件领取首问后仍可识别已提交的草稿。
   const draftAtEntry = useCreation(() => {
     if (!activeChat.isDraftSession || !globalSessionEngine.sessionStores.getState().has(activeChat.SessionID)) return
@@ -119,37 +124,9 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
     }
   }, [activeChat?.SessionID, activeChat?.isDraftSession])
 
-  const [show, setShow] = useState<boolean>(false)
-  const [sideRatio, setSideRatio] = useState('360px')
-  const [pageWidth, setPageWidth] = useState(0)
-  const sideMinWidth = show ? 260 : 24
-  // 展开侧栏不会改变页面总宽度，按剩余空间放宽聊天区的最小宽度。
-  const chatMinWidth = pageWidth > 0 ? Math.max(0, Math.min(680, pageWidth - sideMinWidth - (show ? 1 : 0))) : 680
-
-  const sideHiddenModeRef = useRef<string>('false')
-
   const { initialize: initializeKnowledgeBase, knowledgeBases } = useKnowledgeBase()
   const agentRef = useRef<HTMLDivElement>(null)
   const [inViewPort = true] = useInViewport(agentRef)
-
-  // 宽度过窄时收起侧栏，避免与主区争抢空间；与大屏共用同一套 ResizeBox 拖拽布局
-  useEffect(() => {
-    const el = agentRef.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    let skipFirstClose = true
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect?.width
-      if (!width) return
-      setPageWidth(width)
-      if (skipFirstClose) {
-        skipFirstClose = false
-        return
-      }
-      if (width < 1230) setShow((prev) => (prev ? false : prev))
-    })
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
 
   const updateSessionSetting = useMemoizedFn((next: AIAgentSetting) => {
     setSetting(next)
@@ -178,6 +155,16 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
     true,
   )
   const draftSessionId = activeChat.isDraftSession ? activeChat.SessionID : undefined
+  const needsDraftSync = usePageInfo((state) => {
+    if (pageId !== YakitRoute.AI_Agent) return false
+    const node = state.queryPagesDataById(YakitRoute.AI_Agent, pageId)
+    return !!node && node.pageParamsInfo.aiAgentPageInfo?.draftSessionId !== draftSessionId
+  })
+  useLayoutEffect(() => {
+    if (!needsDraftSync) return
+    syncAIAgentPageInfo({ pageId, aiAgentPageInfo: { draftSessionId }, emitSessionData: false })
+  }, [needsDraftSync, pageId, draftSessionId])
+
   const previousDraftId = useRef<string>()
   // 取消建联后当前页可能用同一个 ID 重建草稿数据，需要重新登记归属。
   useLayoutEffect(() => {
@@ -388,42 +375,6 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
   }, [])
   // #endregion
 
-  useEffect(() => {
-    initSideHiddenMode()
-    emiter.on('switchSideHiddenMode', switchSideHiddenMode)
-    return () => {
-      emiter.off('switchSideHiddenMode', switchSideHiddenMode)
-    }
-  }, [])
-  const switchSideHiddenMode = useMemoizedFn((data) => {
-    sideHiddenModeRef.current = data
-  })
-  const initSideHiddenMode = useMemoizedFn(() => {
-    getRemoteValue(RemoteAIAgentGV.AIAgentSideShowMode)
-      .then((data) => {
-        sideHiddenModeRef.current = data === 'true' ? 'true' : 'false'
-      })
-      .catch(() => {})
-  })
-
-  const onSendSwitchAIAgentTab = useDebounceFn(
-    useMemoizedFn(() => {
-      if (!show) return
-      if (sideHiddenModeRef.current !== 'false') {
-        emiter.emit(
-          'switchAIAgentTab',
-          JSON.stringify({
-            type: SwitchAIAgentTabEventEnum.SET_TAB_SHOW,
-            params: {
-              show: false,
-            },
-          }),
-        )
-      }
-    }),
-    { wait: 200, leading: true },
-  ).run
-
   // 获取数据库 列表数据
   const { run } = useRequest(
     async (Keyword?: string) => {
@@ -460,7 +411,7 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
     () => [
       {
         element: (
-          <div className={styles['ai-agent-chat']} onClick={onSendSwitchAIAgentTab}>
+          <div className={styles['ai-agent-chat']}>
             <AIAgentChat key={activeChat.SessionID} restoreWelcomeSettings={initToCacheData} />
           </div>
         ),
@@ -474,7 +425,7 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
         ),
       },
     ],
-    [isShowAIBottomDetails, onSendSwitchAIAgentTab, activeChat.SessionID],
+    [isShowAIBottomDetails, activeChat.SessionID],
   )
 
   return (
@@ -487,38 +438,14 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
         */}
         {isMemfit() && <BrowserPairingNotify />}
         <div className={styles['ai-agent-wrapper']}>
-          <YakitResizeBox
-            freeze={show}
-            dragResize
-            isVer={false}
-            isRecalculateWH={show}
-            firstRatio={show ? sideRatio : '24px'}
-            lineSize={1}
-            firstMinSize={sideMinWidth}
-            secondRatio={show ? '70%' : '100%'}
-            secondMinSize={chatMinWidth}
-            firstNodeStyle={{ padding: 0 }}
-            secondNodeStyle={{ padding: 0 }}
-            lineDirection="right"
-            onMouseUp={(e) => {
-              if (e.firstSizeNum > 24) setSideRatio(`${e.firstSizeNum}px`)
-            }}
-            firstNode={
-              <div className={styles['ai-side-list']}>
-                <AIAgentSideList show={show} setShow={setShow} />
-              </div>
-            }
-            secondNode={
-              <div className={styles['split-wrapper']}>
-                <SplitView
-                  isVertical={true}
-                  isLastHidden={!isShowAIBottomDetails}
-                  defaultSizes={splitDefaultSizes}
-                  elements={splitElements}
-                />
-              </div>
-            }
-          />
+          <div className={styles['split-wrapper']}>
+            <SplitView
+              isVertical={true}
+              isLastHidden={!isShowAIBottomDetails}
+              defaultSizes={splitDefaultSizes}
+              elements={splitElements}
+            />
+          </div>
         </div>
         <AIBottomSideBar setShowAIBottomDetails={setShowAIBottomDetails} />
       </div>

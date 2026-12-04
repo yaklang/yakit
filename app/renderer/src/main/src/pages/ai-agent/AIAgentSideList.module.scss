@@ -5,6 +5,13 @@
   width: 100%;
   display: flex;
   z-index: 9;
+  .side-tab-button:first-child {
+    border-top: 1px solid var(--Colors-Use-Neutral-Border);
+
+    &.first-tab-selected {
+      border-top-color: transparent;
+    }
+  }
   .tab-wrap {
     width: 100%;
     height: 100%;
@@ -20,11 +27,46 @@
     flex-direction: column;
     overflow: hidden;
     border-left: 1px solid var(--Colors-Use-Neutral-Border);
+    border-top: 1px solid var(--Colors-Use-Neutral-Border);
   }
   .tab-content-hidden {
     width: 0;
     flex: 0 0 0;
     border-left: 0;
     overflow: hidden;
+  }
+}
+
+.ai-agent-side-list.floating {
+  position: relative;
+
+  // 分隔线跟随始终可见的标签栏，浮层收起后仍贯穿整栏。
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 auto;
+    border-right: 1px solid var(--yakit-colors-Neutral-40);
+    z-index: 11;
+    pointer-events: none;
+  }
+
+  .tab-wrap {
+    overflow: visible;
+  }
+
+  .tab-content {
+    position: absolute;
+    top: 0;
+    left: 24px;
+    width: min(336px, calc(100cqw - 24px));
+    background: var(--Colors-Use-Basic-Background);
+    border-left: 0;
+    border-right: 1px solid var(--Colors-Use-Neutral-Border);
+    box-shadow: 0 4px 12px var(--Colors-Use-Basic-Shadow);
+    z-index: 10;
+  }
+
+  .tab-content-hidden {
+    display: none;
   }
 }

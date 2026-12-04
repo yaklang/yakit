@@ -39,6 +39,53 @@ beforeEach(() => {
 })
 
 describe('useFileContentSearch 竞态', () => {
+  it.each(['shared-root', 'new-root'])('切换页签到 %s 时清空旧结果，按已提交的关键词只重搜一次', async (path) => {
+    const tab = { routeKey: 'ai-agent', pageId: 'page', sessionId: 'first' }
+    let finishSearch!: (items: FileSearchFileItem[]) => void
+    mockSearch.mockResolvedValueOnce([sampleItem('first.txt')]).mockReturnValueOnce(
+      new Promise<FileSearchFileItem[]>((resolve) => {
+        finishSearch = resolve
+      }),
+    )
+    const { result, rerender } = renderHook(({ currentTab, roots }) => useFileContentSearch({ roots, currentTab }), {
+      initialProps: { currentTab: tab, roots: [{ path: 'shared-root' }] },
+    })
+    await act(async () => result.current.onSearch('Report'))
+    expect(result.current.results[0]?.name).toBe('first.txt')
+
+    act(() => result.current.setKeyword('Draft'))
+    rerender({ currentTab: { ...tab, sessionId: 'second' }, roots: [{ path }] })
+    expect(result.current.results).toEqual([])
+    expect(result.current.loading).toBe(true)
+    expect(mockSearch).toHaveBeenCalledTimes(2)
+    expect(mockSearch).toHaveBeenLastCalledWith(expect.objectContaining({ path, keyword: 'Report' }))
+    await act(async () => finishSearch([sampleItem('second.txt')]))
+    expect(result.current.results[0]?.name).toBe('second.txt')
+  })
+
+  it('切换会话时旧路径仍在解析，解析完成后只向新会话发起搜索', async () => {
+    let finishOldRoots!: (roots: { path: string }[]) => void
+    const oldRoots = new Promise<{ path: string }[]>((resolve) => {
+      finishOldRoots = resolve
+    })
+    const resolveRoots = vi
+      .fn()
+      .mockReturnValueOnce(oldRoots)
+      .mockResolvedValue([{ path: 'new-root' }])
+    mockSearch.mockResolvedValue([sampleItem('new.txt')])
+    const { result, rerender } = renderHook(
+      (currentTab) => useFileContentSearch({ roots: [], resolveRoots, currentTab }),
+      { initialProps: { routeKey: 'ai-agent', pageId: 'page', sessionId: 'first' } },
+    )
+    act(() => result.current.onSearch('Report'))
+    rerender({ routeKey: 'ai-agent', pageId: 'page', sessionId: 'second' })
+    await waitFor(() => expect(result.current.results[0]?.name).toBe('new.txt'))
+    await act(async () => finishOldRoots([{ path: 'old-root' }]))
+    expect(mockSearch).toHaveBeenCalledTimes(1)
+    expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({ path: 'new-root', keyword: 'Report' }))
+    expect(result.current.results[0]?.name).toBe('new.txt')
+  })
+
   it('空搜作废进行中请求：延迟响应不得写回旧结果，且 loading 复位', async () => {
     let resolveFirst!: (value: FileSearchFileItem[]) => void
     mockSearch.mockImplementationOnce(

@@ -8,7 +8,6 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import {
   FileTreeContentSearchView,
   resolveOpenHighlights,
-  useClearFileSearchHighlights,
   type FileSearchFileItem,
   type FileSearchLine,
   type FileTreeSearchEmptyContext,
@@ -17,14 +16,13 @@ import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import type { FileNodeProps } from '@/pages/yakRunner/FileTree/FileTreeType'
 import { getFileIconByName } from '@/pages/yakRunner/FileTree/icon'
 import { TextDropdownTrigger } from '@/pages/ai-agent/components/TextDropdownTrigger/TextDropdownTrigger'
-import { useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
 import { useCustomFolder } from '../../../components/aiFileSystemList/store/useCustomFolder'
 import emiter from '@/utils/eventBus/eventBus'
 import { getPathBaseName } from '@/utils/str'
-import { AITabsEnum } from '../../../defaultConstant'
-import useAIAgentStore from '../../../useContext/useStore'
+import { openSidebarFilePreview } from '../sidebarFilePreview'
+import { useSidebarSession } from '../../../hooks/useSidebarSession'
 import { usePreviewOpenFiles } from '../store/usePreviewOpenFiles'
-import { resolveSearchPaths } from './utils'
+import { getScopePaths, resolveSearchPaths } from './utils'
 import {
   FILE_TREE_SEARCH_SCOPE_OPTIONS,
   FileTreeSearchScope,
@@ -80,6 +78,9 @@ const ScopeDropdown: React.FC<ScopeDropdownProps> = ({
   </YakitDropdownMenu>
 )
 
+// 用户更改搜索条件或关闭面板时清理高亮，切页后的后台重搜保留刚打开的命中。
+const clearPreviewHighlights = () => emiter.emit('clearAIFilePreviewSearchHighlights')
+
 /** AI 文件树内容搜索：复用通用面板，仅保留范围选择与打开预览逻辑 */
 const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   active = false,
@@ -88,11 +89,10 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   setSelected,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const { pageId } = useAIAgentStore()
-  const store = useCurrentStore()
-  const grpcFolders = useStore(store, (state) => state.grpcFolders)
+  const { currentTab, renderStore } = useSidebarSession()
+  const grpcFolders = useStore(renderStore, (state) => state.grpcFolders)
   const customFolder = useCustomFolder()
-  const previewOpenFiles = usePreviewOpenFiles(pageId)
+  const previewOpenFiles = usePreviewOpenFiles(currentTab.pageId)
   const prevActiveRef = useRef(active)
   const [scopeOpen, setScopeOpen] = useState(false)
   const [emptyScopeOpen, setEmptyScopeOpen] = useState(false)
@@ -101,11 +101,13 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   const [userScopePath, setUserScopePath] = useState<string>()
   /** CurrentOpen 下指定单个预览文件路径 */
   const [currentOpenPath, setCurrentOpenPath] = useState<string>()
-  const [roots, setRoots] = useState<{ path: string }[]>([])
+  const scopePaths = { userScopePath, previewOpenFiles, currentOpenPath }
+  const roots = getScopePaths(scope, grpcFolders, customFolder, scopePaths)
 
   // 仅在进入搜索面板时应用 preset，避免面板内改范围被父级旧值冲掉
   useEffect(() => {
     const entered = active && !prevActiveRef.current
+    if (!active && prevActiveRef.current) clearPreviewHighlights()
     prevActiveRef.current = active
     if (!entered || scopePreset === undefined) return
 
@@ -154,20 +156,6 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
     }
   }, [scope, previewOpenFiles, currentOpenPath])
 
-  useEffect(() => {
-    let cancelled = false
-    resolveSearchPaths(scope, grpcFolders, customFolder, {
-      userScopePath,
-      previewOpenFiles,
-      currentOpenPath,
-    }).then((next) => {
-      if (!cancelled) setRoots(next)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [scope, grpcFolders, customFolder, userScopePath, previewOpenFiles, currentOpenPath])
-
   const scopeOptions = useMemo(() => {
     return FILE_TREE_SEARCH_SCOPE_OPTIONS.filter((item) => {
       if (item.value === FileTreeSearchScope.CurrentOpen) return previewOpenFiles.length > 0
@@ -186,9 +174,17 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
     return scopeOptions.find((item) => item.value === scope)?.label || t('FileTreeSearch.all')
   }, [scope, userScopePath, currentOpenPath, scopeOptions, t])
 
-  /** 只改范围 state；roots 更新后由 useFileContentSearch 的 useEffect 自动重搜 */
+  const selectedScopeKey =
+    scope === FileTreeSearchScope.UserFolder && userScopePath
+      ? toUserScopeMenuKey(userScopePath)
+      : scope === FileTreeSearchScope.CurrentOpen && currentOpenPath
+        ? toCurrentOpenMenuKey(currentOpenPath)
+        : scope
+
+  /** 范围或候选路径变化时，由 useFileContentSearch 重搜已提交的关键词。 */
   const onSelectScope = useMemoizedFn(({ key }: { key: string }) => {
     if (!key) return
+    if (key !== selectedScopeKey) clearPreviewHighlights()
 
     const userPath = parseUserScopeMenuKey(key)
     if (userPath !== undefined) {
@@ -257,41 +253,21 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   const scopeMenu = useCreation(
     () => ({
       data: scopeMenuData,
-      selectedKeys: [
-        scope === FileTreeSearchScope.UserFolder && userScopePath
-          ? toUserScopeMenuKey(userScopePath)
-          : scope === FileTreeSearchScope.CurrentOpen && currentOpenPath
-            ? toCurrentOpenMenuKey(currentOpenPath)
-            : scope,
-      ],
+      selectedKeys: [selectedScopeKey],
       // 有二级菜单时，点击父项仍可选中该范围下全部路径
       parentTitleClick: true,
       onClick: onSelectScope,
     }),
-    [scopeMenuData, scope, userScopePath, currentOpenPath, onSelectScope],
+    [scopeMenuData, selectedScopeKey, onSelectScope],
   )
 
-  // Enter 时按当前 state 解析，避免 roots effect 尚未写回
-  const resolveRoots = useMemoizedFn(() =>
-    resolveSearchPaths(scope, grpcFolders, customFolder, {
-      userScopePath,
-      previewOpenFiles,
-      currentOpenPath,
-    }),
-  )
+  const resolveRoots = useMemoizedFn(() => resolveSearchPaths(scope, grpcFolders, customFolder, scopePaths))
 
   const onOpenFile = useMemoizedFn((path: string, line?: FileSearchLine, fileItem?: FileSearchFileItem) => {
     const name = getPathBaseName(path)
     const highlights = resolveOpenHighlights(line, fileItem)
     // 先开预览，树选中降到 transition，减少点击瞬间主线程争用
-    emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.File_Preview, value: path, highlights }))
-    const hit = highlights[0]
-    if (hit) {
-      emiter.emit(
-        'revealAIFilePreviewSearchHit',
-        JSON.stringify({ path, lineNumber: hit.startLineNumber, column: hit.startColumn }),
-      )
-    }
+    openSidebarFilePreview(path, highlights)
     startTransition(() => {
       setSelected?.({
         parent: null,
@@ -305,11 +281,7 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
     })
   })
 
-  const { onSearchSettled } = useClearFileSearchHighlights(!!active, () => {
-    emiter.emit('clearAIFilePreviewSearchHighlights')
-  })
-
-  // 空态与工具栏共用 scopeMenu；切范围后 roots 变化触发自动重搜
+  // 空态与工具栏共用 scopeMenu。
   const emptyDescription = useMemo(
     () =>
       ({ searched, hasSearchPath }: FileTreeSearchEmptyContext) => {
@@ -355,10 +327,12 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   return (
     <FileTreeContentSearchView
       active={active}
+      currentTab={currentTab}
       roots={roots}
+      searchScope={scope}
       resolveRoots={resolveRoots}
       onOpen={onOpenFile}
-      onSearchSettled={onSearchSettled}
+      onSearchInputSubmit={clearPreviewHighlights}
       toolbarExtra={toolbarExtra}
       emptyDescription={emptyDescription}
       data-testid="file-tree-search-view"

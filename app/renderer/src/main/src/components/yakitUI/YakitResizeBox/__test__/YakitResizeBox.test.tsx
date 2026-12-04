@@ -234,4 +234,75 @@ describe('YakitResizeBox', () => {
     dispatchPointer(box, 'pointerup', 408)
     expect(preview.style.display).toBe('none')
   })
+
+  it('拖拽中更新最小宽度后使用新约束，并保持拖拽至松手', () => {
+    const onMouseUp = vi.fn()
+    const view = (firstMinSize: number) => (
+      <YakitResizeBox
+        dragResize
+        firstRatio="300px"
+        firstMinSize={firstMinSize}
+        secondMinSize={100}
+        firstNode={<div>left</div>}
+        secondNode={<div>right</div>}
+        onMouseUp={onMouseUp}
+      />
+    )
+    const { container, rerender } = render(view(100))
+    const box = getBox(container)
+    stubLayout(box, 300, 492)
+    const { first, hit } = getPanels(box)
+    const mask = box.querySelector('.mask-body') as HTMLElement
+    dispatchPointer(hit, 'pointerdown', 308)
+    dispatchPointer(box, 'pointermove', 358)
+
+    rerender(view(380))
+    expect(mask.style.display).toBe('block')
+    expect(onMouseUp).not.toHaveBeenCalled()
+    dispatchPointer(box, 'pointermove', 370)
+    expect(first.style.width).toBe('350px')
+    dispatchPointer(box, 'pointermove', 408)
+    expect(first.style.width).toBe('400px')
+    dispatchPointer(box, 'pointerup', 408)
+    expect(mask.style.display).toBe('none')
+    expect(onMouseUp).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([true, false])('拖拽中禁用分隔线后清除遮罩，恢复后可继续拖拽（dragResize=%s）', (dragResize) => {
+    const onMouseUp = vi.fn()
+    const view = (freeze: boolean) => (
+      <YakitResizeBox
+        freeze={freeze}
+        dragResize={dragResize}
+        firstRatio={freeze ? '300px' : '24px'}
+        firstMinSize={100}
+        secondMinSize={100}
+        firstNode={<div>left</div>}
+        secondNode={<button>right</button>}
+        onMouseUp={onMouseUp}
+      />
+    )
+    const { container, rerender } = render(view(true))
+    const box = getBox(container)
+    stubLayout(box, 300, 492)
+    const mask = box.querySelector('.mask-body') as HTMLElement
+    dispatchPointer(getPanels(box).hit, 'pointerdown', 308)
+    dispatchPointer(box, 'pointermove', 408)
+    expect(mask.style.display).toBe('block')
+
+    rerender(view(false))
+
+    expect(mask.style.display).toBe('none')
+    dispatchPointer(box, 'pointerup', 408)
+    expect(onMouseUp).not.toHaveBeenCalled()
+
+    rerender(view(true))
+    stubLayout(box, 300, 492)
+    dispatchPointer(getPanels(box).hit, 'pointerdown', 308)
+    dispatchPointer(box, 'pointermove', 408)
+    expect(mask.style.display).toBe('block')
+    dispatchPointer(box, 'pointerup', 408)
+    expect(mask.style.display).toBe('none')
+    expect(onMouseUp).toHaveBeenCalledTimes(1)
+  })
 })

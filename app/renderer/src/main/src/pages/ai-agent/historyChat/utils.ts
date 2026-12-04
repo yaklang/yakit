@@ -2,9 +2,13 @@ import {
   type AIClearImageParams,
   handleClearAIImage,
 } from '../components/aiMilkdownInput/aiCustomFile/hooks/useDeleteAIImageByNode'
-import { grpcDeleteAISession } from '../grpc'
+import { grpcDeleteAISession, grpcQueryAISession } from '../grpc'
 import { grpcQueryAIReActSchedules } from '../aiScheduledTasks/utils'
-import type { DeleteAISessionRequest } from '../type/aiChat'
+import type { AISession, DeleteAISessionRequest } from '../type/aiChat'
+import { isChatSession } from '../utils/isChatSession'
+import { usePageInfo } from '@/store/pageInfo'
+import { YakitRoute } from '@/enums/yakitRoute'
+import emiter from '@/utils/eventBus/eventBus'
 import { globalSessionEngine, type DeleteSessionsParams } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import { YakitModalConfirm } from '@/components/yakitUI/YakitModal/YakitModalConfirm'
 export { DeleteSessionsAISourceEnum, type DeleteSessionsAISourceType } from './deleteSource'
@@ -26,6 +30,71 @@ export interface HandAIHistoryChatRemoveParams {
 
 /** 用户在删除确认弹窗中取消时抛出；调用方据此跳过失败报错与回滚后的提示 */
 export class AISessionDeleteCancelledError extends Error {}
+
+/** 全量删除时匹配所有会话，否则按会话 ID、来源和平台筛选候选项。时间范围由引擎判定。 */
+const matchesDeleteScope = (session: AISession, request: DeleteAISessionRequest) => {
+  if (request.DeleteAll) return true
+  const filter = request.Filter
+  if (!filter) return false
+  if (filter.SessionID?.length && !filter.SessionID.includes(session.SessionID)) return false
+  if (filter.Source?.length && !filter.Source.includes(session.Source ?? '')) return false
+  if (filter.Platform?.length && !filter.Platform.includes((session.IMSourceMeta?.Platform ?? '').toLowerCase())) {
+    return false
+  }
+  return !!(
+    filter.SessionID?.length ||
+    filter.Source?.length ||
+    filter.Platform?.length ||
+    filter.BeforeTimestamp ||
+    filter.AfterTimestamp
+  )
+}
+
+/** 收集当前打开且属于删除候选范围的独立会话页签，返回页签 ID 和绑定的会话 ID。 */
+const getDeleteScopeTabs = (request: DeleteAISessionRequest) => {
+  const pages = usePageInfo.getState().pages.get(YakitRoute.AI_Agent)?.pageList ?? []
+  return pages.flatMap((page) => {
+    const session = page.pageParamsInfo.aiAgentPageInfo?.session
+    if (page.pageId === YakitRoute.AI_Agent || !isChatSession(session) || !matchesDeleteScope(session, request))
+      return []
+    return [{ pageId: page.pageId, sessionId: session.SessionID }]
+  })
+}
+
+/**
+ * 删除成功后通知界面关闭对应页签。按时间范围删除且未指定会话 ID 时，
+ * 先向引擎确认哪些会话已删除，再按最新的页签绑定发送关闭事件。
+ */
+const closeDeletedSessionTabs = async (request: DeleteAISessionRequest) => {
+  let tabs = getDeleteScopeTabs(request)
+  const filter = request.Filter
+  if (!request.DeleteAll && !filter?.SessionID?.length && (filter?.BeforeTimestamp || filter?.AfterTimestamp)) {
+    // 页签时间戳可能过期。每个唯一 ID 最多匹配一条记录，避免历史分页影响判断。
+    const deletedIds = new Set<string>()
+    await Promise.all(
+      [...new Set(tabs.map((tab) => tab.sessionId))].map(async (sessionId) => {
+        try {
+          const { Data, Total } = await grpcQueryAISession(
+            {
+              Pagination: { Page: 1, Limit: 1, OrderBy: 'id', Order: 'asc' },
+              Filter: { SessionID: [sessionId] },
+            },
+            true,
+          )
+          if (Data.length === 0 && Number(Total) === 0) deletedIds.add(sessionId)
+        } catch {
+          // 删除已成功；无法确认该会话是否仍存在时保留页签。
+        }
+      }),
+    )
+    tabs = getDeleteScopeTabs(request).filter((tab) => deletedIds.has(tab.sessionId))
+  }
+  if (tabs.length)
+    emiter.emit(
+      'closeDeletedAISessionTabs',
+      tabs.map((tab) => tab.pageId),
+    )
+}
 
 /**
  * 删除前预检：查询绑定这些会话的活跃 continue_session 定时任务，
@@ -90,8 +159,8 @@ const confirmScheduleImpact = async (sessionIds: string[]): Promise<boolean> => 
 /**
  * @description 删除历史会话数据（本方法只编排入参，关闭与本地删除由 deleteSessions 完成）
  * 0.预检：会话被活跃 continue_session 定时任务绑定时弹确认，取消则抛 AISessionDeleteCancelledError
- * 1.关闭执行中会话并清除 store / IDB
- * 2.删除grpc数据
+ * 1.请求引擎删除会话
+ * 2.成功后停流、清理 store / IDB 并关闭对应页签
  * 3.删除图片数据
  */
 export const handAIHistoryChatRemove = async (params: HandAIHistoryChatRemoveParams) => {
@@ -103,7 +172,11 @@ export const handAIHistoryChatRemove = async (params: HandAIHistoryChatRemovePar
   const confirmed = await confirmScheduleImpact(sessionIds)
   if (!confirmed) throw new AISessionDeleteCancelledError('AI session deletion cancelled')
 
-  await globalSessionEngine.deleteSessions(deleteSessionsParams)
-  await grpcDeleteAISession(grpcDeleteAISessionParams, true)
+  await globalSessionEngine.deleteSessions(
+    deleteSessionsParams,
+    () => grpcDeleteAISession(grpcDeleteAISessionParams, true),
+    // Deleted 状态发布前读取最新绑定，包含等待期间新打开的页签。
+    () => closeDeletedSessionTabs(grpcDeleteAISessionParams),
+  )
   handleClearAIImage(handleClearAIImageParams)
 }

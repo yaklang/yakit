@@ -1038,6 +1038,18 @@ describe('frontend allocated session identity', () => {
     })
   })
 
+  it('按来源删除失败后保留待绑定连接和图片草稿，原连接仍可完成握手', async () => {
+    const token = await start()
+    await expect(
+      controller.deleteSessions({ source: ['ai'] }, async () => {
+        throw new Error('offline')
+      }),
+    ).rejects.toThrow('offline')
+    expect(ipcRendererMock.invoke.mock.calls.some(([name]) => name === 'discard-ai-image-draft')).toBe(false)
+    await emit(token, 'pong', 'client-session')
+    expect(success).toHaveBeenCalledExactlyOnceWith('client-session')
+  })
+
   it.each(['cancel', 'unload', 'delete', 'delete-id'] as const)(
     'cleans unfinished images on %s, including after failure',
     async (action) => {

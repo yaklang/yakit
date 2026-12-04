@@ -161,7 +161,8 @@ export interface PageBodyContentProps {
  * @function onContextMenu 右键操作
  */
 export interface TabItemProps {
-  softMode: SoftMode
+  className: string
+  isFixed: boolean
   item: PageCache
   index: number
   currentTabKey: YakitRoute | string
@@ -176,6 +177,7 @@ export interface TabItemProps {
  * @function onRemove 删除一级tab
  */
 export interface TabListProps {
+  ItemComponent: React.ComponentType<TabItemProps>
   softMode: SoftMode
   pageCache: PageCache[]
   setPageCache: (p: PageCache[]) => void

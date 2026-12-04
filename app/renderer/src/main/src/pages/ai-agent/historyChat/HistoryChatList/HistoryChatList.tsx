@@ -25,7 +25,7 @@ import { idleSessionStore } from '../idleSessionStore'
 import useGetChatDataStoreKey, { AI_AGENT_HISTORY_AI_SOURCES } from '@/pages/ai-re-act/hooks/useGetChatDataStoreKey'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import type { HistoryChatListItemProps } from './type'
-import useCurrentSessionId from '@/pages/ai-re-act/hooks/useCurrentSessionId'
+import { useSidebarSession } from '../../hooks/useSidebarSession'
 import { useStore } from 'zustand'
 import { YakitSolidLoading } from '@/components/yakitUI/YakitSolidLoading/YakitSolidLoading'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
@@ -114,6 +114,7 @@ const HistorySessionIcon: FC<{
 const HistoryChatList: FC<{
   search: string
   sessionList: AISession[]
+  openChatInNewTab?: boolean
   aiSource: AISource[]
   getSessions?: SessionListDispatcher['getSessions']
   setSessions?: SessionListDispatcher['setSessions']
@@ -124,6 +125,7 @@ const HistoryChatList: FC<{
 }> = ({
   search,
   sessionList,
+  openChatInNewTab,
   aiSource,
   getSessions,
   setSessions,
@@ -133,7 +135,9 @@ const HistoryChatList: FC<{
   embedded,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
-  const { activeChat, openChatInNewTab, pageId } = useAIAgentStore()
+  const { activeChat, pageId } = useAIAgentStore()
+  const { sessionId: sidebarSessionId } = useSidebarSession()
+  const highlightedSessionId = embedded ? activeChat?.SessionID : sidebarSessionId
   const { setActiveChat, setSetting } = useAIAgentDispatcher()
   const listRef = useRef<HTMLDivElement | null>(null)
   const chatTotalRef = useRef(0)
@@ -247,7 +251,7 @@ const HistoryChatList: FC<{
         setSessions && setSessions(newChats)
         emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
         // 删光或删的是当前会话：回欢迎页
-        if (newChats.length === 0 || activeSessionId === SessionID) {
+        if ((embedded || !openChatInNewTab) && (newChats.length === 0 || activeSessionId === SessionID)) {
           onNewChat(false, pageId)
           setActiveChat?.(undefined) // 嵌入页没有 pageId，NEW_CHAT 事件不会被消费，这里直接清空
         }
@@ -333,6 +337,7 @@ const HistoryChatList: FC<{
             ) : (
               <HistoryChatListItem
                 item={row.session}
+                isActive={highlightedSessionId === row.session.SessionID}
                 handleSetActiveChat={handleSetActiveChat}
                 getPopupContainer={getPopupContainer}
                 overlayClassName={overlayClassName}
@@ -366,7 +371,6 @@ const HistoryChatListItem: FC<HistoryChatListItemProps> = memo((props) => {
   const { item, handleSetActiveChat, getPopupContainer, handleOpenEditName, overlayClassName, handleDeleteChat } = props
 
   const { t } = useI18nNamespaces(['aiAgent'])
-  const activeSessionId = useCurrentSessionId()
 
   const store = useStore(globalSessionEngine.sessionStores, (stores) => stores.get(item.SessionID))
   const loading = useStore(
@@ -404,7 +408,7 @@ const HistoryChatListItem: FC<HistoryChatListItemProps> = memo((props) => {
     <div
       key={item.SessionID}
       className={classNames(styles['history-item'], {
-        [styles['history-item-active']]: activeSessionId === item.SessionID,
+        [styles['history-item-active']]: props.isActive,
       })}
       onClick={() => handleSetActiveChat(item)}
     >

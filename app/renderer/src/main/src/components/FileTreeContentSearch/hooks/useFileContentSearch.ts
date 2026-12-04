@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMemoizedFn } from 'ahooks'
 import { v4 as uuidv4 } from 'uuid'
 import { yakitNotify } from '@/utils/notification'
@@ -11,15 +11,18 @@ import {
   mergeFileSearchItems,
 } from '../utils'
 import type { FileSearchFileItem } from '../type'
+import type { selectSidebarTab } from '@/pages/ai-agent/hooks/useSidebarSession'
 
 const t = i18n.getFixedT(null, 'aiAgent')
 
 export interface UseFileContentSearchOptions {
   /** 搜索根路径列表（展示 / hasSearchPath） */
   roots: { path: string }[]
+  /** 同一组候选路径在不同范围内可以解析为不同的搜索根。 */
+  searchScope?: string
+  currentTab?: ReturnType<typeof selectSidebarTab>
   /**
-   * Enter 搜索时解析根路径（优先于静态 roots）。
-   * AI 侧异步范围时传入，避免用到切范围后尚未更新的旧/空 roots。
+   * 发起搜索时解析实际根目录，例如合并 AI 产物的父子目录。
    */
   resolveRoots?: () => Promise<{ path: string }[]> | { path: string }[]
 }
@@ -30,7 +33,7 @@ export interface UseFileContentSearchOptions {
  * Enter 手动搜；搜索类型 / roots 变化且有关键字时自动重搜
  */
 export const useFileContentSearch = (options: UseFileContentSearchOptions) => {
-  const { roots, resolveRoots } = options
+  const { roots, resolveRoots, currentTab, searchScope } = options
   const [searchType, setSearchType] = useState<FileTreeSearchTypeValue>(FileTreeSearchType.Keyword)
   const [keyword, setKeyword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -38,10 +41,16 @@ export const useFileContentSearch = (options: UseFileContentSearchOptions) => {
   const [results, setResults] = useState<FileSearchFileItem[]>([])
   const requestIdRef = useRef(0)
   const searchTokensRef = useRef<string[]>([])
-  /** roots 首次从空到有值只做初始化，不触发自动重搜 */
+  const submittedKeywordRef = useRef('')
+  /** 静态文件树首次获得路径时只初始化，保留原有的手动搜索行为。 */
   const rootsReadyRef = useRef(false)
+  const previousTabRef = useRef(currentTab)
 
-  const rootsKey = useMemo(() => roots.map((item) => item.path).join('\0'), [roots])
+  const rootsKey = useMemo(() => {
+    const paths = roots.map((item) => item.path)
+    if (searchScope !== undefined) paths.unshift(searchScope)
+    return paths.join('\0')
+  }, [searchScope, roots])
   const hasSearchPath = useMemo(() => roots.some((item) => !!item.path?.trim()), [rootsKey])
 
   const cancelInFlight = useMemoizedFn(() => {
@@ -64,6 +73,7 @@ export const useFileContentSearch = (options: UseFileContentSearchOptions) => {
     cancelInFlight()
     requestIdRef.current += 1
     setKeyword('')
+    submittedKeywordRef.current = ''
     setResults([])
     setSearched(false)
     setLoading(false)
@@ -115,6 +125,7 @@ export const useFileContentSearch = (options: UseFileContentSearchOptions) => {
 
   const onSearch = useMemoizedFn((value?: string) => {
     const text = value ?? keyword
+    submittedKeywordRef.current = text
     cancelInFlight()
     const requestId = ++requestIdRef.current
     setResults([])
@@ -151,16 +162,23 @@ export const useFileContentSearch = (options: UseFileContentSearchOptions) => {
       })
   })
 
-  // 搜索类型或范围 roots 变化后，有关键字则自动重搜（不监听 keyword，避免输入过程触发）
-  useEffect(() => {
-    if (!rootsReadyRef.current) {
-      if (rootsKey) rootsReadyRef.current = true
+  useLayoutEffect(() => {
+    // 页签和路径同时变化时，由下方的页签副作用统一发起搜索。
+    if (previousTabRef.current !== currentTab) return
+    if (!resolveRoots && !rootsReadyRef.current) {
+      rootsReadyRef.current = Boolean(rootsKey)
       return
     }
-    if (keyword.length === 0) return
-    onSearch()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅 searchType / roots 变化时重搜
+    const text = resolveRoots ? submittedKeywordRef.current : keyword
+    if (text) onSearch(text)
   }, [searchType, rootsKey])
+
+  // 在新页签绘制前作废旧请求，包括尚在解析路径、还没有取消 token 的请求。
+  useLayoutEffect(() => {
+    if (previousTabRef.current === currentTab) return
+    previousTabRef.current = currentTab
+    onSearch(currentTab ? submittedKeywordRef.current : '')
+  }, [currentTab])
 
   useEffect(() => {
     return () => {

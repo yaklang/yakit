@@ -7,119 +7,131 @@
   background: var(--Colors-Use-Neutral-Bg);
 }
 
-.workspace-tab-bar {
+.workspace-tab-header {
   display: flex;
-  flex-wrap: nowrap;
-  flex-shrink: 0;
   align-items: center;
-  width: 100%;
-  min-width: 0;
-  height: 37px;
-  overflow-x: overlay;
-  overflow-y: hidden;
-  background-color: var(--Colors-Use-Basic-Background);
-  border-bottom: 1px solid var(--Colors-Use-Neutral-Border);
-  scrollbar-width: thin;
-  scrollbar-color: var(--Colors-Use-Neutral-Border) transparent;
+  flex-shrink: 0;
+  gap: 4px;
+  height: 32px;
+  padding-right: 12px;
+  background: var(--Colors-Use-Basic-Background);
+  box-shadow: inset 0 -1px var(--Colors-Use-Neutral-Border);
 
-  &::-webkit-scrollbar {
+  > button {
+    flex: 0 0 24px;
+    min-width: 0;
+  }
+}
+
+.workspace-tab-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.workspace-tab-bar {
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.workspace-tab-list {
+  display: flex;
+  width: max-content;
+  height: 100%;
+}
+
+.workspace-tab-scrollbar {
+  position: absolute;
+  inset: auto 0 1px;
+  height: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  visibility: hidden;
+
+  > div {
+    height: 1px;
+  }
+
+  &::-webkit-scrollbar:horizontal {
     height: 4px;
   }
+}
 
-  &::-webkit-scrollbar-thumb {
-    background-color: var(--Colors-Use-Neutral-Border);
-    border-radius: 2px;
-  }
-
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
+.workspace-tab-viewport:hover .workspace-tab-scrollbar {
+  visibility: visible;
 }
 
 .workspace-tab {
+  position: relative;
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px;
   height: 100%;
   max-width: 200px;
-  min-width: 38px;
-  padding: 4px 8px;
-  color: var(--Colors-Use-Neutral-Text-3-Secondary);
-  font-size: 12px;
-  cursor: pointer;
-  position: relative;
-  overflow: hidden;
-  flex-shrink: 0;
-  background-color: var(--Colors-Use-Neutral-Bg);
+  padding: 0 4px;
   box-sizing: border-box;
+  cursor: pointer;
 
-  &::after {
+  &:not(:last-child)::after {
     content: '';
     position: absolute;
     right: 0;
-    top: 8px;
     width: 1px;
     height: 16px;
-    background-color: var(--Colors-Use-Neutral-Border);
+    background: var(--Colors-Use-Neutral-Border);
   }
 
-  &:hover {
-    background-color: var(--Colors-Use-Basic-Background);
+  &:hover .workspace-tab-pill {
+    background: var(--Colors-Use-Neutral-Bg-Hover);
+  }
 
-    .workspace-tab-close {
-      display: flex;
-    }
+  &:hover .workspace-tab-fade {
+    display: block;
   }
 }
 
-.workspace-tab-active {
-  background-color: var(--Colors-Use-Neutral-Bg-Hover);
-  color: var(--Colors-Use-Neutral-Text-1-Title);
-  flex-shrink: 0;
+.workspace-tab-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 24px;
+  overflow: hidden;
+  gap: 12px;
+  padding: 0 6px;
+  border-radius: 4px;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.5px;
+}
 
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 0;
-    border-top: 2px solid var(--Colors-Use-Main-Primary);
-    z-index: 1;
-  }
-
-  &::after {
-    display: none;
-  }
-
-  .workspace-tab-icon {
-    color: var(--Colors-Use-Main-Primary);
-  }
+.workspace-tab-active .workspace-tab-pill,
+.workspace-tab-active:hover .workspace-tab-pill {
+  background: var(--Colors-Use-Main-Bg-Hover);
+  color: var(--Colors-Use-Main-Primary);
+  font-weight: 500;
 }
 
 .workspace-tab-main {
+  position: relative;
+  align-self: stretch;
   display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
-  flex: 1;
-  overflow: hidden;
 }
 
 .workspace-tab-icon {
   display: flex;
+  flex: 0 0 16px;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  color: var(--Colors-Use-Neutral-Text-3-Secondary);
-  line-height: 0;
 
-  svg {
-    width: 16px;
-    height: 16px;
-  }
-
+  svg,
   img {
     width: 16px;
     height: 16px;
@@ -127,35 +139,51 @@
 }
 
 .workspace-tab-label {
-  position: relative;
   min-width: 0;
   white-space: nowrap;
 }
 
-.workspace-tab-close {
+.workspace-tab-fade {
   display: none;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  position: absolute;
+  inset-block: 0;
+  // 关闭按钮宽 24px，页签内边距为 6px，渐变右端与按钮左缘对齐。
+  right: 18px;
   width: 16px;
-  height: 16px;
-  color: var(--Colors-Use-Neutral-Text-3-Secondary);
-  border-radius: 4px;
-  line-height: 0;
-
-  svg {
-    width: 12px;
-    height: 12px;
-  }
-
-  &:hover {
-    background-color: var(--Colors-Use-Neutral-Bg-Hover);
-    color: var(--Colors-Use-Neutral-Text-1-Title);
-  }
+  pointer-events: none;
+  background: linear-gradient(270deg, var(--Colors-Use-Neutral-Bg-Hover) 0%, rgba(238, 240, 243, 0) 100%);
 }
 
-.workspace-tab-close-show {
-  display: flex;
+html[data-theme='dark'] .workspace-tab-fade {
+  background: linear-gradient(270deg, var(--Colors-Use-Neutral-Bg-Hover) 0%, rgba(55, 57, 60, 0) 100%);
+}
+
+.workspace-tab button.workspace-tab-close {
+  display: none;
+  flex: 0 0 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+}
+
+.workspace-tab:hover button.workspace-tab-close,
+.workspace-tab-active button.workspace-tab-close,
+.workspace-tab:focus-within button.workspace-tab-close {
+  display: inline-flex;
+}
+
+.workspace-tab:not(.workspace-tab-active) .workspace-tab-pill button.workspace-tab-close {
+  position: absolute;
+  right: 0;
+  width: 24px;
+  height: 100%;
+  padding-right: 4px;
+  border-radius: 0;
+
+  &,
+  &:enabled:focus {
+    background-color: var(--Colors-Use-Neutral-Bg-Hover);
+  }
 }
 
 .workspace-body {

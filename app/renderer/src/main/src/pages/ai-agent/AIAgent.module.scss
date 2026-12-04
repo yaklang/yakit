@@ -21,13 +21,6 @@
     isolation: isolate;
   }
 }
-.ai-side-list {
-  height: 100%;
-  min-height: 0;
-  min-width: 0;
-  width: 100%;
-  background-color: var(--Colors-Use-Basic-Background);
-}
 .ai-agent-chat {
   flex: 1;
   height: 100%;
