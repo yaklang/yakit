@@ -553,6 +553,38 @@ describe('FileTreeSearchView', () => {
     })
   })
 
+  it('AI 文件夹和当前打开列出相同文件时，切换范围只重搜打开的文件', async () => {
+    const root = '/aispace/session-1'
+    const files = ['a.md', 'b.md'].map((name) => ({ name, path: `${root}/${name}` }))
+    aiPaths.splice(0, aiPaths.length, ...files.map(({ path }) => ({ path, isFolder: false })))
+    previewOpenFilesStore.setPreviewOpenFiles('ai-agent-first', files)
+    setSearchResponse({
+      Resources: [
+        {
+          ResourceName: 'closed.md',
+          Path: `${root}/closed.md`,
+          Extra: [{ Key: 'search_result', Value: JSON.stringify({ match_count: 1, results: [] }) }],
+        },
+      ],
+    })
+    render(<FileTreeSearchView />)
+    selectScope('FileTreeSystem.aiArtifacts')
+    searchByEnter('hello')
+    expect(await screen.findByText('closed.md')).toBeInTheDocument()
+    expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual([root])
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'draft' } })
+    setSearchResponse({ Resources: [] })
+    selectScope('FileTreeSearch.currentOpen')
+    await waitFor(() => expect(screen.getByTestId('file-tree-search-view-result-total')).toHaveTextContent(/^0$/))
+    expect(screen.queryByText('closed.md')).not.toBeInTheDocument()
+    const requests = getRequestYakURLParams(invoke.mock.calls).slice(1)
+    expect(requests.map((request) => request?.Url?.Path)).toEqual(files.map(({ path }) => path))
+    for (const request of requests) {
+      expect(request?.Url?.Query).toContainEqual({ Key: 'keyword', Value: 'hello' })
+    }
+  })
+
   it('正则模式下请求携带 regex=true', async () => {
     render(<FileTreeSearchView />)
 

@@ -18,6 +18,8 @@ const t = i18n.getFixedT(null, 'aiAgent')
 export interface UseFileContentSearchOptions {
   /** 搜索根路径列表（展示 / hasSearchPath） */
   roots: { path: string }[]
+  /** 同一组候选路径在不同范围内可以解析为不同的搜索根。 */
+  searchScope?: string
   currentTab?: ReturnType<typeof selectSidebarTab>
   /**
    * 发起搜索时解析实际根目录，例如合并 AI 产物的父子目录。
@@ -31,7 +33,7 @@ export interface UseFileContentSearchOptions {
  * Enter 手动搜；搜索类型 / roots 变化且有关键字时自动重搜
  */
 export const useFileContentSearch = (options: UseFileContentSearchOptions) => {
-  const { roots, resolveRoots, currentTab } = options
+  const { roots, resolveRoots, currentTab, searchScope } = options
   const [searchType, setSearchType] = useState<FileTreeSearchTypeValue>(FileTreeSearchType.Keyword)
   const [keyword, setKeyword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -44,7 +46,11 @@ export const useFileContentSearch = (options: UseFileContentSearchOptions) => {
   const rootsReadyRef = useRef(false)
   const previousTabRef = useRef(currentTab)
 
-  const rootsKey = useMemo(() => roots.map((item) => item.path).join('\0'), [roots])
+  const rootsKey = useMemo(() => {
+    const paths = roots.map((item) => item.path)
+    if (searchScope !== undefined) paths.unshift(searchScope)
+    return paths.join('\0')
+  }, [searchScope, roots])
   const hasSearchPath = useMemo(() => roots.some((item) => !!item.path?.trim()), [rootsKey])
 
   const cancelInFlight = useMemoizedFn(() => {
@@ -156,20 +162,23 @@ export const useFileContentSearch = (options: UseFileContentSearchOptions) => {
       })
   })
 
-  // 在新页签绘制前作废旧请求，包括尚在解析路径、还没有取消 token 的请求。
   useLayoutEffect(() => {
-    if (previousTabRef.current !== currentTab) {
-      previousTabRef.current = currentTab
-      onSearch(currentTab ? submittedKeywordRef.current : '')
-      return
-    }
+    // 页签和路径同时变化时，由下方的页签副作用统一发起搜索。
+    if (previousTabRef.current !== currentTab) return
     if (!resolveRoots && !rootsReadyRef.current) {
       rootsReadyRef.current = Boolean(rootsKey)
       return
     }
     const text = resolveRoots ? submittedKeywordRef.current : keyword
     if (text) onSearch(text)
-  }, [currentTab, searchType, rootsKey])
+  }, [searchType, rootsKey])
+
+  // 在新页签绘制前作废旧请求，包括尚在解析路径、还没有取消 token 的请求。
+  useLayoutEffect(() => {
+    if (previousTabRef.current === currentTab) return
+    previousTabRef.current = currentTab
+    onSearch(currentTab ? submittedKeywordRef.current : '')
+  }, [currentTab])
 
   useEffect(() => {
     return () => {

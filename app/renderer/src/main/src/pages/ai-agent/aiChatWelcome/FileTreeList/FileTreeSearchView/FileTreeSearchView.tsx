@@ -171,7 +171,7 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
     return scopeOptions.find((item) => item.value === scope)?.label || t('FileTreeSearch.all')
   }, [scope, userScopePath, currentOpenPath, scopeOptions, t])
 
-  /** 只改范围 state；roots 更新后由 useFileContentSearch 的 useEffect 自动重搜 */
+  /** 范围或候选路径变化时，由 useFileContentSearch 重搜已提交的关键词。 */
   const onSelectScope = useMemoizedFn(({ key }: { key: string }) => {
     if (!key) return
 
@@ -280,7 +280,7 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
     emiter.emit('clearAIFilePreviewSearchHighlights')
   })
 
-  // 空态与工具栏共用 scopeMenu；切范围后 roots 变化触发自动重搜
+  // 空态与工具栏共用 scopeMenu。
   const emptyDescription = useMemo(
     () =>
       ({ searched, hasSearchPath }: FileTreeSearchEmptyContext) => {
@@ -327,6 +327,7 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
     <FileTreeContentSearchView
       active={active}
       roots={roots}
+      searchScope={scope}
       resolveRoots={resolveRoots}
       onOpen={onOpenFile}
       onSearchSettled={onSearchSettled}

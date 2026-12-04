@@ -30,6 +30,7 @@ export interface FileTreeContentSearchViewProps {
   active?: boolean
   /** 搜索根路径（展示 / hasSearchPath） */
   roots: { path: string }[]
+  searchScope?: string
   /** Enter 时解析根路径；优先于静态 roots */
   resolveRoots?: () => Promise<{ path: string }[]> | { path: string }[]
   onOpen: (path: string, line?: FileSearchLine, fileItem?: FileSearchFileItem) => void
@@ -59,6 +60,7 @@ const focusSearchInput = (root: HTMLElement | null) => {
 const FileTreeContentSearchView: FC<FileTreeContentSearchViewProps> = ({
   active = false,
   roots,
+  searchScope,
   resolveRoots,
   onOpen,
   toolbarExtra,
@@ -83,7 +85,7 @@ const FileTreeContentSearchView: FC<FileTreeContentSearchViewProps> = ({
     onSearch,
     onCancelSearch,
     onReset,
-  } = useFileContentSearch({ roots, resolveRoots, currentTab })
+  } = useFileContentSearch({ roots, resolveRoots, currentTab, searchScope })
   const [showCancel, setShowCancel] = useState(false)
   const wasActiveRef = useRef(false)
 

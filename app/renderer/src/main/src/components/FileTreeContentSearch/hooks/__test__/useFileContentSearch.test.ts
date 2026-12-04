@@ -39,8 +39,7 @@ beforeEach(() => {
 })
 
 describe('useFileContentSearch 竞态', () => {
-  it('切换页签先清空已有结果，再显示新页签的搜索结果', async () => {
-    const roots = [{ path: 'shared-root' }]
+  it.each(['shared-root', 'new-root'])('切换页签到 %s 时清空旧结果，按已提交的关键词只重搜一次', async (path) => {
     const tab = { routeKey: 'ai-agent', pageId: 'page', sessionId: 'first' }
     let finishSearch!: (items: FileSearchFileItem[]) => void
     mockSearch.mockResolvedValueOnce([sampleItem('first.txt')]).mockReturnValueOnce(
@@ -48,16 +47,18 @@ describe('useFileContentSearch 竞态', () => {
         finishSearch = resolve
       }),
     )
-    const { result, rerender } = renderHook((currentTab) => useFileContentSearch({ roots, currentTab }), {
-      initialProps: tab,
+    const { result, rerender } = renderHook(({ currentTab, roots }) => useFileContentSearch({ roots, currentTab }), {
+      initialProps: { currentTab: tab, roots: [{ path: 'shared-root' }] },
     })
     await act(async () => result.current.onSearch('Report'))
     expect(result.current.results[0]?.name).toBe('first.txt')
 
-    rerender({ ...tab, sessionId: 'second' })
+    act(() => result.current.setKeyword('Draft'))
+    rerender({ currentTab: { ...tab, sessionId: 'second' }, roots: [{ path }] })
     expect(result.current.results).toEqual([])
     expect(result.current.loading).toBe(true)
     expect(mockSearch).toHaveBeenCalledTimes(2)
+    expect(mockSearch).toHaveBeenLastCalledWith(expect.objectContaining({ path, keyword: 'Report' }))
     await act(async () => finishSearch([sampleItem('second.txt')]))
     expect(result.current.results[0]?.name).toBe('second.txt')
   })
