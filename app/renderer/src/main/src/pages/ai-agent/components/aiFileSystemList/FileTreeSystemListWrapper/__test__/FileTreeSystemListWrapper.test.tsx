@@ -174,7 +174,7 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     expect(within(title).getByText('2')).toBeInTheDocument()
   })
 
-  it('打开操作保持文件和文件夹参数，showTitleActions 可以隐藏标题操作', async () => {
+  it('打开操作只添加文件夹，showTitleActions 可以隐藏标题操作', async () => {
     const props = {
       variant: 'sidebar' as const,
       isOpen: true,
@@ -184,12 +184,10 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     }
     const { rerender } = render(<FileTreeSystemListWrapper {...props} />)
     await screen.findByTestId('report.txt')
-    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.openFile' }))
-    expect(addToWorkspace).toHaveBeenLastCalledWith(false)
+    expect(screen.queryByRole('button', { name: 'YakitButton.openFile' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.openFolder' }))
     expect(addToWorkspace).toHaveBeenLastCalledWith(true)
     rerender(<FileTreeSystemListWrapper {...props} showTitleActions={false} />)
-    expect(screen.queryByRole('button', { name: 'YakitButton.openFile' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'YakitButton.openFolder' })).not.toBeInTheDocument()
   })
 

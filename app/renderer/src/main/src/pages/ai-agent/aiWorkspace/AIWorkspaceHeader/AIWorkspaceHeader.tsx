@@ -4,7 +4,6 @@ import classNames from 'classnames'
 import {
   ChevronDownOutlined,
   CodepenOutlined,
-  DocumentAddOutlined,
   FolderAddOutlined,
   MessageCirclePlusOutlined,
   PlusOutlined,
@@ -265,9 +264,6 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
       case 'folder':
         addToCurrentWorkspace(true)
         break
-      case 'file':
-        addToCurrentWorkspace(false)
-        break
       default:
         break
     }
@@ -331,11 +327,6 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
               key: 'folder',
               label: t('AIWorkspace.addFolder'),
               itemIcon: <FolderAddOutlined color="currentColor" />,
-            },
-            {
-              key: 'file',
-              label: t('AIWorkspace.addFile'),
-              itemIcon: <DocumentAddOutlined color="currentColor" />,
             },
           ],
           onClick: handleMenuClick,

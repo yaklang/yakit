@@ -134,6 +134,7 @@ const CreateWorkspaceModal: FC<CreateWorkspaceModalProps> = ({ open, workspace, 
         <Form.Item
           label={t('AIWorkspace.name')}
           name="name"
+          required={editing ? false : undefined}
           rules={[
             { required: true, whitespace: true, message: t('AIWorkspace.nameRequired') },
             {
