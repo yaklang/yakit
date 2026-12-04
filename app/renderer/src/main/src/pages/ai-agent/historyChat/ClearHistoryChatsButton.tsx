@@ -1,0 +1,364 @@
+import { useState } from 'react'
+import { useMemoizedFn } from 'ahooks'
+import { TrashOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { Tooltip } from 'antd'
+import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
+import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { yakitNotify } from '@/utils/notification'
+import emiter from '@/utils/eventBus/eventBus'
+import type { YakitRouteType } from '@/enums/yakitRoute'
+import { usePageInfo } from '@/store/pageInfo'
+import { shallow } from 'zustand/shallow'
+import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
+import { sessionStatusStore } from '@/pages/ai-re-act/hooks/sessionStatus/sessionStatusStore'
+import useGetChatDataStoreKey, { getImageStoreKeyByAISource } from '@/pages/ai-re-act/hooks/useGetChatDataStoreKey'
+import type { AISource } from '@/pages/ai-re-act/hooks/grpcApi'
+import { ReActChatEventEnum } from '../defaultConstant'
+import { grpcDeleteAISession } from '../grpc'
+import useAIAgentStore from '../useContext/useStore'
+import useAIAgentDispatcher from '../useContext/useDispatcher'
+import type { AISession, DeleteAISessionRequest } from '../type/aiChat'
+import type { SessionListDispatcher } from './HistoryChatList/hook/useSessionList'
+import { DAY_MS, getChatTimestamp } from './HistoryChatList/HistoryChatList'
+import {
+  AISessionDeleteCancelledError,
+  DeleteSessionsAISourceEnum,
+  handAIHistoryChatRemove,
+  type DeleteSessionsAISourceType,
+} from './utils'
+import {
+  getHistorySourceDeleteSessionSource,
+  getHistorySourceQueryPlatform,
+  getHistorySourceQuerySources,
+  type HistorySourceFilter,
+} from './source'
+import { imageSessionIdsForClear, positiveWorkSpaceId, sessionBelongsToWorkspace } from './workspaceSessionDelete'
+import styles from './HistoryChat.module.scss'
+
+const ALL_DELETE_SESSION_SOURCES = Object.values(DeleteSessionsAISourceEnum) as DeleteSessionsAISourceType[]
+
+const renderClearConfirm = (
+  label: string,
+  title: string,
+  onConfirm: () => void,
+  overlayOptions?: {
+    getPopupContainer?: () => HTMLElement
+    overlayClassName?: string
+  },
+) => {
+  return (
+    <YakitPopconfirm
+      placement="bottomRight"
+      title={title}
+      onConfirm={onConfirm}
+      getPopupContainer={overlayOptions?.getPopupContainer}
+      classNames={{ root: overlayOptions?.overlayClassName }}
+    >
+      <div className={styles['clear-confirm-trigger']} onClick={(e) => e.stopPropagation()}>
+        {label}
+      </div>
+    </YakitPopconfirm>
+  )
+}
+
+export interface ClearHistoryChatsButtonProps {
+  sessions: AISession[]
+  visibleSessions: AISession[]
+  aiSource: AISource[]
+  dispatcher: Pick<SessionListDispatcher, 'setSessions' | 'resetPagination'>
+  historySourceFilter?: HistorySourceFilter
+  enableHistorySourceFilter?: boolean
+  onSearchReset?: () => void
+  onLoadingChange?: (loading: boolean) => void
+  getPopupContainer?: () => HTMLElement
+  embedded?: boolean
+  /** 本空间清空时传入当前工作空间 id；不传则仍按全部删除 */
+  workSpaceId?: number
+  /** 默认空间把未绑定会话算进本空间，删除时用 SessionID 补删 */
+  includeUnboundWorkspace?: boolean
+  workspaceNames?: Record<string, string>
+}
+
+/** 历史会话的清空菜单：一天、一周、三十天、全部。 */
+const ClearHistoryChatsButton = ({
+  sessions,
+  visibleSessions,
+  aiSource,
+  dispatcher,
+  historySourceFilter = 'local',
+  enableHistorySourceFilter = false,
+  onSearchReset,
+  onLoadingChange,
+  getPopupContainer,
+  embedded,
+  workSpaceId,
+  includeUnboundWorkspace = false,
+  workspaceNames,
+}: ClearHistoryChatsButtonProps) => {
+  const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
+  const { setActiveChat, getSetting } = useAIAgentDispatcher()
+  const { activeChat, pageId } = useAIAgentStore()
+  const chatDataStoreKey = useGetChatDataStoreKey()
+  const currentRouteKey = usePageInfo((state) => state.getCurrentPageTabRouteKey(), shallow)
+  const [clearLoading, setClearLoading] = useState(false)
+  const isGlobalAIAgentHistory = aiSource.includes('ai') && aiSource.includes('im') && aiSource.includes('')
+  const scopedWorkSpaceId =
+    historySourceFilter === 'local' && workSpaceId != null && Number.isInteger(workSpaceId) && workSpaceId > 0
+      ? workSpaceId
+      : undefined
+  const inScopedWorkspace = (workSpaceIdValue: number | string | null | undefined) =>
+    scopedWorkSpaceId != null &&
+    sessionBelongsToWorkspace(workSpaceIdValue, scopedWorkSpaceId, {
+      includeUnbound: includeUnboundWorkspace,
+      names: workspaceNames,
+    })
+  const sessionInScopedWorkspace = (session: AISession) => inScopedWorkspace(session.WorkSpaceId)
+  const historyQuerySources = enableHistorySourceFilter
+    ? getHistorySourceQuerySources(aiSource, historySourceFilter)
+    : aiSource
+  const historyQueryPlatform = enableHistorySourceFilter ? getHistorySourceQueryPlatform(historySourceFilter) : []
+  const embeddedOverlayClass = styles['history-chat-embedded-overlay']
+  const embeddedOverlayOptions = embedded
+    ? {
+        getPopupContainer,
+        overlayClassName: styles['history-chat-embedded-popconfirm'],
+      }
+    : undefined
+
+  const setLoading = (loading: boolean) => {
+    setClearLoading(loading)
+    onLoadingChange?.(loading)
+  }
+
+  const getRouteSessionIds = useMemoizedFn((sources: AISource[]) => {
+    const route = currentRouteKey as YakitRouteType
+    return sources.flatMap((source) => globalSessionEngine.getSessionIdsBySourceAndRoute(source, route))
+  })
+
+  const handleClearAllChat = useMemoizedFn(async () => {
+    if (clearLoading) return
+    const sources = isGlobalAIAgentHistory ? aiSource : historyQuerySources
+    if (!isGlobalAIAgentHistory && visibleSessions.length === 0 && getRouteSessionIds(sources).length === 0) {
+      yakitNotify('info', t('HistoryChat.noChatsToClear'))
+      return
+    }
+
+    setLoading(true)
+    sessionStatusStore.getState().setSourceDeleting(sources, true)
+    try {
+      let filter: DeleteAISessionRequest = {}
+      let deleteSessionsSource: DeleteSessionsAISourceType[] = sources
+      const scopedSessions = scopedWorkSpaceId ? [...sessions, ...visibleSessions].filter(sessionInScopedWorkspace) : []
+      const routeSessionInScope = (sessionId: string) => {
+        const loaded = [...sessions, ...visibleSessions].find((item) => item.SessionID === sessionId)
+        if (loaded) return sessionInScopedWorkspace(loaded)
+        // 只有本次新建写进 request 的正数 id 才能代表绑定。重连请求不含该字段，不能当成未绑定。
+        const requestId = positiveWorkSpaceId(globalSessionEngine.getSession(sessionId)?.request.WorkSpaceId)
+        return requestId != null && inScopedWorkspace(requestId)
+      }
+      const scopedSessionIds = scopedWorkSpaceId
+        ? Array.from(
+            new Set([
+              ...scopedSessions.map((item) => item.SessionID),
+              ...getRouteSessionIds(historyQuerySources).filter(routeSessionInScope),
+            ]),
+          )
+        : []
+      const unboundSessionIds = includeUnboundWorkspace
+        ? Array.from(
+            new Set(
+              scopedSessions
+                .filter((item) => positiveWorkSpaceId(item.WorkSpaceId) == null)
+                .map((item) => item.SessionID),
+            ),
+          )
+        : []
+      const imageSessionIds = imageSessionIdsForClear(scopedSessionIds, scopedWorkSpaceId != null)
+      if (scopedWorkSpaceId) {
+        filter = { Filter: { Source: historyQuerySources, WorkSpaceId: [scopedWorkSpaceId] } }
+        deleteSessionsSource = []
+      } else if (isGlobalAIAgentHistory && historySourceFilter === 'local') {
+        filter = { DeleteAll: true }
+        deleteSessionsSource = ALL_DELETE_SESSION_SOURCES
+      } else if (isGlobalAIAgentHistory && enableHistorySourceFilter) {
+        filter = { Filter: { Source: ['im'], Platform: historyQueryPlatform } }
+        deleteSessionsSource = [getHistorySourceDeleteSessionSource(historySourceFilter)]
+      } else {
+        filter = { Filter: { Source: historyQuerySources, Platform: historyQueryPlatform } }
+      }
+      await handAIHistoryChatRemove({
+        grpcDeleteAISessionParams: filter,
+        handleClearAIImageParams: imageSessionIds ? { chatDataStoreKey, sessionID: imageSessionIds } : undefined,
+        deleteSessionsParams: {
+          sessionIds: scopedWorkSpaceId ? scopedSessionIds : [],
+          source: deleteSessionsSource,
+        },
+        scheduleSessionIds: filter.DeleteAll
+          ? []
+          : scopedWorkSpaceId
+            ? scopedSessionIds
+            : Array.from(new Set([...visibleSessions.map((item) => item.SessionID), ...getRouteSessionIds(sources)])),
+      })
+      if (unboundSessionIds.length > 0) {
+        await grpcDeleteAISession({ Filter: { SessionID: unboundSessionIds, Source: historyQuerySources } }, true)
+      }
+      const activeInScope = !!activeChat && (!scopedWorkSpaceId || sessionInScopedWorkspace(activeChat))
+      if (activeInScope) {
+        emiter.emit('onReActChatEvent', JSON.stringify({ type: ReActChatEventEnum.NEW_CHAT, pageId }))
+        setActiveChat?.(undefined)
+      }
+      dispatcher.setSessions?.(
+        scopedWorkSpaceId ? (prev) => prev.filter((item) => !sessionInScopedWorkspace(item)) : [],
+      )
+      dispatcher.resetPagination?.()
+      onSearchReset?.()
+      emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
+      yakitNotify('success', t('HistoryChat.allChatsCleared'))
+    } catch (e) {
+      if (!(e instanceof AISessionDeleteCancelledError)) {
+        yakitNotify('error', t('HistoryChat.clearFailed', { error: String(e) }))
+      }
+    } finally {
+      sessionStatusStore.getState().setSourceDeleting(sources, false)
+      setLoading(false)
+    }
+  })
+
+  const handleClearChatByDays = useMemoizedFn(async (days: number) => {
+    if (clearLoading) return
+
+    const beforeTimestamp = Date.now() - days * DAY_MS
+    const sessionIds = visibleSessions
+      .filter((session) => getChatTimestamp(session) <= beforeTimestamp)
+      .map((session) => session.SessionID)
+
+    if (sessionIds.length === 0) {
+      yakitNotify('info', t('HistoryChat.noChatsBeforeDays', { days }))
+      return
+    }
+
+    setLoading(true)
+    sessionStatusStore.getState().setSourceDeleting(historyQuerySources, true)
+    try {
+      const beforeTimestampSeconds = Math.floor(beforeTimestamp / 1000)
+      const filter =
+        enableHistorySourceFilter && historySourceFilter !== 'local'
+          ? {
+              SessionID: sessionIds,
+              Source: historyQuerySources,
+              Platform: historyQueryPlatform,
+            }
+          : {
+              BeforeTimestamp: beforeTimestampSeconds,
+              Source: historyQuerySources,
+              ...(scopedWorkSpaceId ? { WorkSpaceId: [scopedWorkSpaceId] } : {}),
+            }
+      const unboundDayIds =
+        includeUnboundWorkspace && scopedWorkSpaceId
+          ? visibleSessions
+              .filter((item) => sessionIds.includes(item.SessionID) && positiveWorkSpaceId(item.WorkSpaceId) == null)
+              .map((item) => item.SessionID)
+          : []
+      const source = getSetting().Source || 'ai'
+      await handAIHistoryChatRemove({
+        grpcDeleteAISessionParams: { Filter: filter },
+        handleClearAIImageParams: { chatDataStoreKey: getImageStoreKeyByAISource(source), sessionID: sessionIds },
+        deleteSessionsParams: { sessionIds, source: [] },
+      })
+      if (unboundDayIds.length > 0) {
+        await grpcDeleteAISession({ Filter: { SessionID: unboundDayIds, Source: historyQuerySources } }, true)
+      }
+      const kept = (item: AISession) =>
+        (scopedWorkSpaceId != null && !sessionInScopedWorkspace(item)) || getChatTimestamp(item) > beforeTimestamp
+      const nextChats = sessions.filter(kept)
+      const activeDeleted = !!activeChat && sessionIds.includes(activeChat.SessionID)
+      if (nextChats.length === 0 || activeDeleted) {
+        emiter.emit('onReActChatEvent', JSON.stringify({ type: ReActChatEventEnum.NEW_CHAT, pageId }))
+        setActiveChat?.(undefined)
+        onSearchReset?.()
+      }
+
+      dispatcher.setSessions?.(scopedWorkSpaceId ? (prev) => prev.filter(kept) : nextChats)
+      dispatcher.resetPagination?.()
+      emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
+      yakitNotify('success', t('HistoryChat.clearedBeforeDays', { days }))
+    } catch (e) {
+      if (!(e instanceof AISessionDeleteCancelledError)) {
+        yakitNotify('error', t('HistoryChat.clearFailed', { error: String(e) }))
+      }
+    } finally {
+      sessionStatusStore.getState().setSourceDeleting(historyQuerySources, false)
+      setLoading(false)
+    }
+  })
+
+  const disabled = clearLoading || (!isGlobalAIAgentHistory && visibleSessions.length === 0)
+
+  return (
+    <YakitDropdownMenu
+      menu={{
+        data: [
+          {
+            key: '1',
+            label: renderClearConfirm(
+              t('HistoryChat.oneDay'),
+              t('HistoryChat.clearConfirm', { days: t('HistoryChat.oneDay') }),
+              () => handleClearChatByDays(1),
+              embeddedOverlayOptions,
+            ),
+          },
+          {
+            key: '7',
+            label: renderClearConfirm(
+              t('HistoryChat.oneWeek'),
+              t('HistoryChat.clearConfirm', { days: t('HistoryChat.oneWeek') }),
+              () => handleClearChatByDays(7),
+              embeddedOverlayOptions,
+            ),
+          },
+          {
+            key: '30',
+            label: renderClearConfirm(
+              t('HistoryChat.thirtyDays'),
+              t('HistoryChat.clearConfirm', { days: t('HistoryChat.thirtyDays') }),
+              () => handleClearChatByDays(30),
+              embeddedOverlayOptions,
+            ),
+          },
+          { type: 'divider' },
+          {
+            key: 'all',
+            label: renderClearConfirm(
+              t('HistoryChat.clearAll'),
+              t('HistoryChat.clearAllConfirm'),
+              handleClearAllChat,
+              embeddedOverlayOptions,
+            ),
+          },
+        ],
+      }}
+      dropdown={{
+        trigger: ['click'],
+        placement: 'bottomRight',
+        disabled,
+        getPopupContainer,
+        overlayClassName: embedded ? embeddedOverlayClass : undefined,
+      }}
+    >
+      <Tooltip title={t('HistoryChat.clearChats')} placement="topRight" getPopupContainer={getPopupContainer}>
+        <YakitButton
+          disabled={disabled}
+          colors="danger"
+          type="text2"
+          loading={clearLoading}
+          aria-label={t('HistoryChat.clearChats')}
+          icon={<TrashOutlined color="currentColor" size={16} />}
+        />
+      </Tooltip>
+    </YakitDropdownMenu>
+  )
+}
+
+export default ClearHistoryChatsButton

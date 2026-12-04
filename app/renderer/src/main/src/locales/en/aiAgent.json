@@ -508,12 +508,54 @@
   },
   "AIAgentTabs": {
     "session": "Session",
+    "workspace": "Workspace",
     "historyChat": "History Chat",
     "scheduled": "Scheduled",
     "skill": "Skill",
     "tool": "Tool",
     "fileSystem": "File System",
     "browser": "Browser Instance"
+  },
+  "AIWorkspace": {
+    "empty": "No workspaces yet",
+    "selectPlaceholder": "Select workspace",
+    "add": "Add",
+    "addWorkspace": "New workspace",
+    "name": "Name",
+    "namePlaceholder": "e.g. Project code audit",
+    "nameRequired": "Please enter a name",
+    "nameDuplicated": "Name already exists",
+    "directory": "Folder",
+    "directoryRequired": "Please select a folder",
+    "selectFolder": "Select folder",
+    "selectFile": "Select file",
+    "create": "Create",
+    "editWorkspace": "Edit Workspace",
+    "defaultName": "Default",
+    "deleteWorkspace": "Delete Workspace",
+    "deleteConfirm": "Delete workspace \"{{name}}\"?",
+    "deleteBlockedByRunning": "This workspace has a running session and cannot be deleted",
+    "addFolder": "Add folder",
+    "addFile": "Add file",
+    "removeFromWorkspace": "Remove from workspace",
+    "switchWorkspace": "Switch workspace",
+    "folderCount": "{{count}} folders",
+    "sessionCount": "{{count}} sessions",
+    "activeSessionCount": "{{count}} active sessions",
+    "selectFirst": "Select a workspace first",
+    "keepOneFolder": "Keep at least one folder in the workspace",
+    "checkDirectoryFailed": "Could not tell whether this path is a file or a folder. Please try again",
+    "file": "File"
+  },
+  "SessionSpace": {
+    "spaceSessions": "Workspace",
+    "all": "All",
+    "statusFilter": "Session status",
+    "unlimited": "All",
+    "active": "Active",
+    "inactive": "Inactive",
+    "waitingReview": "Waiting for review",
+    "noContent": "No content yet"
   },
   "AIMentionTabs": {
     "recent": "Recently Added",
@@ -819,6 +861,7 @@
     "dumpRestoreConnection": "Please restore the session connection first",
     "aiSettings": "AI Settings",
     "taskBoard": "Task Board",
+    "workspace": "Workspace",
     "fileSystem": "File System",
     "browserInstances": "Browser Instances",
     "loadSkills": "Load Skills",
@@ -844,6 +887,9 @@
     "step": "Step",
     "runtime": "Runtime",
     "toolCallCount": "Tool Call Count"
+  },
+  "AIContextHeader": {
+    "title": "Current Context"
   },
   "AISkillLoadingPane": {
     "loaded": "Loaded",
@@ -960,7 +1006,10 @@
     "clearAll": "Clear all",
     "clearAllConfirm": "Are you sure you want to clear all sessions? This cannot be undone",
     "clearChats": "Clear sessions",
-    "newChat": "New session"
+    "newChat": "New session",
+    "localSessions": "Yakit local sessions",
+    "feishuSessions": "Feishu sessions",
+    "dingtalkSessions": "DingTalk sessions"
   },
   "AIMCP": {
     "enableServerRefreshTools": "Please enable this MCP server and refresh the tool list",
@@ -1123,7 +1172,9 @@
     "updateTitleFailed": "Failed to update session title: {{error}}",
     "chatNotFound": "Corresponding session not found",
     "deleteFailed": "Failed to delete session: {{error}}",
+    "more": "More",
     "editTitle": "Edit session title",
+    "delete": "Delete",
     "deleteConfirm": "Are you sure you want to delete this session? This cannot be recovered"
   },
   "ConcurrentStreamCard": {

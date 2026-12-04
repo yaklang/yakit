@@ -15,7 +15,6 @@ import type { AITool } from '../../../type/aiTool'
 import { grpcQueryAIFocus, grpcQueryAIForge, grpcQueryKnowledgeBase } from '../../../grpc'
 import { grpcGetAIToolList } from '../../../aiToolList/utils'
 import { loadRecentMentionResources } from '../recentListOfMention/recentListOfMentionData'
-import { defaultFolder, useCustomFolder } from '../../aiFileSystemList/store/useCustomFolder'
 import { yakitNotify } from '@/utils/notification'
 
 vi.hoisted(() => {
@@ -42,7 +41,7 @@ vi.mock('ahooks', async (importOriginal) => ({
 const i18n = vi.hoisted(() => ({ language: 'en' }))
 const session = vi.hoisted(() => ({ id: 'session-test' }))
 const openDialog = vi.hoisted(() => vi.fn())
-const addHistoryItem = vi.hoisted(() => vi.fn())
+const workspaceDirectories = vi.hoisted(() => vi.fn((): { path: string; isFolder: boolean }[] => []))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({
@@ -67,12 +66,8 @@ vi.mock('../../../browserInstances/browserInstanceStore', () => ({
 }))
 vi.mock('@/utils/fileSystemDialog', () => ({ handleOpenFileSystemDialog: openDialog }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
-vi.mock('../../aiFileSystemList/store/useHistoryFolder', () => ({
-  historyStore: { addHistoryItem },
-}))
-vi.mock('../../aiFileSystemList/store/useCustomFolder', () => ({
-  defaultFolder: vi.fn(),
-  useCustomFolder: vi.fn(),
+vi.mock('../../../aiWorkspace/workspaceSelection', () => ({
+  useWorkspaceDirectories: () => workspaceDirectories(),
 }))
 vi.mock('../../aiFileSystemList/FileTreeSystemList/FileTreeSystemList', () => ({
   default: ({ path, searchQuery }: { path: string; searchQuery?: string }) => (
@@ -142,10 +137,8 @@ beforeEach(() => {
     return this.classList.contains('container') ? 289 : 0
   })
   vi.mocked(useBrowserInstances).mockReturnValue(emptyBrowserState)
-  vi.mocked(useCustomFolder).mockReturnValue([])
-  vi.mocked(defaultFolder).mockResolvedValue(null)
+  workspaceDirectories.mockReturnValue([])
   openDialog.mockReset()
-  addHistoryItem.mockReset()
   openDialog.mockResolvedValue({ canceled: true, filePaths: [] })
   vi.mocked(loadRecentMentionResources).mockResolvedValue({
     attachments: [],
@@ -240,8 +233,8 @@ describe('AIChatMention', () => {
     expect(screen.getByRole('button', { name: 'AIMentionTabs.skill' })).toBeInTheDocument()
   })
 
-  it('shows the file-system tab in a sidebar chat once the default path is available', async () => {
-    vi.mocked(defaultFolder).mockResolvedValue({ path: '/default/code', isFolder: true })
+  it('shows the file-system tab with the current workspace directories', async () => {
+    workspaceDirectories.mockReturnValue([{ path: '/workspace/code', isFolder: true }])
     const sidebarContext = {} as NonNullable<ContextType<typeof HistoryAIReActChatContext>>
     render(
       <HistoryAIReActChatContext.Provider value={sidebarContext}>
@@ -252,7 +245,7 @@ describe('AIChatMention', () => {
     expect(screen.getByRole('button', { name: 'AIMentionTabs.fileSystem' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'AIMentionTabs.skill' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'AIMentionTabs.fileSystem' }))
-    expect(await screen.findByRole('tree', { name: '/default/code' })).toBeInTheDocument()
+    expect(await screen.findByRole('tree', { name: '/workspace/code' })).toBeInTheDocument()
   })
 
   it('updates tool labels in recent results and the tool catalog when the language changes', async () => {
@@ -408,7 +401,7 @@ describe('AIChatMention', () => {
   })
 
   it('keeps the file tree and searches already opened paths by filename', () => {
-    vi.mocked(useCustomFolder).mockReturnValue([
+    workspaceDirectories.mockReturnValue([
       { path: '/notes/archive/readme.txt', isFolder: false },
       { path: '/docs/notes.md', isFolder: false },
     ])
@@ -416,7 +409,6 @@ describe('AIChatMention', () => {
     fireEvent.click(screen.getByRole('button', { name: 'AIMentionTabs.fileSystem' }))
     expect(screen.getAllByRole('tree')).toHaveLength(2)
     expect(screen.getByText('AIMentionTabs.loadedFiles')).toBeInTheDocument()
-    expect(defaultFolder).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'NOTES' } })
     expect(screen.getByRole('tree')).toHaveAccessibleName('/docs/notes.md')
@@ -461,7 +453,6 @@ describe('AIChatMention', () => {
         properties: [property, 'multiSelections'],
       }),
     )
-    expect(addHistoryItem).toHaveBeenCalledWith({ path, isFolder })
     expect(onSelect).toHaveBeenCalledWith(
       isFolder ? 'folder' : 'file',
       expect.objectContaining({ id: path, name: path }),
@@ -478,7 +469,6 @@ describe('AIChatMention', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /^YakitButton.openFile/ }))
     })
-    expect(addHistoryItem).toHaveBeenCalledTimes(2)
     expect(onSelect).not.toHaveBeenCalled()
     expect(onSelectMany.mock.calls[0][0].map((item: { type?: string; value?: { name?: string } }) => item)).toEqual([
       expect.objectContaining({
@@ -501,7 +491,6 @@ describe('AIChatMention', () => {
       fireEvent.click(screen.getByRole('button', { name: /^YakitButton.openFile/ }))
     })
     expect(yakitNotify).toHaveBeenCalledWith('warning', 'AIAddMaterialsPopover.attachmentLimitExceeded')
-    expect(addHistoryItem).not.toHaveBeenCalled()
   })
 
   it('notifies when the local file dialog fails', async () => {
@@ -512,11 +501,10 @@ describe('AIChatMention', () => {
       fireEvent.click(screen.getByRole('button', { name: /^YakitButton.openFile/ }))
     })
     expect(yakitNotify).toHaveBeenCalledWith('error', 'AIAddMaterialsPopover.attachmentFailed')
-    expect(addHistoryItem).not.toHaveBeenCalled()
   })
 
-  it('passes the existing scene search to the default file tree when switching tabs', async () => {
-    vi.mocked(defaultFolder).mockResolvedValue({ path: '/default/code', isFolder: true })
+  it('passes the existing scene search to the workspace file tree when switching tabs', async () => {
+    workspaceDirectories.mockReturnValue([{ path: '/workspace/code', isFolder: true }])
     vi.mocked(grpcQueryAIFocus).mockResolvedValue({ Data: [] })
     render(<AIChatMention onSelect={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'AiAgengt.focusMode' }))
@@ -524,7 +512,7 @@ describe('AIChatMention', () => {
     fireEvent.change(search, { target: { value: 'S' } })
     fireEvent.click(await screen.findByRole('button', { name: 'AIMentionTabs.fileSystem' }))
     expect(search).toHaveValue('S')
-    expect(await screen.findByRole('tree', { name: '/default/code' })).toHaveAttribute('data-search-query', 's')
+    expect(await screen.findByRole('tree', { name: '/workspace/code' })).toHaveAttribute('data-search-query', 's')
   })
 
   it('opens the first visible tab when the welcome composer hides recently added', async () => {

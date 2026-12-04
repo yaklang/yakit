@@ -29,7 +29,15 @@ import { genBaseAIChatData, isToolExecStream } from '../ai-re-act/hooks/utils'
 import { Uint8ArrayToString } from '@/utils/str'
 import { convertNodeIdToVerbose } from '../ai-re-act/hooks/defaultConstant'
 import { JSONParseLog } from '@/utils/tool'
+import { normalizeSessionWorkSpaceId, rememberSessionWorkSpaces } from './sessionWorkSpaceIndex'
 import type { DeleteAISessionRequest, QueryAISessionRequest, QueryAISessionResponse } from './type/aiChat'
+import type {
+  AIWorkSpace,
+  AIWorkSpaceFilter,
+  AIWorkSpaceOperateMessage,
+  QueryAIWorkSpaceRequest,
+  QueryAIWorkSpaceResponse,
+} from './type/aiWorkSpace'
 import { fromServerAIStartParams } from '../ai-re-act/hooks/grpcApi'
 import type { AIModelContextResponse, GetAIModelContextRequest, SetAIModelContextRequest } from './type/modelContext'
 import type {
@@ -384,13 +392,18 @@ export const grpcQueryAISession: APIFunc<QueryAISessionRequest, QueryAISessionRe
   return new Promise((resolve, reject) => {
     ipcRenderer
       .invoke('QueryAISession', param)
-      .then((response: QueryAISessionResponse) => ({
-        ...response,
-        Data: response.Data.map((session) => ({
-          ...session,
-          StartParams: session.StartParams ? fromServerAIStartParams(session.StartParams) : session.StartParams,
-        })),
-      }))
+      .then((response: QueryAISessionResponse) => {
+        const result = {
+          ...response,
+          Data: response.Data.map((session) => ({
+            ...session,
+            WorkSpaceId: normalizeSessionWorkSpaceId(session.WorkSpaceId),
+            StartParams: session.StartParams ? fromServerAIStartParams(session.StartParams) : session.StartParams,
+          })),
+        }
+        rememberSessionWorkSpaces(result.Data)
+        return result
+      })
       .then(resolve)
       .catch((e) => {
         if (!hiddenError) yakitNotify('error', '查询 AISession 失败:' + e)
@@ -425,3 +438,71 @@ export const grpcUpdateAISessionTitle: APIFunc<{ SessionID: string; Title: strin
       })
   })
 }
+
+// #region AI Workspace
+/** @name 创建 AI 工作区。Id 会被忽略，成功后读取 CreateID。 */
+export const grpcCreateAIWorkSpace: APIFunc<Pick<AIWorkSpace, 'Name' | 'Directories'>, AIWorkSpaceOperateMessage> = (
+  param,
+  hiddenError,
+) => {
+  return new Promise((resolve, reject) => {
+    ipcRenderer
+      .invoke('CreateAIWorkSpace', param)
+      .then(resolve)
+      .catch((e) => {
+        if (!hiddenError) yakitNotify('error', '创建 AI 工作区失败:' + e)
+        reject(e)
+      })
+  })
+}
+
+/** @name 更新 AI 工作区。Name 和 Directories 都是完整值。 */
+export const grpcUpdateAIWorkSpace: APIFunc<
+  Pick<AIWorkSpace, 'Id' | 'Name' | 'Directories'>,
+  AIWorkSpaceOperateMessage
+> = (param, hiddenError) => {
+  return new Promise((resolve, reject) => {
+    ipcRenderer
+      .invoke('UpdateAIWorkSpace', param)
+      .then(resolve)
+      .catch((e) => {
+        if (!hiddenError) yakitNotify('error', '更新 AI 工作区失败:' + e)
+        reject(e)
+      })
+  })
+}
+
+/** @name 删除 AI 工作区。只传 Id，空过滤会删除全部工作区；绑定到该工作区的会话默认一并删除。 */
+export const grpcDeleteAIWorkSpace: APIFunc<AIWorkSpaceFilter, AIWorkSpaceOperateMessage> = (param, hiddenError) => {
+  if (!param.Id?.length) {
+    const error = '删除 AI 工作区必须指定 Id'
+    if (!hiddenError) yakitNotify('error', error)
+    return Promise.reject(error)
+  }
+  return new Promise((resolve, reject) => {
+    ipcRenderer
+      .invoke('DeleteAIWorkSpace', { Filter: { Id: param.Id } })
+      .then(resolve)
+      .catch((e) => {
+        if (!hiddenError) yakitNotify('error', '删除 AI 工作区失败:' + e)
+        reject(e)
+      })
+  })
+}
+
+/** @name 查询 AI 工作区。按 ID 查询时传 Filter.Id。 */
+export const grpcQueryAIWorkSpace: APIFunc<QueryAIWorkSpaceRequest, QueryAIWorkSpaceResponse> = (
+  param,
+  hiddenError,
+) => {
+  return new Promise((resolve, reject) => {
+    ipcRenderer
+      .invoke('QueryAIWorkSpace', param)
+      .then(resolve)
+      .catch((e) => {
+        if (!hiddenError) yakitNotify('error', '查询 AI 工作区失败:' + e)
+        reject(e)
+      })
+  })
+}
+// #endregion

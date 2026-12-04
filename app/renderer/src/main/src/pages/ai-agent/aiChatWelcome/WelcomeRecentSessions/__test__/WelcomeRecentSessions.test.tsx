@@ -561,7 +561,7 @@ describe('WelcomeRecentSessions', () => {
       'switchAIAgentTab',
       JSON.stringify({
         type: SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE,
-        params: { active: AIAgentTabListEnum.Session, show: true },
+        params: { active: AIAgentTabListEnum.Workspace, show: true },
       }),
     )
   })

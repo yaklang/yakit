@@ -90,6 +90,11 @@ export interface AISession {
   IMSourceMeta?: IMSourceMeta
   /** 标记刚创建并绑定成功的会话，用于跳过本页重复初始化查询。 */
   isCreate?: boolean
+  /**
+   * 会话绑定的工作空间（ai_sessions_v1.work_space_id）。
+   * 0 或空表示还没启动、尚未写入绑定。不要从 StartParams.WorkSpaceId 读取。
+   */
+  WorkSpaceId?: number
 }
 
 /** IM 会话结构化元数据（source=im 时由 IM 引擎回写） */
@@ -120,12 +125,12 @@ export interface DeleteAISessionFilter {
   SessionID?: string[]
 
   /**
-   * 删除该时间戳之后的数据（毫秒时间戳）
+   * 删除该时间戳之后的数据（Unix 秒）
    */
   AfterTimestamp?: number
 
   /**
-   * 删除该时间戳之前的数据（毫秒时间戳）
+   * 删除该时间戳之前的数据（Unix 秒）
    */
   BeforeTimestamp?: number
   /**
@@ -136,6 +141,10 @@ export interface DeleteAISessionFilter {
    * 按 IM 平台删除（feishu / dingtalk），仅当 Source 含 im 时有意义
    */
   Platform?: string[]
+  /**
+   * 删除绑定到这些工作空间的会话。与 SessionID、时间、Source 同时传时为 AND。
+   */
+  WorkSpaceId?: number[]
 }
 
 export interface DeleteAISessionRequest {
@@ -160,6 +169,8 @@ export interface QueryAISessionRequest {
      * 按 IM 平台筛选（feishu / dingtalk），仅当 Source 含 im 时有意义
      */
     Platform?: string[]
+    /** 按 ai_sessions_v1.work_space_id 筛选。0 或负数会被服务端忽略。 */
+    WorkSpaceId?: number[]
   }
 }
 export interface AIAgentChatData {

@@ -6,18 +6,14 @@ export type AIRightPanelPaneKey = 'background-tasks' | 'task-list' | 'timeline' 
 /** 右侧面板菜单项标识 */
 export type AIRightPanelMenuKey =
   | 'task-board'
-  | 'file-system'
+  | 'workspace'
   | 'load-skills'
   | 'browser'
   | 'traffic'
   | 'risk'
-  | 'session-history'
   | 'background-tasks'
   | 'task-list'
   | 'timeline'
-  | 'ai-settings'
-  | 'export-log'
-  | 'view-log'
 
 /** 漏洞各等级计数，展示顺序为 严重/高危/中危/低危/信息，等级色走主题 Status 语义色 */
 export interface AIRightPanelRiskCounts {
@@ -29,7 +25,7 @@ export interface AIRightPanelRiskCounts {
 }
 
 export interface AIRightPanelProps {
-  /** 首页模式：仅展示文件系统、浏览器实例、流量、漏洞、会话历史 */
+  /** 首页模式：仅展示工作空间、浏览器实例、流量、漏洞 */
   welcome?: boolean
   /** AI 聊天外层容器 ref：用于计算扣除正常态面板槽位后的列表可用宽度 */
   layoutRef?: React.RefObject<HTMLElement | null>

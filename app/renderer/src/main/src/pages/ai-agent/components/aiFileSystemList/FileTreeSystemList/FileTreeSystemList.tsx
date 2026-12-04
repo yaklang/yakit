@@ -58,6 +58,9 @@ const FileTreeSystemList = forwardRef<FileTreeSystemListRef, FileTreeSystemListP
     setCheckedKeys,
     updateWatchTokenFun,
     onTreeNodeDelFun,
+    onRemoveRoot,
+    removeRootLabel,
+    canRemoveRoot,
   } = props
 
   useImperativeHandle(ref, () => ({
@@ -210,6 +213,9 @@ const FileTreeSystemList = forwardRef<FileTreeSystemListRef, FileTreeSystemListP
         onRootSearch={onRootSearch}
         addedFilePaths={addedFilePaths}
         onRemoveAddedFile={onRemoveAddedFile}
+        onRemoveRoot={onRemoveRoot}
+        removeRootLabel={removeRootLabel}
+        canRemoveRoot={canRemoveRoot}
       />
     )
   })

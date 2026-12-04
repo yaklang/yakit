@@ -144,8 +144,8 @@ vi.mock('@/i18n/i18n', () => ({
     getFixedT: () => (key: string, options?: { count?: number }) => (options ? `${key}:${options.count}` : key),
   },
 }))
-vi.mock('../../../../components/aiFileSystemList/store/useCustomFolder', () => ({
-  useCustomFolder: () => openedPaths,
+vi.mock('../../../../aiWorkspace/workspaceSelection', () => ({
+  useWorkspaceDirectories: () => openedPaths,
 }))
 
 vi.mock('@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu', () => ({

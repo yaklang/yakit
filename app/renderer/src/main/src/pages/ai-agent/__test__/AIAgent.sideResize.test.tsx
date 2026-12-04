@@ -154,14 +154,6 @@ vi.mock('../../KnowledgeBase/hooks/useKnowledgeBase', () => ({
   useKnowledgeBase: () => ({ initialize: vi.fn(), knowledgeBases: [] }),
 }))
 
-vi.mock('../components/aiFileSystemList/store/useHistoryFolder', () => ({
-  loadRemoteHistory: vi.fn().mockResolvedValue(undefined),
-}))
-
-vi.mock('../components/aiFileSystemList/store/useCustomFolder', () => ({
-  initCustomFolderStore: vi.fn().mockResolvedValue(undefined),
-}))
-
 const getRemoteValueMock = vi.mocked(getRemoteValue)
 const setRemoteValueMock = vi.mocked(setRemoteValue)
 

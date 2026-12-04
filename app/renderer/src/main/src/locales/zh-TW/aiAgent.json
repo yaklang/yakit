@@ -508,12 +508,54 @@
   },
   "AIAgentTabs": {
     "session": "會話",
+    "workspace": "工作空間",
     "historyChat": "歷史會話",
     "scheduled": "定時任務",
     "skill": "技能",
     "tool": "工具",
     "fileSystem": "檔案系統",
     "browser": "瀏覽器例項"
+  },
+  "AIWorkspace": {
+    "empty": "暫無工作空間",
+    "selectPlaceholder": "選擇工作空間",
+    "add": "新增",
+    "addWorkspace": "新建工作空間",
+    "name": "名稱",
+    "namePlaceholder": "例如:某專案程式碼審計",
+    "nameRequired": "請輸入名稱",
+    "nameDuplicated": "名稱已存在",
+    "directory": "資料夾",
+    "directoryRequired": "請選擇資料夾",
+    "selectFolder": "選擇資料夾",
+    "selectFile": "選擇檔案",
+    "create": "建立",
+    "editWorkspace": "編輯工作空間",
+    "defaultName": "預設空間",
+    "deleteWorkspace": "刪除工作空間",
+    "deleteConfirm": "確定刪除工作空間「{{name}}」嗎？",
+    "deleteBlockedByRunning": "該工作空間有正在執行的會話，無法刪除",
+    "addFolder": "新增資料夾",
+    "addFile": "新增檔案",
+    "removeFromWorkspace": "從工作空間移除",
+    "switchWorkspace": "切換工作空間",
+    "folderCount": "{{count}} 個資料夾",
+    "sessionCount": "{{count}} 個會話",
+    "activeSessionCount": "{{count}} 個活躍會話",
+    "selectFirst": "請先選擇工作空間",
+    "keepOneFolder": "工作空間至少保留一個資料夾",
+    "checkDirectoryFailed": "無法確認該路徑是檔案還是資料夾，請重試",
+    "file": "檔案"
+  },
+  "SessionSpace": {
+    "spaceSessions": "本空間",
+    "all": "全部",
+    "statusFilter": "會話狀態",
+    "unlimited": "不限",
+    "active": "活躍",
+    "inactive": "不活躍",
+    "waitingReview": "等待審閱",
+    "noContent": "暫無內容"
   },
   "AIMentionTabs": {
     "searchEmpty": "搜尋為空",
@@ -819,6 +861,7 @@
     "dumpRestoreConnection": "請先恢復會話連線",
     "aiSettings": "AI 設定",
     "taskBoard": "任務詳情看板",
+    "workspace": "工作空間",
     "fileSystem": "檔案系統",
     "browserInstances": "瀏覽器實例",
     "loadSkills": "載入技能",
@@ -844,6 +887,9 @@
     "step": "Step",
     "runtime": "運行時間",
     "toolCallCount": "工具呼叫數"
+  },
+  "AIContextHeader": {
+    "title": "本次上下文"
   },
   "AISkillLoadingPane": {
     "loaded": "已載入",
@@ -960,7 +1006,10 @@
     "clearAll": "清空全部",
     "clearAllConfirm": "確定要清除全部會話嗎？此操作不可恢復",
     "clearChats": "清除會話",
-    "newChat": "新建會話"
+    "newChat": "新建會話",
+    "localSessions": "Yakit 本地會話",
+    "feishuSessions": "飛書會話",
+    "dingtalkSessions": "釘釘會話"
   },
   "AIMCP": {
     "enableServerRefreshTools": "請啟用該mcp伺服器後重新整理工具列表",
@@ -1123,7 +1172,9 @@
     "updateTitleFailed": "修改對話標題失敗：{{error}}",
     "chatNotFound": "未找到對應的對話",
     "deleteFailed": "刪除會話失敗：{{error}}",
+    "more": "更多",
     "editTitle": "編輯對話標題",
+    "delete": "刪除",
     "deleteConfirm": "是否確認刪除該歷史對話，刪除後將無法恢復"
   },
   "ConcurrentStreamCard": {
