@@ -28,8 +28,8 @@ describe('hasMatcherContent', () => {
     expect(hasMatcherContent({ SubMatchers: [], MatcherType: 'word', Group: ['admin'] })).toBe(true)
   })
 
-  it('accepts a legacy flat matcher without a SubMatchers array', () => {
-    expect(hasMatcherContent({ MatcherType: 'word', Group: ['admin'] })).toBe(true)
+  it('rejects a matcher without a SubMatchers array', () => {
+    expect(hasMatcherContent({ MatcherType: 'word', Group: ['admin'] })).toBe(false)
   })
 
   it('rejects empty groups and matchers without a usable condition', () => {
