@@ -472,7 +472,7 @@ export const grpcUpdateAIWorkSpace: APIFunc<
   })
 }
 
-/** @name 删除 AI 工作区。只传 Id，空过滤会删除全部工作区。 */
+/** @name 删除 AI 工作区。只传 Id，空过滤会删除全部工作区；绑定到该工作区的会话默认一并删除。 */
 export const grpcDeleteAIWorkSpace: APIFunc<AIWorkSpaceFilter, AIWorkSpaceOperateMessage> = (param, hiddenError) => {
   if (!param.Id?.length) {
     const error = '删除 AI 工作区必须指定 Id'
@@ -481,7 +481,7 @@ export const grpcDeleteAIWorkSpace: APIFunc<AIWorkSpaceFilter, AIWorkSpaceOperat
   }
   return new Promise((resolve, reject) => {
     ipcRenderer
-      .invoke('DeleteAIWorkSpace', { Id: param.Id })
+      .invoke('DeleteAIWorkSpace', { Filter: { Id: param.Id } })
       .then(resolve)
       .catch((e) => {
         if (!hiddenError) yakitNotify('error', '删除 AI 工作区失败:' + e)
