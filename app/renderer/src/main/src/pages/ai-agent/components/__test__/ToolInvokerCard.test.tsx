@@ -1,5 +1,5 @@
 import '@/pages/ai-re-act/hooks/__test__/setupElectron'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
 import { AIChatQSDataTypeEnum, type AIYakExecFileRecord, type ChatToolResult } from '@/pages/ai-re-act/hooks/aiRender'
@@ -8,6 +8,8 @@ import zh from '@/locales/zh/aiAgent.json'
 import en from '@/locales/en/aiAgent.json'
 import zhTW from '@/locales/zh-TW/aiAgent.json'
 import ToolInvokerCard from '../ToolInvokerCard'
+import { grpcReadAIImage } from '../../grpc'
+import type { ReactNode } from 'react'
 
 const store = createStore(() => ({ uiExpandMap: {} as Record<string, boolean> }))
 const onSend = vi.fn()
@@ -39,7 +41,7 @@ vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: () => '
 vi.mock('@/utils/isAuxOrChildWindow', () => ({ isAuxOrChildWindow: () => false }))
 vi.mock('../../useContext/useStore', () => ({ default: () => ({ activeChat: { SessionID: 'session-1' } }) }))
 vi.mock('../../useContext/useDispatcher', () => ({ default: () => ({ onSend }) }))
-vi.mock('../../grpc', () => ({ grpcQueryAIToolDetails: vi.fn() }))
+vi.mock('../../grpc', () => ({ grpcQueryAIToolDetails: vi.fn(), grpcReadAIImage: vi.fn() }))
 vi.mock('../aiChatListItem/StreamingChatContent/hooks/useStreamingChatContent', () => ({
   useStreamingChatContent: () => streaming,
 }))
@@ -53,7 +55,17 @@ vi.mock('@/pages/ai-re-act/aiReActChatContents/AIReActChatContents', () => ({
   AIReferenceNode: () => <div data-testid="tool-references">参考资料</div>,
 }))
 vi.mock('@/components/yakitUI/YakitTag/YakitTag', () => ({ CopyComponents: () => null }))
-vi.mock('@/components/yakitUI/YakitModal/YakitModal', () => ({ YakitModal: () => null }))
+vi.mock('@/components/yakitUI/YakitModal/YakitModal', () => ({
+  YakitModal: ({ open, onCancel, children }: { open: boolean; onCancel: () => void; children: ReactNode }) =>
+    open ? (
+      <div role="dialog">
+        {children}
+        <button type="button" onClick={onCancel}>
+          关闭
+        </button>
+      </div>
+    ) : null,
+}))
 vi.mock('../ToolInvokerCard.module.scss', () => ({
   default: { 'tool-loading-status-icon': 'tool-loading-status-icon' },
 }))
@@ -96,6 +108,42 @@ beforeEach(() => {
   onSend.mockClear()
   streaming.stream.data.content = '第一段工具输出'
   streaming.stream.data.selectors.InteractiveId = 'review-1'
+})
+
+it('shows a tool image in the collapsed result and reads its original when opened', async () => {
+  const createObjectURL = URL.createObjectURL
+  const revokeObjectURL = URL.revokeObjectURL
+  URL.createObjectURL = vi.fn().mockReturnValueOnce('blob:thumbnail').mockReturnValueOnce('blob:original')
+  URL.revokeObjectURL = vi.fn()
+  const read = vi.mocked(grpcReadAIImage)
+  read.mockReset().mockResolvedValue({ Data: new Uint8Array([1, 2, 3]), MIMEType: 'image/png' })
+  const item = createItem('result')
+  item.data.tool.images = [
+    { sessionId: 'owning-session', scope: 'child-scope', resourceId: 'obs-image', originalName: 'error dialog.png' },
+  ]
+
+  const view = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+  try {
+    const thumbnail = screen.getByRole('button', { name: 'error dialog.png' })
+    const reference = { SessionID: 'owning-session', Scope: 'child-scope', ImageID: 'obs-image' }
+    expect(read).toHaveBeenCalledExactlyOnceWith({ ...reference, Variant: 'thumbnail' })
+    await waitFor(() => expect(thumbnail.querySelector('img')).toHaveAttribute('src', 'blob:thumbnail'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    fireEvent.click(thumbnail)
+    expect(read).toHaveBeenLastCalledWith({ ...reference, Variant: 'original' })
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'error dialog.png' })).toHaveAttribute('src', 'blob:original'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:original')
+    view.unmount()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:thumbnail')
+  } finally {
+    view.unmount()
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL = revokeObjectURL
+  }
 })
 
 describe('ToolInvokerCard 执行中折叠', () => {

@@ -49,6 +49,7 @@ import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionCon
 import { showYakitDrawer } from '@/components/yakitUI/YakitDrawer/YakitDrawer'
 import { CodeComparison } from '@/pages/compare/DataCompare'
 import { type BrowserHTTPTestResult, parseBrowserHTTPTestResult } from './browserHTTPTestResult'
+import ToolImageGallery from './ToolImageGallery'
 
 /** @name AI工具按钮对应图标 */
 const AIToolToIconMap: Record<string, ReactNode> = {
@@ -612,6 +613,7 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
           )}
         </YakitSpin>
       )}
+      {!!data.tool.images?.length && <ToolImageGallery images={data.tool.images} />}
       {expand && (
         <ToolStatusCard status={'neutral'}>
           <YakitSpin spinning={loading}>
