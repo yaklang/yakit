@@ -10,7 +10,9 @@ import {
 } from '../aiRender'
 import { convertNodeIdToVerbose } from '../defaultConstant'
 import cloneDeep from 'lodash/cloneDeep'
-import { persistIndependentItem } from '../persist/contentPersistHelper'
+import { persistGetSessionContent, persistIndependentItem } from '../persist/contentPersistHelper'
+import { browserHandoffQuestion } from '../../interactive-ui/browserHandoff'
+import { syncQuestionPanel } from '../../interactive-ui/questionPanel'
 
 const handleThought: AIMessageHandler = (requestInfo) => {
   const { res, chatType, store, rawData, meta } = requestInfo
@@ -356,8 +358,8 @@ const handleReportFinish: AIMessageHandler = (requestInfo) => {
   })
 }
 
-const handleBrowserHandoff: AIMessageHandler = (requestInfo) => {
-  const { res, chatType, store, rawData } = requestInfo
+const handleBrowserHandoff: AIMessageHandler = async (requestInfo) => {
+  const { res, chatType, store, rawData, sessionId, meta } = requestInfo
   if (res.Type !== 'browser_handoff') return
   const payload = JSON.parse(Uint8ArrayToString(res.Content) || '{}') as Partial<BrowserHandoffCardData>
   const states = ['waiting_for_user', 'completed', 'cancelled'] as const
@@ -371,13 +373,26 @@ const handleBrowserHandoff: AIMessageHandler = (requestInfo) => {
     requestInfo.pushLog({ level: 'error', message: 'browser_handoff 数据缺少必要字段' })
     return
   }
-  // Deliberately whitelist metadata: local QR data must never reach IndexedDB/history.
+  const stored = rawData.contents.has(payload.handoffId)
+    ? undefined
+    : await persistGetSessionContent(sessionId, payload.handoffId)
+  if (!meta.lifecycle.current) return
+  const existing = rawData.contents.get(payload.handoffId) || stored
+  const previous =
+    existing?.type === AIChatQSDataTypeEnum.UI_QUESTION
+      ? existing.data.browserHandoff
+      : existing?.type === AIChatQSDataTypeEnum.BROWSER_HANDOFF
+        ? existing.data
+        : undefined
+  if (previous && previous.state !== 'waiting_for_user' && payload.state === 'waiting_for_user') return
+
+  // Only carry presentation metadata into history. The QR image is loaded by the open question.
   const data: BrowserHandoffCardData = {
     handoffId: payload.handoffId,
     callToolId: payload.callToolId,
     deviceId: payload.deviceId,
     reason: payload.reason as BrowserHandoffCardData['reason'],
-    message: payload.message,
+    message: payload.message ?? previous?.message,
     state: payload.state as BrowserHandoffCardData['state'],
     requestedAt: payload.requestedAt,
     resolvedAt: payload.resolvedAt,
@@ -385,35 +400,31 @@ const handleBrowserHandoff: AIMessageHandler = (requestInfo) => {
     frameId: Number(payload.frameId) || 0,
     documentId: payload.documentId,
     title: payload.title,
-    url: payload.url,
-    origin: payload.origin,
+    url: payload.url ?? previous?.url,
+    origin: payload.origin ?? previous?.origin,
   }
 
-  const existing = rawData.contents.get(data.handoffId)
-  if (existing?.type === AIChatQSDataTypeEnum.BROWSER_HANDOFF) {
-    existing.data = { ...existing.data, ...data }
-    existing.stageSettled = data.state !== 'waiting_for_user'
-    store.getState().incrementNodeVersion(existing.id, 'item')
-    persistIndependentItem(requestInfo.sessionId, existing)
-    return
-  }
-
-  const chatData: AIChatQSData = {
-    ...genBaseAIChatData(res),
-    id: data.handoffId,
-    chatType,
-    type: AIChatQSDataTypeEnum.BROWSER_HANDOFF,
-    data,
-    TaskId: generateTaskNodeDataID({
+  const chatData = browserHandoffQuestion(
+    {
+      ...genBaseAIChatData(res),
+      id: data.handoffId,
       chatType,
-      planID: store.getState().currentChatStatus.questionID,
-      taskID: res.TaskId,
-      isExist: (key) => rawData.contents.has(key),
-    }),
-    stageSettled: data.state !== 'waiting_for_user',
-  }
+      type: AIChatQSDataTypeEnum.BROWSER_HANDOFF,
+      data,
+      uiState: existing?.uiState,
+      TaskId:
+        existing?.TaskId ||
+        generateTaskNodeDataID({
+          chatType,
+          planID: store.getState().currentChatStatus.questionID,
+          taskID: res.TaskId,
+          isExist: (key) => rawData.contents.has(key),
+        }),
+    },
+    sessionId,
+  )
   rawData.contents.set(chatData.id, chatData)
-  persistIndependentItem(requestInfo.sessionId, chatData)
+  persistIndependentItem(sessionId, chatData, meta.lifecycle)
   store.getState().dispatchStreamingNode({
     chatType,
     parentTaskId: chatData.TaskId,
@@ -424,6 +435,8 @@ const handleBrowserHandoff: AIMessageHandler = (requestInfo) => {
       isHistory: res.IsSync,
     },
   })
+  if (existing) store.getState().incrementNodeVersion(chatData.id, 'item')
+  syncQuestionPanel(store, chatData)
 }
 
 const handlePushTask: AIMessageHandler = (requestInfo) => {

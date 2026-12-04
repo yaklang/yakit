@@ -770,6 +770,10 @@
   "AIBrowserHandoffCard": {
     "browser": "Browser",
     "login": "Scan to sign in",
+    "verification": "Complete browser verification",
+    "slider": "Complete the sign-in slider",
+    "confirmPrompt": "Complete the step in the original tab, then confirm here to continue.",
+    "scanPrompt": "Scan the code to sign in, then confirm here to continue.",
     "actionRequired": "Action required in browser",
     "localOnly": "Shown only on this device",
     "qrAlt": "Sign-in QR code for browser {{browser}}",

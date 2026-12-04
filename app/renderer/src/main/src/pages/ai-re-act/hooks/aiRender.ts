@@ -564,7 +564,10 @@ export type AIChatQSData =
         diagnostics?: UIDiagnostic[]
       }
     >
-  | AIChatQSDataBase<AIChatQSDataTypeEnum.UI_QUESTION, { sessionId: string; request: QuestionRequest }>
+  | AIChatQSDataBase<
+      AIChatQSDataTypeEnum.UI_QUESTION,
+      { sessionId: string; request: QuestionRequest; browserHandoff?: BrowserHandoffCardData }
+    >
   | ChatQuestion
   | ChatStream
   | ChatThought

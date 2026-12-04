@@ -770,6 +770,10 @@
   "AIBrowserHandoffCard": {
     "browser": "瀏覽器",
     "login": "掃碼登錄",
+    "verification": "請完成瀏覽器驗證",
+    "slider": "請完成登入滑塊驗證",
+    "confirmPrompt": "請在原分頁完成操作，然後在這裡確認繼續。",
+    "scanPrompt": "請掃碼登入，完成後在這裡確認繼續。",
     "actionRequired": "需要你在瀏覽器中操作",
     "localOnly": "僅在本機顯示",
     "qrAlt": "{{browser}} 實例的登錄二維碼",
