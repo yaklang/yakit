@@ -35,13 +35,12 @@ import { useCasualTaskTab } from '@/pages/ai-agent/aiChatContent/hooks/useCasual
 import { randomString } from '@/utils/randomUtil'
 import {
   BugOutlined,
-  ChatAlt2Outlined,
   ChromeOutlined,
   ChevronDoubleDownOutlined,
   ChevronDoubleUpOutlined,
   FlowOutlined,
+  CodepenOutlined,
   FlagOutlined,
-  FolderOpenOutlined,
   ScrollTextOutlined,
   SmViewGridAddOutlined,
   TerminalOutlined,
@@ -70,12 +69,11 @@ interface MenuItemDef {
 /** 主菜单：数据卡片下方常驻展示的功能入口（正常态与小屏态共用，小屏态仅渲染图标） */
 const MAIN_MENUS: MenuItemDef[] = [
   { key: 'task-board', labelKey: 'AIRightPanel.taskBoard', icon: <ScrollTextOutlined /> },
-  { key: 'file-system', labelKey: 'AIRightPanel.fileSystem', icon: <FolderOpenOutlined /> },
+  { key: 'workspace', labelKey: 'AIRightPanel.workspace', icon: <CodepenOutlined /> },
   { key: 'load-skills', labelKey: 'AIRightPanel.loadSkills', icon: <SmViewGridAddOutlined /> },
   { key: 'browser', labelKey: 'AIRightPanel.browserInstances', icon: <ChromeOutlined /> },
   { key: 'traffic', labelKey: 'AIRightPanel.traffic', icon: <FlowOutlined /> },
   { key: 'risk', labelKey: 'AIRightPanel.risk', icon: <BugOutlined /> },
-  { key: 'session-history', labelKey: 'AIRightPanel.sessionHistory', icon: <ChatAlt2Outlined /> },
   { key: 'background-tasks', labelKey: 'AIRightPanel.backgroundTasks', icon: <TerminalOutlined /> },
   { key: 'task-list', labelKey: 'AIRightPanel.taskList', icon: <FlagOutlined /> },
 ]
@@ -709,7 +707,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
 
   /**
    * 菜单点击：后台任务、任务列表、加载技能、时间线打开右侧内容面板；
-   * 任务详情、流量、漏洞切换工作区 tab；文件系统、浏览器、会话历史已展开则收起否则打开左侧对应页。
+   * 任务详情、流量、漏洞切换工作区 tab；工作空间、浏览器已展开则收起否则打开左侧对应页。
    * 查看日志、导出日志、设置在顶部 AIContextHeader。
    */
   const handleMenuClick = useMemoizedFn((key: AIRightPanelMenuKey) => {
@@ -723,14 +721,11 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
       case 'task-board':
         syncCasualTaskTab()
         break
-      case 'file-system':
-        emitToggleAIAgentTab(AIAgentTabListEnum.File)
+      case 'workspace':
+        emitToggleAIAgentTab(AIAgentTabListEnum.Workspace)
         break
       case 'browser':
         emitToggleAIAgentTab(AIAgentTabListEnum.Browser)
-        break
-      case 'session-history':
-        emitToggleAIAgentTab(AIAgentTabListEnum.Session)
         break
       case 'traffic':
         emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.HTTP }))

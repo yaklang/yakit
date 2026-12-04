@@ -17,7 +17,7 @@ import { showByRightContext } from '@/components/yakitUI/YakitMenu/showByRightCo
 import { YakitProtoCheckbox } from '@/components/TableVirtualResize/YakitProtoCheckbox/YakitProtoCheckbox'
 import type { AIMentionCommandParams } from '../../aiMilkdownInput/aiMilkdownMention/aiMentionPlugin'
 import emiter from '@/utils/eventBus/eventBus'
-import { customFolderStore } from '../store/useCustomFolder'
+import { removeFromCurrentWorkspace } from '../../../aiWorkspace/workspaceSelection'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import type { InputRef } from 'antd'
@@ -82,6 +82,9 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
   onRootSearch,
   addedFilePaths,
   onRemoveAddedFile,
+  onRemoveRoot,
+  removeRootLabel,
+  canRemoveRoot = true,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const inputRef = useRef<InputRef>(null)
@@ -277,8 +280,10 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
       },
       {
         key: 'closeFolder',
-        label: <span style={{ color: 'var(--Colors-Use-Error-Primary)' }}>{t('YakitButton.remove')}</span>,
-        isHide: !showRootActions,
+        label: (
+          <span style={{ color: 'var(--Colors-Use-Error-Primary)' }}>{removeRootLabel || t('YakitButton.remove')}</span>
+        ),
+        isHide: !(showRootActions && canRemoveRoot),
       },
     ]
 
@@ -293,8 +298,9 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
     }
     switch (key) {
       case 'closeFolder':
-        // historyStore.removeHistoryItem(data.path)
-        customFolderStore.removeCustomFolderItem(data.path)
+        if (!canRemoveRoot) break
+        if (onRemoveRoot) onRemoveRoot(data.path)
+        else removeFromCurrentWorkspace(data.path)
         break
       case 'openFolder':
         onOpenLocalFileByPath(data.path)

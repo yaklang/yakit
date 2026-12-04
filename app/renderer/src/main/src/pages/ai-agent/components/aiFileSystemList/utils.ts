@@ -1,6 +1,5 @@
-import { handleOpenFileSystemDialog, type OpenDialogOptions } from '@/utils/fileSystemDialog'
+import { yakitNotify } from '@/utils/notification'
 import { type HistoryItem, PathIncludeResult } from './type'
-import { historyStore } from './store/useHistoryFolder'
 
 const { ipcRenderer } = window.require('electron')
 
@@ -91,13 +90,33 @@ export const checkPathIncludeRelation = async (
   return PathIncludeResult.None
 }
 
-export const onOpenFileFolder = async (flag) => {
-  try {
-    const label = flag ? '文件夹' : '文件'
-    const args: OpenDialogOptions['properties'] = flag ? ['openDirectory'] : ['openFile']
-    const { filePaths } = await handleOpenFileSystemDialog({ title: `请选择${label}`, properties: args })
-    if (!filePaths.length) return
-    const absolutePath: string = filePaths[0].replace(/\\/g, '\\')
-    historyStore.addHistoryItem({ path: absolutePath, isFolder: flag })
-  } catch {}
+export const onFileNotify = async ({
+  uniquePaths,
+  incoming,
+  label,
+  path,
+}: {
+  uniquePaths: HistoryItem[]
+  incoming: HistoryItem
+  label: string
+  path?: string
+}) => {
+  const relation = await checkPathIncludeRelation(uniquePaths, incoming)
+  const pathText = path ? `：${path} ` : ''
+  switch (relation) {
+    case PathIncludeResult.Equal:
+    case PathIncludeResult.OriginContains:
+      yakitNotify('info', `所选${label}${pathText}已存在于列表中，无需重复添加。`)
+      return
+    case PathIncludeResult.IncomingContains:
+      yakitNotify('info', `所选${label}${pathText}已包含列表中部分路径，已为您自动优化。`)
+      break
+    case PathIncludeResult.Error:
+      yakitNotify('error', `添加${label}${pathText}时发生错误，请重试。`)
+      break
+    case PathIncludeResult.None:
+      break
+    default:
+      break
+  }
 }

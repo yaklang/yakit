@@ -120,12 +120,12 @@ export interface DeleteAISessionFilter {
   SessionID?: string[]
 
   /**
-   * 删除该时间戳之后的数据（毫秒时间戳）
+   * 删除该时间戳之后的数据（Unix 秒）
    */
   AfterTimestamp?: number
 
   /**
-   * 删除该时间戳之前的数据（毫秒时间戳）
+   * 删除该时间戳之前的数据（Unix 秒）
    */
   BeforeTimestamp?: number
   /**
@@ -136,6 +136,10 @@ export interface DeleteAISessionFilter {
    * 按 IM 平台删除（feishu / dingtalk），仅当 Source 含 im 时有意义
    */
   Platform?: string[]
+  /**
+   * 删除绑定到这些工作空间的会话。与 SessionID、时间、Source 同时传时为 AND。
+   */
+  WorkSpaceId?: number[]
 }
 
 export interface DeleteAISessionRequest {

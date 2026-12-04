@@ -1662,7 +1662,7 @@ describe('输入框资料栏', () => {
     [
       'AIMentionTabs.fileSystem',
       'switchAIAgentTab',
-      { type: SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE, params: { active: AIAgentTabListEnum.File, show: true } },
+      { type: SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE, params: { active: AIAgentTabListEnum.Workspace, show: true } },
     ],
   ] as const)('点击 %s 打开 AI Agent 内对应标签', async (label, event, payload) => {
     await setup()

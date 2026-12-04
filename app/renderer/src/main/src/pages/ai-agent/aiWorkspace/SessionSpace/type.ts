@@ -8,3 +8,5 @@ export type SessionSpaceView = AISession & {
   kind?: SessionItemKind
   subtitle?: string
 }
+
+export const isActiveSessionKind = (kind?: SessionItemKind) => kind === 'running' || kind === 'review'

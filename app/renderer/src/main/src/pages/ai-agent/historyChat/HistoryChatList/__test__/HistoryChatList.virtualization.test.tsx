@@ -444,6 +444,27 @@ describe('HistoryChatList viewport rendering', () => {
     expect(mocks.setActiveChat).not.toHaveBeenCalled()
   })
 
+  it('删除一条时按全量列表去掉该会话，不用当前子集覆盖', async () => {
+    const visible = sessions.slice(0, 1)
+    const other = { ...sessions[2], SessionID: 'other-workspace', Title: '其它空间' }
+    const full = [visible[0], other]
+    render(
+      <VirtuosoMockContext.Provider value={{ viewportHeight: 480, itemHeight: 32 }}>
+        <HistoryChatList
+          search=""
+          sessionList={visible}
+          aiSource={['ai']}
+          getSessions={() => full}
+          setSessions={mocks.setSessions}
+          embedded
+        />
+      </VirtuosoMockContext.Provider>,
+    )
+    await openDeleteConfirm('Session 0')
+    fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
+    await waitFor(() => expect(mocks.setSessions).toHaveBeenCalledWith([other]))
+  })
+
   it.each([
     ['cancelled', 1],
     ['failed', 1],
@@ -535,5 +556,54 @@ describe('HistoryChatList viewport rendering', () => {
       SingleModelMode: true,
       EnablePlan: false,
     })
+  })
+
+  it('多个工作空间默认折叠，第一次点击展开；只有一个时默认展开', async () => {
+    const grouped = [
+      {
+        SessionID: 'ws-a',
+        Title: '空间甲会话',
+        Source: 'ai',
+        UpdatedAt: 1,
+        StartParams: { WorkSpaceId: 1 },
+      },
+      {
+        SessionID: 'ws-b',
+        Title: '空间乙会话',
+        Source: 'ai',
+        UpdatedAt: 1,
+        StartParams: { WorkSpaceId: 2 },
+      },
+    ] as AISession[]
+    const { rerender } = render(
+      <VirtuosoMockContext.Provider value={{ viewportHeight: 480, itemHeight: 32 }}>
+        <HistoryChatList
+          search=""
+          sessionList={grouped}
+          aiSource={['ai']}
+          embedded
+          groupBy="workspace"
+          workspaceNames={{ '1': '空间甲', '2': '空间乙' }}
+        />
+      </VirtuosoMockContext.Provider>,
+    )
+    expect(await screen.findByText('空间甲')).toBeInTheDocument()
+    expect(screen.queryByText('空间甲会话')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('空间甲'))
+    expect(await screen.findByText('空间甲会话')).toBeInTheDocument()
+
+    rerender(
+      <VirtuosoMockContext.Provider value={{ viewportHeight: 480, itemHeight: 32 }}>
+        <HistoryChatList
+          search=""
+          sessionList={[grouped[0]]}
+          aiSource={['ai']}
+          embedded
+          groupBy="workspace"
+          workspaceNames={{ '1': '空间甲' }}
+        />
+      </VirtuosoMockContext.Provider>,
+    )
+    expect(await screen.findByText('空间甲会话')).toBeInTheDocument()
   })
 })

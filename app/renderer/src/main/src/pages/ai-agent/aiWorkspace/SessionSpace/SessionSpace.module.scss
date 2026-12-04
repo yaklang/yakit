@@ -11,5 +11,27 @@
 .list {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.active-group {
+  flex-shrink: 0;
+  padding: 0 12px 8px;
+}
+
+.group-title {
+  padding: 0 8px 2px;
+  color: var(--Colors-Use-Neutral-Disable);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.5px;
+}
+
+.history-list {
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
 }

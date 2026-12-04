@@ -10,10 +10,10 @@ const { default: FileTreeSystemListWrapper } = await compileReactModule<typeof F
   '../FileTreeSystemListWrapper.tsx',
 )
 
-const { treeProps, openFileFolder, mergePaths } = vi.hoisted(() => ({
+const { treeProps, mergePaths, addToWorkspace } = vi.hoisted(() => ({
   treeProps: new Map<string, FileTreeSystemListProps>(),
-  openFileFolder: vi.fn(),
   mergePaths: vi.fn(),
+  addToWorkspace: vi.fn(),
 }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
@@ -21,9 +21,11 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('../../utils', () => ({
-  onOpenFileFolder: openFileFolder,
   checkPathIncludeRelation: vi.fn(),
   mergePathArray: mergePaths,
+}))
+vi.mock('../../../../aiWorkspace/workspaceSelection', () => ({
+  addToCurrentWorkspace: (...args: unknown[]) => addToWorkspace(...args),
 }))
 vi.mock('../../FileTreeSystemList/FileTreeSystemList', () => ({
   default: function MockFileTreeSystemList(props: FileTreeSystemListProps) {
@@ -94,6 +96,18 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     )
     expect(within(title).getByText('2')).toBeInTheDocument()
     expect(screen.queryByTestId('artifacts/nested.txt')).not.toBeInTheDocument()
+  })
+
+  it('切换路径时只按新列表合并，不保留上一份根路径', async () => {
+    const props = { title: '文件列表', setSelected: vi.fn() }
+    const previous = [{ path: 'Memfit AI.exe', isFolder: false }]
+    const { rerender } = render(<FileTreeSystemListWrapper {...props} path={previous} />)
+    await screen.findByTestId('Memfit AI.exe')
+
+    rerender(<FileTreeSystemListWrapper {...props} path={paths} />)
+    await screen.findByTestId('report.txt')
+    expect(screen.queryByTestId('Memfit AI.exe')).not.toBeInTheDocument()
+    expect(mergePaths).toHaveBeenLastCalledWith([], paths)
   })
 
   it('新增和移除独立文件后更新计数，仅剩目录或清空列表时归零', async () => {
@@ -171,9 +185,9 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     const { rerender } = render(<FileTreeSystemListWrapper {...props} />)
     await screen.findByTestId('report.txt')
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.openFile' }))
-    expect(openFileFolder).toHaveBeenLastCalledWith(false)
+    expect(addToWorkspace).toHaveBeenLastCalledWith(false)
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.openFolder' }))
-    expect(openFileFolder).toHaveBeenLastCalledWith(true)
+    expect(addToWorkspace).toHaveBeenLastCalledWith(true)
     rerender(<FileTreeSystemListWrapper {...props} showTitleActions={false} />)
     expect(screen.queryByRole('button', { name: 'YakitButton.openFile' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'YakitButton.openFolder' })).not.toBeInTheDocument()

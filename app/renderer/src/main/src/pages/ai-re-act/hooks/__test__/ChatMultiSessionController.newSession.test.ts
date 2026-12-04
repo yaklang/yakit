@@ -36,6 +36,14 @@ vi.mock('../persist/aiChatPersistStore', () => ({
   },
 }))
 
+const workspaceMocks = vi.hoisted(() => ({
+  getCurrentWorkspace: vi.fn((): { id: string } | undefined => undefined),
+}))
+
+vi.mock('@/pages/ai-agent/aiWorkspace/currentWorkspace', () => ({
+  getCurrentWorkspace: () => workspaceMocks.getCurrentWorkspace(),
+}))
+
 const tick = async () => {
   for (let i = 0; i < 30; i++) await Promise.resolve()
 }
@@ -70,6 +78,7 @@ describe('frontend allocated session identity', () => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     resetIpcMocks()
+    workspaceMocks.getCurrentWorkspace.mockReturnValue(undefined)
     controller = new ChatMultiSessionController()
     pendings = new Map()
   })
@@ -770,6 +779,26 @@ describe('frontend allocated session identity', () => {
     expect(startRequest.Params).not.toHaveProperty('TimelineContentSizeLimit')
     expect(params).toEqual(original)
     controller.cancelPendingConnection(token)
+  })
+
+  it('新建会话写入当前工作空间 ID，重连不覆盖已有绑定', async () => {
+    workspaceMocks.getCurrentWorkspace.mockReturnValue({ id: '11' })
+    const token = await start()
+    const started = ipcRendererMock.invoke.mock.calls.find(([method]) => method === 'start-ai-re-act')![2]
+    expect(started.Params.WorkSpaceId).toBe(11)
+    controller.cancelPendingConnection(token)
+
+    ipcRendererMock.invoke.mockClear()
+    controller.handleStartSession({
+      kind: 'resume',
+      sessionId: 'old-session',
+      route: YakitRoute.AI_Agent,
+      pageId: 'page',
+      params: { IsStart: true, Params: { Source: 'ai', UserQuery: '' } },
+    })
+    await tick()
+    const resumed = ipcRendererMock.invoke.mock.calls.find(([method]) => method === 'start-ai-re-act')![2]
+    expect(resumed.Params).not.toHaveProperty('WorkSpaceId')
   })
 
   it.each(['end', 'cancel'] as const)('persists queued IPC messages before %s completes', async (action) => {

@@ -1006,6 +1006,12 @@ service Yak {
   rpc ExportAIForge(ExportAIForgeRequest) returns (stream GeneralProgress);
   rpc ImportAIForge(ImportAIForgeRequest) returns (stream GeneralProgress);
 
+  // AI workspace CRUD
+  rpc CreateAIWorkSpace(AIWorkSpace) returns (DbOperateMessage);
+  rpc UpdateAIWorkSpace(AIWorkSpace) returns (DbOperateMessage);
+  rpc DeleteAIWorkSpace(AIWorkSpaceFilter) returns (DbOperateMessage);
+  rpc QueryAIWorkSpace(QueryAIWorkSpaceRequest) returns (QueryAIWorkSpaceResponse);
+
   // AI Focus CRUD
   rpc QueryAIFocus(QueryAIFocusRequest) returns (QueryAIFocusResponse);
 
@@ -2405,6 +2411,8 @@ message AIStartParams {
   // Connection-local, build-generated component catalog and interaction capabilities.
   string ClientUI = 53;
 	AIImageInputConfig ImageInput = 54;
+  // 会话绑定的 AI 工作区。运行中不能更换；目录变更由 UpdateAIWorkSpace 同步到 Timeline。
+  int64 WorkSpaceId = 57;
 }
 
 message AIExecutionStrategy {
@@ -2582,6 +2590,10 @@ message DeleteAISessionFilter {
   // 按 IM 平台删除（如 feishu / dingtalk），仅当 Source 含 "im" 时有意义；
   // 匹配 ai_sessions_v1.im_source JSON 内的 platform 字段。
   repeated string Platform = 5;
+  // 删除绑定到指定 AI 工作空间的会话（OR，可与 SessionID / 时间范围 AND 组合）；
+  // 匹配会话启动时绑定的 WorkSpaceId。历史/未绑定的会话只有在重新运行
+  // （懒修复回写默认工作区）后才会匹配，在此之前不会被本条件命中。
+  repeated int64 WorkSpaceId = 6;
 }
 
 message DeleteAISessionRequest {
@@ -2737,6 +2749,33 @@ message QueryAIForgeRequest {
 message QueryAIForgeResponse {
   Paging Pagination = 1;
   repeated AIForge Data = 2;
+  int64 Total = 3;
+}
+
+// AIWorkSpace 是暴露给 AI Agent 的一组本地目录。删除工作区只删记录，不删磁盘文件。
+message AIWorkSpace {
+  int64 Id = 1;
+  string Name = 2;                 // 全局唯一
+  repeated string Directories = 3; // 绝对路径
+  int64 CreatedAt = 4;
+  int64 UpdatedAt = 5;
+}
+
+message AIWorkSpaceFilter {
+  repeated int64 Id = 1;
+  repeated string Name = 2;
+  // 模糊匹配 Name 和 Directories
+  string Keyword = 3;
+}
+
+message QueryAIWorkSpaceRequest {
+  Paging Pagination = 1;
+  AIWorkSpaceFilter Filter = 2;
+}
+
+message QueryAIWorkSpaceResponse {
+  Paging Pagination = 1;
+  repeated AIWorkSpace Data = 2;
   int64 Total = 3;
 }
 
