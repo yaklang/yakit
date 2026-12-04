@@ -24,6 +24,7 @@ import { VariableList } from '@/pages/httpRequestBuilder/HTTPRequestBuilder'
 import { PlusOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { defMatcherAndExtractionCode } from '../MatcherAndExtractionCard/constants'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { hasMatcherContent } from '../matcherUtils'
 
 const { YakitPanel } = YakitCollapse
 const { ipcRenderer } = window.require('electron')
@@ -43,7 +44,9 @@ export const MatchersPanel: React.FC<MatchersPanelProps> = React.memo((props) =>
   const { onAddMatchingAndExtractionCard, onEdit, onSetValue, onApply, ...restProps } = props
   const { t, i18n } = useI18nNamespaces(['yakitUi', 'webFuzzer'])
   const form = Form.useFormInstance()
-  const matchers: HTTPResponseMatcher[] = Form.useWatch('matchers', form) || []
+  // 规则折叠会卸载未展开的面板。useWatch 默认只读已挂载字段，收起后标题会变成 0
+  const matchers: HTTPResponseMatcher[] = Form.useWatch('matchers', { form, preserve: true }) || []
+  const matcherCount = matchers.filter(hasMatcherContent).length
   const onReset = useMemoizedFn((restValue) => {
     form.setFieldsValue({
       ...restValue,
@@ -100,7 +103,7 @@ export const MatchersPanel: React.FC<MatchersPanelProps> = React.memo((props) =>
         header={
           <div className={styles['matchers-panel']}>
             {t('MatchersPanel.matcher')}
-            <div className={styles['matchers-number']}>{matchers?.length}</div>
+            <div className={styles['matchers-number']}>{matcherCount}</div>
           </div>
         }
         key="匹配器"
@@ -167,7 +170,7 @@ export const ExtractorsPanel: React.FC<ExtractorsPanelProps> = React.memo((props
   const { onAddMatchingAndExtractionCard, onEdit, onSetValue, onApply, ...restProps } = props
   const { t, i18n } = useI18nNamespaces(['yakitUi', 'webFuzzer'])
   const form = Form.useFormInstance()
-  const extractors = Form.useWatch('extractors', form) || []
+  const extractors = Form.useWatch('extractors', { form, preserve: true }) || []
   const onReset = useMemoizedFn((restValue) => {
     form.setFieldsValue({
       ...restValue,

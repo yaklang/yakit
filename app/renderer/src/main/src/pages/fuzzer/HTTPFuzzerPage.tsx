@@ -1,5 +1,14 @@
 import type { PreviewNetwork } from '../../utils/httpPreviewResources'
-import React, { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState, createRef } from 'react'
+import React, {
+  type CSSProperties,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  createRef,
+} from 'react'
 import { Form, Result, Space, Tooltip, Divider, Descriptions } from 'antd'
 import {
   type IMonacoEditor,
@@ -146,6 +155,7 @@ import { YakitEditor } from '@/components/yakitUI/YakitEditor/YakitEditor'
 import { WebFuzzerCasualReplaceReviewOverlay } from '@/pages/fuzzer/WebFuzzerCasualReplaceReviewOverlay'
 import { prettifyPacketCode } from '@/utils/prettifyPacket'
 import type { WebFuzzerType } from './WebFuzzerPage/WebFuzzerPageType'
+import { syncFuzzerSidePanel, WebFuzzerSidePanelContext } from './WebFuzzerPage/webFuzzerSidePanel'
 import { applyWebFuzzerPageRuntimeRefresh } from './webFuzzerPageRefresh'
 import type { AdvancedConfigShowProps } from './fuzzerCacheData'
 import cloneDeep from 'lodash/cloneDeep'
@@ -1088,6 +1098,14 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
 
   // 切换【配置】/【规则】/【热加载】/ 【Ai】高级内容显示 type
   const [advancedConfigShowType, setAdvancedConfigShowType] = useState<WebFuzzerType>('config')
+  const sidePanel = useContext(WebFuzzerSidePanelContext)
+  // 页签高亮在外层。侧栏显隐如果还停在上次关闭，就会高亮了但内容不展开。
+  useEffect(() => {
+    const next = syncFuzzerSidePanel(advancedConfigShow, advancedConfigShowType, sidePanel)
+    if (!next) return
+    setAdvancedConfigShowType(next.showType)
+    setAdvancedConfigShow(next.show)
+  }, [sidePanel, advancedConfigShow, advancedConfigShowType])
   const [currentFuzzerPage, setCurrentFuzzerPage] = useGetSetState<boolean>(true)
   const [redirectedResponse, setRedirectedResponse] = useState<FuzzerResponse>()
   /** 响应搜索框 draft，不抬到 state，避免打字整页重渲；提交时读 ref */
@@ -3224,10 +3242,8 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
   })
 
   const openAiPanel = useMemoizedFn(() => {
-    emiter.emit('sendSwitchSequenceToMainOperatorContent', JSON.stringify({ type: 'ai' }))
-    emiter.emit('onSwitchTypeWebFuzzerPage', JSON.stringify({ type: 'ai' }))
-    emiter.emit('onSetAdvancedConfigShow', JSON.stringify({ type: 'ai', open: true }))
-    emiter.emit('onCurrentFuzzerPage', true)
+    // 走外层页签入口：同时更新页签高亮、内层面板 type 与显隐，避免同步 effect 把 AI 面板拉回原页签
+    emiter.emit('sequenceOrCodeSendSwitchTypeToFuzzer', JSON.stringify({ type: 'ai' }))
     setShowFreeChat(true)
   })
 

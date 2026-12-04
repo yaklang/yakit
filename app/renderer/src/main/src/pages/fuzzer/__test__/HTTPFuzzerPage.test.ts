@@ -35,6 +35,25 @@ it('lets the AI sidebar use the default model selector', () => {
   expect(chat).not.toContain('footerRightTypes')
 })
 
+it('opens the AI panel through the outer WebFuzzer tab entry', () => {
+  const declaration = findOne(
+    (node) =>
+      ts.isVariableStatement(node) &&
+      node.declarationList.declarations.some((item) => item.name.getText(source) === 'openAiPanel'),
+  )
+  const emit = vi.fn()
+  const setShowFreeChat = vi.fn()
+  const code = ts.transpileModule(declaration, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  const openAiPanel = new Function('useMemoizedFn', 'emiter', 'setShowFreeChat', `${code}\nreturn openAiPanel`)(
+    (fn: unknown) => fn,
+    { emit },
+    setShowFreeChat,
+  )
+  openAiPanel()
+  expect(emit).toHaveBeenCalledExactlyOnceWith('sequenceOrCodeSendSwitchTypeToFuzzer', JSON.stringify({ type: 'ai' }))
+  expect(setShowFreeChat).toHaveBeenCalledWith(true)
+})
+
 it('builds request parameters with execution delays without changing saved tab settings', () => {
   const declaration = findOne(
     (node) =>
