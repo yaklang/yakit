@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import emiter from '@/utils/eventBus/eventBus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AISession } from '../../../type/aiChat'
+import type * as HistoryChatUtils from '../../../historyChat/utils'
 import SessionSpace from '../SessionSpace'
 
 const makeSession = (id: string, title: string, workSpaceId = 11): AISession =>
@@ -78,7 +79,7 @@ vi.mock('../sessionActivity', () => ({
 }))
 vi.mock('../../../grpc', () => ({ grpcUpdateAISessionTitle: (...args: unknown[]) => mocks.updateTitle(...args) }))
 vi.mock('../../../historyChat/utils', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../historyChat/utils')>()
+  const actual = await importOriginal<typeof HistoryChatUtils>()
   return {
     ...actual,
     handAIHistoryChatRemove: (...args: unknown[]) => mocks.remove(...args),

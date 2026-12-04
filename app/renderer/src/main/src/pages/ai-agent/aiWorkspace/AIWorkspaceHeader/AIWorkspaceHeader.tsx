@@ -48,6 +48,7 @@ export interface AIWorkspaceHeaderProps {
 }
 
 const WORKSPACE_KEY = RemoteAIAgentGV.AIAgentSelectedWorkSpace
+const WORKSPACE_PAGE_SIZE = 100
 
 const toWorkspaceItem = (workspace: AIWorkSpace): WorkspaceItem => {
   const directories = workspace.Directories ?? []
@@ -66,6 +67,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   const [editing, setEditing] = useState<WorkspaceItem>()
   const [selectOpen, setSelectOpen] = useState(false)
   const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>([])
+  const workspacesRef = useRef<WorkspaceItem[]>([])
   const activeCounts = useActiveSessionCountByWorkspace()
   const panelWorkspaces = useMemo(
     () => workspaces.map((item) => ({ ...item, activeCount: activeCounts[item.id] ?? 0 })),
@@ -74,6 +76,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
+    workspacesRef.current = workspaces
     setWorkspaceNames(workspaces)
   }, [workspaces])
   const [selectedId, setSelectedId] = useState<string>()
@@ -112,23 +115,38 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
     if (changed) onSelect?.(next)
   })
 
-  const loadWorkspaces = useMemoizedFn(() => {
-    return grpcQueryAIWorkSpace({
-      Pagination: { Page: 1, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
-    })
-      .then(async (response) => {
-        const items = (response.Data ?? []).map(toWorkspaceItem)
-        setWorkspaces(items)
-        await syncSelection(items)
-        return items
-      })
-      .catch(() => {
-        setWorkspaces([])
-        return [] as WorkspaceItem[]
-      })
-      .finally(() => {
-        setLoaded(true)
-      })
+  const loadWorkspaces = useMemoizedFn(async () => {
+    try {
+      const items: WorkspaceItem[] = []
+      const seen = new Set<string>()
+      let page = 1
+      let total = Number.POSITIVE_INFINITY
+      while (items.length < total) {
+        const response = await grpcQueryAIWorkSpace({
+          Pagination: { Page: page, Limit: WORKSPACE_PAGE_SIZE, OrderBy: 'created_at', Order: 'desc' },
+        })
+        const batch = (response.Data ?? []).map(toWorkspaceItem)
+        let added = 0
+        for (const item of batch) {
+          if (seen.has(item.id)) continue
+          seen.add(item.id)
+          items.push(item)
+          added += 1
+        }
+        const reported = Number(response.Total)
+        if (Number.isFinite(reported) && reported >= 0) total = reported
+        if (added === 0 || batch.length < WORKSPACE_PAGE_SIZE || items.length >= total) break
+        page += 1
+      }
+      workspacesRef.current = items
+      setWorkspaces(items)
+      await syncSelection(items)
+      return items
+    } catch {
+      return workspacesRef.current
+    } finally {
+      setLoaded(true)
+    }
   })
 
   useEffect(() => {
