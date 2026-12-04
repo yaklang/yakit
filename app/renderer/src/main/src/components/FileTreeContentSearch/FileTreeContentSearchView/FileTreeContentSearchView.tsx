@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react'
+import { useMemoizedFn } from 'ahooks'
 import { YakitCombinationSearch } from '@/components/YakitCombinationSearch/YakitCombinationSearch'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
@@ -7,6 +8,7 @@ import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import FileSearchResultItem from '../FileSearchResultItem/FileSearchResultItem'
 import { useFileContentSearch } from '../hooks/useFileContentSearch'
+import type { UseFileContentSearchOptions } from '../hooks/useFileContentSearch'
 import {
   FileTreeSearchType,
   SEARCH_CANCEL_VISIBLE_MS,
@@ -22,13 +24,9 @@ export interface FileTreeSearchEmptyContext {
   onSearch: (value?: string) => void
 }
 
-export interface FileTreeContentSearchViewProps {
+export interface FileTreeContentSearchViewProps extends UseFileContentSearchOptions {
   /** 搜索面板是否处于展示态（用于进入时聚焦输入框） */
   active?: boolean
-  /** 搜索根路径（展示 / hasSearchPath） */
-  roots: { path: string }[]
-  /** Enter 时解析根路径；优先于静态 roots */
-  resolveRoots?: () => Promise<{ path: string }[]> | { path: string }[]
   onOpen: (path: string, line?: FileSearchLine, fileItem?: FileSearchFileItem) => void
   /** 搜索栏下方插槽（如 AI 范围下拉） */
   toolbarExtra?: ReactNode
@@ -36,6 +34,8 @@ export interface FileTreeContentSearchViewProps {
   emptyDescription?: ReactNode | ((ctx: FileTreeSearchEmptyContext) => ReactNode)
   /** 一次搜索结束（非 loading 且已搜过）时回调 */
   onSearchSettled?: () => void
+  /** 用户提交关键词或切换搜索类型时触发。 */
+  onSearchInputSubmit?: () => void
   'data-testid'?: string
   /** 结果列表 testid，默认 `${data-testid}-results` */
   resultsTestId?: string
@@ -56,11 +56,14 @@ const focusSearchInput = (root: HTMLElement | null) => {
 const FileTreeContentSearchView: FC<FileTreeContentSearchViewProps> = ({
   active = false,
   roots,
+  currentTab,
+  searchScope,
   resolveRoots,
   onOpen,
   toolbarExtra,
   emptyDescription,
   onSearchSettled,
+  onSearchInputSubmit,
   'data-testid': dataTestId = 'file-tree-content-search-view',
   resultsTestId,
   loadingTestId,
@@ -79,9 +82,14 @@ const FileTreeContentSearchView: FC<FileTreeContentSearchViewProps> = ({
     onSearch,
     onCancelSearch,
     onReset,
-  } = useFileContentSearch({ roots, resolveRoots })
+  } = useFileContentSearch({ roots, resolveRoots, currentTab, searchScope })
   const [showCancel, setShowCancel] = useState(false)
   const wasActiveRef = useRef(false)
+
+  const submitSearch = useMemoizedFn((value?: string) => {
+    onSearchInputSubmit?.()
+    onSearch(value)
+  })
 
   useEffect(() => {
     if (!active) return
@@ -124,11 +132,11 @@ const FileTreeContentSearchView: FC<FileTreeContentSearchViewProps> = ({
 
   const resolvedEmpty = useMemo(() => {
     if (typeof emptyDescription === 'function') {
-      return emptyDescription({ searched, hasSearchPath, onSearch })
+      return emptyDescription({ searched, hasSearchPath, onSearch: submitSearch })
     }
     if (emptyDescription !== undefined) return emptyDescription
     return searched ? t('FileTreeSearch.emptyNoResult') : null
-  }, [emptyDescription, searched, hasSearchPath, onSearch, t])
+  }, [emptyDescription, searched, hasSearchPath, submitSearch, t])
 
   const resultTotal = useMemo(() => results.reduce((sum, item) => sum + item.searchResult.match_count, 0), [results])
   const showResultTotal = !loading && searched
@@ -159,7 +167,10 @@ const FileTreeContentSearchView: FC<FileTreeContentSearchViewProps> = ({
         <YakitCombinationSearch
           beforeOptionWidth={76}
           valueBeforeOption={searchType}
-          onSelectBeforeOption={(value) => setSearchType(value as FileTreeSearchTypeValue)}
+          onSelectBeforeOption={(value) => {
+            if (value !== searchType) onSearchInputSubmit?.()
+            setSearchType(value as FileTreeSearchTypeValue)
+          }}
           addonBeforeOption={searchTypeOptions}
           wrapperClassName={styles['combination-search']}
           selectProps={{ size: 'small' }}
@@ -169,7 +180,7 @@ const FileTreeContentSearchView: FC<FileTreeContentSearchViewProps> = ({
             autoFocus: active,
             placeholder: t('YakitInput.searchKeyWordPlaceholder'),
             onChange: (e) => setKeyword(e.target.value),
-            onSearch: (value) => onSearch(value),
+            onSearch: submitSearch,
           }}
         />
       </div>

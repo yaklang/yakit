@@ -1,13 +1,26 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { AISessionDeleteCancelledError, handAIHistoryChatRemove, type HandAIHistoryChatRemoveParams } from '../utils'
+import { AISessionDeleteCancelledError, handAIHistoryChatRemove } from '../utils'
+import type { HandAIHistoryChatRemoveParams } from '../utils'
+import type { AISession } from '../../type/aiChat'
+import { YakitRoute } from '@/enums/yakitRoute'
+import emiter from '@/utils/eventBus/eventBus'
 import { grpcQueryAIReActSchedules } from '../../aiScheduledTasks/utils'
-import { grpcDeleteAISession } from '../../grpc'
+import { grpcDeleteAISession, grpcQueryAISession } from '../../grpc'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import { handleClearAIImage } from '../../components/aiMilkdownInput/aiCustomFile/hooks/useDeleteAIImageByNode'
 import { YakitModalConfirm } from '@/components/yakitUI/YakitModal/YakitModalConfirm'
 
+const pageList: { pageId: string; pageParamsInfo: { aiAgentPageInfo: { session?: Partial<AISession> } } }[] = []
+const addTab = (pageId: string, session?: Partial<AISession>) => {
+  pageList.push({ pageId, pageParamsInfo: { aiAgentPageInfo: { session } } })
+}
+vi.mock('@/store/pageInfo', () => ({
+  usePageInfo: { getState: () => ({ pages: new Map([[YakitRoute.AI_Agent, { pageList }]]) }) },
+}))
+vi.mock('@/utils/eventBus/eventBus', () => ({ default: { emit: vi.fn() } }))
 vi.mock('../../grpc', () => ({
   grpcDeleteAISession: vi.fn().mockResolvedValue(undefined),
+  grpcQueryAISession: vi.fn(),
 }))
 vi.mock('../../aiScheduledTasks/utils', () => ({
   grpcQueryAIReActSchedules: vi.fn(),
@@ -32,7 +45,7 @@ vi.mock('@/components/yakitUI/YakitModal/YakitModalConfirm', () => ({
 }))
 
 const makeParams = (extra: Partial<HandAIHistoryChatRemoveParams> = {}): HandAIHistoryChatRemoveParams => ({
-  grpcDeleteAISessionParams: { UUIDs: ['s1'] } as never,
+  grpcDeleteAISessionParams: { Filter: { SessionID: ['s1'] } },
   handleClearAIImageParams: {} as never,
   deleteSessionsParams: { sessionIds: ['s1'], source: [] } as never,
   ...extra,
@@ -47,7 +60,12 @@ describe('handAIHistoryChatRemove 定时任务预检', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockedDeleteGrpc.mockResolvedValue(undefined)
-    mockedDeleteSessions.mockResolvedValue(undefined)
+    mockedDeleteSessions.mockImplementation(async (_params, deleteRemote, beforeDeleted) => {
+      await deleteRemote?.()
+      await beforeDeleted?.()
+    })
+    pageList.splice(0)
+    addTab('tab-1', { SessionID: 's1' })
     mockedQuery.mockResolvedValue({ Pagination: { Page: 1, Limit: 3 }, Data: [], Total: 0 } as never)
   })
 
@@ -141,6 +159,7 @@ describe('handAIHistoryChatRemove 定时任务预检', () => {
     expect(mockedDeleteSessions).not.toHaveBeenCalled()
     expect(mockedDeleteGrpc).not.toHaveBeenCalled()
     expect(mockedClearImage).not.toHaveBeenCalled()
+    expect(emiter.emit).not.toHaveBeenCalled()
   })
 
   it('Data 为空但 Total 大于 0 时仍弹确认（Total 缺省时回退用 Data 长度）', async () => {
@@ -154,5 +173,85 @@ describe('handAIHistoryChatRemove 定时任务预检', () => {
     await vi.waitFor(() => expect(YakitModalConfirm).toHaveBeenCalled())
     lastModalProps.onOk()
     await expect(pending).resolves.toBeUndefined()
+  })
+
+  it('删除成功时同步最新页签绑定，保留已切换到其他会话的页签', async () => {
+    mockedDeleteGrpc.mockImplementationOnce(async () => {
+      pageList[0].pageParamsInfo.aiAgentPageInfo.session = { SessionID: 's2' }
+      addTab('new-tab', { SessionID: 's1' })
+    })
+    await handAIHistoryChatRemove(makeParams())
+    expect(emiter.emit).toHaveBeenCalledExactlyOnceWith('closeDeletedAISessionTabs', ['new-tab'])
+    expect(grpcQueryAISession).not.toHaveBeenCalled()
+  })
+
+  it('按 IM 平台和时间清理仅关闭匹配的正式会话页签', async () => {
+    const target = {
+      SessionID: 'im-1',
+      Source: 'im',
+      IMSourceMeta: { Platform: 'feishu' },
+      UpdatedAt: 1700000000,
+    } as const
+    addTab('feishu', target)
+    addTab('recent', { ...target, SessionID: 'recent' })
+    addTab('other-platform', { ...target, IMSourceMeta: { Platform: 'dingtalk' } })
+    addTab('other-source', { ...target, Source: 'ai' })
+    addTab('draft', { ...target, isDraftSession: true })
+    addTab(YakitRoute.AI_Agent, target)
+    vi.mocked(grpcQueryAISession).mockImplementation(async ({ Filter, Pagination }) => {
+      const Data = Filter?.SessionID?.includes('recent') ? [{ SessionID: 'recent' } as AISession] : []
+      return { Data, Total: Data.length, Pagination }
+    })
+    await handAIHistoryChatRemove(
+      makeParams({
+        grpcDeleteAISessionParams: { Filter: { Source: ['im'], Platform: ['feishu'], BeforeTimestamp: 1700000010000 } },
+      }),
+    )
+    expect(emiter.emit).toHaveBeenCalledExactlyOnceWith('closeDeletedAISessionTabs', ['feishu'])
+    expect(grpcQueryAISession).toHaveBeenCalledTimes(2)
+  })
+
+  it('全量清理保留欢迎页和未绑定草稿', async () => {
+    addTab('draft', { SessionID: 'draft-1', isDraftSession: true })
+    addTab('empty')
+    addTab(YakitRoute.AI_Agent, { SessionID: 's1' })
+    await handAIHistoryChatRemove(makeParams({ grpcDeleteAISessionParams: { DeleteAll: true } }))
+    expect(emiter.emit).toHaveBeenCalledExactlyOnceWith('closeDeletedAISessionTabs', ['tab-1'])
+    expect(grpcQueryAISession).not.toHaveBeenCalled()
+  })
+
+  it('按日期删除时查询未分页加载且缺少时间戳的页签，核对结束后按最新绑定关页', async () => {
+    addTab('unknown-date', { SessionID: 'unknown' })
+    addTab('duplicate', { SessionID: 'unknown' })
+    vi.mocked(grpcQueryAISession).mockImplementation(async ({ Filter, Pagination }) => {
+      if (Filter?.SessionID?.includes('s1')) pageList[0].pageParamsInfo.aiAgentPageInfo.session = { SessionID: 'fresh' }
+      return { Data: [], Total: 0, Pagination }
+    })
+    await handAIHistoryChatRemove(
+      makeParams({ grpcDeleteAISessionParams: { Filter: { BeforeTimestamp: Date.now() } } }),
+    )
+    expect(emiter.emit).toHaveBeenCalledExactlyOnceWith('closeDeletedAISessionTabs', ['unknown-date', 'duplicate'])
+    expect(grpcQueryAISession).toHaveBeenCalledTimes(2)
+  })
+
+  it('按日期删除后保留查询失败或返回不完整的页签，继续处理确认已删除的会话', async () => {
+    addTab('truncated', { SessionID: 'truncated' })
+    addTab('deleted', { SessionID: 'deleted' })
+    vi.mocked(grpcQueryAISession).mockImplementation(async ({ Filter, Pagination }) => {
+      const sessionId = Filter?.SessionID?.[0]
+      if (sessionId === 's1') throw new Error('query unavailable')
+      return { Data: [], Total: sessionId === 'truncated' ? 1 : 0, Pagination }
+    })
+    await handAIHistoryChatRemove(
+      makeParams({ grpcDeleteAISessionParams: { Filter: { BeforeTimestamp: Date.now() } } }),
+    )
+    expect(emiter.emit).toHaveBeenCalledExactlyOnceWith('closeDeletedAISessionTabs', ['deleted'])
+    expect(mockedClearImage).toHaveBeenCalledOnce()
+  })
+
+  it('远端删除失败时保留页签', async () => {
+    mockedDeleteGrpc.mockRejectedValueOnce(new Error('offline'))
+    await expect(handAIHistoryChatRemove(makeParams())).rejects.toThrow('offline')
+    expect(emiter.emit).not.toHaveBeenCalled()
   })
 })

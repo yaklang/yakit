@@ -215,6 +215,7 @@
     "coverProject": "覆盖项目",
     "later": "稍后处理",
     "notepadNotFound": "未找到笔记本信息",
+    "incompleteTaskNotification": "任务通知数据不完整，已保留未读状态",
     "judgeRepeatError": "校验任务重名错误：{{error}}",
     "getTaskNotificationError": "获取任务通知错误：{{error}}",
     "createTaskProjectSuccess": "创建任务项目成功：{{successInfo}}",

@@ -278,10 +278,21 @@ vi.mock('@/components/MilkdownEditor/utils/utils', () => ({ imgTypes: ['.png'] }
 vi.mock('@/utils/notification', () => ({ success: vi.fn(), yakitNotify: vi.fn() }))
 vi.mock('@/utils/clipboard', () => ({ setClipboardText: vi.fn() }))
 vi.mock('../../aiModelList/aiModelSelect/AIModelSelect', () => ({
-  AIModelSelect: ({ iconOnly = false }: { iconOnly?: boolean }) => (
-    <button type="button" data-icon-only={iconOnly}>
-      默认模型选择
-    </button>
+  AIModelSelect: ({
+    iconOnly = false,
+    onOpenModelSettings,
+  }: {
+    iconOnly?: boolean
+    onOpenModelSettings?: () => void
+  }) => (
+    <>
+      <button type="button" data-icon-only={iconOnly}>
+        默认模型选择
+      </button>
+      <button type="button" onClick={onOpenModelSettings}>
+        打开模型设置
+      </button>
+    </>
   ),
 }))
 vi.mock('@/pages/ai-re-act/aiReviewRuleSelect/AIReviewRuleSelect', async (importOriginal) => ({
@@ -1476,6 +1487,30 @@ describe('输入框资料栏', () => {
     fireEvent.click(reopenedMore)
     const reopenedSettings = await screen.findByRole('button', { name: 'AIRightPanel.aiSettings' })
     expect(reopenedSettings).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('窄屏更多菜单中打开模型设置时关闭菜单，并保留模型设置回调', async () => {
+    const onOpenModelSettings = vi.fn()
+    render(
+      <AIChatTextarea
+        chatDataStoreKey="test"
+        footerLeftTypes={getFooterLeftTypesWithItem({
+          type: AIInputInnerFeatureEnum.AIModelSelect,
+          props: { onOpenModelSettings },
+        })}
+      />,
+    )
+    const footerLeft = screen.getByRole('button', { name: '协同' }).parentElement!
+    resizeObservedElement(footerLeft, 359)
+    const more = within(footerLeft).getByRole('button', { name: 'YakitButton.more' })
+    fireEvent.click(more)
+    const menu = await screen.findByRole('dialog', { name: 'YakitButton.more' })
+
+    fireEvent.click(within(menu).getByRole('button', { name: '打开模型设置' }))
+
+    expect(onOpenModelSettings).toHaveBeenCalledOnce()
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'YakitButton.more' })).not.toBeInTheDocument())
   })
 
   it('默认显示上下文并隐藏运行状态，运行时展示排队发送和固定停止按钮', async () => {

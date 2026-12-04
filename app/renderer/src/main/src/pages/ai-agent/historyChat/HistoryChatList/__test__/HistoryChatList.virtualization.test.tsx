@@ -2,8 +2,10 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VirtuosoMockContext } from 'react-virtuoso'
+import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 import HistoryChatList from '../HistoryChatList'
+import styles from '../HistoryChatList.module.scss'
 import type { AISession } from '../../../type/aiChat'
 import { AISessionDeleteCancelledError } from '../../utils'
 import { YakitRoute } from '@/enums/yakitRoute'
@@ -26,6 +28,9 @@ const mocks = vi.hoisted(() => ({
   realEditModal: false,
 }))
 const ctx = vi.hoisted(() => ({ activeChat: undefined as AISession | undefined }))
+vi.mock('../HistoryChatList.module.scss', () => ({
+  default: { 'history-item-active': 'history-item-active' },
+}))
 vi.mock('../../../useContext/useStore', () => ({
   default: () => ({ setting: { Source: 'ai' }, activeChat: ctx.activeChat }),
 }))
@@ -45,7 +50,11 @@ vi.mock('../../../UtilModals', async (importOriginal) => {
   }
 })
 vi.mock('../../../grpc', () => ({ grpcUpdateAISessionTitle: mocks.updateTitle }))
-vi.mock('@/store/pageInfo', () => ({ usePageInfo: { getState: () => mocks } }))
+vi.mock('@/store/pageInfo', () => {
+  const useMockPageInfo = <T,>(selector: (state: ReturnType<typeof pageInfo.getState>) => T) =>
+    useStore(pageInfo, selector)
+  return { usePageInfo: Object.assign(useMockPageInfo, { getState: () => mocks }) }
+})
 vi.mock('../../HistoryChat', () => ({ onNewChat: mocks.newChat }))
 vi.mock('../../utils', () => ({
   handAIHistoryChatRemove: mocks.removeSession,
@@ -55,7 +64,6 @@ vi.mock('@/utils/notification', () => ({ yakitNotify: mocks.notify }))
 vi.mock('@/components/yakitUI/YakitSolidLoading/YakitSolidLoading', () => ({
   YakitSolidLoading: () => <span role="status">session running</span>,
 }))
-vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: () => '' }))
 vi.mock('@/pages/ai-re-act/hooks/useGetChatDataStoreKey', () => ({
   default: () => 'aiChatDataStore',
   AI_AGENT_HISTORY_AI_SOURCES: ['ai', 'im', ''],
@@ -98,6 +106,11 @@ const sessions = Array.from({ length: 1960 }, (_, index) => ({
   Source: 'ai',
   UpdatedAt: Math.floor(Date.now() / 1000) - index * 3600,
 })) as AISession[]
+const pageInfo = createStore(() => ({
+  currentPageTabRouteKey: 'tab-0',
+  queryPagesDataById: (route: YakitRoute, pageId: string) =>
+    mocks.pages.get(route)?.pageList.find((page: { pageId: string }) => page.pageId === pageId),
+}))
 const view = (search = '', data = sessions) => (
   <VirtuosoMockContext.Provider value={{ viewportHeight: 480, itemHeight: 32 }}>
     <HistoryChatList search={search} sessionList={data} aiSource={['ai']} setSessions={mocks.setSessions} embedded />
@@ -128,6 +141,7 @@ beforeEach(() => {
     })),
   })
   ctx.activeChat = undefined
+  pageInfo.setState({ currentPageTabRouteKey: 'tab-0' })
   sessionStates.clear()
   mocks.removeSession.mockResolvedValue(undefined)
   mocks.updateTitle.mockResolvedValue(undefined)
@@ -146,6 +160,29 @@ const rowFor = (title: string) => screen.getByText(title).parentElement!.parentE
 const deleteButtonFor = (title: string) => within(rowFor(title)).getAllByRole('button')[1]
 
 describe('HistoryChatList viewport rendering', () => {
+  it('固定侧栏跟随当前页签高亮会话，切到非会话页时清空高亮', async () => {
+    render(
+      <VirtuosoMockContext.Provider value={{ viewportHeight: 480, itemHeight: 32 }}>
+        <HistoryChatList search="" sessionList={sessions.slice(0, 2)} aiSource={['ai']} openChatInNewTab />
+      </VirtuosoMockContext.Provider>,
+    )
+    await screen.findByText('Session 0')
+    expect(rowFor('Session 0')).toHaveClass(styles['history-item-active'])
+    act(() => pageInfo.setState({ currentPageTabRouteKey: 'tab-1' }))
+    expect(rowFor('Session 0')).not.toHaveClass(styles['history-item-active'])
+    expect(rowFor('Session 1')).toHaveClass(styles['history-item-active'])
+    act(() => pageInfo.setState({ currentPageTabRouteKey: 'plugin-store' }))
+    expect(rowFor('Session 1')).not.toHaveClass(styles['history-item-active'])
+  })
+
+  it('嵌入历史根据自身会话高亮，即使活动页签指向另一会话', async () => {
+    ctx.activeChat = sessions[1]
+    render(view('', sessions.slice(0, 2)))
+    await screen.findByText('Session 1')
+    expect(rowFor('Session 1')).toHaveClass(styles['history-item-active'])
+    expect(rowFor('Session 0')).not.toHaveClass(styles['history-item-active'])
+  })
+
   it('多开 AI Tab 时，编辑弹窗在当前可见页打开并可保存', async () => {
     mocks.realEditModal = true
     render(

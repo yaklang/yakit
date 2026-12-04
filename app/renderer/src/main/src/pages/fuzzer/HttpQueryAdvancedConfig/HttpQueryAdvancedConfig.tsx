@@ -36,6 +36,7 @@ import 'hint.css'
 import YakitCollapse from '@/components/yakitUI/YakitCollapse/YakitCollapse'
 import emiter from '@/utils/eventBus/eventBus'
 import { VariableList } from '@/pages/httpRequestBuilder/HTTPRequestBuilder'
+import { hasMatcherContent } from '../matcherUtils'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitFormDraggerContent } from '@/components/yakitUI/YakitForm/YakitForm'
 import {
@@ -1531,79 +1532,83 @@ export const MatchersList: React.FC<MatchersListProps> = React.memo((props) => {
       <Form.List name="matchers">
         {() => (
           <>
-            {matchersList.map((matcherItem, index) => (
-              <Form.Item noStyle key={`ID:${index}`}>
-                <div className={styles['matchers-item']}>
-                  <div className={styles['matchers-heard']}>
-                    <div className={styles['matchers-heard-left']}>
+            {(matchersList || []).map((matcherItem, index) => {
+              if (!hasMatcherContent(matcherItem)) return null
+              const subMatchers = Array.isArray(matcherItem.SubMatchers) ? matcherItem.SubMatchers : []
+              return (
+                <Form.Item noStyle key={`ID:${index}`}>
+                  <div className={styles['matchers-item']}>
+                    <div className={styles['matchers-heard']}>
+                      <div className={styles['matchers-heard-left']}>
+                        <YakitRadioButtons
+                          buttonStyle="solid"
+                          options={filterModeOptions(t)}
+                          size="small"
+                          value={matcherItem.filterMode}
+                          onChange={(e) => {
+                            onChangeMatcher({
+                              index,
+                              value: e.target.value,
+                              fileId: 'filterMode',
+                            })
+                          }}
+                        />
+                        {matcherItem.filterMode === 'onlyMatch' && (
+                          <ColorSelect
+                            size="small"
+                            value={matcherItem.HitColor}
+                            onChange={(value) => {
+                              onChangeMatcher({
+                                index,
+                                value,
+                                fileId: 'HitColor',
+                              })
+                            }}
+                          />
+                        )}
+                      </div>
                       <YakitRadioButtons
                         buttonStyle="solid"
-                        options={filterModeOptions(t)}
+                        options={matchersConditionOptions}
                         size="small"
-                        value={matcherItem.filterMode}
+                        value={matcherItem.SubMatcherCondition}
                         onChange={(e) => {
                           onChangeMatcher({
                             index,
                             value: e.target.value,
-                            fileId: 'filterMode',
+                            fileId: 'SubMatcherCondition',
                           })
                         }}
                       />
-                      {matcherItem.filterMode === 'onlyMatch' && (
-                        <ColorSelect
-                          size="small"
-                          value={matcherItem.HitColor}
-                          onChange={(value) => {
-                            onChangeMatcher({
-                              index,
-                              value,
-                              fileId: 'HitColor',
-                            })
-                          }}
-                        />
-                      )}
                     </div>
-                    <YakitRadioButtons
-                      buttonStyle="solid"
-                      options={matchersConditionOptions}
-                      size="small"
-                      value={matcherItem.SubMatcherCondition}
-                      onChange={(e) => {
-                        onChangeMatcher({
-                          index,
-                          value: e.target.value,
-                          fileId: 'SubMatcherCondition',
-                        })
-                      }}
-                    />
-                  </div>
-                  {matcherItem.SubMatchers.map((subItem, subIndex) => (
-                    <React.Fragment key={`ID:${subIndex}`}>
-                      <div className={styles['matchersList-item']} key={`ID:${subIndex}`}>
-                        <div className={styles['matchersList-item-heard']}>
-                          <span className={styles['item-id']}>ID&nbsp;{subIndex}</span>
-                          <span className={styles['item-label']}>
-                            [{matcherTypeList(t).find((e) => e.value === subItem.MatcherType)?.label}]
-                          </span>
-                          <span className={styles['item-number']}>{subItem.Group?.length}</span>
+                    {subMatchers.map((subItem, subIndex) => (
+                      <React.Fragment key={`ID:${subIndex}`}>
+                        <div className={styles['matchersList-item']} key={`ID:${subIndex}`}>
+                          <div className={styles['matchersList-item-heard']}>
+                            <span className={styles['item-id']}>ID&nbsp;{subIndex}</span>
+                            <span className={styles['item-label']}>
+                              [{matcherTypeList(t).find((e) => e.value === subItem.MatcherType)?.label}]
+                            </span>
+                            <span className={styles['item-number']}>{subItem.Group?.length}</span>
+                          </div>
+                          <MatchersAndExtractorsListItemOperate
+                            onRemove={() => onRemove(index, subIndex)}
+                            onEdit={() => onEdit(index, subIndex)}
+                            popoverContent={
+                              <MatcherItem matcherItem={subItem} onEdit={() => {}} notEditable={true} httpResponse="" />
+                            }
+                          />
                         </div>
-                        <MatchersAndExtractorsListItemOperate
-                          onRemove={() => onRemove(index, subIndex)}
-                          onEdit={() => onEdit(index, subIndex)}
-                          popoverContent={
-                            <MatcherItem matcherItem={subItem} onEdit={() => {}} notEditable={true} httpResponse="" />
-                          }
-                        />
-                      </div>
-                    </React.Fragment>
-                  ))}
-                </div>
-              </Form.Item>
-            ))}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </Form.Item>
+              )
+            })}
           </>
         )}
       </Form.List>
-      {matchersList?.length === 0 && (
+      {!matchersList?.some(hasMatcherContent) && (
         <>
           <YakitButton
             type="outline2"

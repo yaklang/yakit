@@ -278,7 +278,7 @@ export const MessageItem: React.FC<MessageItemProps> = (props) => {
             </>
           )
         } else {
-          return <></>
+          return <span>{description || taskName || '-'}</span>
         }
       }
       case 'httpflowTagsUpdate':
@@ -336,8 +336,12 @@ export const MessageItem: React.FC<MessageItemProps> = (props) => {
 
   const onItemClick = useMemoizedFn(() => {
     const { upPluginType, status } = data
-    // 新任务通知不可直接已读 需要弹窗确认 并在项目引入后置为已读
-    if (upPluginType === 'task' && status === 1) {
+    // 新任务需引入项目，结束任务需确认，均由任务流程完成后标记已读
+    if (useWebApi && upPluginType === 'task' && (!data.hash || ![1, 2, 3].includes(status))) {
+      failed(t('MessageCenter.incompleteTaskNotification'))
+      return
+    }
+    if (useWebApi && upPluginType === 'task' && (status === 1 || status === 2)) {
       onRedTaskItem(data)
       return
     }
@@ -346,8 +350,20 @@ export const MessageItem: React.FC<MessageItemProps> = (props) => {
       isAll: false,
       hash: data.hash,
     })
-      .then((ok) => {
+      .then(async (ok) => {
         if (ok && (!isResponseCurrent || isResponseCurrent())) {
+          if (upPluginType === 'notepad' || upPluginType === 'notepadEit') {
+            if (useWebApi) removeItem?.(data)
+            if (!data.notepadHash) {
+              yakitNotify('error', t('MessageCenter.notepadNotFound'))
+              return
+            }
+            const res = await apiGetNotepadDetail(data.notepadHash)
+            if (isResponseCurrent && !isResponseCurrent()) return
+            goEditNotepad({ notepadHash: res.hash, title: res.title, domId: data.mentionId || '' })
+            onClose()
+            return
+          }
           if (useWebApi) {
             removeItem && removeItem(data)
             return
@@ -405,22 +421,6 @@ export const MessageItem: React.FC<MessageItemProps> = (props) => {
                   } as PluginHubPageInfoProps,
                 }),
               )
-              break
-            // 跳转到笔记本编辑页面
-            case 'notepad':
-            case 'notepadEit':
-              if (!data.notepadHash) {
-                yakitNotify('error', t('MessageCenter.notepadNotFound'))
-                break
-              }
-              apiGetNotepadDetail(data.notepadHash).then((res) => {
-                goEditNotepad({
-                  notepadHash: res.hash,
-                  title: res.title,
-                  domId: data.mentionId || '',
-                })
-              })
-
               break
             case 'task':
               // task任务已读不含操作
@@ -491,7 +491,8 @@ export const MessageCenterModal: React.FC<MessageCenterModalProps> = (props) => 
   const { visible, setVisible, initialChannel } = props
   const { t } = useI18nNamespaces(['yakitUi', 'components'])
   const { userInfo } = useStore()
-  const accountKey = userInfo.isLogin && userInfo.token ? `${userInfo.user_id ?? ''}:${userInfo.token}` : ''
+  const accountKey =
+    userInfo.isLogin && userInfo.token ? `${userInfo.platform ?? ''}:${userInfo.user_id ?? ''}:${userInfo.token}` : ''
   const showChannelTabs = isEnpriTrace()
   const [channel, setChannel] = useState<MessageChannel>(initialChannel || 'web')
   const isWebChannel = showChannelTabs && channel === 'web'
@@ -525,9 +526,24 @@ export const MessageCenterModal: React.FC<MessageCenterModalProps> = (props) => 
 
   const refresh = useMemoizedFn(() => {
     update()
+    if (!isWebChannel || activeKey !== 'all') return
+    const sourceAccountKey = accountKey
+    const sourceGeneration = contextGenerationRef.current
+    apiFetchQueryWebMessage({ page: 1, limit: 1 }, { isRead: 'false' })
+      .then((res) => {
+        if (sourceAccountKey !== accountKeyRef.current || sourceGeneration !== contextGenerationRef.current) return
+        setNoRedDataTotal(res.pagemeta.total)
+      })
+      .catch((err) => {
+        if (sourceAccountKey !== accountKeyRef.current || sourceGeneration !== contextGenerationRef.current) return
+        failed(err)
+      })
   })
 
-  const [taskLoading, taskModalInfo, taskErrModalInfo, debugTaskEvent] = useEETaskNotificationHook({ refresh })
+  const [taskLoading, taskModalInfo, taskErrModalInfo, debugTaskEvent] = useEETaskNotificationHook({
+    refresh,
+    contextKey: `${accountKey}:${channel}:${visible}`,
+  })
 
   const onSetWidth = useThrottleFn(
     (value) => {
@@ -774,41 +790,23 @@ export const MessageCenterModal: React.FC<MessageCenterModalProps> = (props) => 
       sourceAccountKey === accountKeyRef.current &&
       sourceGeneration === contextGenerationRef.current
     if (isWebChannel) {
-      apiFetchWebMessageRead({
-        isAll: true,
-        hash: '',
-      })
-        .then((ok) => {
-          if (ok && isOperationCurrent()) {
-            update()
-            setNoRedDataTotal(0)
-          }
-        })
-        .catch((err) => {
-          if (!isOperationCurrent()) return
-          failed(err)
-        })
+      debugTaskEvent.startT({ isReadAllOther: true })
       return
     }
-    // 如若是企业版则先需校验任务完成情况 - 执行任务通知 - 校验任务项目是否异常 - 更新状态
-    if (isEnpriTrace()) {
-      debugTaskEvent.startT({ isReadAllOther: true })
-    } else {
-      apiFetchMessageRead({
-        isAll: true,
-        hash: '',
+    apiFetchMessageRead({
+      isAll: true,
+      hash: '',
+    })
+      .then((ok) => {
+        if (ok && isOperationCurrent()) {
+          update()
+          setNoRedDataTotal(0)
+        }
       })
-        .then((ok) => {
-          if (ok && isOperationCurrent()) {
-            update()
-            setNoRedDataTotal(0)
-          }
-        })
-        .catch((err) => {
-          if (!isOperationCurrent()) return
-          failed(err)
-        })
-    }
+      .catch((err) => {
+        if (!isOperationCurrent()) return
+        failed(err)
+      })
   })
 
   const onClearAllMessage = useMemoizedFn(() => {
@@ -914,7 +912,7 @@ export const MessageCenterModal: React.FC<MessageCenterModalProps> = (props) => 
                 <YakitButton
                   type="outline2"
                   disabled={loading || dataSorce.length === 0}
-                  loading={!isWebChannel && taskLoading}
+                  loading={isWebChannel && taskLoading}
                   onClick={onRedAllMessage}
                 >
                   {t('MessageCenter.markAllRead')}

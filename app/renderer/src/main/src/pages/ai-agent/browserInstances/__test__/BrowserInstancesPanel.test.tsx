@@ -1,6 +1,8 @@
 import type React from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { YakitRoute } from '@/enums/yakitRoute'
+import { usePageInfo } from '@/store/pageInfo'
 import type { BrowserPairingRequest } from '@/pages/browserExtension/browserExtensionClient'
 import type { AIBrowserInstance } from '../browserInstanceStore'
 import type * as BrowserInstanceStoreModule from '../browserInstanceStore'
@@ -81,6 +83,16 @@ vi.mock('@/utils/notification', () => ({
   failed: mocks.failed,
 }))
 vi.mock('@/utils/envfile', () => ({ isMemfit: mocks.isMemfit }))
+vi.mock('@/store/pageInfo', async () => {
+  const { create } = await import('zustand')
+  return {
+    usePageInfo: create(() => ({
+      currentPageTabRouteKey: YakitRoute.HTTPHacker,
+      queryPagesDataById: (route: string, id: string) =>
+        route === YakitRoute.AI_Agent && id === 'session-tab' ? { pageId: id } : undefined,
+    })),
+  }
+})
 vi.mock('@/pages/browserExtension/browserExtensionClient', () => ({
   requestBrowserExtensionSnapshot: mocks.requestBrowserExtensionSnapshot,
   approveBrowserExtensionPairing: mocks.approveBrowserExtensionPairing,
@@ -153,6 +165,23 @@ const baseInstance = (
   lastSeenAt: 1_700_000_000_000,
   running: false,
   ...partial,
+})
+
+it('shows the browser reference action only on AI Agent pages as the active tab changes', () => {
+  render(<BrowserInstanceCard instance={baseInstance({ id: 'A', online: true })} />)
+  const reference = () => screen.queryByRole('button', { name: 'BrowserInstances.reference' })
+  const switchTab = (currentPageTabRouteKey: string) => act(() => usePageInfo.setState({ currentPageTabRouteKey }))
+
+  expect(reference()).not.toBeInTheDocument()
+  switchTab(YakitRoute.AI_Agent)
+  expect(reference()).toBeInTheDocument()
+  switchTab('ai-agent-unregistered')
+  expect(reference()).not.toBeInTheDocument()
+  switchTab('session-tab')
+  expect(reference()).toBeInTheDocument()
+  switchTab(YakitRoute.HTTPHacker)
+  expect(reference()).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'BrowserInstances.focus' })).toBeInTheDocument()
 })
 
 it('uses the same URL favicon and fallback in sidebar and material browser cards', () => {

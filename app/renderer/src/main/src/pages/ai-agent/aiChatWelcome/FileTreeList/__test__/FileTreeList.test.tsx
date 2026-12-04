@@ -5,6 +5,7 @@ import type * as ZustandModule from 'zustand'
 import type { FileNodeProps } from '@/pages/yakRunner/FileTree/FileTreeType'
 import type { FileTreeSystemListProps, HistoryItem } from '../../../components/aiFileSystemList/type'
 import FileTreeList from '../FileTreeList'
+import { registerWelcomeFilePreview } from '../sidebarFilePreview'
 
 const { openFileFolder, emit, setDragSource, aiPaths, openedPaths, session } = vi.hoisted(() => ({
   openFileFolder: vi.fn(),
@@ -28,17 +29,35 @@ vi.mock('../FileTreeSearchView/FileTreeSearchView', () => ({
 }))
 vi.mock('@/utils/eventBus/eventBus', () => ({ default: { emit } }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
-vi.mock('@/pages/ai-re-act/hooks/useCurrentDataBySession', () => ({
-  useCurrentRawData: () => ({
-    draftMaterials: { files: session.id === 'session-1' ? [{ path: 'opened-file.txt' }] : [] },
+const pageState = {
+  currentPageTabRouteKey: 'ai-agent',
+  getCurrentSelectPageId: () => 'ai-agent',
+  queryPagesDataById: (_route: string, pageId: string) =>
+    pageId === 'ai-agent'
+      ? { pageParamsInfo: { aiAgentPageInfo: { session: { SessionID: session.id, isDraftSession: true } } } }
+      : undefined,
+}
+vi.mock('@/store/pageInfo', () => ({
+  usePageInfo: Object.assign((selector: (state: typeof pageState) => unknown) => selector(pageState), {
+    getState: () => pageState,
   }),
-  useCurrentStore: () => ({}),
 }))
-vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: () => session.id }))
+vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
+  globalSessionEngine: {
+    sessionStores: 'session-stores',
+    ensureSession: () => ({
+      rawData: { draftMaterials: { files: session.id === 'session-1' ? [{ path: 'opened-file.txt' }] : [] } },
+    }),
+  },
+}))
 vi.mock('zustand', async (importOriginal) => ({
   ...(await importOriginal<typeof ZustandModule>()),
-  useStore: (_store: unknown, selector: (state: { grpcFolders: HistoryItem[] }) => unknown) =>
-    selector({ grpcFolders: [...aiPaths] }),
+  useStore: (store: unknown, selector: (state: unknown) => unknown) =>
+    selector(
+      store === 'session-stores'
+        ? new Map([[session.id, { renderStore: 'render-store' }]])
+        : { grpcFolders: [...aiPaths], draftMaterialsUpdate: 0 },
+    ),
 }))
 vi.mock('../../../components/aiFileSystemList/store/useCustomFolder', () => ({
   useCustomFolder: () => openedPaths,
@@ -85,6 +104,8 @@ vi.mock('../../../components/aiFileSystemList/FileTreeSystemList/FileTreeSystemL
 }))
 
 beforeEach(() => {
+  registerWelcomeFilePreview(vi.fn())()
+  pageState.currentPageTabRouteKey = 'ai-agent'
   vi.clearAllMocks()
   session.id = 'session-1'
   aiPaths.splice(0, aiPaths.length, { path: 'ai-output', isFolder: true })
@@ -115,6 +136,13 @@ afterEach(() => {
 })
 
 describe('文件系统侧栏', () => {
+  it('非 AI 页点击文件先选择固定 AI 欢迎页', async () => {
+    pageState.currentPageTabRouteKey = 'plugin-store'
+    render(<FileTreeList setSelected={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'opened-file.txt' }))
+    expect(emit).toHaveBeenCalledWith('switchMenuItem', JSON.stringify({ route: 'ai-agent' }))
+    expect(emit.mock.calls.some(([event]) => event === 'switchAIActTab')).toBe(false)
+  })
   it('仅回显当前会话资料，取消事件带会话和路径，切换后清空回显', async () => {
     const { rerender } = render(<FileTreeList setSelected={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: 'cancel-opened-file.txt' }))

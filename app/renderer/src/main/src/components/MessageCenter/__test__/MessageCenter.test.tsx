@@ -12,6 +12,10 @@ const mocks = vi.hoisted(() => ({
   readWeb: vi.fn(),
   readPlugin: vi.fn(),
   failed: vi.fn(),
+  startTask: vi.fn(),
+  taskHook: vi.fn(),
+  getNotepad: vi.fn(),
+  goEditNotepad: vi.fn(),
   userInfo: { isLogin: true, token: 'login-token', user_id: 1 },
 }))
 
@@ -31,9 +35,17 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key, i18nRefresh: false }),
 }))
 vi.mock('@/pages/plugins/funcTemplate', () => ({ AuthorImg: () => <span /> }))
-vi.mock('@/pages/notepadManage/hook/useGoEditNotepad', () => ({ useGoEditNotepad: () => ({ goEditNotepad: vi.fn() }) }))
+vi.mock('@/pages/notepadManage/hook/useGoEditNotepad', () => ({
+  useGoEditNotepad: () => ({ goEditNotepad: mocks.goEditNotepad }),
+}))
+vi.mock('@/pages/notepadManage/notepadManage/utils', () => ({
+  apiGetNotepadDetail: (...args: unknown[]) => mocks.getNotepad(...args),
+}))
 vi.mock('../useEETaskNotificationHook', () => ({
-  useEETaskNotificationHook: () => [false, { visible: false }, { visible: false }, { startT: vi.fn() }],
+  useEETaskNotificationHook: (props: unknown) => {
+    mocks.taskHook(props)
+    return [false, { visible: false }, { visible: false }, { startT: mocks.startTask }]
+  },
 }))
 vi.mock('../WebMessageSyncButton', () => ({ WebMessageSyncButton: () => null }))
 vi.mock('re-resizable', () => ({ Resizable: ({ children }: React.PropsWithChildren) => <div>{children}</div> }))
@@ -285,45 +297,130 @@ describe('MessageCenterModal web read state', () => {
     expect(screen.getByText('2')).toBeInTheDocument()
   })
 
-  it('ignores a web mark-all-read callback after switching to the plugin channel', async () => {
-    const readAll = deferred<boolean>()
-    mocks.queryWeb.mockResolvedValueOnce(response([message('web-unread')], 2))
-    mocks.queryPlugin
-      .mockResolvedValueOnce(response([message('plugin-unread')], 3))
-      .mockResolvedValueOnce(response([message('plugin-all', true)], 5))
-    mocks.readWeb.mockReturnValueOnce(readAll.promise)
-
+  it('routes system mark-all-read through task protection and retains pending count', async () => {
+    mocks.queryWeb.mockResolvedValue(response([message('pending-task')], 2))
     render(<MessageCenterModal visible={true} setVisible={vi.fn()} initialChannel="web" />)
-    await waitFor(() => expect(currentState()).toEqual([expect.objectContaining({ hash: 'web-unread' })]))
+    await waitFor(() => expect(currentState()).toHaveLength(1))
     fireEvent.click(screen.getByRole('button', { name: 'MessageCenter.markAllRead' }))
-    fireEvent.click(screen.getByRole('button', { name: 'plugin-channel' }))
-    await waitFor(() => expect(currentState()).toEqual([expect.objectContaining({ hash: 'plugin-unread' })]))
-    fireEvent.click(screen.getByRole('button', { name: 'all-tab' }))
-    await waitFor(() => expect(currentState()).toEqual([expect.objectContaining({ hash: 'plugin-all' })]))
-
-    await act(async () => readAll.resolve(true))
-    expect(currentState()).toEqual([expect.objectContaining({ hash: 'plugin-all' })])
-    expect(screen.getByText('3')).toBeInTheDocument()
+    expect(mocks.startTask).toHaveBeenCalledWith({ isReadAllOther: true })
+    expect(mocks.readWeb).not.toHaveBeenCalled()
+    expect(mocks.readPlugin).not.toHaveBeenCalled()
+    expect(screen.getByText('2')).toBeInTheDocument()
   })
 
-  it('does not accept an old mark-all-read callback after switching away and back', async () => {
-    const readAll = deferred<boolean>()
-    mocks.queryWeb
-      .mockResolvedValueOnce(response([message('web-old')], 2))
-      .mockResolvedValueOnce(response([message('web-current')], 7))
-    mocks.queryPlugin.mockResolvedValueOnce(response([message('plugin-current')], 3))
-    mocks.readWeb.mockReturnValueOnce(readAll.promise)
-
-    render(<MessageCenterModal visible={true} setVisible={vi.fn()} initialChannel="web" />)
-    await waitFor(() => expect(currentState()).toEqual([expect.objectContaining({ hash: 'web-old' })]))
+  it('marks plugin messages read without querying system tasks', async () => {
+    mocks.queryPlugin.mockResolvedValue(response([message('plugin-unread')], 2))
+    mocks.readPlugin.mockResolvedValue(true)
+    render(<MessageCenterModal visible={true} setVisible={vi.fn()} initialChannel="plugin" />)
+    await waitFor(() => expect(currentState()).toHaveLength(1))
     fireEvent.click(screen.getByRole('button', { name: 'MessageCenter.markAllRead' }))
-    fireEvent.click(screen.getByRole('button', { name: 'plugin-channel' }))
-    await waitFor(() => expect(currentState()).toEqual([expect.objectContaining({ hash: 'plugin-current' })]))
-    fireEvent.click(screen.getByRole('button', { name: 'web-channel' }))
-    await waitFor(() => expect(currentState()).toEqual([expect.objectContaining({ hash: 'web-current' })]))
+    await waitFor(() => expect(mocks.queryPlugin).toHaveBeenCalledTimes(2))
+    expect(mocks.readPlugin).toHaveBeenCalledWith({ isAll: true, hash: '' })
+    expect(mocks.startTask).not.toHaveBeenCalled()
+    expect(mocks.readWeb).not.toHaveBeenCalled()
+  })
 
-    await act(async () => readAll.resolve(true))
-    expect(currentState()).toEqual([expect.objectContaining({ hash: 'web-current' })])
-    expect(screen.getByText('7')).toBeInTheDocument()
+  it.each([1, 2])('starts confirmation for a system task with status %s without marking it read', async (status) => {
+    const task = { ...message('new-task'), upPluginType: 'task', status, taskName: 'Task', subTaskId: '12' }
+    mocks.queryWeb.mockResolvedValue(response([task]))
+    render(<MessageCenterModal visible={true} setVisible={vi.fn()} initialChannel="web" />)
+    await waitFor(() => expect(currentState()).toHaveLength(1))
+    fireEvent.click(screen.getAllByText('new-task')[0])
+    expect(mocks.startTask).toHaveBeenCalledWith({ item: task })
+    expect(mocks.readWeb).not.toHaveBeenCalled()
+  })
+
+  it.each(['notepad', 'notepadEit'])('opens system %s with its document and mention identifiers', async (type) => {
+    mocks.queryWeb.mockResolvedValue(
+      response([{ ...message('note'), upPluginType: type, notepadHash: 'doc-hash', mentionId: 'mention-id' }]),
+    )
+    mocks.readWeb.mockResolvedValue(true)
+    mocks.getNotepad.mockResolvedValue({ hash: 'doc-hash', title: 'Document' })
+    const close = vi.fn()
+    render(<MessageCenterModal visible={true} setVisible={close} initialChannel="web" />)
+    await waitFor(() => expect(currentState()).toHaveLength(1))
+    fireEvent.click(screen.getAllByText('note')[0])
+    await waitFor(() =>
+      expect(mocks.goEditNotepad).toHaveBeenCalledWith({
+        notepadHash: 'doc-hash',
+        title: 'Document',
+        domId: 'mention-id',
+      }),
+    )
+    expect(mocks.readWeb).toHaveBeenCalledWith({ isAll: false, hash: 'note' })
+    expect(mocks.readPlugin).not.toHaveBeenCalled()
+    expect(close).toHaveBeenCalledWith(false)
+  })
+
+  it('does not open a document when its read request fails', async () => {
+    mocks.queryWeb.mockResolvedValue(response([{ ...message('note'), upPluginType: 'notepad', notepadHash: 'doc' }]))
+    mocks.readWeb.mockResolvedValue(false)
+    render(<MessageCenterModal visible={true} setVisible={vi.fn()} initialChannel="web" />)
+    await waitFor(() => expect(currentState()).toHaveLength(1))
+    fireEvent.click(screen.getAllByText('note')[0])
+    await waitFor(() => expect(mocks.readWeb).toHaveBeenCalled())
+    expect(mocks.getNotepad).not.toHaveBeenCalled()
+    expect(currentState()[0].isRead).toBe(false)
+  })
+
+  it('reports a document lookup failure without opening another page', async () => {
+    mocks.queryWeb.mockResolvedValue(response([{ ...message('note'), upPluginType: 'notepad', notepadHash: 'doc' }]))
+    mocks.readWeb.mockResolvedValue(true)
+    const error = new Error('document removed')
+    mocks.getNotepad.mockRejectedValue(error)
+    render(<MessageCenterModal visible={true} setVisible={vi.fn()} initialChannel="web" />)
+    await waitFor(() => expect(currentState()).toHaveLength(1))
+    fireEvent.click(screen.getAllByText('note')[0])
+    await waitFor(() => expect(mocks.failed).toHaveBeenCalledWith(error))
+    expect(mocks.goEditNotepad).not.toHaveBeenCalled()
+  })
+
+  it('keeps a system task with an unknown status unread', async () => {
+    mocks.queryWeb.mockResolvedValue(response([{ ...message('invalid-task'), upPluginType: 'task', status: 0 }]))
+    render(<MessageCenterModal visible={true} setVisible={vi.fn()} initialChannel="web" />)
+    await waitFor(() => expect(currentState()).toHaveLength(1))
+    fireEvent.click(screen.getAllByText('invalid-task')[0])
+    expect(mocks.failed).toHaveBeenCalledWith('MessageCenter.incompleteTaskNotification')
+    expect(mocks.readWeb).not.toHaveBeenCalled()
+    expect(currentState()[0].isRead).toBe(false)
+  })
+
+  it('does not route unknown system notifications to the plugin hub', async () => {
+    mocks.queryWeb.mockResolvedValue(response([{ ...message('unknown'), upPluginType: 'future-system-type' }]))
+    mocks.readWeb.mockResolvedValue(true)
+    const emit = vi.spyOn(emiter, 'emit')
+    render(<MessageCenterModal visible={true} setVisible={vi.fn()} initialChannel="web" />)
+    await waitFor(() => expect(currentState()).toHaveLength(1))
+    fireEvent.click(screen.getAllByText('unknown')[0])
+    await waitFor(() => expect(currentState()).toHaveLength(0))
+    expect(emit.mock.calls.some(([event]) => event === 'openPage')).toBe(false)
+    emit.mockRestore()
+  })
+
+  it('ignores document lookup after switching accounts', async () => {
+    const detail = deferred<{ hash: string; title: string }>()
+    mocks.queryWeb.mockResolvedValue(response([{ ...message('note'), upPluginType: 'notepad', notepadHash: 'doc' }]))
+    mocks.readWeb.mockResolvedValue(true)
+    mocks.getNotepad.mockReturnValue(detail.promise)
+    const view = render(<MessageCenterModal visible={true} setVisible={vi.fn()} initialChannel="web" />)
+    await waitFor(() => expect(currentState()).toHaveLength(1))
+    fireEvent.click(screen.getAllByText('note')[0])
+    await waitFor(() => expect(mocks.getNotepad).toHaveBeenCalled())
+    mocks.userInfo = { isLogin: true, token: 'next-token', user_id: 2 }
+    view.rerender(<MessageCenterModal visible={true} setVisible={vi.fn()} initialChannel="web" />)
+    await act(async () => detail.resolve({ hash: 'doc', title: 'Old account document' }))
+    expect(mocks.goEditNotepad).not.toHaveBeenCalled()
+  })
+
+  it('re-queries the remaining unread count after task processing in the all tab', async () => {
+    mocks.queryWeb.mockResolvedValue(response([message('remaining')], 3))
+    render(<MessageCenterModal visible={true} setVisible={vi.fn()} initialChannel="web" />)
+    await waitFor(() => expect(currentState()).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'all-tab' }))
+    await waitFor(() => expect(mocks.queryWeb).toHaveBeenCalledTimes(2))
+    mocks.queryWeb.mockResolvedValue(response([message('remaining')], 1))
+    act(() => mocks.taskHook.mock.lastCall?.[0].refresh())
+    await waitFor(() => expect(screen.getByText('1')).toBeInTheDocument())
+    expect(mocks.queryWeb).toHaveBeenLastCalledWith({ page: 1, limit: 1 }, { isRead: 'false' })
   })
 })

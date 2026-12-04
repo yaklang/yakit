@@ -316,6 +316,8 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
   )
 
   const openModelTab = useMemoizedFn(() => {
+    onSetOpen(false)
+    props.onOpenModelSettings?.()
     emiter.emit('openPage', JSON.stringify({ route: YakitRoute.Settings, params: { anchor: 'ai-model' } }))
   })
   const modelNameOptions = useCreation(

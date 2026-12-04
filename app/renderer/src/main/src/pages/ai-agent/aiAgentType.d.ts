@@ -32,6 +32,7 @@ export interface AIAgentTriggerEventInfo {
 export interface AIAgentSideListProps {
   show: boolean
   setShow: (s: boolean) => void
+  floating?: boolean
 }
 
 // 编辑对话名字

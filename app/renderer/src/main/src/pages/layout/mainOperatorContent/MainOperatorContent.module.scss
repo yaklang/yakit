@@ -182,6 +182,34 @@
     padding: 3px;
   }
 
+  &.memfit-tab-menu {
+    // 保留 4px 滑块，末尾 1px 留给整栏的底部分隔线。
+    .tab-menu-first::-webkit-scrollbar:horizontal {
+      height: 5px;
+    }
+
+    .tab-menu-first::-webkit-scrollbar-thumb:horizontal {
+      border-bottom: 1px solid transparent;
+      background-clip: padding-box;
+    }
+
+    .tab-menu-first-bar::after {
+      pointer-events: none;
+    }
+
+    .tab-menu-first-add {
+      flex-basis: 32px;
+      height: 32px;
+      padding: 4px;
+    }
+
+    .tab-menu-first-add-button {
+      width: 24px;
+      height: 24px;
+      padding: 4px;
+    }
+  }
+
   .tab-menu-first {
     display: flex;
     flex-wrap: nowrap;
@@ -196,9 +224,41 @@
       height: 4px;
     }
 
+    .tab-menu-first-sub-count {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 16px;
+      min-width: 16px;
+      padding: 0 5px;
+      border-radius: 8px;
+      background: var(--Colors-Use-Main-On-Primary);
+      color: var(--Colors-Use-Main-Primary);
+      font-size: 12px;
+      line-height: 16px;
+    }
+
+    .tab-size {
+      flex: 0 1 auto;
+      min-width: 60px;
+      max-width: 200px;
+    }
+
+    .tab-size-fixed {
+      flex: 0 1 auto;
+      min-width: 32px; // 16px 图标加左右各 8px 内边距
+      max-width: 120px;
+    }
+
+    .tab-size-active {
+      flex: 0 0 auto;
+      min-width: 0;
+      max-width: 200px;
+    }
+
     .tab-menu-first-item {
       display: flex;
-      flex-shrink: 1;
       height: 24px;
       // padding: 4px 8px;
       padding: 4px 4px;
@@ -212,8 +272,6 @@
       word-break: keep-all;
       border-right: 1px solid var(--Colors-Use-Neutral-Border);
       overflow: hidden;
-      max-width: 200px;
-      min-width: 60px;
       justify-content: space-between;
       position: relative;
       // 上横线画在盒子内，避免 height:0 伪元素被 border-box / overflow 裁掉
@@ -236,21 +294,6 @@
           overflow: hidden;
           min-width: 12px;
         }
-      }
-
-      .tab-menu-first-sub-count {
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        height: 16px;
-        min-width: 16px;
-        padding: 0 5px;
-        border-radius: 8px;
-        background: var(--Colors-Use-Main-On-Primary);
-        color: var(--Colors-Use-Main-Primary);
-        font-size: 12px;
-        line-height: 16px;
       }
 
       .tab-menu-item-verbose-wrapper {
@@ -297,8 +340,6 @@
     }
 
     .tab-menu-first-item.tab-menu-first-item-active {
-      min-width: fit-content;
-      max-width: 200px;
       background: var(--Colors-Use-Basic-Background);
       color: var(--Colors-Use-Neutral-Text-1-Title);
       position: relative;
@@ -330,8 +371,6 @@
 
     .tab-menu-item-fixed {
       padding-left: 6px;
-      max-width: 120px;
-      min-width: 30px;
 
       .tab-menu-first-label {
         max-width: calc(200px - 6px - 4px - 1px);

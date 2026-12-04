@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { failed } from '@/utils/notification'
 import MITMRule from '../MITMRule'
 
 const { ipcInvoke } = vi.hoisted(() => ({ ipcInvoke: vi.fn() }))
@@ -24,39 +25,74 @@ vi.mock('../../MITMHacker/utils', () => ({
 vi.mock('@/utils/notification', () => ({ failed: vi.fn(), success: vi.fn(), warn: vi.fn() }))
 vi.mock('@/utils/openWebsite', () => ({ openExternalWebsite: vi.fn() }))
 vi.mock('@/utils/kv', () => ({ setRemoteValue: vi.fn(async () => {}), getRemoteValue: vi.fn(async () => '') }))
-vi.mock('../MITMRuleFromModal', () => ({ MITMRuleFromModal: () => null }))
+vi.mock('../MITMRuleFromModal', () => ({
+  MITMRuleFromModal: (props: any) =>
+    props.modalVisible ? (
+      <div>
+        <span data-testid="fake-rule-modal-open" />
+        <button
+          data-testid="fake-rule-modal-save"
+          onClick={() => props.onSave({ ...props.currentItem, ExtraHeaders: [] })}
+        >
+          fake-save
+        </button>
+      </div>
+    ) : null,
+}))
 vi.mock('../MITMRuleConfigure/MITMRuleConfigure', () => ({ MITMRuleExport: () => null, MITMRuleImport: () => null }))
 // 用轻量假表格驱动交互：暴露全选、列筛选回调，回显筛选/搜索后的可见行
 vi.mock('@/components/TableVirtualResize/TableVirtualResize', () => ({
-  TableVirtualResize: (props: any) => (
-    <div>
-      <span data-testid="fake-table-is-all">{`${props.rowSelection?.isAll ?? false}`}</span>
-      <span data-testid="fake-table-rows">{props.data.map((r: any) => `${r.Id}:${r.VerboseName}`).join(',')}</span>
-      <button
-        data-testid="fake-select-all"
-        onClick={() =>
-          props.rowSelection?.onSelectAll(
-            props.data.map((r: any) => `${r.Id}`),
-            props.data,
-            true,
-          )
-        }
-      >
-        fake-select-all
-      </button>
-      <button
-        data-testid="fake-filter-red"
-        onClick={() => props.onChange(1, 20, {}, { Color: ['red'], NoReplace: '' })}
-      >
-        fake-filter-red
-      </button>
-      <button data-testid="fake-filter-clear" onClick={() => props.onChange(1, 20, {}, { Color: [], NoReplace: '' })}>
-        fake-filter-clear
-      </button>
-      {props.title}
-      {props.extra}
-    </div>
-  ),
+  TableVirtualResize: (props: any) => {
+    // 通过 action 列拿到真实的编辑/删除回调，覆盖弹窗打开后规则被移除的保存场景
+    const actionColumn = props.columns?.find((column: any) => column.dataKey === 'action')
+    const firstRow = props.data?.[0]
+    const actionNode = actionColumn && firstRow ? actionColumn.render(undefined, firstRow) : undefined
+    const actionIcons = actionNode?.props?.children
+    const deleteIcon = actionIcons?.[0]
+    const editIcon = actionIcons?.[1]
+    return (
+      <div>
+        <span data-testid="fake-table-is-all">{`${props.rowSelection?.isAll ?? false}`}</span>
+        <span data-testid="fake-table-rows">{props.data.map((r: any) => `${r.Id}:${r.VerboseName}`).join(',')}</span>
+        <button
+          data-testid="fake-select-all"
+          onClick={() =>
+            props.rowSelection?.onSelectAll(
+              props.data.map((r: any) => `${r.Id}`),
+              props.data,
+              true,
+            )
+          }
+        >
+          fake-select-all
+        </button>
+        <button
+          data-testid="fake-filter-red"
+          onClick={() => props.onChange(1, 20, {}, { Color: ['red'], NoReplace: '' })}
+        >
+          fake-filter-red
+        </button>
+        <button data-testid="fake-filter-clear" onClick={() => props.onChange(1, 20, {}, { Color: [], NoReplace: '' })}>
+          fake-filter-clear
+        </button>
+        {editIcon && (
+          <button data-testid="fake-edit-rule" onClick={() => editIcon.props.onClick({ stopPropagation: () => {} })}>
+            fake-edit-rule
+          </button>
+        )}
+        {deleteIcon && (
+          <button
+            data-testid="fake-delete-rule"
+            onClick={() => deleteIcon.props.onClick({ stopPropagation: () => {} })}
+          >
+            fake-delete-rule
+          </button>
+        )}
+        {props.title}
+        {props.extra}
+      </div>
+    )
+  },
 }))
 vi.mock('@/components/yakitUI/YakitInput/YakitInput', () => ({
   YakitInput: Object.assign(() => null, {
@@ -138,6 +174,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.clearAllMocks()
   vi.unstubAllGlobals()
   ipcInvoke.mockReset()
 })
@@ -219,5 +256,21 @@ describe('MITMRule 表格状态联动', () => {
     fireEvent.keyDown(search, { key: 'Enter' })
     await waitFor(() => expect(table.rows()).toBe('1:R1,3:R3'))
     expect((screen.getByTestId('rule-search') as HTMLInputElement).value).toBe('')
+  })
+
+  it('编辑中的规则被移除后保存：提示规则已变化、列表不变且弹窗保持打开', async () => {
+    const table = await renderRuleTable()
+
+    fireEvent.click(screen.getByTestId('fake-edit-rule'))
+    expect(screen.getByTestId('fake-rule-modal-open')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('fake-delete-rule'))
+    await waitFor(() => expect(table.rows()).toBe('2:R2,3:R3,4:R4'))
+
+    fireEvent.click(screen.getByTestId('fake-rule-modal-save'))
+    await waitFor(() => expect(failed).toHaveBeenCalledWith('MITMRule.save_rule_not_found_tip'))
+
+    expect(table.rows()).toBe('2:R2,3:R3,4:R4')
+    expect(screen.getByTestId('fake-rule-modal-open')).toBeInTheDocument()
   })
 })

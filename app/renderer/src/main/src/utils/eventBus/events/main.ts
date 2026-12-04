@@ -6,6 +6,8 @@ export type MainOperatorEventProps = {
   openPage: string
   /** 远程关闭一个页面 */
   closePage: string
+  /** 历史会话删除成功后，关闭对应的独立 AI Agent 页签 */
+  closeDeletedAISessionTabs: string[]
   /**通过焦点关闭二级页面 */
   onRemoveSecondPageByFocus: string
   /**关闭二级页面前是否校验 */

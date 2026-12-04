@@ -28,6 +28,7 @@ import { YakitHintModal } from '@/components/yakitUI/YakitHint/YakitHintModal'
 import { useScreenRecorder } from '@/store/screenRecorder'
 import PublicMenu, { type RouteToPageProps } from './layout/publicMenu/PublicMenu'
 import { type YakitRoute } from '@/enums/yakitRoute'
+import MemfitWorkspace from './MemfitWorkspace/MemfitWorkspace'
 import { MainOperatorContent } from './layout/mainOperatorContent/MainOperatorContent'
 import type { MultipleNodeInfo } from './layout/mainOperatorContent/MainOperatorContentType'
 import emiter from '@/utils/eventBus/eventBus'
@@ -491,6 +492,7 @@ const Main: React.FC<MainProp> = React.memo((props) => {
     }
   }, [])
   /** ---------- IRify end ---------- */
+  const mainContent = <MainOperatorContent routeKeyToLabel={routeKeyToLabel.current} />
   return (
     <>
       <Watermark
@@ -540,7 +542,7 @@ const Main: React.FC<MainProp> = React.memo((props) => {
                   />
                 )}
               </div>
-              <MainOperatorContent routeKeyToLabel={routeKeyToLabel.current} />
+              {isMemfit() ? <MemfitWorkspace>{mainContent}</MemfitWorkspace> : mainContent}
             </div>
           </AutoSpin>
 

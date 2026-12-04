@@ -59,17 +59,19 @@ export interface ResolveSearchPathsOptions {
   currentOpenPath?: string
 }
 
-/** 按范围收集可搜索根路径并去重 */
-export const resolveSearchPaths = async (
+/** 收集当前范围内的候选路径，供界面和搜索请求共用。 */
+export const getScopePaths = (
   scope: FileTreeSearchScopeValue,
-  grpcFolders: { path: string; isFolder?: boolean }[],
+  aiRoots: { path: string }[],
   customFolder: { path: string }[],
   options: ResolveSearchPathsOptions = {},
-): Promise<{ path: string }[]> => {
+): { path: string }[] => {
   const { userScopePath, previewOpenFiles = [], currentOpenPath } = options
 
   if (scope === FileTreeSearchScope.CurrentOpen) {
-    if (currentOpenPath?.trim()) return [{ path: currentOpenPath.trim() }]
+    if (currentOpenPath && previewOpenFiles.some((file) => file.path === currentOpenPath)) {
+      return [{ path: currentOpenPath.trim() }]
+    }
     return dedupePaths(previewOpenFiles)
   }
 
@@ -79,7 +81,6 @@ export const resolveSearchPaths = async (
   }
 
   // CurrentOpen 已在上方 return；此处仅剩 All / AiFolder / UserFolder
-  const aiRoots = scope === FileTreeSearchScope.UserFolder ? [] : await resolveAiArtifactSearchRoots(grpcFolders)
   const list =
     scope === FileTreeSearchScope.AiFolder
       ? aiRoots
@@ -88,6 +89,20 @@ export const resolveSearchPaths = async (
         : [...aiRoots, ...customFolder]
 
   return dedupePaths(list)
+}
+
+/** 提交搜索时合并 AI 产物的父子目录，避免重复扫描。 */
+export const resolveSearchPaths = async (
+  scope: FileTreeSearchScopeValue,
+  grpcFolders: { path: string; isFolder?: boolean }[],
+  customFolder: { path: string }[],
+  options: ResolveSearchPathsOptions = {},
+): Promise<{ path: string }[]> => {
+  const aiRoots =
+    scope === FileTreeSearchScope.All || scope === FileTreeSearchScope.AiFolder
+      ? await resolveAiArtifactSearchRoots(grpcFolders)
+      : []
+  return getScopePaths(scope, aiRoots, customFolder, options)
 }
 
 const dedupePaths = (list: { path: string }[]): { path: string }[] => {

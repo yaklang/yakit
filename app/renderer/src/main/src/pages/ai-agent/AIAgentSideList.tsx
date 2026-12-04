@@ -1,4 +1,5 @@
-import React, { type ReactNode, useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useControllableValue, useMemoizedFn } from 'ahooks'
 import { AiAgentTabList, AIAgentTabListEnum, SwitchAIAgentTabEventEnum } from './defaultConstant'
 import type { AIAgentSideListProps, AIAgentTriggerEventInfo } from './aiAgentType'
@@ -20,6 +21,7 @@ const AIMCP = React.lazy(() => import('./aiMCP/AIMCP'))
 const AIScheduledTasks = React.lazy(() => import('./aiScheduledTasks/AIScheduledTasks'))
 
 export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
+  const { floating = false } = props
   const { t, i18nRefresh } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const [active, setActive] = useState<AIAgentTabListEnum>(AIAgentTabListEnum.Session)
   const [show, setShow] = useControllableValue<boolean>(props, {
@@ -74,7 +76,13 @@ export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
     let content: ReactNode = <></>
     switch (key) {
       case AIAgentTabListEnum.Session:
-        content = <HistoryChat aiSource={AI_AGENT_HISTORY_AI_SOURCES} title={t('AIRightPanel.sessionHistory')} />
+        content = (
+          <HistoryChat
+            aiSource={AI_AGENT_HISTORY_AI_SOURCES}
+            title={t('AIRightPanel.sessionHistory')}
+            openChatInNewTab
+          />
+        )
         break
       case AIAgentTabListEnum.File:
         content = <FileTreeList selected={filePreviewData} setSelected={setFilePreviewData} />
@@ -102,7 +110,7 @@ export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
     return content
   }
   return (
-    <div className={styles['ai-agent-side-list']}>
+    <div className={classNames(styles['ai-agent-side-list'], { [styles.floating]: floating })}>
       <YakitSideTab
         key={i18nRefresh}
         type="vertical"
@@ -110,6 +118,9 @@ export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
         activeKey={active}
         onActiveKey={(v) => handleSetActive(v as AIAgentTabListEnum)}
         className={styles['tab-wrap']}
+        btnItemClassName={classNames(styles['side-tab-button'], {
+          [styles['first-tab-selected']]: show && active === AiAgentTabList[0]?.value,
+        })}
         show={show}
         setShow={setShow}
         t={t}

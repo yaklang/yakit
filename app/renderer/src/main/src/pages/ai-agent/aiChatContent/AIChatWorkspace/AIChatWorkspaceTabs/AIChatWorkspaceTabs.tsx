@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useLayoutEffect, useRef } from 'react'
 import { useMemoizedFn } from 'ahooks'
 import classNames from 'classnames'
 import { Tooltip } from 'antd'
+import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
 import type { YakitMenuItemType } from '@/components/yakitUI/YakitMenu/YakitMenu'
 import { AITabsEnum } from '../../../defaultConstant'
@@ -17,6 +18,7 @@ import {
   XOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import { FileDefault, KeyToIcon } from '@/pages/yakRunner/FileTree/icon'
+import useListenWidth from '@/pages/pluginHub/hooks/useListenWidth'
 import styles from '../AIChatWorkspace.module.scss'
 
 export interface AIChatWorkspaceTab {
@@ -44,7 +46,7 @@ export interface AIChatWorkspaceTabsProps {
 const TabIcons: Record<AITabsEnumType, React.ReactNode> = {
   [AITabsEnum.File_Preview]: null,
   [AITabsEnum.Task_Detail]: <PresentationChartLineOutlined color="currentColor" />,
-  [AITabsEnum.HTTP]: <FlowOutlined />,
+  [AITabsEnum.HTTP]: <FlowOutlined color="currentColor" />,
   [AITabsEnum.Risk]: <BugOutlined color="currentColor" />,
   [AITabsEnum.Operation_Log]: <NewspaperOutlined color="currentColor" />,
 }
@@ -59,35 +61,76 @@ export const AIChatWorkspaceTabs: React.FC<AIChatWorkspaceTabsProps> = React.mem
   const { tabs, activeKey, onActiveChange, onClose, onCloseOthers, onCloseRight, onCloseAll } = props
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi', 'yakitRoute'])
   const tabBarRef = useRef<HTMLDivElement>(null)
-  const activeTabRef = useRef<HTMLDivElement>(null)
+  const tabListRef = useRef<HTMLDivElement>(null)
+  const scrollbarRef = useRef<HTMLDivElement>(null)
+  const viewportWidth = useListenWidth(tabBarRef)
+  const contentWidth = useListenWidth(tabListRef)
+  const frameRef = useRef<number | null>(null)
+  const scrollSourceRef = useRef<HTMLDivElement | null>(null)
+  const lastWriteRef = useRef<{ element: HTMLDivElement; left: number } | null>(null)
+
+  const onTabScroll = useMemoizedFn(({ currentTarget }: React.UIEvent<HTMLDivElement>) => {
+    // 忽略上一次同步触发的 scroll 事件，避免覆盖另一端刚刚发生的滚动。
+    const lastWrite = lastWriteRef.current
+    if (lastWrite?.element === currentTarget) {
+      lastWriteRef.current = null
+      if (lastWrite.left === currentTarget.scrollLeft) return
+    }
+    scrollSourceRef.current = currentTarget
+    if (frameRef.current !== null) return
+
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null
+      const source = scrollSourceRef.current
+      const target = source === tabBarRef.current ? scrollbarRef.current : tabBarRef.current
+      // 新页签先扩大列表，等浮层的滚动范围一致后再同步。
+      if (!source || !target || source.scrollWidth !== target.scrollWidth) return
+      const left = source.scrollLeft
+      if (target.scrollLeft === left) return
+      lastWriteRef.current = { element: target, left }
+      target.scrollLeft = left
+    })
+  })
+
+  useEffect(
+    () => () => {
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+    },
+    [],
+  )
+
+  // 页签增减时，滚动范围可能先于浮层更新；以页签列表的实际位置为准。
+  useLayoutEffect(() => {
+    if (scrollbarRef.current && tabBarRef.current) scrollbarRef.current.scrollLeft = tabBarRef.current.scrollLeft
+  }, [contentWidth, viewportWidth])
 
   /** 仅在 activeKey 实际变化时滚入可视区域；勿依赖 tabs 引用，避免打断用户滚轮或滚到旧激活页签 */
-  useEffect(() => {
-    if (!activeKey) return
+  useLayoutEffect(() => {
     const bar = tabBarRef.current
-    const fromRef = activeTabRef.current?.getAttribute('data-tab-key') === activeKey ? activeTabRef.current : null
-    const el =
-      fromRef ??
-      (bar
-        ? Array.from(bar.querySelectorAll<HTMLElement>('[data-tab-key]')).find(
-            (node) => node.getAttribute('data-tab-key') === activeKey,
-          )
-        : undefined)
-    el?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+    if (!bar || !activeKey) return
+    const items = bar.querySelectorAll<HTMLElement>('[data-tab-key]')
+    if (items[items.length - 1]?.dataset.tabKey === activeKey) {
+      bar.scrollLeft = bar.scrollWidth - bar.clientWidth
+      return
+    }
+    Array.from(items)
+      .find((item) => item.dataset.tabKey === activeKey)
+      ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
   }, [activeKey])
 
   /** 在页签栏上滚动鼠标滚轮时，将纵向 delta 转为横向滚动 */
   useEffect(() => {
     const el = tabBarRef.current
-    if (!el) return
+    const viewport = el?.parentElement
+    if (!el || !viewport) return
     const onWheel = (event: WheelEvent) => {
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
       if (el.scrollWidth <= el.clientWidth) return
       event.preventDefault()
       el.scrollLeft += event.deltaY
     }
-    el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
+    viewport.addEventListener('wheel', onWheel, { passive: false })
+    return () => viewport.removeEventListener('wheel', onWheel)
   }, [])
 
   const getTabContextMenu = useMemoizedFn((tabKey: string): YakitMenuItemType[] => {
@@ -126,55 +169,90 @@ export const AIChatWorkspaceTabs: React.FC<AIChatWorkspaceTabsProps> = React.mem
   })
 
   return (
-    <div className={styles['workspace-tab-bar']} ref={tabBarRef} data-testid="workspace-tab-bar">
-      {tabs.map((tab) => {
-        const isActive = tab.key === activeKey
-        return (
-          <YakitDropdownMenu
-            key={tab.key}
-            menu={{
-              data: getTabContextMenu(tab.key),
-              width: 160,
-              size: 'rightMenu',
-              onClick: ({ key, domEvent }) => {
-                domEvent.preventDefault()
-                domEvent.stopPropagation()
-                onTabContextMenuClick(key, tab.key)
-              },
-            }}
-            dropdown={{
-              trigger: ['contextMenu'],
-              placement: 'bottomLeft',
-            }}
-          >
-            <Tooltip title={tab.label} placement="top">
-              <div
-                ref={isActive ? activeTabRef : undefined}
-                data-tab-key={tab.key}
-                className={classNames(styles['workspace-tab'], {
-                  [styles['workspace-tab-active']]: isActive,
-                })}
-                onClick={() => onActiveChange(tab.key)}
-              >
-                <div className={styles['workspace-tab-main']}>
-                  <span className={styles['workspace-tab-icon']}>
-                    {tab.type === AITabsEnum.File_Preview ? getFileTabIcon(tab.file) : TabIcons[tab.type]}
-                  </span>
-                  <span className={classNames(styles['workspace-tab-label'], 'content-ellipsis')}>{tab.label}</span>
-                </div>
-                <span
-                  className={classNames(styles['workspace-tab-close'], {
-                    [styles['workspace-tab-close-show']]: isActive,
-                  })}
-                  onClick={(event) => onCloseTab(event, tab.key)}
+    <div className={styles['workspace-tab-header']}>
+      <div className={styles['workspace-tab-viewport']}>
+        <div
+          className={styles['workspace-tab-bar']}
+          ref={tabBarRef}
+          data-testid="workspace-tab-bar"
+          onScroll={onTabScroll}
+        >
+          <div className={styles['workspace-tab-list']} ref={tabListRef}>
+            {tabs.map((tab) => {
+              const isActive = tab.key === activeKey
+              return (
+                <YakitDropdownMenu
+                  key={tab.key}
+                  menu={{
+                    data: getTabContextMenu(tab.key),
+                    width: 160,
+                    size: 'rightMenu',
+                    onClick: ({ key, domEvent }) => {
+                      domEvent.preventDefault()
+                      domEvent.stopPropagation()
+                      onTabContextMenuClick(key, tab.key)
+                    },
+                  }}
+                  dropdown={{
+                    trigger: ['contextMenu'],
+                    placement: 'bottomLeft',
+                  }}
                 >
-                  <XOutlined color="currentColor" />
-                </span>
-              </div>
-            </Tooltip>
-          </YakitDropdownMenu>
-        )
-      })}
+                  <Tooltip title={tab.label} placement="top">
+                    <div
+                      data-tab-key={tab.key}
+                      className={classNames(styles['workspace-tab'], {
+                        [styles['workspace-tab-active']]: isActive,
+                      })}
+                      onClick={() => onActiveChange(tab.key)}
+                    >
+                      <div className={styles['workspace-tab-pill']}>
+                        <div className={styles['workspace-tab-main']}>
+                          <span className={styles['workspace-tab-icon']}>
+                            {tab.type === AITabsEnum.File_Preview ? getFileTabIcon(tab.file) : TabIcons[tab.type]}
+                          </span>
+                          <span className={classNames(styles['workspace-tab-label'], 'content-ellipsis')}>
+                            {tab.label}
+                          </span>
+                          {!isActive && <div className={styles['workspace-tab-fade']} aria-hidden="true" />}
+                        </div>
+                        <YakitButton
+                          type="text2"
+                          icon={<XOutlined size={16} color="currentColor" />}
+                          className={styles['workspace-tab-close']}
+                          aria-label={t('AIChatWorkspace.close')}
+                          onClick={(event) => onCloseTab(event, tab.key)}
+                        />
+                      </div>
+                    </div>
+                  </Tooltip>
+                </YakitDropdownMenu>
+              )
+            })}
+          </div>
+        </div>
+        <div
+          className={styles['workspace-tab-scrollbar']}
+          ref={scrollbarRef}
+          hidden={!tabs.length || !viewportWidth || contentWidth <= viewportWidth}
+          data-testid="workspace-tab-scrollbar"
+          aria-hidden="true"
+          tabIndex={-1}
+          onScroll={onTabScroll}
+        >
+          <div style={{ width: contentWidth }} />
+        </div>
+      </div>
+      {tabs.length > 0 && (
+        <Tooltip title={t('AIChatWorkspace.closeAll')}>
+          <YakitButton
+            type="text2"
+            icon={<XOutlined size={16} color="currentColor" />}
+            aria-label={t('AIChatWorkspace.closeAll')}
+            onClick={onCloseAll}
+          />
+        </Tooltip>
+      )}
     </div>
   )
 })

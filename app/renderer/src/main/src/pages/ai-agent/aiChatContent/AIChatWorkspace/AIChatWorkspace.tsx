@@ -20,12 +20,14 @@ import { AIChatWorkspaceTabs, type AIChatWorkspaceTab } from './AIChatWorkspaceT
 import { AIChatWorkspaceTabContent, type HttpFlowSelectionProps } from './AIChatWorkspaceTabs/AIChatWorkspaceTabContent'
 import type { RiskSelectionProps } from './AIChatWorkspaceTabs/AIChatWorkspaceTabContent'
 import { previewOpenFilesStore } from '../../aiChatWelcome/FileTreeList/store/usePreviewOpenFiles'
+import { registerWelcomeFilePreview } from '../../aiChatWelcome/FileTreeList/sidebarFilePreview'
+import { YakitRoute } from '@/enums/yakitRoute'
 import { isChatSession } from '../../utils/isChatSession'
 
 interface AIChatWorkspaceProps extends HttpFlowSelectionProps {
   riskSelection?: RiskSelectionProps
   inViewPort?: boolean
-  /** 欢迎页尚未进入对话时，流量和漏洞页签展示全量数据 */
+  /** 当前 AI 页面是否处于欢迎界面。 */
   welcome?: boolean
   filePreviewData?: FileNodeProps
   setFilePreviewData: (data?: FileNodeProps) => void
@@ -273,6 +275,10 @@ export const AIChatWorkspace: React.FC<AIChatWorkspaceProps> = React.memo((props
       emiter.off('clearAIFilePreviewSearchHighlights', onClearFilePreviewSearchHighlights)
     }
   }, [inViewPort])
+
+  useEffect(() => {
+    if (inViewPort && welcome && pageId === YakitRoute.AI_Agent) return registerWelcomeFilePreview(onSwitchAIAgentTab)
+  }, [inViewPort, welcome, pageId])
 
   const operationLogList = useCreation(() => {
     return Array.from(execFileRecord.values())

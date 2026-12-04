@@ -24,7 +24,7 @@ export const SideSettingButton: React.FC<SideSettingButtonProps> = React.memo((p
     <Tooltip title={!isAutoHidden ? t('SideSettingButton.pinMenuOn') : t('SideSettingButton.pinMenuOff')}>
       <span style={{ display: 'inline-flex', alignItems: 'center', lineHeight: 0 }}>
         <YakitButton
-          type={isAutoHidden ? 'text2' : 'outline1'}
+          type={isAutoHidden ? 'text2' : 'text'}
           icon={
             isAutoHidden ? (
               <PinOffOutlined color="currentColor" size={16} />

@@ -138,6 +138,25 @@ describe('browser gateway group execution boundary', () => {
   )
 })
 
+describe('hot patch default', () => {
+  const hotPatchEnabledCode = declarations(['hotPatchEnabled'])
+  const evaluate = (advancedConfigValue: unknown) =>
+    new Function('advancedConfigValue', 'defaultAdvancedConfigValue', `${hotPatchEnabledCode}; return hotPatchEnabled`)(
+      advancedConfigValue,
+      { disableHotPatch: true },
+    )
+
+  it('treats a missing hot patch state as disabled', () => {
+    expect(evaluate(undefined)).toBe(false)
+    expect(evaluate({})).toBe(false)
+  })
+
+  it('follows an explicit disableHotPatch value', () => {
+    expect(evaluate({ disableHotPatch: false })).toBe(true)
+    expect(evaluate({ disableHotPatch: true })).toBe(false)
+  })
+})
+
 describe('FuzzerSequence response release queue', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => {
