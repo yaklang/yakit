@@ -565,14 +565,16 @@ describe('HistoryChatList viewport rendering', () => {
         Title: '空间甲会话',
         Source: 'ai',
         UpdatedAt: 1,
-        StartParams: { WorkSpaceId: 1 },
+        WorkSpaceId: 1,
+        StartParams: { WorkSpaceId: 999 },
       },
       {
         SessionID: 'ws-b',
         Title: '空间乙会话',
         Source: 'ai',
         UpdatedAt: 1,
-        StartParams: { WorkSpaceId: 2 },
+        WorkSpaceId: 2,
+        StartParams: { WorkSpaceId: 999 },
       },
     ] as AISession[]
     const { rerender } = render(

@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   openFileSystemDialog: vi.fn(),
   getRemoteValue: vi.fn(async (_key: string) => ''),
   setRemoteValue: vi.fn(async (_key: string, _value: string) => undefined),
+  notify: vi.fn(),
+  activeCounts: {} as Record<string, number>,
 }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
@@ -46,6 +48,12 @@ vi.mock('@/components/yakitUI/YakitModal/YakitModalConfirm', () => ({
     return { destroy: vi.fn() }
   },
 }))
+vi.mock('@/utils/notification', () => ({
+  yakitNotify: (...args: unknown[]) => mocks.notify(...args),
+}))
+vi.mock('../../SessionSpace/sessionActivity', () => ({
+  useActiveSessionCountByWorkspace: () => mocks.activeCounts,
+}))
 vi.mock('@/pages/ai-agent/grpc', () => ({
   grpcQueryAIWorkSpace: (...args: unknown[]) => mocks.queryAIWorkSpace(...args),
   grpcCreateAIWorkSpace: (...args: unknown[]) => mocks.createAIWorkSpace(...args),
@@ -77,6 +85,7 @@ const selectFolders = async (paths: string[]) => {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.activeCounts = {}
   setCurrentWorkspace(undefined)
   mocks.queryAIWorkSpace.mockResolvedValue({
     Pagination: { Page: 1, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
@@ -256,6 +265,17 @@ describe('AIWorkspaceHeader', () => {
     expect(confirm).toBeTruthy()
     confirm.onOk()
     await waitFor(() => expect(mocks.deleteAIWorkSpace).toHaveBeenCalledWith({ Id: [1] }))
+  })
+
+  it('工作空间有正在运行的会话时不删除', async () => {
+    mocks.activeCounts = { '1': 1 }
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    const option = await screen.findByRole('option', { name: /红队演练/ })
+    fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.deleteWorkspace' }))
+    expect(mocks.confirm).not.toHaveBeenCalled()
+    expect(mocks.deleteAIWorkSpace).not.toHaveBeenCalled()
+    expect(mocks.notify).toHaveBeenCalledWith('warning', 'AIWorkspace.deleteBlockedByRunning')
   })
 
   it('没有已保存的工作空间时选中并记住 default', async () => {

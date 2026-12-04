@@ -534,6 +534,7 @@
     "defaultName": "Default",
     "deleteWorkspace": "Delete Workspace",
     "deleteConfirm": "Delete workspace \"{{name}}\"?",
+    "deleteBlockedByRunning": "This workspace has a running session and cannot be deleted",
     "addFolder": "Add folder",
     "addFile": "Add file",
     "removeFromWorkspace": "Remove from workspace",

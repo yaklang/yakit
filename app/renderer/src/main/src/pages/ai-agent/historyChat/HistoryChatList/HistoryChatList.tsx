@@ -225,7 +225,7 @@ const HistoryChatList: FC<{
   const workspaceHistory = useMemo(() => {
     const groupMap = new Map<string, { key: string; label: string; translate: boolean; list: AISession[] }>()
     showHistory.forEach((item) => {
-      const key = resolveWorkspaceGroupKey(item.StartParams?.WorkSpaceId, workspaceNames)
+      const key = resolveWorkspaceGroupKey(item.WorkSpaceId, workspaceNames)
       const rawName = workspaceNames?.[key] || ''
       const isDefault = key === 'default' || isDefaultWorkspaceName(rawName)
       const current = groupMap.get(key) ?? {

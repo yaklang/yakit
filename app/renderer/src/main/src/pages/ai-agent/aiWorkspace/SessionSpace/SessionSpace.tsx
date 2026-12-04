@@ -112,9 +112,9 @@ const SessionSpace: FC = () => {
     return spaceSessions.filter((item) => {
       const source = item.Source ?? item.StartParams?.Source ?? ''
       if (source !== 'ai' && source !== '') return false
-      const id = Number(item.StartParams?.WorkSpaceId)
+      const id = Number(item.WorkSpaceId)
       if (viewingDefault) {
-        const key = resolveWorkspaceGroupKey(item.StartParams?.WorkSpaceId, workspaceNames)
+        const key = resolveWorkspaceGroupKey(item.WorkSpaceId, workspaceNames)
         if (key === workspaceId || key === 'default') return true
       }
       return Number.isInteger(id) && id > 0 && String(id) === String(workspaceId)
@@ -185,8 +185,8 @@ const SessionSpace: FC = () => {
       throw error
     }
   })
-  const alignWorkspace = useMemoizedFn((item: Pick<SessionSpaceView, 'StartParams'>) => {
-    const key = resolveWorkspaceGroupKey(item.StartParams?.WorkSpaceId, getWorkspaceNames())
+  const alignWorkspace = useMemoizedFn((item: Pick<SessionSpaceView, 'WorkSpaceId'>) => {
+    const key = resolveWorkspaceGroupKey(item.WorkSpaceId, getWorkspaceNames())
     if (key === 'default' || key === getCurrentWorkspace()?.id) return
     const target = getWorkspaceCatalog().find((workspace) => workspace.id === key)
     if (!target) return

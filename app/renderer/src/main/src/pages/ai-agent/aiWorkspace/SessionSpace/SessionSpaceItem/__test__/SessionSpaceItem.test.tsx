@@ -15,7 +15,8 @@ const item = {
   SessionID: 'session-1',
   Title: '活跃会话',
   kind: 'running',
-  StartParams: { WorkSpaceId: 11 },
+  WorkSpaceId: 11,
+  StartParams: { WorkSpaceId: 999 },
 } as SessionSpaceView
 
 const openMenu = () => {

@@ -15,7 +15,8 @@ const makeSession = (id: string, title: string, workSpaceId = 11): AISession =>
     UpdatedAt: 0,
     LastUsedAt: 0,
     Source: 'ai',
-    StartParams: { WorkSpaceId: workSpaceId },
+    WorkSpaceId: workSpaceId,
+    StartParams: { WorkSpaceId: 999 },
   }) as AISession
 
 const mocks = vi.hoisted(() => {
@@ -151,7 +152,7 @@ describe('SessionSpace', () => {
     mocks.sessions = [
       makeSession('session-1', '当前空间'),
       makeSession('session-2', '其他空间', 22),
-      { ...makeSession('session-3', '旧会话'), StartParams: undefined },
+      { ...makeSession('session-3', '旧会话'), WorkSpaceId: 0, StartParams: { WorkSpaceId: 11 } },
       { ...makeSession('session-5', '空来源'), Source: '' },
       { ...makeSession('session-4', '飞书会话'), Source: 'im', IMSourceMeta: { Platform: 'feishu' } },
     ]

@@ -2411,7 +2411,8 @@ message AIStartParams {
   // Connection-local, build-generated component catalog and interaction capabilities.
   string ClientUI = 53;
 	AIImageInputConfig ImageInput = 54;
-  // 会话绑定的 AI 工作区。运行中不能更换；目录变更由 UpdateAIWorkSpace 同步到 Timeline。
+  // 只在创建新会话时选择工作空间。持久绑定是 AISession.WorkSpaceId；
+  // 已有会话忽略该值，并且不会写入 start_params。不传则绑定 default。
   int64 WorkSpaceId = 57;
 }
 
@@ -2524,6 +2525,9 @@ message AISessionFilter {
   // 按 IM 平台筛选（如 feishu / dingtalk），仅当 Source 含 "im" 时有意义；
   // 匹配 ai_sessions_v1.im_source JSON 内的 platform 字段。
   repeated string Platform = 4;
+  // 按会话绑定的 AI 工作空间筛选（OR，与其他条件 AND 组合）；
+  // 匹配 ai_sessions_v1.work_space_id 列。未启动过的会话该列为 0，不会命中。
+  repeated int64 WorkSpaceId = 5;
 }
 
 message AISession {
@@ -2542,6 +2546,8 @@ message AISession {
   IMSourceMeta IMSourceMeta = 11;
   // 当前会话是否正在执行。包含交互式 ReAct 与计划任务的预留/运行阶段。
   bool IsRunning = 12;
+  // 会话绑定的 AI 工作空间（ai_workspaces_v1.id）。创建会话时确定，之后不可切换。
+  int64 WorkSpaceId = 13;
 }
 
 message QueryAISessionRequest {
@@ -2591,8 +2597,7 @@ message DeleteAISessionFilter {
   // 匹配 ai_sessions_v1.im_source JSON 内的 platform 字段。
   repeated string Platform = 5;
   // 删除绑定到指定 AI 工作空间的会话（OR，可与 SessionID / 时间范围 AND 组合）；
-  // 匹配会话启动时绑定的 WorkSpaceId。历史/未绑定的会话只有在重新运行
-  // （懒修复回写默认工作区）后才会匹配，在此之前不会被本条件命中。
+  // 匹配 ai_sessions_v1.work_space_id 列。未启动过的会话该列为 0，不会命中。
   repeated int64 WorkSpaceId = 6;
 }
 

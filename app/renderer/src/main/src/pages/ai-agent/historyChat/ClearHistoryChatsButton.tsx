@@ -114,7 +114,7 @@ const ClearHistoryChatsButton = ({
       includeUnbound: includeUnboundWorkspace,
       names: workspaceNames,
     })
-  const sessionInScopedWorkspace = (session: AISession) => inScopedWorkspace(session.StartParams?.WorkSpaceId)
+  const sessionInScopedWorkspace = (session: AISession) => inScopedWorkspace(session.WorkSpaceId)
   const historyQuerySources = enableHistorySourceFilter
     ? getHistorySourceQuerySources(aiSource, historySourceFilter)
     : aiSource
@@ -151,27 +151,28 @@ const ClearHistoryChatsButton = ({
       let filter: DeleteAISessionRequest = {}
       let deleteSessionsSource: DeleteSessionsAISourceType[] = sources
       const scopedSessions = scopedWorkSpaceId ? [...sessions, ...visibleSessions].filter(sessionInScopedWorkspace) : []
+      const routeSessionInScope = (sessionId: string) => {
+        const loaded = [...sessions, ...visibleSessions].find((item) => item.SessionID === sessionId)
+        if (loaded) return sessionInScopedWorkspace(loaded)
+        // 只有本次新建写进 request 的正数 id 才能代表绑定。重连请求不含该字段，不能当成未绑定。
+        const requestId = positiveWorkSpaceId(globalSessionEngine.getSession(sessionId)?.request.WorkSpaceId)
+        return requestId != null && inScopedWorkspace(requestId)
+      }
       const scopedSessionIds = scopedWorkSpaceId
         ? Array.from(
             new Set([
               ...scopedSessions.map((item) => item.SessionID),
-              ...getRouteSessionIds(historyQuerySources).filter((id) =>
-                inScopedWorkspace(globalSessionEngine.getSession(id)?.request.WorkSpaceId),
-              ),
+              ...getRouteSessionIds(historyQuerySources).filter(routeSessionInScope),
             ]),
           )
         : []
       const unboundSessionIds = includeUnboundWorkspace
         ? Array.from(
-            new Set([
-              ...scopedSessions
-                .filter((item) => positiveWorkSpaceId(item.StartParams?.WorkSpaceId) == null)
+            new Set(
+              scopedSessions
+                .filter((item) => positiveWorkSpaceId(item.WorkSpaceId) == null)
                 .map((item) => item.SessionID),
-              ...getRouteSessionIds(historyQuerySources).filter((id) => {
-                const bound = globalSessionEngine.getSession(id)?.request.WorkSpaceId
-                return inScopedWorkspace(bound) && positiveWorkSpaceId(bound) == null
-              }),
-            ]),
+            ),
           )
         : []
       const imageSessionIds = imageSessionIdsForClear(scopedSessionIds, scopedWorkSpaceId != null)
@@ -257,10 +258,7 @@ const ClearHistoryChatsButton = ({
       const unboundDayIds =
         includeUnboundWorkspace && scopedWorkSpaceId
           ? visibleSessions
-              .filter(
-                (item) =>
-                  sessionIds.includes(item.SessionID) && positiveWorkSpaceId(item.StartParams?.WorkSpaceId) == null,
-              )
+              .filter((item) => sessionIds.includes(item.SessionID) && positiveWorkSpaceId(item.WorkSpaceId) == null)
               .map((item) => item.SessionID)
           : []
       const source = getSetting().Source || 'ai'
