@@ -97,7 +97,7 @@ describe('config panel counts when the collapse destroys its content', () => {
   })
 
   it('counts a legacy flat matcher restored from old cache', () => {
-    const legacyMatcher = { SubMatchers: [], MatcherType: 'word', Group: ['admin'] }
+    const legacyMatcher = { MatcherType: 'word', Group: ['admin'] }
     const { rerender } = render(<Harness open={true} matchers={[legacyMatcher]} extractors={[]} />)
     rerender(<Harness open={false} matchers={[legacyMatcher]} extractors={[]} />)
     expect(screen.getByText('1')).toBeTruthy()

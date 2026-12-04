@@ -1534,7 +1534,7 @@ export const MatchersList: React.FC<MatchersListProps> = React.memo((props) => {
           <>
             {(matchersList || []).map((matcherItem, index) => {
               if (!hasMatcherContent(matcherItem)) return null
-              const subMatchers = matcherItem.SubMatchers
+              const subMatchers = Array.isArray(matcherItem.SubMatchers) ? matcherItem.SubMatchers : []
               return (
                 <Form.Item noStyle key={`ID:${index}`}>
                   <div className={styles['matchers-item']}>
