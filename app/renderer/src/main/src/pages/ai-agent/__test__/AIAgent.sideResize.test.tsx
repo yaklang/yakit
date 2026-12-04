@@ -422,7 +422,7 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     expect(setRemoteValueMock).not.toHaveBeenCalled()
   })
 
-  it('未固定时内容小于 800px 自动关闭，手动展开浮层后仍保留分栏偏好', async () => {
+  it('未固定时内容小于 800px 自动收起，手动展开浮层后在宽屏保持展开', async () => {
     setSideHiddenMode(true)
     setRemoteValueMock.mockClear()
     getRemoteValueMock.mockResolvedValue('true')
@@ -461,8 +461,8 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     expect(setRemoteValueMock).not.toHaveBeenCalled()
   })
 
-  it('浮层切换后恢复缓存中的收起状态', async () => {
-    getRemoteValueMock.mockResolvedValue('false')
+  it.each([true, false])('固定时在浮层手动切换侧栏，拉宽后保留最新状态（原先展开=%s）', async (expanded) => {
+    getRemoteValueMock.mockResolvedValue(String(expanded))
     await act(async () => {
       render(
         <MemfitWorkspace>
@@ -471,12 +471,17 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
       )
     })
     notifyContentWidth(799)
-    expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(expanded))
+    fireEvent.click(screen.getByRole('button', { name: expanded ? '收起侧栏' : '展开侧栏' }))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(!expanded))
     notifyContentWidth(1200)
     expect(screen.getByLabelText('side-floating')).toHaveTextContent('false')
-    expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(!expanded))
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent(expanded ? '24px' : '360px')
     expect(setRemoteValueMock).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: expanded ? '展开侧栏' : '收起侧栏' }))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(expanded))
   })
 
   it.each([
@@ -647,8 +652,14 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     expect(setRemoteValueMock).not.toHaveBeenCalled()
   })
 
-  it.each([true, false])('快速缩窄窗口时按图钉状态展示浮层，恢复宽屏后保留展开偏好（pin=%s）', async (pinned) => {
+  it.each([
+    { pinned: true, expanded: true, visible: true },
+    { pinned: true, expanded: false, visible: false },
+    { pinned: false, expanded: true, visible: false },
+    { pinned: false, expanded: false, visible: false },
+  ])('缩窄再拉宽侧栏（pinned=$pinned, expanded=$expanded）', async ({ pinned, expanded, visible }) => {
     setSideHiddenMode(!pinned)
+    getRemoteValueMock.mockResolvedValue(String(expanded))
     setRemoteValueMock.mockClear()
     await act(async () => {
       render(<MemfitWorkspace>chat</MemfitWorkspace>)
@@ -658,15 +669,15 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     // 外层先收到缩窄通知，右侧内容的测量值此时仍为宽屏值。
     notifyWidth(1100)
     expect(screen.getByLabelText('side-floating')).toHaveTextContent('true')
-    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(pinned))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(visible))
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
     notifyContentWidth(1076)
-    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(pinned))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(visible))
     notifyWidth(1400)
     notifyContentWidth(1376)
     expect(screen.getByLabelText('side-floating')).toHaveTextContent('false')
-    expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('360px')
+    expect(screen.getByLabelText('side-show')).toHaveTextContent(String(visible))
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent(visible ? '360px' : '24px')
     expect(setRemoteValueMock).not.toHaveBeenCalled()
   })
 

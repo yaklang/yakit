@@ -23,12 +23,12 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
   const [selectedExpanded, setSelectedExpanded] = useState<boolean>()
   const sidebarExpanded = selectedExpanded ?? savedExpanded
   const latestSaveId = useRef(0)
-  // 进入浮层时跟随图钉；手动开关只覆盖本次浮层的可见性。
-  const [floatingOpen, setFloatingOpen] = useState<boolean | 'auto'>()
-  const floating = floatingOpen !== undefined
-  const show = !floating && (sidebarExpanded ?? true)
+  const [floating, setFloating] = useState(false)
+  // 窄屏下的开关状态延续到宽屏，窗口缩放不写入用户偏好。
+  const [visibleOverride, setVisibleOverride] = useState<boolean>()
+  const sideListVisible = visibleOverride ?? sidebarExpanded ?? true
+  const show = !floating && sideListVisible
   const autoHide = useSideHiddenMode()
-  const sideListVisible = floatingOpen === 'auto' ? !autoHide : (floatingOpen ?? show)
   const [sideWidth, setSideWidth] = useState(360)
   const panelsRef = useRef<HTMLDivElement>(null)
   const panelWidth = useListenWidth(panelsRef)
@@ -55,6 +55,7 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
 
   const { run: updateShow, cancel: cancelUpdateShow } = useDebounceFn(
     async (next: boolean) => {
+      setVisibleOverride(undefined)
       if (sidebarExpanded === next) return
       const saveId = ++latestSaveId.current
       setSelectedExpanded(next)
@@ -72,17 +73,18 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
 
   const secondNodeContentWidth = useListenWidth(secondNodeContentRef)
   const measureContent = useMemoizedFn((width: number, workspaceWidth: number) => {
-    const dockedWidth = (sidebarExpanded ?? true) ? sideWidth + 1 + minDockedContentWidth : 0
+    const dockedWidth = sideListVisible ? sideWidth + 1 + minDockedContentWidth : 0
     const narrowWorkspace = workspaceWidth > 0 && workspaceWidth < Math.max(minDockedWorkspaceWidth, dockedWidth)
     if (narrowWorkspace || (width > 0 && width < minDockedContentWidth)) {
       if (!floating) {
         cancelUpdateShow()
-        setFloatingOpen('auto')
+        setFloating(true)
+        if (autoHide && sideListVisible) setVisibleOverride(false)
       }
     } else if (floating) {
       // 恢复分栏后仍需留足 800px，避免侧栏收起释放的宽度触发反复切换。
-      const restoredWidth = (width || workspaceWidth - tabBarWidth) - ((sidebarExpanded ?? true) ? sidebarSpace : 0)
-      if (restoredWidth >= minDockedContentWidth) setFloatingOpen(undefined)
+      const restoredWidth = (width || workspaceWidth - tabBarWidth) - (sideListVisible ? sidebarSpace : 0)
+      if (restoredWidth >= minDockedContentWidth) setFloating(false)
     }
   })
 
@@ -94,7 +96,8 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
     const width = secondNodeContentWidth
     if (floating || (next && !show && width && width - sidebarSpace < minDockedContentWidth)) {
       cancelUpdateShow()
-      setFloatingOpen(next)
+      setFloating(true)
+      setVisibleOverride(next)
     } else {
       updateShow(next)
     }
