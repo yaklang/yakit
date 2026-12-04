@@ -1,11 +1,12 @@
 import type React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
 import emiter from '@/utils/eventBus/eventBus'
 import { AIInputEventHotPatchTypeEnum } from '../../hooks/grpcApi'
 import type { AIModelContextSource } from '../../hooks/aiRender'
 import { useRefreshModelContext } from '@/pages/ai-agent/useContext/useRefreshModelContext'
+import { yakitNotify } from '@/utils/notification'
 
 const mocks = vi.hoisted(() => ({
   setting: { SingleModelMode: false, SyncPerceptionTrigger: false, EnablePlan: false } as Record<string, unknown>,
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   globalSingleModelMode: false,
   globalPresetPrompt: '',
   globalPlanPrompt: '',
+  globalCommandSecurityDisabled: false,
   setAIGlobalConfig: vi.fn(),
   sessionId: 'session-id',
   setSetting: vi.fn(),
@@ -36,7 +38,14 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
-const createSessionStore = () => createStore(() => ({ execute: false, updateStateCount: vi.fn() }))
+const createSessionStore = () =>
+  createStore(() => ({
+    execute: false,
+    initLoading: false,
+    grpcLoadMoreLoading: false,
+    currentChatStatus: { status: 'idle' },
+    updateStateCount: vi.fn(),
+  }))
 let sessionStore = createSessionStore()
 
 Object.defineProperty(window, 'matchMedia', {
@@ -92,7 +101,11 @@ vi.mock('../../hooks/useAIGlobalConfig', () => ({
         SingleModelMode: mocks.globalSingleModelMode,
         AIPresetPrompt: mocks.globalPresetPrompt,
         AIPlanPrompt: mocks.globalPlanPrompt,
+        DisableCommandSecurityRules: mocks.globalCommandSecurityDisabled,
       },
+      aiGlobalConfigRef: { current: {} },
+      queryLoading: false,
+      updateLoading: false,
     },
     { setAIGlobalConfig: mocks.setAIGlobalConfig },
   ],
@@ -177,11 +190,17 @@ vi.mock('@/pages/ai-agent/chatTemplate/AIAgentChatTemplate', () => ({ AIChatLeft
 vi.mock('../../aiTaskContent/AITaskContent', () => ({ AITaskContent: () => null }))
 vi.mock('../../aiReActChat/AIReActComponent', () => ({ ChevrondownButton: () => null }))
 vi.mock('@/utils/eventBus/eventBus', () => ({ default: { emit: mocks.emit } }))
+vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
 }))
 
-const { AIInputSettingPopover } = await import('../AIReActTaskChat')
+const { AIInputSettingPopover, useCommandRulesSync } = await import('../AIReActTaskChat')
+
+const CommandRulesSyncHost = () => {
+  useCommandRulesSync(true)
+  return null
+}
 
 describe('AIInputSettingPopover', () => {
   beforeEach(() => {
@@ -194,7 +213,8 @@ describe('AIInputSettingPopover', () => {
     mocks.globalSingleModelMode = false
     mocks.globalPresetPrompt = ''
     mocks.globalPlanPrompt = ''
-    mocks.setAIGlobalConfig.mockReset()
+    mocks.globalCommandSecurityDisabled = false
+    mocks.setAIGlobalConfig.mockReset().mockResolvedValue(undefined)
     mocks.sessionId = 'session-id'
     mocks.setSetting.mockReset()
     mocks.setActiveChat.mockReset()
@@ -203,6 +223,7 @@ describe('AIInputSettingPopover', () => {
     })
     mocks.onSend.mockReset().mockReturnValue(true)
     mocks.emit.mockClear()
+    vi.mocked(yakitNotify).mockClear()
     sessionStore = createSessionStore()
   })
 
@@ -374,7 +395,8 @@ describe('AIInputSettingPopover', () => {
 
     fireEvent.click(screen.getByRole('switch', { name: 'AIReActTaskChatContent.syncPerceptionTrigger' }))
 
-    expect(mocks.onSend).toHaveBeenCalledExactlyOnceWith({
+    expect(mocks.onSend).toHaveBeenCalledTimes(1)
+    expect(mocks.onSend).toHaveBeenLastCalledWith({
       token: 'session-id',
       type: 'casual',
       params: {
@@ -383,7 +405,8 @@ describe('AIInputSettingPopover', () => {
         Params: { SyncPerceptionTrigger: true },
       },
     })
-    expect(emiter.emit).toHaveBeenCalledExactlyOnceWith(
+    expect(emiter.emit).toHaveBeenCalledTimes(1)
+    expect(emiter.emit).toHaveBeenLastCalledWith(
       'sessionData',
       JSON.stringify({
         type: 'updateSession',
@@ -432,7 +455,8 @@ describe('AIInputSettingPopover', () => {
       target: { value: '600' },
     })
     fireEvent.click(screen.getByRole('switch', { name: 'AIReActTaskChatContent.syncPerceptionTrigger' }))
-    expect(mocks.onSend).toHaveBeenCalledExactlyOnceWith({
+    expect(mocks.onSend).toHaveBeenCalledTimes(1)
+    expect(mocks.onSend).toHaveBeenLastCalledWith({
       token: 'session-id',
       type: 'casual',
       params: {
@@ -530,5 +554,237 @@ describe('AIInputSettingPopover', () => {
     mocks.sessionId = ''
     render(<AIInputSettingPopover visible />)
     expect(screen.getByRole('switch', { name: 'AIReActTaskChatContent.allowUserPrompt' })).toBeDisabled()
+  })
+
+  it.each([false, true])('运行中切换命令规则（初始禁用：%s），关闭弹窗后提交', (disabled) => {
+    mocks.setting.DisableCommandSecurityRules = disabled
+    mocks.globalCommandSecurityDisabled = disabled
+    mocks.activeChat = { SessionID: 'session-id', StartParams: { ReviewPolicy: 'manual' } }
+    sessionStore.setState({ execute: true })
+    render(<AIInputSettingPopover visible />)
+
+    const control = screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' })
+    expect(control).toHaveProperty('checked', !disabled)
+    fireEvent.click(control)
+    expect(control).toHaveProperty('checked', disabled)
+    expect(mocks.onSend).not.toHaveBeenCalled()
+    expect(mocks.setAIGlobalConfig).not.toHaveBeenCalled()
+    expect(mocks.setSetting).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('关闭设置'))
+
+    expect(mocks.onSend).toHaveBeenCalledExactlyOnceWith({
+      token: 'session-id',
+      type: 'casual',
+      params: {
+        IsConfigHotpatch: true,
+        HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules,
+        Params: { DisableCommandSecurityRules: !disabled },
+      },
+    })
+    expect(mocks.setAIGlobalConfig).toHaveBeenCalledExactlyOnceWith({ DisableCommandSecurityRules: !disabled })
+    expect(mocks.activeChat?.StartParams?.DisableCommandSecurityRules).toBe(!disabled)
+  })
+
+  it('命令执行安全规则切换后恢复原值，关闭弹窗不发送更新', () => {
+    mocks.setting.DisableCommandSecurityRules = false
+    sessionStore.setState({ execute: true })
+    render(<AIInputSettingPopover visible />)
+
+    const control = screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' })
+    fireEvent.click(control)
+    fireEvent.click(control)
+    fireEvent.click(screen.getByText('关闭设置'))
+
+    expect(mocks.onSend).not.toHaveBeenCalled()
+    expect(mocks.setSetting).not.toHaveBeenCalled()
+    expect(mocks.setAIGlobalConfig).not.toHaveBeenCalled()
+  })
+
+  it('编辑其他设置不会清除命令规则草稿，新会话关闭后保存但不发送热更新', () => {
+    mocks.setSetting.mockImplementation((update) => {
+      mocks.setting = update(mocks.setting)
+    })
+    const view = render(<AIInputSettingPopover visible />)
+
+    fireEvent.click(screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'AIReActTaskChatContent.allowUserPrompt' }))
+    view.rerender(<AIInputSettingPopover visible setVisible={() => {}} />)
+    expect(screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' })).not.toBeChecked()
+    expect(mocks.setAIGlobalConfig).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText('关闭设置'))
+    expect(mocks.onSend).not.toHaveBeenCalled()
+    expect(mocks.setting.DisableCommandSecurityRules).toBe(true)
+    expect(mocks.setAIGlobalConfig).toHaveBeenCalledExactlyOnceWith({ DisableCommandSecurityRules: true })
+  })
+
+  it('外部关闭弹窗时只提交一次命令执行安全规则草稿', () => {
+    mocks.setting.DisableCommandSecurityRules = false
+    mocks.activeChat = { SessionID: 'session-id', StartParams: { DisableCommandSecurityRules: false } }
+    sessionStore.setState({ execute: true })
+    const view = render(<AIInputSettingPopover visible />)
+
+    fireEvent.click(screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' }))
+    expect(mocks.onSend).not.toHaveBeenCalled()
+    view.rerender(<AIInputSettingPopover visible={false} />)
+    view.rerender(<AIInputSettingPopover visible={false} />)
+
+    expect(mocks.onSend).toHaveBeenCalledExactlyOnceWith({
+      token: 'session-id',
+      type: 'casual',
+      params: {
+        IsConfigHotpatch: true,
+        HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules,
+        Params: { DisableCommandSecurityRules: true },
+      },
+    })
+    expect(mocks.setAIGlobalConfig).toHaveBeenCalledExactlyOnceWith({ DisableCommandSecurityRules: true })
+  })
+
+  it('紧凑布局关闭更多菜单卸载设置时提交命令规则草稿', () => {
+    mocks.setting.DisableCommandSecurityRules = false
+    sessionStore.setState({ execute: true })
+    const view = render(<AIInputSettingPopover visible />)
+
+    fireEvent.click(screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' }))
+    expect(mocks.onSend).not.toHaveBeenCalled()
+    view.unmount()
+
+    expect(mocks.onSend).toHaveBeenCalledExactlyOnceWith({
+      token: 'session-id',
+      type: 'casual',
+      params: {
+        IsConfigHotpatch: true,
+        HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules,
+        Params: { DisableCommandSecurityRules: true },
+      },
+    })
+    expect(mocks.setAIGlobalConfig).toHaveBeenCalledExactlyOnceWith({ DisableCommandSecurityRules: true })
+  })
+
+  it('提交前会话变为未就绪时提示失败，不保存规则变更', () => {
+    mocks.setting.DisableCommandSecurityRules = false
+    sessionStore.setState({ execute: true })
+    render(<AIInputSettingPopover visible />)
+
+    fireEvent.click(screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' }))
+    act(() => sessionStore.setState({ initLoading: true }))
+    fireEvent.click(screen.getByText('关闭设置'))
+
+    expect(yakitNotify).toHaveBeenCalledWith('error', 'AIBashGuardRules.sessionSyncFailed')
+    expect(mocks.onSend).not.toHaveBeenCalled()
+    expect(mocks.setSetting).not.toHaveBeenCalled()
+    expect(mocks.setAIGlobalConfig).not.toHaveBeenCalled()
+  })
+
+  it('编辑过程中切换会话时不将草稿发送给新会话', () => {
+    mocks.setting.DisableCommandSecurityRules = false
+    sessionStore.setState({ execute: true })
+    const view = render(<AIInputSettingPopover visible />)
+
+    fireEvent.click(screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' }))
+    mocks.sessionId = 'another-session'
+    view.rerender(<AIInputSettingPopover visible setVisible={() => {}} />)
+    fireEvent.click(screen.getByText('关闭设置'))
+
+    expect(yakitNotify).toHaveBeenCalledWith('error', 'AIBashGuardRules.sessionSyncFailed')
+    expect(mocks.onSend).not.toHaveBeenCalled()
+    expect(mocks.setAIGlobalConfig).not.toHaveBeenCalled()
+  })
+
+  it('命令执行安全规则热更新失败时恢复开关并提示', () => {
+    mocks.setting.DisableCommandSecurityRules = false
+    mocks.activeChat = { SessionID: 'session-id', StartParams: { DisableCommandSecurityRules: false } }
+    sessionStore.setState({ execute: true })
+    mocks.onSend.mockReturnValue(false)
+    render(<AIInputSettingPopover visible />)
+
+    const control = screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' })
+    fireEvent.click(control)
+    expect(mocks.onSend).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('关闭设置'))
+
+    expect(mocks.onSend).toHaveBeenCalledExactlyOnceWith({
+      token: 'session-id',
+      type: 'casual',
+      params: {
+        IsConfigHotpatch: true,
+        HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules,
+        Params: { DisableCommandSecurityRules: true },
+      },
+    })
+    expect(control).toBeChecked()
+    expect(yakitNotify).toHaveBeenCalledWith('error', 'AIBashGuardRules.sessionSyncFailed')
+    expect(mocks.setSetting).not.toHaveBeenCalled()
+    expect(mocks.setAIGlobalConfig).not.toHaveBeenCalled()
+    expect(mocks.emit).not.toHaveBeenCalled()
+  })
+
+  describe('会话跟随全局命令规则开关', () => {
+    const hotpatch = (disabled: boolean) => ({
+      token: 'session-id',
+      type: 'casual',
+      params: {
+        IsConfigHotpatch: true,
+        HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules,
+        Params: { DisableCommandSecurityRules: disabled },
+      },
+    })
+
+    beforeEach(() => {
+      mocks.setSetting.mockImplementation((update) => {
+        mocks.setting = update(mocks.setting)
+      })
+    })
+
+    it.each([true, false])('已连接的空闲会话立即跟随全局变为 %s，且无需挂载设置弹窗', (disabled) => {
+      mocks.globalCommandSecurityDisabled = disabled
+      mocks.setting.DisableCommandSecurityRules = !disabled
+      mocks.activeChat = { SessionID: 'session-id', StartParams: { DisableCommandSecurityRules: !disabled } }
+      sessionStore.setState({ execute: true })
+      render(<CommandRulesSyncHost />)
+
+      expect(mocks.onSend).toHaveBeenCalledExactlyOnceWith(hotpatch(disabled))
+      expect(mocks.setting.DisableCommandSecurityRules).toBe(disabled)
+      expect(mocks.activeChat?.StartParams?.DisableCommandSecurityRules).toBe(disabled)
+    })
+
+    it('任务运行中保持原值，任务结束后才跟随全局', () => {
+      mocks.globalCommandSecurityDisabled = true
+      mocks.setting.DisableCommandSecurityRules = false
+      mocks.activeChat = { SessionID: 'session-id', StartParams: { DisableCommandSecurityRules: false } }
+      sessionStore.setState({ execute: true, currentChatStatus: { status: 'processing' } })
+      render(<CommandRulesSyncHost />)
+
+      expect(mocks.onSend).not.toHaveBeenCalled()
+      expect(mocks.setting.DisableCommandSecurityRules).toBe(false)
+
+      act(() => sessionStore.setState({ currentChatStatus: { status: 'idle' } }))
+      expect(mocks.onSend).toHaveBeenCalledExactlyOnceWith(hotpatch(true))
+      expect(mocks.setting.DisableCommandSecurityRules).toBe(true)
+    })
+
+    it('未连接的页面只同步页面设置，不发送热更新', () => {
+      mocks.setting.DisableCommandSecurityRules = true
+      render(<CommandRulesSyncHost />)
+
+      expect(mocks.onSend).not.toHaveBeenCalled()
+      expect(mocks.setting.DisableCommandSecurityRules).toBe(false)
+    })
+  })
+
+  it('全局关闭命令执行安全规则时开关展示为关闭', () => {
+    mocks.globalCommandSecurityDisabled = true
+    render(<AIInputSettingPopover visible />)
+
+    expect(screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' })).not.toBeChecked()
+  })
+
+  it('会话未建立时禁用命令执行安全规则开关', () => {
+    sessionStore.setState({ execute: true })
+    mocks.sessionId = ''
+    render(<AIInputSettingPopover visible />)
+
+    expect(screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' })).toBeDisabled()
   })
 })

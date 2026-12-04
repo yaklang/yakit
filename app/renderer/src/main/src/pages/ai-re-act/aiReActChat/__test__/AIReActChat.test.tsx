@@ -88,6 +88,7 @@ vi.mock('@/pages/ai-agent/utils', () => ({
   createActiveChatSessionId: () => 'client-session',
   formatAIAgentSetting: (setting: Record<string, unknown>) => ({ ...setting, ...formattedSetting.value }),
   getAIReActRequestParams: chat.prepare,
+  getGlobalCommandRulesParams: () => ({}),
 }))
 
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))

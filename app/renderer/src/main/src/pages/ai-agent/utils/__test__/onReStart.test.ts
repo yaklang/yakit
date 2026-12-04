@@ -2,6 +2,8 @@ import '../../../ai-re-act/hooks/__test__/setupElectron'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { onReStart } from '..'
 import type { AISession } from '../../type/aiChat'
+import type { AIGlobalConfig } from '../../aiModelList/utils'
+import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
 
 const mocks = vi.hoisted(() => ({ getSessionExecute: vi.fn(), isSessionClosing: vi.fn(), whenSessionClosed: vi.fn() }))
 vi.mock('lottie-web', () => ({ default: vi.fn() }))
@@ -9,6 +11,7 @@ vi.mock('@/pages/yakRunner/utils', () => ({ isYaklangScriptDeliveryPath: vi.fn()
 vi.mock('../../historyChat/utils', async () => await import('../../historyChat/deleteSource'))
 vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({ globalSessionEngine: mocks }))
 beforeEach(() => {
+  useAIGlobalConfigStore.setState({ persistedAiGlobalConfig: undefined })
   mocks.isSessionClosing.mockReset().mockReturnValue(false)
   mocks.whenSessionClosed.mockReset()
   mocks.getSessionExecute.mockReset().mockReturnValue(false)
@@ -82,6 +85,46 @@ it.each([
   expect(onStart.mock.calls[0][0].params.Params).not.toHaveProperty('RuntimeContextSizeLimit')
   expect(activeChat.StartParams).toBe(startParams)
   expect(startParams).toEqual(originalStartParams)
+})
+
+it.each([
+  { name: '历史禁用、全局启用', history: true, global: false },
+  { name: '历史启用、全局禁用', history: false, global: true },
+])('恢复会话时命令规则开关以全局配置为准（$name）', ({ history, global }) => {
+  useAIGlobalConfigStore.setState({
+    aiGlobalConfig: {
+      ...useAIGlobalConfigStore.getState().aiGlobalConfig,
+      DisableCommandSecurityRules: global,
+      DisableBuiltinSyntaxFlowRules: global,
+    },
+    persistedAiGlobalConfig: {} as AIGlobalConfig,
+  })
+  const onStart = vi.fn()
+  const activeChat = {
+    SessionID: 'selected',
+    StartParams: { DisableCommandSecurityRules: history, DisableBuiltinSyntaxFlowRules: history },
+  } as AISession
+
+  onReStart({ activeChat, onStart })
+
+  expect(onStart.mock.calls[0][0].params.Params).toMatchObject({
+    DisableCommandSecurityRules: global,
+    DisableBuiltinSyntaxFlowRules: global,
+  })
+  // 只改本次请求，不改历史会话保存的参数
+  expect(activeChat.StartParams).toMatchObject({
+    DisableCommandSecurityRules: history,
+    DisableBuiltinSyntaxFlowRules: history,
+  })
+})
+
+it('全局配置尚未加载时不覆盖历史参数', () => {
+  const onStart = vi.fn()
+  const activeChat = { SessionID: 'selected', StartParams: { DisableCommandSecurityRules: true } } as AISession
+
+  onReStart({ activeChat, onStart })
+
+  expect(onStart.mock.calls[0][0].params.Params.DisableCommandSecurityRules).toBe(true)
 })
 
 it('waits for the previous Tab to finish closing before reopening its session', async () => {

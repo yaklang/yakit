@@ -374,6 +374,10 @@ export interface AIGlobalConfig {
   AIPresetPrompt: string
   /** 自定义 plan 提示词 */
   AIPlanPrompt: string
+  /** 全局总开关：为 true 时关闭全部命令执行安全规则；Yakit 会将当前会话同步到此配置 */
+  DisableCommandSecurityRules?: boolean
+  /** 全局默认：为 true 时仅关闭内置规则，自定义规则继续生效；总开关关闭时不生效 */
+  DisableBuiltinSyntaxFlowRules?: boolean
 }
 
 /** 单模型模式要求首个高质模型具备可用的厂商类型和模型名。 */

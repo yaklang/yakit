@@ -3,7 +3,7 @@ import type { HandleStartParams } from '@/pages/ai-agent/aiAgentChat/type'
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
 import type { AIChatTextareaRefProps } from '@/pages/ai-agent/template/type'
 import useAIAgentDispatcher from '@/pages/ai-agent/useContext/useDispatcher'
-import { formatAIAgentSetting, getAIReActRequestParams } from '@/pages/ai-agent/utils'
+import { formatAIAgentSetting, getAIReActRequestParams, getGlobalCommandRulesParams } from '@/pages/ai-agent/utils'
 import { syncAIAgentPageInfo } from '@/pages/ai-agent/utils/syncAIAgentPageInfo'
 import { AISourceEnum, type AIInputEvent, type AIStartParams } from './grpcApi'
 import type { AIHandleStartResProps, AIReActChatProps } from '../aiReActChat/AIReActChatType'
@@ -36,6 +36,7 @@ export function useStartAIChat({
     const formattedSetting = formatAIAgentSetting(getSetting())
     const request: AIStartParams = {
       ...formattedSetting,
+      ...getGlobalCommandRulesParams(),
       UserQuery: qs,
       CoordinatorId: '',
       Sequence: 1,

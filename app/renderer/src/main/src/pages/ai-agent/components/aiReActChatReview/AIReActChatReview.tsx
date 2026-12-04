@@ -518,6 +518,19 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     }
     onSend({ token: sessionId, type: toAIChatSendType(chatType), params, optionValue })
   })
+  const securityReviewOptions = useCreation(() => {
+    if (info.type !== 'tool_use_review_require') return undefined
+    const options = (info.data as AIAgentGrpcApi.ToolUseReviewRequire)?.options
+    return options?.length ? options : undefined
+  }, [renderNum])
+  const securityRejectOption = securityReviewOptions?.find((item) => {
+    const value = `${item.value || ''}`.toLowerCase()
+    return value === 'cancel' || value === 'deny' || item.prompt === '取消' || item.prompt === '拒绝执行'
+  })
+  const handleSecurityReject = useMemoizedFn(() => {
+    const value = securityRejectOption?.value || 'cancel'
+    onSendAIByValue(JSON.stringify({ suggestion: value }), value)
+  })
   const footerNode = useCreation(() => {
     const renderFooterRightExtra = () => {
       // forge和play不会同时存在
@@ -558,6 +571,11 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
               })}
             </div>
           )}
+          {!!securityReviewOptions?.length && (
+            <YakitButton type="outline2" onClick={handleSecurityReject}>
+              {t('AIReActChatReview.rejectExecute')}
+            </YakitButton>
+          )}
           <button className={styles['continue-btn']} onClick={handleContinue}>
             {t('YakitButton.runNow')}
             <ColorsOutlineWarpIcon />
@@ -583,6 +601,8 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     isRequireQS,
     requireLoading,
     noAIOptionsList.showButton,
+    securityReviewOptions,
+    handleSecurityReject,
     i18nRefresh,
   ])
 

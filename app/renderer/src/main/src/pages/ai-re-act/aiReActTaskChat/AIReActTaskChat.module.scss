@@ -171,6 +171,23 @@
     padding: 0;
   }
 
+  .rule-management-button {
+    padding-top: 8px;
+    align-self: flex-start;
+    padding-left: 0;
+  }
+
+  .command-security-setting {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    .setting-label {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
   .model-context-settings {
     margin-top: 8px;
   }

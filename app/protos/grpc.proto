@@ -971,6 +971,7 @@ service Yak {
   rpc QueryAIEvent(AIEventQueryRequest) returns (AIEventQueryResponse);
   rpc DeleteAIEvent(AIEventDeleteRequest) returns (DbOperateMessage);
   rpc QueryAISession(QueryAISessionRequest) returns (QueryAISessionResponse);
+  rpc QueryAICommandRuleHit(QueryAICommandRuleHitRequest) returns (QueryAICommandRuleHitResponse);
   rpc UpdateAISessionTitle(UpdateAISessionTitleRequest) returns (DbOperateMessage);
   rpc UpdateAISessionIMMeta(UpdateAISessionIMMetaRequest) returns (DbOperateMessage);
   rpc DeleteAISession(DeleteAISessionRequest) returns (DbOperateMessage);
@@ -2405,6 +2406,14 @@ message AIStartParams {
   // Connection-local, build-generated component catalog and interaction capabilities.
   string ClientUI = 53;
 	AIImageInputConfig ImageInput = 54;
+  // 为 true 时只禁用内置 Bash SyntaxFlow 规则，用户自定义规则仍然生效。
+  // 未设置时继承 AIGlobalConfig.DisableBuiltinSyntaxFlowRules。
+  // Yakit 以全局配置为准，打开历史会话时不会用会话值回填此项。
+  optional bool DisableBuiltinSyntaxFlowRules = 57;
+  // 为 true 时禁用全部命令执行安全规则（内置规则与自定义规则都不生效）。
+  // 未设置时继承 AIGlobalConfig.DisableCommandSecurityRules。
+  // Yakit 以全局配置为准，打开历史会话时不会用会话值回填此项。
+  optional bool DisableCommandSecurityRules = 59;
 }
 
 message AIExecutionStrategy {
@@ -2418,14 +2427,15 @@ message AIExecutionStrategy {
   // 避免“做一点就汇报然后结束”。
   bool EnableGoalMode = 2;
 
-  // Goal 模式下允许 finish 的最小迭代次数。<=0 时由服务端使用默认值。
+  // Goal 模式下允许 finish 的最小迭代次数。0 关闭迭代门禁；不能为负数。
+  // Strategy 一旦传入即完整替换旧策略，0/false/空字符串用于清除旧模式配置。
   int64 GoalMinIterations = 3;
 
   // Multi 模式下子 Agent 最大并发数（同时运行数量）。
   // <=0 时由服务端使用默认值 5；超过 AbsoluteMaxSubAgentConcurrency(20) 时由服务端钳制。
   int64 MaxSubAgents = 4;
 
-  // Goal 模式时间窗口（秒）。>0 时在时间窗口内无条件拒绝 finish；-1 表示永不自动放行。
+  // Goal 模式时间窗口（秒）。>0 时从配置生效立即计时，到期前拒绝 finish；-1 表示永不自动放行。
   // 0 或省略表示不启用时间窗口 gate，仅依赖迭代数和验收条件。
   // 该字段是声明式配置；运行时延长或缩短当前 deadline 请使用 AIInputEvent.GoalTimePatch。
   int64 GoalDurationSeconds = 5;
@@ -2544,6 +2554,41 @@ message QueryAISessionRequest {
 message QueryAISessionResponse {
   Paging Pagination = 1;
   repeated AISession Data = 2;
+  int64 Total = 3;
+}
+
+message QueryAICommandRuleHitRequest {
+  Paging Pagination = 1;
+  string SessionID = 2;
+  // deny / ask / warn
+  repeated string Action = 3;
+  // builtin / custom
+  repeated string Source = 4;
+  string Keyword = 5;
+}
+
+message AICommandRuleHit {
+  int64 Id = 1;
+  int64 CreatedAt = 2;
+  string SessionID = 3;
+  string ToolName = 4;
+  string Command = 5;
+  // Action is the rule's own verdict before review policy adjustment.
+  string Action = 6;
+  // EffectiveAction is what the tool call actually did after review policy
+  // (for example ask may become warn under YOLO/auto sessions).
+  string EffectiveAction = 7;
+  string RuleName = 8;
+  string RuleTitle = 9;
+  string RuleDescription = 10;
+  // builtin or custom
+  string Source = 11;
+  bool Blocked = 12;
+}
+
+message QueryAICommandRuleHitResponse {
+  Paging Pagination = 1;
+  repeated AICommandRuleHit Data = 2;
   int64 Total = 3;
 }
 
@@ -9698,6 +9743,12 @@ message AIGlobalConfig {
   bool NetworkDebug = 13;
   // Engine-wide model attempts per minute; zero disables proactive rate limiting.
   int64 ModelRequestsPerMinute = 14;
+  // Global default for disabling built-in Bash SyntaxFlow security rules.
+  // Custom rules still run. Yakit keeps the current session in sync with this value.
+  bool DisableBuiltinSyntaxFlowRules = 15;
+  // Global master switch: disables both built-in and custom command security rules.
+  // Yakit keeps the current session in sync with this value.
+  bool DisableCommandSecurityRules = 17;
 }
 
 // Local Model Messages
@@ -10815,7 +10866,11 @@ enum AIGoalTimeAction {
   AI_GOAL_TIME_ACTION_DISABLE = 3;
   // Keep the goal time-window gate open indefinitely.
   AI_GOAL_TIME_ACTION_NEVER_ENDING = 4;
-  // Set a finite duration starting from the backend's current time.
+  // Start a fresh window of DurationSeconds from now, replacing whatever the
+  // current window was. This is the only action that moves a disabled or
+  // never-ending window back to a finite one; SET_DEADLINE cannot express that
+  // intent without also rewriting the duration. DurationSeconds must be
+  // positive; use DISABLE or NEVER_ENDING for those two states.
   AI_GOAL_TIME_ACTION_SET_DURATION = 5;
 }
 
@@ -10825,7 +10880,8 @@ message AIGoalTimePatch {
   int64 ExtendSeconds = 2;
   // Absolute Unix timestamp for AI_GOAL_TIME_ACTION_SET_DEADLINE.
   int64 DeadlineUnix = 3;
-  // Positive duration in seconds for AI_GOAL_TIME_ACTION_SET_DURATION.
+  // Window length in seconds for AI_GOAL_TIME_ACTION_SET_DURATION.
+  // Must be positive; -1 and 0 have dedicated actions.
   int64 DurationSeconds = 4;
 }
 

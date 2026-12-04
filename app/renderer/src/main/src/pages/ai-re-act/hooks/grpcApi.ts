@@ -193,6 +193,18 @@ export interface AIStartParams {
    * @default false
    */
   DisableMemoryTriage?: boolean
+
+  /**
+   * 会话级命令执行安全规则总开关覆盖；为 true 时关闭全部内置与自定义规则。
+   * 未设置时使用 AIGlobalConfig 中的全局默认值；Yakit 会将当前会话同步到全局配置。
+   */
+  DisableCommandSecurityRules?: boolean
+
+  /**
+   * 会话级内置规则开关覆盖；为 true 时仅关闭内置规则，自定义规则继续生效。
+   * 未设置时使用 AIGlobalConfig 中的全局默认值；总开关关闭时不生效。
+   */
+  DisableBuiltinSyntaxFlowRules?: boolean
 }
 
 /** 执行策略，对应后端 AIExecutionStrategy */
@@ -244,6 +256,7 @@ export enum AIInputEventHotPatchTypeEnum {
   HotPatchType_Strategy = 'ExecutionStrategy',
   /** 调整当前会话的目标时限。 */
   HotPatchType_GoalTime = 'GoalTime',
+  HotPatchType_SyntaxFlowRules = 'SyntaxFlowRules',
 
   HotPatchType_EnabledCapabilities = 'EnabledCapabilities',
   HotPatchType_DisabledCapabilities = 'DisabledCapabilities',
@@ -1127,6 +1140,8 @@ export declare namespace AIAgentGrpcApi {
     reason: string
     tool: string
     tool_description: string
+    /** 安全规则询问时后端附加的显式选项（继续执行 / 拒绝执行） */
+    options?: AIRequireOption[]
     /** 前端自定义字段-展示 ai 评分使用 */
     aiReview?: AIReviewJudgement
   }
@@ -1146,6 +1161,7 @@ export declare namespace AIAgentGrpcApi {
   /** AI交互 review 的选项数据 */
   export interface AIRequireOption {
     index: number
+    value?: string
     prompt_title: string
     prompt: string
   }
