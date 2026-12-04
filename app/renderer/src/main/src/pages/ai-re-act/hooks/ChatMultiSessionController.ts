@@ -38,6 +38,7 @@ import type { AIChatIPCStartParams, AIChatSendParams } from './type'
 import { createElement } from 'react'
 import { yakitNotify } from '@/utils/notification'
 import emiter from '@/utils/eventBus/eventBus'
+import { getCurrentWorkspace } from '@/pages/ai-agent/aiWorkspace/currentWorkspace'
 import {
   type AIChatQSData,
   AIChatQSDataTypeEnum,
@@ -972,6 +973,17 @@ export class ChatMultiSessionController {
   private rawDataPool = new Map<string, AIAgentChatData>()
   private metaPool = new Map<string, AIAgentChatMetaData>()
 
+  /** 只读取已登记的会话，不在渲染过程中创建 store。 */
+  public getSession(sessionId: string) {
+    if (!sessionId || !this.storePool.has(sessionId)) return
+    return {
+      request: this.requestPool.get(sessionId)!,
+      store: this.storePool.get(sessionId)!,
+      rawData: this.rawDataPool.get(sessionId)!,
+      meta: this.metaPool.get(sessionId)!,
+    }
+  }
+
   /** 获取对应会话的所有数据集 */
   public ensureSession(sessionId: string) {
     if (!this.storePool.has(sessionId)) {
@@ -1374,10 +1386,16 @@ export class ChatMultiSessionController {
     }
     // 清理本次启动参数，避免修改调用方保留的重试入参。
     const { Params: startConfig, ...startEvent } = cloneDeep(params)
+    const workSpaceId = Number(getCurrentWorkspace()?.id)
     const startParams = {
       ...startEvent,
       IsStart: true,
-      Params: { ...omitLegacyAIContextLimits(startConfig ?? {}), TimelineSessionID: sessionId },
+      Params: {
+        ...omitLegacyAIContextLimits(startConfig ?? {}),
+        TimelineSessionID: sessionId,
+        // 只在新建时绑定当前工作空间；重连沿用会话已有绑定。
+        ...(kind === 'new' && Number.isInteger(workSpaceId) && workSpaceId > 0 ? { WorkSpaceId: workSpaceId } : {}),
+      },
     }
     if (kind === 'new') {
       // 新建使用前端的新 ID，不继承历史缓存配置。

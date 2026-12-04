@@ -25,8 +25,8 @@ vi.mock('../../hooks/useWelcomePanelStats', () => ({
     riskCounts: statsMock.riskCounts,
   }),
 }))
-vi.mock('../../../components/aiFileSystemList/store/useCustomFolder', () => ({
-  useCustomFolder: () => [{ path: '/a' }, { path: '/b' }],
+vi.mock('../../../aiWorkspace/currentWorkspace', () => ({
+  useCurrentWorkspace: () => ({ id: '1', name: 'demo', directories: ['/a', '/b'] }),
 }))
 vi.mock('react-countup', () => ({
   default: ({ end, duration, start }: { end: number; duration?: number; start?: number }) => (
@@ -129,7 +129,7 @@ describe('WelcomeTipsCards', () => {
       'switchAIAgentTab',
       JSON.stringify({
         type: SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE,
-        params: { active: AIAgentTabListEnum.File, show: true, toggle: true },
+        params: { active: AIAgentTabListEnum.Workspace, show: true, toggle: true },
       }),
     )
   })

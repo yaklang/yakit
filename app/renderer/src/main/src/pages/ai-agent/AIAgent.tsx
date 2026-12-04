@@ -22,8 +22,6 @@ import {
   reviewSettingKeys,
 } from './utils/aiAgentChatSettingCache'
 import { AIAgentChat } from './aiAgentChat/AIAgentChat'
-import { loadRemoteHistory } from './components/aiFileSystemList/store/useHistoryFolder'
-import { initCustomFolderStore } from './components/aiFileSystemList/store/useCustomFolder'
 import type { KnowledgeBaseContentProps } from '../KnowledgeBase/TKnowledgeBase'
 import { useKnowledgeBase } from '../KnowledgeBase/hooks/useKnowledgeBase'
 import { failed } from '@/utils/notification'
@@ -343,15 +341,6 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
       disposed = true
     }
   }, [activeChat.SessionID, activeChat.isDraftSession])
-
-  useEffect(() => {
-    // 加载历史文件数据
-    const bootstrap = async () => {
-      await loadRemoteHistory()
-      await initCustomFolderStore()
-    }
-    bootstrap().catch(() => {})
-  }, [])
 
   const onSettingBroadcast = useMemoizedFn((payload?: string) => {
     if (!payload) return

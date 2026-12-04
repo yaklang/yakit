@@ -16,8 +16,8 @@ export { DeleteSessionsAISourceEnum, type DeleteSessionsAISourceType } from './d
 export interface HandAIHistoryChatRemoveParams {
   /** 删除grpc数据 */
   grpcDeleteAISessionParams: DeleteAISessionRequest
-  /** 删除图片数据 */
-  handleClearAIImageParams: AIClearImageParams
+  /** 删除图片数据。不传则跳过；sessionID 为空会清掉整个图片目录，调用方不要传空数组 */
+  handleClearAIImageParams?: AIClearImageParams
   /**
    * 关闭并删除 Controller 侧 session（停流 / 内存池 / IDB）
    * - 单条 / 按天：sessionIds + source
@@ -178,5 +178,5 @@ export const handAIHistoryChatRemove = async (params: HandAIHistoryChatRemovePar
     // Deleted 状态发布前读取最新绑定，包含等待期间新打开的页签。
     () => closeDeletedSessionTabs(grpcDeleteAISessionParams),
   )
-  handleClearAIImage(handleClearAIImageParams)
+  if (handleClearAIImageParams) handleClearAIImage(handleClearAIImageParams)
 }

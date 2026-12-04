@@ -24,4 +24,6 @@ export enum RemoteAIAgentGV {
 
   /** @name Yak MCP 启动配置（地址、三个能力层开关、自启动开关） */
   YakMCPStartConfig = 'yak-mcp-start-config',
+  /** @name 当前选中的 AI 工作空间 Id */
+  AIAgentSelectedWorkSpace = 'ai-agent-selected-workspace',
 }

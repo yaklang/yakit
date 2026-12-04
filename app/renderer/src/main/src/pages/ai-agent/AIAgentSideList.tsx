@@ -9,13 +9,9 @@ import classNames from 'classnames'
 import styles from './AIAgentSideList.module.scss'
 import { YakitSideTab } from '@/components/yakitSideTab/YakitSideTab'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import FileTreeList from './aiChatWelcome/FileTreeList/FileTreeList'
 import { isSideAutoHidden } from './store/sideHiddenModeStore'
-import type { FileNodeProps } from '@/pages/yakRunner/FileTree/FileTreeType'
 import { BrowserInstancesPanel } from './browserInstances/BrowserInstancesPanel'
-import HistoryChat from './historyChat/HistoryChat'
 import AIWorkspace from './aiWorkspace/AIWorkspace'
-import { AI_AGENT_HISTORY_AI_SOURCES } from '../ai-re-act/hooks/useGetChatDataStoreKey'
 import { clearPendingAIAgentTabSwitch, takePendingAIAgentTabSwitch } from './aiAgentTabNavigation'
 
 const AIMCP = React.lazy(() => import('./aiMCP/AIMCP'))
@@ -24,7 +20,7 @@ const AIScheduledTasks = React.lazy(() => import('./aiScheduledTasks/AIScheduled
 export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
   const { floating = false } = props
   const { t, i18nRefresh } = useI18nNamespaces(['aiAgent', 'yakitUi'])
-  const [active, setActive] = useState<AIAgentTabListEnum>(AIAgentTabListEnum.Session)
+  const [active, setActive] = useState<AIAgentTabListEnum>(AIAgentTabListEnum.Workspace)
   const [show, setShow] = useControllableValue<boolean>(props, {
     defaultValue: false,
     valuePropName: 'show',
@@ -72,24 +68,11 @@ export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
     }
   }, [onSwitchAIAgentTab])
 
-  const [filePreviewData, setFilePreviewData] = useState<FileNodeProps>()
   const renderTabContent = (key: AIAgentTabListEnum) => {
     let content: ReactNode = <></>
     switch (key) {
-      case AIAgentTabListEnum.Session:
-        content = (
-          <HistoryChat
-            aiSource={AI_AGENT_HISTORY_AI_SOURCES}
-            title={t('AIRightPanel.sessionHistory')}
-            openChatInNewTab
-          />
-        )
-        break
       case AIAgentTabListEnum.Workspace:
         content = <AIWorkspace />
-        break
-      case AIAgentTabListEnum.File:
-        content = <FileTreeList selected={filePreviewData} setSelected={setFilePreviewData} />
         break
       case AIAgentTabListEnum.Scheduled:
         content = (

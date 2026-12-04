@@ -524,21 +524,36 @@
     "name": "Name",
     "namePlaceholder": "e.g. Project code audit",
     "nameRequired": "Please enter a name",
+    "nameDuplicated": "Name already exists",
+    "directory": "Folder",
+    "directoryRequired": "Please select a folder",
+    "selectFolder": "Select folder",
+    "selectFile": "Select file",
     "create": "Create",
+    "editWorkspace": "Edit Workspace",
+    "defaultName": "Default",
+    "deleteWorkspace": "Delete Workspace",
+    "deleteConfirm": "Delete workspace \"{{name}}\"?",
     "addFolder": "Add folder",
     "addFile": "Add file",
+    "removeFromWorkspace": "Remove from workspace",
     "switchWorkspace": "Switch workspace",
     "folderCount": "{{count}} folders",
     "sessionCount": "{{count}} sessions",
-    "activeSessionCount": "{{count}} active sessions"
+    "activeSessionCount": "{{count}} active sessions",
+    "selectFirst": "Select a workspace first",
+    "keepOneFolder": "Keep at least one folder in the workspace",
+    "checkDirectoryFailed": "Could not tell whether this path is a file or a folder. Please try again",
+    "file": "File"
   },
   "SessionSpace": {
-    "spaceSessions": "This workspace",
+    "spaceSessions": "Workspace",
     "all": "All",
     "statusFilter": "Session status",
     "unlimited": "All",
     "active": "Active",
     "inactive": "Inactive",
+    "waitingReview": "Waiting for review",
     "noContent": "No content yet"
   },
   "AIMentionTabs": {
@@ -845,6 +860,7 @@
     "dumpRestoreConnection": "Please restore the session connection first",
     "aiSettings": "AI Settings",
     "taskBoard": "Task Board",
+    "workspace": "Workspace",
     "fileSystem": "File System",
     "browserInstances": "Browser Instances",
     "loadSkills": "Load Skills",
@@ -989,7 +1005,10 @@
     "clearAll": "Clear all",
     "clearAllConfirm": "Are you sure you want to clear all sessions? This cannot be undone",
     "clearChats": "Clear sessions",
-    "newChat": "New session"
+    "newChat": "New session",
+    "localSessions": "Yakit local sessions",
+    "feishuSessions": "Feishu sessions",
+    "dingtalkSessions": "DingTalk sessions"
   },
   "AIMCP": {
     "enableServerRefreshTools": "Please enable this MCP server and refresh the tool list",

@@ -1,7 +1,11 @@
 import { memo, useMemo, useRef, useState, type FC, type MouseEvent } from 'react'
 import { Virtuoso } from 'react-virtuoso'
 import styles from './HistoryChatList.module.scss'
-import { DotsHorizontalOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import {
+  ChevronDownOutlined,
+  DotsHorizontalOutlined,
+  MessageCircleTextOutlined,
+} from '@yakit-libs/yakit-ui-icons/outline'
 import { ChatAlt2Solid, UserSolid, UsersSolid } from '@yakit-libs/yakit-ui-icons/solid'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
@@ -17,6 +21,7 @@ import useAIAgentDispatcher from '../../useContext/useDispatcher'
 import { yakitNotify } from '@/utils/notification'
 import { onNewChat, openAIAgentChatTab } from '../HistoryChat'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { isDefaultWorkspaceName, resolveWorkspaceGroupKey } from '@/pages/ai-agent/aiWorkspace/defaultWorkspace'
 import type { SessionListDispatcher } from './hook/useSessionList'
 import { AITaskStatus, type AISource } from '@/pages/ai-re-act/hooks/grpcApi'
 import { getHistorySessionIconMeta, getSessionDisplayTitle } from '../source'
@@ -49,7 +54,16 @@ const CHAT_GROUPS = [
 type ChatGroupKey = (typeof CHAT_GROUPS)[number]['key']
 
 type HistoryRow =
-  | { type: 'group'; key: string; label: string; first: boolean }
+  | {
+      type: 'group'
+      key: string
+      groupKey: string
+      label: string
+      translate: boolean
+      first: boolean
+      collapsible: boolean
+      collapsed: boolean
+    }
   | { type: 'session'; key: string; session: AISession }
 
 export const normalizeTimestamp = (timestamp?: number | string) => {
@@ -90,7 +104,7 @@ const HistorySessionIcon: FC<{
   overlayClassName?: string
 }> = ({ item, getPopupContainer, overlayClassName }) => {
   const iconMeta = getHistorySessionIconMeta(item)
-  const Icon = iconMeta.isIM ? (iconMeta.isGroupLike ? UsersSolid : UserSolid) : ChatAlt2Solid
+  const Icon = iconMeta.isIM ? (iconMeta.isGroupLike ? UsersSolid : UserSolid) : MessageCircleTextOutlined
 
   return (
     <Tooltip
@@ -123,6 +137,11 @@ const HistoryChatList: FC<{
   getPopupContainer?: () => HTMLElement
   overlayClassName?: string
   embedded?: boolean
+  /** 全部会话按工作空间分组；默认仍按时间分组 */
+  groupBy?: 'time' | 'workspace'
+  workspaceNames?: Record<string, string>
+  currentWorkspaceId?: string
+  onOpenSession?: (session: AISession) => void
 }> = ({
   search,
   sessionList,
@@ -134,6 +153,10 @@ const HistoryChatList: FC<{
   getPopupContainer,
   overlayClassName,
   embedded,
+  groupBy = 'time',
+  workspaceNames,
+  currentWorkspaceId,
+  onOpenSession,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const { activeChat, pageId } = useAIAgentStore()
@@ -144,6 +167,7 @@ const HistoryChatList: FC<{
   const chatTotalRef = useRef(0)
   const editInfo = useRef<AISession>()
   const [editShow, setEditShow] = useState(false)
+  const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Record<string, boolean>>({})
 
   const chatDataStoreKey = useGetChatDataStoreKey()
 
@@ -193,18 +217,66 @@ const HistoryChatList: FC<{
 
     return CHAT_GROUPS.map((item) => ({
       ...item,
+      translate: true,
       list: groupMap[item.key],
     })).filter((item) => item.list.length > 0)
   }, [showHistory])
 
+  const workspaceHistory = useMemo(() => {
+    const groupMap = new Map<string, { key: string; label: string; translate: boolean; list: AISession[] }>()
+    showHistory.forEach((item) => {
+      const key = resolveWorkspaceGroupKey(item.StartParams?.WorkSpaceId, workspaceNames)
+      const rawName = workspaceNames?.[key] || ''
+      const isDefault = key === 'default' || isDefaultWorkspaceName(rawName)
+      const current = groupMap.get(key) ?? {
+        key,
+        label: isDefault ? 'AIWorkspace.defaultName' : rawName || key,
+        translate: isDefault,
+        list: [],
+      }
+      current.list.push(item)
+      groupMap.set(key, current)
+    })
+    return [...groupMap.entries()]
+      .sort(([leftKey, left], [rightKey, right]) => {
+        if (leftKey === currentWorkspaceId) return -1
+        if (rightKey === currentWorkspaceId) return 1
+        return left.label.localeCompare(right.label, 'zh')
+      })
+      .map(([, group]) => group)
+  }, [showHistory, workspaceNames, currentWorkspaceId])
+
   // Keep all sessions available to search, but only mount rows in the viewport.
   // A mounted session row also subscribes to its chat store and several popovers.
   const historyRows = useMemo<HistoryRow[]>(() => {
-    return groupedHistory.flatMap((group, index) => [
-      { type: 'group' as const, key: `group:${group.key}`, label: group.label, first: index === 0 },
-      ...group.list.map((session) => ({ type: 'session' as const, key: `session:${session.SessionID}`, session })),
-    ])
-  }, [groupedHistory])
+    const groups = groupBy === 'workspace' ? workspaceHistory : groupedHistory
+    return groups.flatMap((group, index) => {
+      const collapsed = groupBy === 'workspace' && (collapsedWorkspaces[group.key] ?? workspaceHistory.length > 1)
+      const header: HistoryRow = {
+        type: 'group',
+        key: `group:${group.key}`,
+        groupKey: group.key,
+        label: group.label,
+        translate: group.translate,
+        first: index === 0,
+        collapsible: groupBy === 'workspace',
+        collapsed,
+      }
+      if (collapsed) return [header]
+      return [
+        header,
+        ...group.list.map((session) => ({ type: 'session' as const, key: `session:${session.SessionID}`, session })),
+      ]
+    })
+  }, [groupBy, groupedHistory, workspaceHistory, collapsedWorkspaces])
+
+  const toggleWorkspace = useMemoizedFn((groupKey: string) => {
+    const defaultCollapsed = workspaceHistory.length > 1
+    setCollapsedWorkspaces((prev) => ({
+      ...prev,
+      [groupKey]: !(prev[groupKey] ?? defaultCollapsed),
+    }))
+  })
 
   const setScrollerRef = useMemoizedFn((element: HTMLElement | Window | null) => {
     listRef.current = element instanceof HTMLElement ? (element as HTMLDivElement) : null
@@ -228,19 +300,20 @@ const HistoryChatList: FC<{
     editInfo.current = undefined
   })
 
-  const { getSetting, onClose } = useAIAgentDispatcher()
+  const { onClose } = useAIAgentDispatcher()
   const handleDeleteChat = useMemoizedFn(async (info: AISession) => {
     return new Promise<void>(async (resolve, reject) => {
       const { SessionID } = info
 
-      const findIndex = sessionList.findIndex((item) => item.SessionID === SessionID)
-      if (findIndex === -1) {
+      const loaded = getSessions?.() ?? []
+      const base = loaded.some((item) => item.SessionID === SessionID) ? loaded : sessionList
+      if (!base.some((item) => item.SessionID === SessionID)) {
         yakitNotify('error', t('HistoryChatList.chatNotFound'))
         reject()
         return
       }
 
-      const newChats = sessionList.filter((item) => item.SessionID !== SessionID)
+      const newChats = base.filter((item) => item.SessionID !== SessionID)
 
       try {
         const sessionIds = [SessionID]
@@ -258,7 +331,7 @@ const HistoryChatList: FC<{
         }
         resolve()
       } catch (error) {
-        setSessions?.(sessionList)
+        setSessions?.(base)
         if (activeSessionId === SessionID) {
           handleSetActiveChat(info)
         }
@@ -288,6 +361,7 @@ const HistoryChatList: FC<{
   const [closeLoading, setCloseLoading] = useState(false)
   // 如果当前历史在aiagent页面中，直接切换会话；其余页面需要判断对话是否在执行，执行中需要先断开会话再设置新会话
   const handleSetActiveChat = useMemoizedFn((info: AISession) => {
+    onOpenSession?.(info)
     if (openChatInNewTab) {
       openAIAgentChatTab(info)
       return
@@ -331,9 +405,20 @@ const HistoryChatList: FC<{
               <div
                 className={classNames(styles['history-group-title'], {
                   [styles['history-group-spaced']]: !row.first,
+                  [styles['history-group-collapsible']]: row.collapsible,
                 })}
+                onClick={row.collapsible ? () => toggleWorkspace(row.groupKey) : undefined}
               >
-                {t(row.label)}
+                {row.collapsible && (
+                  <ChevronDownOutlined
+                    className={classNames(styles['history-group-arrow'], {
+                      [styles['history-group-arrow-collapsed']]: row.collapsed,
+                    })}
+                    size={12}
+                    color="currentColor"
+                  />
+                )}
+                {row.translate ? t(row.label) : row.label}
               </div>
             ) : (
               <HistoryChatListItem

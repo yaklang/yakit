@@ -871,4 +871,30 @@ module.exports = (win, getClient) => {
     }
   })
   // #endregion
+
+  // #region AI Workspace
+  const callAIWorkSpace = (method, params) => {
+    return new Promise((resolve, reject) => {
+      getClient()[method](params, (err, data) => {
+        if (err) {
+          reject(err)
+          return
+        }
+        resolve(data)
+      })
+    })
+  }
+  ipcMain.handle('CreateAIWorkSpace', async (e, params) => {
+    return await callAIWorkSpace('CreateAIWorkSpace', params)
+  })
+  ipcMain.handle('UpdateAIWorkSpace', async (e, params) => {
+    return await callAIWorkSpace('UpdateAIWorkSpace', params)
+  })
+  ipcMain.handle('DeleteAIWorkSpace', async (e, params) => {
+    return await callAIWorkSpace('DeleteAIWorkSpace', params)
+  })
+  ipcMain.handle('QueryAIWorkSpace', async (e, params) => {
+    return await callAIWorkSpace('QueryAIWorkSpace', params)
+  })
+  // #endregion
 }

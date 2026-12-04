@@ -36,7 +36,9 @@ vi.mock('@/components/TableVirtualResize/YakitProtoCheckbox/YakitProtoCheckbox',
 vi.mock('@/pages/notepadManage/notepadManage/utils', () => ({ onOpenLocalFileByPath: vi.fn() }))
 vi.mock('@/utils/clipboard', () => ({ setClipboardText: vi.fn() }))
 vi.mock('@/utils/eventBus/eventBus', () => ({ default: { emit: vi.fn() } }))
-vi.mock('../../store/useCustomFolder', () => ({ customFolderStore: { removeCustomFolderItem: vi.fn() } }))
+vi.mock('../../../../aiWorkspace/workspaceSelection', () => ({
+  removeFromCurrentWorkspace: vi.fn(),
+}))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/i18n/useI18nNamespaces', () => ({ useI18nNamespaces: () => ({ t: (key: string) => key, i18nRefresh: 0 }) }))
 vi.mock('@/pages/yakRunner/utils', () => ({
@@ -282,6 +284,30 @@ describe('FileTreeSystemItem（启用 React Compiler）', () => {
       }
       menuProps.onClick({ key: 'custom' })
       expect(handleTreeDropdown).toHaveBeenCalledWith(base, 'custom')
+    })
+
+    it('工作空间根节点移除文案走传入文案，并调用移除回调', () => {
+      const onRemoveRoot = vi.fn()
+      render(
+        <FileTreeSystemItem
+          watchToken="watch"
+          data={base}
+          isOpen
+          setSelected={vi.fn()}
+          onRemoveRoot={onRemoveRoot}
+          removeRootLabel="从工作空间移除"
+        />,
+      )
+
+      fireEvent.contextMenu(screen.getByText('old.txt'))
+      const menuProps = vi.mocked(showByRightContext).mock.calls.at(-1)?.[0] as unknown as {
+        data: { key?: string; label?: React.ReactNode }[]
+        onClick: (info: { key: string }) => void
+      }
+      const removeItem = menuProps.data.find((item) => item.key === 'closeFolder')
+      expect((removeItem?.label as React.ReactElement<{ children: string }>).props.children).toBe('从工作空间移除')
+      menuProps.onClick({ key: 'closeFolder' })
+      expect(onRemoveRoot).toHaveBeenCalledWith('/root/old.txt')
     })
 
     it('未传自定义菜单时右键应使用默认菜单项并分发内置动作', () => {

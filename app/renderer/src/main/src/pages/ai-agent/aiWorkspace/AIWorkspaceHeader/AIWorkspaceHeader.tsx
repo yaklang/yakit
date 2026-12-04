@@ -1,4 +1,4 @@
-import { useState, type FC } from 'react'
+import { useEffect, useMemo, useRef, useState, type FC } from 'react'
 import { useMemoizedFn } from 'ahooks'
 import classNames from 'classnames'
 import {
@@ -14,13 +14,30 @@ import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitD
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { onNewChat } from '../../historyChat/HistoryChat'
-import { onOpenFileFolder } from '../../components/aiFileSystemList/utils'
 import useAIAgentStore from '../../useContext/useStore'
 import { SideSettingButton } from '../../aiChatWelcome/AIChatWelcomeSideSetting'
-import CreateWorkspaceModal from './CreateWorkspaceModal/CreateWorkspaceModal'
+import {
+  grpcCreateAIWorkSpace,
+  grpcDeleteAIWorkSpace,
+  grpcQueryAIWorkSpace,
+  grpcUpdateAIWorkSpace,
+} from '@/pages/ai-agent/grpc'
+import { YakitModalConfirm } from '@/components/yakitUI/YakitModal/YakitModalConfirm'
+import { RemoteAIAgentGV } from '@/enums/aiAgent'
+import { getRemoteValue, setRemoteValue } from '@/utils/kv'
+import type { AIWorkSpace } from '@/pages/ai-agent/type/aiWorkSpace'
+import CreateWorkspaceModal, { type CreateWorkspaceValue } from './CreateWorkspaceModal/CreateWorkspaceModal'
+import { useActiveSessionCountByWorkspace } from '../SessionSpace/sessionActivity'
 import WorkspaceSelectPanel from './WorkspaceSelectPanel/WorkspaceSelectPanel'
-import { MOCK_WORKSPACES } from './WorkspaceSelectPanel/mockWorkspaces'
 import type { WorkspaceItem } from './type'
+import { isDefaultWorkspaceName, workspaceDisplayName } from '../defaultWorkspace'
+import {
+  addToCurrentWorkspace,
+  getCurrentWorkspace,
+  setCurrentWorkspace,
+  setWorkspaceNames,
+  subscribeCurrentWorkspace,
+} from '../workspaceSelection'
 import styles from './AIWorkspaceHeader.module.scss'
 
 export interface AIWorkspaceHeaderProps {
@@ -29,39 +46,204 @@ export interface AIWorkspaceHeaderProps {
   onCreateWorkspace?: (name: string) => void
 }
 
+const WORKSPACE_KEY = RemoteAIAgentGV.AIAgentSelectedWorkSpace
+
+const toWorkspaceItem = (workspace: AIWorkSpace): WorkspaceItem => {
+  const directories = workspace.Directories ?? []
+  return {
+    id: String(workspace.Id),
+    name: workspace.Name,
+    directories,
+    folderCount: directories.length,
+  }
+}
+
 const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreateWorkspace }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const { openChatInNewTab, pageId } = useAIAgentStore()
   const [createOpen, setCreateOpen] = useState(false)
+  const [editing, setEditing] = useState<WorkspaceItem>()
   const [selectOpen, setSelectOpen] = useState(false)
+  const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>([])
+  const activeCounts = useActiveSessionCountByWorkspace()
+  const panelWorkspaces = useMemo(
+    () => workspaces.map((item) => ({ ...item, activeCount: activeCounts[item.id] ?? 0 })),
+    [workspaces, activeCounts],
+  )
+  const [loaded, setLoaded] = useState(false)
+
+  useEffect(() => {
+    setWorkspaceNames(workspaces)
+  }, [workspaces])
   const [selectedId, setSelectedId] = useState<string>()
-  const selected = MOCK_WORKSPACES.find((item) => item.id === selectedId)
-  const label = name || selected?.name || t('AIWorkspace.selectPlaceholder')
+  const selectedIdRef = useRef<string | undefined>(undefined)
+  const restoredRef = useRef(false)
+  const selected = workspaces.find((item) => item.id === selectedId)
+
+  const rememberSelection = useMemoizedFn((item?: WorkspaceItem) => {
+    const changed = selectedIdRef.current !== item?.id
+    selectedIdRef.current = item?.id
+    setSelectedId(item?.id)
+    setCurrentWorkspace(item)
+    if (item) setRemoteValue(WORKSPACE_KEY, item.id)
+    if (changed && item) onSelect?.(item)
+  })
+
+  const syncSelection = useMemoizedFn(async (items: WorkspaceItem[]) => {
+    let preferred = selectedIdRef.current
+    if (!restoredRef.current) {
+      restoredRef.current = true
+      preferred = (await getRemoteValue(WORKSPACE_KEY).catch(() => '')) || undefined
+    }
+    const current = items.find((item) => item.id === preferred)
+    const next = current ?? items.find((item) => isDefaultWorkspaceName(item.name))
+    if (!next) {
+      selectedIdRef.current = undefined
+      setSelectedId(undefined)
+      setCurrentWorkspace(undefined)
+      return
+    }
+    const changed = selectedIdRef.current !== next.id
+    selectedIdRef.current = next.id
+    setSelectedId(next.id)
+    setCurrentWorkspace(next)
+    if (!current) setRemoteValue(WORKSPACE_KEY, next.id)
+    if (changed) onSelect?.(next)
+  })
+
+  const loadWorkspaces = useMemoizedFn(() => {
+    return grpcQueryAIWorkSpace({
+      Pagination: { Page: 1, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
+    })
+      .then(async (response) => {
+        const items = (response.Data ?? []).map(toWorkspaceItem)
+        setWorkspaces(items)
+        await syncSelection(items)
+        return items
+      })
+      .catch(() => {
+        setWorkspaces([])
+        return [] as WorkspaceItem[]
+      })
+      .finally(() => {
+        setLoaded(true)
+      })
+  })
+
+  useEffect(() => {
+    loadWorkspaces()
+  }, [loadWorkspaces])
+
+  useEffect(() => {
+    return subscribeCurrentWorkspace(() => {
+      const current = getCurrentWorkspace()
+      if (!current) return
+      selectedIdRef.current = current.id
+      setSelectedId(current.id)
+      setWorkspaces((prev) =>
+        prev.map((item) =>
+          item.id === current.id
+            ? { ...item, name: current.name, directories: current.directories, folderCount: current.directories.length }
+            : item,
+        ),
+      )
+    })
+  }, [])
+
+  useEffect(() => {
+    if (selectOpen) loadWorkspaces()
+  }, [selectOpen, loadWorkspaces])
+  const label = workspaceDisplayName(name || selected?.name || '', t) || t('AIWorkspace.selectPlaceholder')
 
   const handleSelectWorkspace = useMemoizedFn((item: WorkspaceItem) => {
-    setSelectedId(item.id)
     setSelectOpen(false)
-    onSelect?.(item)
+    rememberSelection(item)
   })
 
   const handleOpenCreate = useMemoizedFn(() => {
     setSelectOpen(false)
+    setEditing(undefined)
     setCreateOpen(true)
+  })
+
+  const handleOpenEdit = useMemoizedFn((item: WorkspaceItem) => {
+    if (isDefaultWorkspaceName(item.name)) return
+    setSelectOpen(false)
+    setCreateOpen(false)
+    setEditing(item)
+  })
+
+  const handleCloseModal = useMemoizedFn(() => {
+    setCreateOpen(false)
+    setEditing(undefined)
+  })
+
+  const handleCreateWorkspace = useMemoizedFn(async ({ name, directories }: CreateWorkspaceValue) => {
+    const result = await grpcCreateAIWorkSpace({ Name: name, Directories: directories })
+    const items = await loadWorkspaces()
+    const created = items.find((item) => item.id === String(result.CreateID))
+    if (created) rememberSelection(created)
+    onCreateWorkspace?.(name)
+  })
+
+  const handleDeleteWorkspace = useMemoizedFn((item: WorkspaceItem) => {
+    if (isDefaultWorkspaceName(item.name)) return
+    const modal = YakitModalConfirm({
+      width: 420,
+      type: 'white',
+      onCancelText: (modalT) => modalT('YakitButton.cancel'),
+      onOkText: (modalT) => modalT('YakitButton.delete'),
+      okButtonProps: { colors: 'danger' },
+      title: (modalT) => modalT('AIWorkspace.deleteWorkspace'),
+      content: (modalT) => modalT('AIWorkspace.deleteConfirm', { name: item.name }),
+      onOk: () => {
+        const index = workspaces.findIndex((workspace) => workspace.id === item.id)
+        const remaining = workspaces.filter((workspace) => workspace.id !== item.id)
+        const next = selectedIdRef.current === item.id ? (remaining[index] ?? remaining[index - 1]) : undefined
+        grpcDeleteAIWorkSpace({ Id: [Number(item.id)] })
+          .then(() => {
+            if (editing?.id === item.id) setEditing(undefined)
+            if (next) rememberSelection(next)
+            else if (selectedIdRef.current === item.id) {
+              selectedIdRef.current = undefined
+              setSelectedId(undefined)
+              setCurrentWorkspace(undefined)
+            }
+            loadWorkspaces()
+          })
+          .catch(() => {
+            // 失败提示由 grpc 层弹出，这里只关掉确认框
+          })
+          .finally(() => {
+            modal.destroy()
+          })
+      },
+      onCancel: () => modal.destroy(),
+    })
+  })
+
+  const handleUpdateWorkspace = useMemoizedFn(async ({ name, directories }: CreateWorkspaceValue) => {
+    if (!editing) return
+    await grpcUpdateAIWorkSpace({ Id: Number(editing.id), Name: name, Directories: directories })
+    const items = await loadWorkspaces()
+    const updated = items.find((item) => item.id === editing.id)
+    if (updated && updated.id === selectedId) onSelect?.(updated)
   })
 
   const handleMenuClick = useMemoizedFn(({ key }: { key: string }) => {
     switch (key) {
       case 'workspace':
+        setEditing(undefined)
         setCreateOpen(true)
         break
       case 'session':
         onNewChat(openChatInNewTab, pageId)
         break
       case 'folder':
-        onOpenFileFolder(true)
+        addToCurrentWorkspace(true)
         break
       case 'file':
-        onOpenFileFolder(false)
+        addToCurrentWorkspace(false)
         break
       default:
         break
@@ -80,10 +262,13 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
         classNames={{ root: styles['workspace-select-popover'] }}
         content={
           <WorkspaceSelectPanel
-            workspaces={MOCK_WORKSPACES}
+            workspaces={panelWorkspaces}
+            loaded={loaded}
             selectedId={selectedId}
             onSelect={handleSelectWorkspace}
             onCreate={handleOpenCreate}
+            onEdit={handleOpenEdit}
+            onDelete={handleDeleteWorkspace}
           />
         }
       >
@@ -140,7 +325,13 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
         />
       </YakitDropdownMenu>
       <SideSettingButton type="text2" />
-      <CreateWorkspaceModal open={createOpen} onCancel={() => setCreateOpen(false)} onCreate={onCreateWorkspace} />
+      <CreateWorkspaceModal
+        open={createOpen || !!editing}
+        workspace={editing}
+        names={workspaces.map((item) => item.name)}
+        onCancel={handleCloseModal}
+        onCreate={editing ? handleUpdateWorkspace : handleCreateWorkspace}
+      />
     </div>
   )
 }

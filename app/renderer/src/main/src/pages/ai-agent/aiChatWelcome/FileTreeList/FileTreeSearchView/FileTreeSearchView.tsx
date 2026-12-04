@@ -16,7 +16,7 @@ import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import type { FileNodeProps } from '@/pages/yakRunner/FileTree/FileTreeType'
 import { getFileIconByName } from '@/pages/yakRunner/FileTree/icon'
 import { TextDropdownTrigger } from '@/pages/ai-agent/components/TextDropdownTrigger/TextDropdownTrigger'
-import { useCustomFolder } from '../../../components/aiFileSystemList/store/useCustomFolder'
+import { useWorkspaceDirectories } from '../../../aiWorkspace/workspaceSelection'
 import emiter from '@/utils/eventBus/eventBus'
 import { getPathBaseName } from '@/utils/str'
 import { openSidebarFilePreview } from '../sidebarFilePreview'
@@ -91,7 +91,7 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   const { t } = useI18nNamespaces(['aiAgent'])
   const { currentTab, renderStore } = useSidebarSession()
   const grpcFolders = useStore(renderStore, (state) => state.grpcFolders)
-  const customFolder = useCustomFolder()
+  const customFolder = useWorkspaceDirectories()
   const previewOpenFiles = usePreviewOpenFiles(currentTab.pageId)
   const prevActiveRef = useRef(active)
   const [scopeOpen, setScopeOpen] = useState(false)

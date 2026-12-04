@@ -30,6 +30,9 @@
 .history-chat-list,
 .history-chat-list-virtual {
   .history-group-title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     padding: 0px 12px;
     color: var(--Colors-Use-Neutral-Text-3-Secondary);
     font-size: 11px;
@@ -38,6 +41,16 @@
     &.history-group-spaced {
       padding-top: 12px;
     }
+    &.history-group-collapsible {
+      cursor: pointer;
+    }
+  }
+  .history-group-arrow {
+    flex-shrink: 0;
+    transition: transform 0.2s;
+  }
+  .history-group-arrow-collapsed {
+    transform: rotate(-90deg);
   }
   .history-item {
     position: relative;
@@ -68,7 +81,7 @@
         svg {
           width: 16px;
           height: 16px;
-          color: var(--Colors-Use-Neutral-Disable);
+          color: var(--Colors-Use-Neutral-Text-3-Secondary);
         }
       }
       .item-icon-local {

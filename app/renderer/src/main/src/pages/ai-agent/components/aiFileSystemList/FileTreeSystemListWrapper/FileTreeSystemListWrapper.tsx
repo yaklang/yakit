@@ -1,4 +1,4 @@
-import { FileListTileMenu, PathIncludeResult } from '../type'
+import { FileListTileMenu } from '../type'
 import type { FileTreeSystemListWrapperProps, HistoryItem } from '../type'
 import { useEffect, useState } from 'react'
 import type { FC } from 'react'
@@ -15,38 +15,9 @@ import {
   SearchOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
-import useGetSetState from '@/pages/pluginHub/hooks/useGetSetState'
-import { checkPathIncludeRelation, mergePathArray, onOpenFileFolder } from '../utils'
-import { yakitNotify } from '@/utils/notification'
+import { mergePathArray } from '../utils'
+import { addToCurrentWorkspace } from '../../../aiWorkspace/workspaceSelection'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-
-interface OnFileNotifyParams {
-  uniquePaths: HistoryItem[]
-  incoming: HistoryItem
-  label: string
-  path?: string
-}
-
-export const onFileNotify = async ({ uniquePaths, incoming, label, path }: OnFileNotifyParams) => {
-  const relation = await checkPathIncludeRelation(uniquePaths, incoming)
-  const pathText = path ? `：${path} ` : ''
-  switch (relation) {
-    case PathIncludeResult.Equal:
-    case PathIncludeResult.OriginContains:
-      yakitNotify('info', `所选${label}${pathText}已存在于列表中，无需重复添加。`)
-      return
-    case PathIncludeResult.IncomingContains:
-      yakitNotify('info', `所选${label}${pathText}已包含列表中部分路径，已为您自动优化。`)
-      break
-    case PathIncludeResult.Error:
-      yakitNotify('error', `添加${label}${pathText}时发生错误，请重试。`)
-      break
-    case PathIncludeResult.None:
-      break
-    default:
-      break
-  }
-}
 
 const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   variant,
@@ -63,14 +34,18 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   setSelected,
   onTreeDragStart,
   onTreeDragEnd,
+  onOpenFile,
+  onOpenFolder,
+  onRemoveRoot,
+  removeRootLabel,
 }) => {
   const { t } = useI18nNamespaces(['yakitUi'])
   const showTitleIconBar = !!onTitleSearch || showTitleActions
   // 展开
   const [expanded, setExpanded] = useState(true)
 
-  // 去重path
-  const [uniquePaths, setUniquePaths, getUniquePaths] = useGetSetState<HistoryItem[]>([])
+  // 当前工作空间的根路径。切换时整表替换，不和上一份列表合并
+  const [uniquePaths, setUniquePaths] = useState<HistoryItem[]>([])
   const showFileCount = variant === 'sidebar' && !isOpen
   const fileCount = useCreation(() => {
     if (!showFileCount) return undefined
@@ -91,10 +66,10 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
         <div>
           <YakitEmpty />
           <div className={styles['file-tree-system-title-btn']}>
-            <YakitButton hidden={!isOpen} onClick={() => onOpenFileFolder(true)}>
+            <YakitButton hidden={!isOpen} onClick={() => menuSelect(FileListTileMenu.OpenFolder)}>
               打开文件夹
             </YakitButton>
-            <YakitButton hidden={!isOpen} type="outline1" onClick={() => onOpenFileFolder(false)}>
+            <YakitButton hidden={!isOpen} type="outline1" onClick={() => menuSelect(FileListTileMenu.OpenFile)}>
               打开文件
             </YakitButton>
           </div>
@@ -102,12 +77,14 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
       )
     }
 
+    const folderCount = uniquePaths.filter((item) => item.isFolder).length
     return uniquePaths.map((item) => (
       <FileTreeSystemList
         key={item.path}
         path={item.path}
         isOpen={isOpen}
         isFolder={item.isFolder}
+        canRemoveRoot={!item.isFolder || folderCount > 1}
         fillHeight={listFillHeight}
         selected={selected}
         setSelected={setSelected}
@@ -116,6 +93,8 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
         onRootSearch={isOpen ? onRootSearch : undefined}
         addedFilePaths={addedFilePaths}
         onRemoveAddedFile={onRemoveAddedFile}
+        onRemoveRoot={onRemoveRoot}
+        removeRootLabel={removeRootLabel}
       />
     ))
   }
@@ -123,13 +102,10 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   useEffect(() => {
     if (!path || path.length === 0) return setUniquePaths([])
 
-    const current = getUniquePaths()
-    if (path.length < current.length) return setUniquePaths(path)
-
     let cancelled = false
 
     const run = async () => {
-      const next = await mergePathArray(current, path)
+      const next = await mergePathArray([], path)
 
       if (!cancelled) {
         setUniquePaths(next)
@@ -141,16 +117,18 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
     return () => {
       cancelled = true
     }
-  }, [getUniquePaths, path, setUniquePaths])
+  }, [path])
 
   // 菜单选择事件
   const menuSelect = useMemoizedFn((key: FileListTileMenu) => {
     switch (key) {
       case FileListTileMenu.OpenFile:
-        onOpenFileFolder(false)
+        if (onOpenFile) onOpenFile()
+        else addToCurrentWorkspace(false)
         break
       case FileListTileMenu.OpenFolder:
-        onOpenFileFolder(true)
+        if (onOpenFolder) onOpenFolder()
+        else addToCurrentWorkspace(true)
         break
       default:
         break

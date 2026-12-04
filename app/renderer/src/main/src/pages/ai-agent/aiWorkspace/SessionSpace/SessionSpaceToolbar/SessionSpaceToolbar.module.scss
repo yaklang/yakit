@@ -13,6 +13,39 @@
   }
 }
 
+.source-filter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--Colors-Use-Neutral-Border);
+}
+
+.source-filter-item {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--Colors-Use-Neutral-Border);
+  border-radius: 8px;
+  background: var(--Colors-Use-Basic-Background);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.source-filter-item-feishu.source-filter-item-active,
+.source-filter-item-dingtalk.source-filter-item-active {
+  border-color: var(--Colors-Use-Main-Primary);
+  background: var(--Colors-Use-Main-Bg);
+}
+
 .toolbar-actions {
   display: flex;
   align-items: center;

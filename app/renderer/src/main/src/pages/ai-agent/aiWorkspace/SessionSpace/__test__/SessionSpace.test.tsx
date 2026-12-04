@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import emiter from '@/utils/eventBus/eventBus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AISession } from '../../../type/aiChat'
 import SessionSpace from '../SessionSpace'
 
-const makeSession = (id: string, title: string): AISession =>
+const makeSession = (id: string, title: string, workSpaceId = 11): AISession =>
   ({
     Id: id,
     SessionID: id,
@@ -14,15 +15,26 @@ const makeSession = (id: string, title: string): AISession =>
     UpdatedAt: 0,
     LastUsedAt: 0,
     Source: 'ai',
+    StartParams: { WorkSpaceId: workSpaceId },
   }) as AISession
 
-const mocks = vi.hoisted(() => ({
-  loadHistoryData: vi.fn().mockResolvedValue(0),
-  setSessions: vi.fn(),
-  getSessions: vi.fn(() => []),
-  onNewChat: vi.fn(),
-  sessions: [] as AISession[],
-}))
+const mocks = vi.hoisted(() => {
+  class AISessionDeleteCancelledError extends Error {}
+  return {
+    loadHistoryData: vi.fn().mockResolvedValue(0),
+    setSessions: vi.fn(),
+    setActiveChat: vi.fn(),
+    getSessions: vi.fn(() => [] as AISession[]),
+    onNewChat: vi.fn(),
+    sessions: [] as AISession[],
+    kinds: {} as Record<string, string>,
+    updateTitle: vi.fn().mockResolvedValue(undefined),
+    remove: vi.fn().mockResolvedValue(undefined),
+    notify: vi.fn(),
+    syncPage: vi.fn(),
+    AISessionDeleteCancelledError,
+  }
+})
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
@@ -34,6 +46,7 @@ vi.mock('../../../historyChat/HistoryChatList/hook/useSessionList', () => ({
       loadHistoryData: mocks.loadHistoryData,
       setSessions: mocks.setSessions,
       getSessions: mocks.getSessions,
+      resetPagination: vi.fn(),
     },
   ],
 }))
@@ -50,12 +63,67 @@ vi.mock('../../../historyChat/HistoryChatList/HistoryChatList', () => ({
   ),
 }))
 vi.mock('../../../useContext/useStore', () => ({
-  default: () => ({ openChatInNewTab: false, pageId: 'page-1' }),
+  default: () => ({ openChatInNewTab: false, pageId: 'page-1', setting: { Source: 'ai' } }),
+}))
+vi.mock('../../../useContext/useDispatcher', () => ({
+  default: () => ({
+    setActiveChat: mocks.setActiveChat,
+    setSetting: vi.fn(),
+    getSetting: () => ({ Source: 'ai' }),
+  }),
+}))
+vi.mock('../sessionActivity', () => ({
+  useSessionItemKinds: (ids: string[]) => Object.fromEntries(ids.map((id) => [id, mocks.kinds[id] ?? 'idle'])),
+}))
+vi.mock('../../../grpc', () => ({ grpcUpdateAISessionTitle: (...args: unknown[]) => mocks.updateTitle(...args) }))
+vi.mock('../../../historyChat/utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../historyChat/utils')>()
+  return {
+    ...actual,
+    handAIHistoryChatRemove: (...args: unknown[]) => mocks.remove(...args),
+    AISessionDeleteCancelledError: mocks.AISessionDeleteCancelledError,
+  }
+})
+vi.mock('../../../UtilModals', () => ({
+  EditChatNameModal: ({
+    visible,
+    info,
+    onCallback,
+  }: {
+    visible: boolean
+    info: AISession
+    onCallback: (result: boolean, info?: AISession) => void
+  }) =>
+    visible ? (
+      <div>
+        <button type="button" onClick={() => onCallback(true, { ...info, Title: 'Renamed' })}>
+          Save title
+        </button>
+        <button type="button" onClick={() => onCallback(false)}>
+          Cancel title
+        </button>
+      </div>
+    ) : null,
+}))
+vi.mock('@/utils/notification', () => ({ yakitNotify: (...args: unknown[]) => mocks.notify(...args) }))
+vi.mock('../../../utils/syncAIAgentPageInfo', () => ({
+  syncAIAgentPageInfo: (...args: unknown[]) => mocks.syncPage(...args),
+}))
+vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({
+  default: () => '',
+}))
+vi.mock('../../currentWorkspace', () => ({
+  useCurrentWorkspace: () => ({ id: '11', name: '213', directories: [] }),
+  useWorkspaceNames: () => ({}),
 }))
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.kinds = {}
   mocks.sessions = [makeSession('session-1', '历史会话一'), makeSession('session-2', '<未命名>')]
+  mocks.getSessions.mockReturnValue([])
+  mocks.updateTitle.mockResolvedValue(undefined)
+  mocks.remove.mockResolvedValue(undefined)
 })
 
 describe('SessionSpace', () => {
@@ -79,9 +147,108 @@ describe('SessionSpace', () => {
     expect(screen.queryByText('历史会话一')).not.toBeInTheDocument()
   })
 
+  it('本空间只展示 source 为 ai 且 WorkSpaceId 匹配的会话，全部保留其余会话', () => {
+    mocks.sessions = [
+      makeSession('session-1', '当前空间'),
+      makeSession('session-2', '其他空间', 22),
+      { ...makeSession('session-3', '旧会话'), StartParams: undefined },
+      { ...makeSession('session-5', '空来源'), Source: '' },
+      { ...makeSession('session-4', '飞书会话'), Source: 'im', IMSourceMeta: { Platform: 'feishu' } },
+    ]
+    render(<SessionSpace />)
+    expect(screen.getByText('当前空间')).toBeInTheDocument()
+    expect(screen.getByText('空来源')).toBeInTheDocument()
+    expect(screen.queryByText('其他空间')).not.toBeInTheDocument()
+    expect(screen.queryByText('旧会话')).not.toBeInTheDocument()
+    expect(screen.queryByText('飞书会话')).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'SessionSpace.unlimited 2' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('SessionSpace.all'))
+    expect(screen.getByText('其他空间')).toBeInTheDocument()
+    expect(screen.getByText('旧会话')).toBeInTheDocument()
+    expect(screen.queryByText('飞书会话')).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'SessionSpace.unlimited 4' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChat.feishuSessions' }))
+    expect(screen.getByText('飞书会话')).toBeInTheDocument()
+    expect(screen.queryByText('其他空间')).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'SessionSpace.all' })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: 'SessionSpace.spaceSessions' })).not.toBeChecked()
+  })
+
+  it('新建会话插入列表后出现在本空间', () => {
+    mocks.sessions = []
+    render(<SessionSpace />)
+    const created = makeSession('session-new', '刚创建')
+    emiter.emit('sessionData', JSON.stringify({ type: 'prependSession', payload: created }))
+    expect(mocks.setSessions).toHaveBeenCalled()
+    const update = mocks.setSessions.mock.calls.at(-1)?.[0] as (prev: AISession[]) => AISession[]
+    expect(update([])).toEqual([created])
+  })
+
   it('新建会话会发事件', () => {
     render(<SessionSpace />)
     fireEvent.click(screen.getByRole('button', { name: 'HistoryChat.newChat' }))
     expect(mocks.onNewChat).toHaveBeenCalledWith(false, 'page-1')
+  })
+
+  it('活跃会话编辑成功、取消和失败', async () => {
+    const active = makeSession('session-1', '历史会话一')
+    const other = makeSession('session-2', '其它空间', 22)
+    mocks.sessions = [active]
+    mocks.kinds = { 'session-1': 'running' }
+    mocks.getSessions.mockReturnValue([active, other])
+    const { rerender } = render(<SessionSpace />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
+    fireEvent.click(await screen.findByText('HistoryChatList.editTitle'))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel title' }))
+    expect(mocks.updateTitle).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
+    fireEvent.click(await screen.findByText('HistoryChatList.editTitle'))
+    mocks.updateTitle.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save title' }))
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('error', 'HistoryChatList.updateTitleFailed'))
+    expect(mocks.setSessions).not.toHaveBeenCalled()
+
+    rerender(<SessionSpace />)
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
+    fireEvent.click(await screen.findByText('HistoryChatList.editTitle'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save title' }))
+    await waitFor(() => expect(mocks.updateTitle).toHaveBeenCalledWith({ SessionID: 'session-1', Title: 'Renamed' }))
+    const update = mocks.setSessions.mock.calls.at(-1)?.[0] as (prev: AISession[]) => AISession[]
+    expect(update([active, other]).map((item) => item.Title)).toEqual(['Renamed', '其它空间'])
+    expect(mocks.syncPage).toHaveBeenCalledWith({ sessionId: 'session-1', title: 'Renamed', emitSessionData: false })
+  })
+
+  it('活跃会话删除按全量列表去掉该条，取消和失败不改列表', async () => {
+    const active = makeSession('session-1', '历史会话一')
+    const other = makeSession('session-2', '其它空间', 22)
+    mocks.sessions = [active]
+    mocks.kinds = { 'session-1': 'running' }
+    mocks.getSessions.mockReturnValue([active, other])
+    render(<SessionSpace />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
+    fireEvent.click(await screen.findByText('HistoryChatList.delete'))
+    mocks.remove.mockRejectedValueOnce(new mocks.AISessionDeleteCancelledError('cancel'))
+    fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalled())
+    expect(mocks.notify).not.toHaveBeenCalled()
+    expect(mocks.setSessions).not.toHaveBeenCalled()
+
+    mocks.remove.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
+    fireEvent.click(await screen.findByText('HistoryChatList.delete'))
+    fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('error', 'HistoryChatList.deleteFailed'))
+    expect(mocks.setSessions).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
+    fireEvent.click(await screen.findByText('HistoryChatList.delete'))
+    fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
+    await waitFor(() => expect(mocks.setSessions).toHaveBeenCalledWith([other]))
+    expect(mocks.setActiveChat).not.toHaveBeenCalled()
   })
 })

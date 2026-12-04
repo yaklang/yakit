@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import type { ReactNode } from 'react'
 import AIWorkspace from '../AIWorkspace'
+import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
@@ -29,10 +30,39 @@ vi.mock('../../aiChatWelcome/FileTreeDrop/FileTreeDrop', () => ({
     children({ setDragSource: vi.fn() }),
 }))
 vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper', () => ({
-  default: ({ title }: { title: string }) => <div>{title}</div>,
+  default: ({
+    title,
+    onTitleSearch,
+    addedFilePaths,
+  }: {
+    title: string
+    onTitleSearch?: () => void
+    addedFilePaths?: string[]
+  }) => (
+    <div>
+      {title}
+      <div data-testid="added-files">{(addedFilePaths ?? []).join(',')}</div>
+      {onTitleSearch && (
+        <button type="button" onClick={onTitleSearch}>
+          title-search
+        </button>
+      )}
+    </div>
+  ),
 }))
-vi.mock('../../components/aiFileSystemList/store/useCustomFolder', () => ({
-  useCustomFolder: () => [],
+vi.mock('../../aiChatWelcome/FileTreeList/FileTreeSearchView/FileTreeSearchView', () => ({
+  default: ({ active, scopePathPreset }: { active?: boolean; scopePathPreset?: string }) => (
+    <div data-testid="workspace-search" data-active={String(!!active)} data-path={scopePathPreset ?? ''} />
+  ),
+}))
+vi.mock('../workspaceSelection', () => ({
+  useWorkspaceDirectories: () => [],
+  addToCurrentWorkspace: vi.fn(),
+  removeFromCurrentWorkspace: vi.fn(),
+  setCurrentWorkspace: vi.fn(),
+  setWorkspaceNames: vi.fn(),
+  getCurrentWorkspace: () => undefined,
+  subscribeCurrentWorkspace: () => () => {},
 }))
 vi.mock('@/pages/ai-re-act/hooks/useCurrentDataBySession', () => ({
   useCurrentStore: () => ({}),
@@ -43,7 +73,21 @@ vi.mock('zustand', async (importOriginal) => {
   // zustand 导出庞大且此处整体 spread，模块类型无法用 import type 描述，显式豁免。
   // eslint-disable-next-line @typescript-eslint/consistent-type-imports
   const actual = await importOriginal<typeof import('zustand')>()
-  return { ...actual, useStore: () => 0 }
+  return {
+    ...actual,
+    useStore: (
+      store: { getState?: () => unknown; subscribe?: (listener: () => void) => () => void },
+      selector?: (state: unknown) => unknown,
+    ) => {
+      const [, setTick] = useState(0)
+      useEffect(() => {
+        if (typeof store?.subscribe !== 'function') return
+        return store.subscribe(() => setTick((value) => value + 1))
+      }, [store])
+      const state = typeof store?.getState === 'function' ? store.getState() : new Map()
+      return selector ? selector(state) : state
+    },
+  }
 })
 vi.mock('../SessionSpace/SessionSpace', () => ({
   default: () => <div>Session</div>,
@@ -56,5 +100,29 @@ describe('AIWorkspace', () => {
     expect(screen.getByText('FileTreeSystem.myOpenedFiles')).toBeInTheDocument()
     expect(screen.getByText('Session')).toBeInTheDocument()
     expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([1, 3]))
+  })
+
+  it('标题搜索把整个侧栏翻到内容搜索，关闭后回到工作空间', () => {
+    render(<AIWorkspace />)
+    fireEvent.click(screen.getByRole('button', { name: 'title-search' }))
+    expect(screen.getByTestId('ai-workspace-view-track')).toHaveAttribute('data-show-second', 'true')
+    expect(screen.getByTestId('workspace-search')).toHaveAttribute('data-active', 'true')
+    expect(screen.queryByRole('button', { name: 'AIWorkspace.selectPlaceholder' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.close' }))
+    expect(screen.getByTestId('ai-workspace-view-track')).toHaveAttribute('data-show-second', 'false')
+    expect(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' })).toBeInTheDocument()
+  })
+
+  it('draftMaterialsUpdate 变化后刷新已添加文件', () => {
+    globalSessionEngine.updateDraftMaterials('session-1', 'files', [{ path: 'a.txt', isFolder: false }])
+    render(<AIWorkspace />)
+    expect(screen.getByTestId('added-files')).toHaveTextContent('a.txt')
+    act(() => {
+      globalSessionEngine.updateDraftMaterials('session-1', 'files', [{ path: 'b.txt', isFolder: false }])
+    })
+    expect(screen.getByTestId('added-files')).toHaveTextContent('b.txt')
+    act(() => {
+      globalSessionEngine.updateDraftMaterials('session-1', 'files', [])
+    })
   })
 })

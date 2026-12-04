@@ -143,7 +143,7 @@ export const getMaterialMenuItems = ({
       description: t('AIAddMaterialsPopover.fileSystemHint'),
       icon: <ColorsFileSystemIcon />,
       tab: AIMentionTabsEnum.File_System,
-      action: () => openSidebarTab(AIAgentTabListEnum.File),
+      action: () => openSidebarTab(AIAgentTabListEnum.Workspace),
       external: true,
       count: added.fileSystem,
       onClearCategory: getClearMentionsAction(

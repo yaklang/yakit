@@ -524,21 +524,36 @@
     "name": "名稱",
     "namePlaceholder": "例如:某專案程式碼審計",
     "nameRequired": "請輸入名稱",
+    "nameDuplicated": "名稱已存在",
+    "directory": "資料夾",
+    "directoryRequired": "請選擇資料夾",
+    "selectFolder": "選擇資料夾",
+    "selectFile": "選擇檔案",
     "create": "建立",
+    "editWorkspace": "編輯工作空間",
+    "defaultName": "預設空間",
+    "deleteWorkspace": "刪除工作空間",
+    "deleteConfirm": "確定刪除工作空間「{{name}}」嗎？",
     "addFolder": "新增資料夾",
     "addFile": "新增檔案",
+    "removeFromWorkspace": "從工作空間移除",
     "switchWorkspace": "切換工作空間",
     "folderCount": "{{count}} 個資料夾",
     "sessionCount": "{{count}} 個會話",
-    "activeSessionCount": "{{count}} 個活躍會話"
+    "activeSessionCount": "{{count}} 個活躍會話",
+    "selectFirst": "請先選擇工作空間",
+    "keepOneFolder": "工作空間至少保留一個資料夾",
+    "checkDirectoryFailed": "無法確認該路徑是檔案還是資料夾，請重試",
+    "file": "檔案"
   },
   "SessionSpace": {
-    "spaceSessions": "本空間會話",
+    "spaceSessions": "本空間",
     "all": "全部",
     "statusFilter": "會話狀態",
     "unlimited": "不限",
     "active": "活躍",
     "inactive": "不活躍",
+    "waitingReview": "等待審閱",
     "noContent": "暫無內容"
   },
   "AIMentionTabs": {
@@ -845,6 +860,7 @@
     "dumpRestoreConnection": "請先恢復會話連線",
     "aiSettings": "AI 設定",
     "taskBoard": "任務詳情看板",
+    "workspace": "工作空間",
     "fileSystem": "檔案系統",
     "browserInstances": "瀏覽器實例",
     "loadSkills": "載入技能",
@@ -989,7 +1005,10 @@
     "clearAll": "清空全部",
     "clearAllConfirm": "確定要清除全部會話嗎？此操作不可恢復",
     "clearChats": "清除會話",
-    "newChat": "新建會話"
+    "newChat": "新建會話",
+    "localSessions": "Yakit 本地會話",
+    "feishuSessions": "飛書會話",
+    "dingtalkSessions": "釘釘會話"
   },
   "AIMCP": {
     "enableServerRefreshTools": "請啟用該mcp伺服器後重新整理工具列表",

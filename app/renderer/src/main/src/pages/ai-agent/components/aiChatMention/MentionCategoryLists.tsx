@@ -13,7 +13,6 @@ import BrowserMaterialList from '../../browserInstances/BrowserMaterialList/Brow
 import type { AIBrowserInstance } from '../../browserInstances/browserInstanceStore'
 import { MAX_ATTACHMENTS_PER_BATCH } from '../../template/type'
 import type { HistoryItem } from '../aiFileSystemList/type'
-import { historyStore } from '../aiFileSystemList/store/useHistoryFolder'
 import FileTreeSystemList from '../aiFileSystemList/FileTreeSystemList/FileTreeSystemList'
 import { useMentionRowsKeyboard } from './hooks/useMentionRowsKeyboard'
 import { browserMentionRow, matchesMentionKeyword } from './mentionListData'
@@ -77,9 +76,6 @@ export const MentionFileTree: FC<MentionFileTreeProps> = ({ onSelect, onSelectMa
       }
       if (!filePaths.length) return
       const type: 'folder' | 'file' = isFolder ? 'folder' : 'file'
-      for (const path of filePaths) {
-        await historyStore.addHistoryItem({ path, isFolder })
-      }
       const items = filePaths.map((path) => ({
         type,
         id: path,
