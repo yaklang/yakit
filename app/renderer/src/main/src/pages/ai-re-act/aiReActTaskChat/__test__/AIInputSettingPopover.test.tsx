@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   globalPresetPrompt: '',
   globalPlanPrompt: '',
   globalCommandSecurityDisabled: false,
+  globalBuiltinDisabled: false,
   setAIGlobalConfig: vi.fn(),
   sessionId: 'session-id',
   setSetting: vi.fn(),
@@ -102,6 +103,7 @@ vi.mock('../../hooks/useAIGlobalConfig', () => ({
         AIPresetPrompt: mocks.globalPresetPrompt,
         AIPlanPrompt: mocks.globalPlanPrompt,
         DisableCommandSecurityRules: mocks.globalCommandSecurityDisabled,
+        DisableBuiltinSyntaxFlowRules: mocks.globalBuiltinDisabled,
       },
       aiGlobalConfigRef: { current: {} },
       queryLoading: false,
@@ -214,6 +216,7 @@ describe('AIInputSettingPopover', () => {
     mocks.globalPresetPrompt = ''
     mocks.globalPlanPrompt = ''
     mocks.globalCommandSecurityDisabled = false
+    mocks.globalBuiltinDisabled = false
     mocks.setAIGlobalConfig.mockReset().mockResolvedValue(undefined)
     mocks.sessionId = 'session-id'
     mocks.setSetting.mockReset()
@@ -578,7 +581,7 @@ describe('AIInputSettingPopover', () => {
       params: {
         IsConfigHotpatch: true,
         HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules,
-        Params: { DisableCommandSecurityRules: !disabled },
+        Params: { DisableCommandSecurityRules: !disabled, DisableBuiltinSyntaxFlowRules: false },
       },
     })
     expect(mocks.setAIGlobalConfig).toHaveBeenCalledExactlyOnceWith({ DisableCommandSecurityRules: !disabled })
@@ -620,7 +623,10 @@ describe('AIInputSettingPopover', () => {
 
   it('外部关闭弹窗时只提交一次命令执行安全规则草稿', () => {
     mocks.setting.DisableCommandSecurityRules = false
-    mocks.activeChat = { SessionID: 'session-id', StartParams: { DisableCommandSecurityRules: false } }
+    mocks.activeChat = {
+      SessionID: 'session-id',
+      StartParams: { DisableCommandSecurityRules: false, DisableBuiltinSyntaxFlowRules: false },
+    }
     sessionStore.setState({ execute: true })
     const view = render(<AIInputSettingPopover visible />)
 
@@ -635,7 +641,7 @@ describe('AIInputSettingPopover', () => {
       params: {
         IsConfigHotpatch: true,
         HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules,
-        Params: { DisableCommandSecurityRules: true },
+        Params: { DisableCommandSecurityRules: true, DisableBuiltinSyntaxFlowRules: false },
       },
     })
     expect(mocks.setAIGlobalConfig).toHaveBeenCalledExactlyOnceWith({ DisableCommandSecurityRules: true })
@@ -656,7 +662,7 @@ describe('AIInputSettingPopover', () => {
       params: {
         IsConfigHotpatch: true,
         HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules,
-        Params: { DisableCommandSecurityRules: true },
+        Params: { DisableCommandSecurityRules: true, DisableBuiltinSyntaxFlowRules: false },
       },
     })
     expect(mocks.setAIGlobalConfig).toHaveBeenCalledExactlyOnceWith({ DisableCommandSecurityRules: true })
@@ -694,7 +700,10 @@ describe('AIInputSettingPopover', () => {
 
   it('命令执行安全规则热更新失败时恢复开关并提示', () => {
     mocks.setting.DisableCommandSecurityRules = false
-    mocks.activeChat = { SessionID: 'session-id', StartParams: { DisableCommandSecurityRules: false } }
+    mocks.activeChat = {
+      SessionID: 'session-id',
+      StartParams: { DisableCommandSecurityRules: false, DisableBuiltinSyntaxFlowRules: false },
+    }
     sessionStore.setState({ execute: true })
     mocks.onSend.mockReturnValue(false)
     render(<AIInputSettingPopover visible />)
@@ -710,7 +719,7 @@ describe('AIInputSettingPopover', () => {
       params: {
         IsConfigHotpatch: true,
         HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules,
-        Params: { DisableCommandSecurityRules: true },
+        Params: { DisableCommandSecurityRules: true, DisableBuiltinSyntaxFlowRules: false },
       },
     })
     expect(control).toBeChecked()
@@ -721,13 +730,13 @@ describe('AIInputSettingPopover', () => {
   })
 
   describe('会话跟随全局命令规则开关', () => {
-    const hotpatch = (disabled: boolean) => ({
+    const hotpatch = (disabled: boolean, builtin = false) => ({
       token: 'session-id',
       type: 'casual',
       params: {
         IsConfigHotpatch: true,
         HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules,
-        Params: { DisableCommandSecurityRules: disabled },
+        Params: { DisableCommandSecurityRules: disabled, DisableBuiltinSyntaxFlowRules: builtin },
       },
     })
 
@@ -740,7 +749,10 @@ describe('AIInputSettingPopover', () => {
     it.each([true, false])('已连接的空闲会话立即跟随全局变为 %s，且无需挂载设置弹窗', (disabled) => {
       mocks.globalCommandSecurityDisabled = disabled
       mocks.setting.DisableCommandSecurityRules = !disabled
-      mocks.activeChat = { SessionID: 'session-id', StartParams: { DisableCommandSecurityRules: !disabled } }
+      mocks.activeChat = {
+        SessionID: 'session-id',
+        StartParams: { DisableCommandSecurityRules: !disabled, DisableBuiltinSyntaxFlowRules: false },
+      }
       sessionStore.setState({ execute: true })
       render(<CommandRulesSyncHost />)
 
@@ -752,7 +764,10 @@ describe('AIInputSettingPopover', () => {
     it('任务运行中保持原值，任务结束后才跟随全局', () => {
       mocks.globalCommandSecurityDisabled = true
       mocks.setting.DisableCommandSecurityRules = false
-      mocks.activeChat = { SessionID: 'session-id', StartParams: { DisableCommandSecurityRules: false } }
+      mocks.activeChat = {
+        SessionID: 'session-id',
+        StartParams: { DisableCommandSecurityRules: false, DisableBuiltinSyntaxFlowRules: false },
+      }
       sessionStore.setState({ execute: true, currentChatStatus: { status: 'processing' } })
       render(<CommandRulesSyncHost />)
 
@@ -770,6 +785,32 @@ describe('AIInputSettingPopover', () => {
 
       expect(mocks.onSend).not.toHaveBeenCalled()
       expect(mocks.setting.DisableCommandSecurityRules).toBe(false)
+    })
+
+    it.each([true, false])('已连接的空闲会话跟随内置规则全局值 %s，总开关不变', (builtin) => {
+      mocks.globalBuiltinDisabled = builtin
+      mocks.setting.DisableCommandSecurityRules = false
+      mocks.setting.DisableBuiltinSyntaxFlowRules = !builtin
+      sessionStore.setState({ execute: true })
+      render(<CommandRulesSyncHost />)
+
+      expect(mocks.onSend).toHaveBeenCalledExactlyOnceWith(hotpatch(false, builtin))
+      expect(mocks.setting.DisableBuiltinSyntaxFlowRules).toBe(builtin)
+    })
+
+    it('任务运行中内置规则保持原值，任务结束后才跟随全局', () => {
+      mocks.globalBuiltinDisabled = true
+      mocks.setting.DisableCommandSecurityRules = false
+      mocks.setting.DisableBuiltinSyntaxFlowRules = false
+      sessionStore.setState({ execute: true, currentChatStatus: { status: 'processing' } })
+      render(<CommandRulesSyncHost />)
+
+      expect(mocks.onSend).not.toHaveBeenCalled()
+      expect(mocks.setting.DisableBuiltinSyntaxFlowRules).toBe(false)
+
+      act(() => sessionStore.setState({ currentChatStatus: { status: 'idle' } }))
+      expect(mocks.onSend).toHaveBeenCalledExactlyOnceWith(hotpatch(false, true))
+      expect(mocks.setting.DisableBuiltinSyntaxFlowRules).toBe(true)
     })
   })
 

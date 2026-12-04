@@ -136,7 +136,7 @@ const AIReActTaskChat: React.FC<AIReActTaskChatProps> = React.memo((props) => {
 export default AIReActTaskChat
 
 /**
- * 命令执行安全规则总开关的会话同步（热更新 + 页面设置）。
+ * 命令执行安全规则（总开关与内置规则开关）的会话同步（热更新 + 页面设置）。
  * autoSync 时让会话跟随全局：任务运行中保持原值，空闲后才同步；因此需要常驻挂载（紧凑布局下弹窗会被卸载）。
  */
 export const useCommandRulesSync = (autoSync = false) => {
@@ -150,6 +150,7 @@ export const useCommandRulesSync = (autoSync = false) => {
   const { setting, activeChat } = useAIAgentStore()
   const [aiGlobalConfigData] = useAIGlobalConfig()
   const globalRulesDisabled = !!aiGlobalConfigData.aiGlobalConfig.DisableCommandSecurityRules
+  const globalBuiltinDisabled = !!aiGlobalConfigData.aiGlobalConfig.DisableBuiltinSyntaxFlowRules
 
   const onHotConfigChange = useMemoizedFn(
     (hotpatchType: AIInputEventHotPatchTypeEnum, params: AIInputEvent['Params']) => {
@@ -187,7 +188,7 @@ export const useCommandRulesSync = (autoSync = false) => {
   const sessionNotReady = execute && (sessionLoading || !sessionId || !!activeChat?.isDraftSession)
   const commandRulesDisabled = !aiGlobalConfigData.aiGlobalConfigRef.current || sessionNotReady
   const syncCommandRules = useMemoizedFn((disabled: boolean) => {
-    const next = { DisableCommandSecurityRules: disabled }
+    const next = { DisableCommandSecurityRules: disabled, DisableBuiltinSyntaxFlowRules: globalBuiltinDisabled }
     if (!onHotConfigChange(AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules, next)) {
       yakitNotify('error', t('AIBashGuardRules.sessionSyncFailed'))
       return false
@@ -198,15 +199,21 @@ export const useCommandRulesSync = (autoSync = false) => {
 
   useEffect(() => {
     if (!autoSync || commandRulesDisabled || taskRunning) return
-    const current = setting.DisableCommandSecurityRules
-    if (current === globalRulesDisabled || (current === undefined && !execute)) return
+    const { DisableCommandSecurityRules: current, DisableBuiltinSyntaxFlowRules: currentBuiltin } = setting
+    if (
+      (current === globalRulesDisabled && currentBuiltin === globalBuiltinDisabled) ||
+      (current === undefined && !execute)
+    )
+      return
     syncCommandRules(globalRulesDisabled)
   }, [
     autoSync,
     commandRulesDisabled,
     taskRunning,
     globalRulesDisabled,
+    globalBuiltinDisabled,
     setting.DisableCommandSecurityRules,
+    setting.DisableBuiltinSyntaxFlowRules,
     sessionId,
     execute,
   ])
