@@ -979,7 +979,6 @@
   },
   "AIReActChatReview": {
     "autoExecuteSuffix": "will be executed automatically",
-    "rejectExecute": "Reject",
     "error": "Error",
     "toolCall": "Tool Call",
     "userPrompt": "User Prompt",

@@ -979,7 +979,6 @@
   },
   "AIReActChatReview": {
     "autoExecuteSuffix": "後將自動執行",
-    "rejectExecute": "拒絕執行",
     "error": "異常錯誤",
     "toolCall": "工具呼叫",
     "userPrompt": "主動詢問",

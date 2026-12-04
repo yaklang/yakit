@@ -330,6 +330,13 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     onSendAIByValue(JSON.stringify(jsonInput), value)
   })
 
+  /** 安全规则人工询问使用 selectors；澄清、迭代续期等交互仍使用 options */
+  const manualSelectors = useCreation(() => {
+    if (info.type !== 'require_user_interactive') return undefined
+    const { selectors } = info.data as AIAgentGrpcApi.AIReviewRequire
+    return Array.isArray(selectors) && selectors.length > 0 ? selectors : undefined
+  }, [renderNum])
+
   const noAIOptionsList = useCreation(() => {
     const { selectors } = info.data as AIAgentGrpcApi.ToolUseReviewRequire
     const allowShowInput: AIAgentGrpcApi.ReviewSelector[] = []
@@ -341,10 +348,11 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
         'detached_plan_require',
         'task_review_require',
         'exec_aiforge_review_require',
-      ].includes(info.type)
+      ].includes(info.type) ||
+      !!manualSelectors?.length
     ) {
       selectors
-        ?.filter((item) => item.value !== 'continue')
+        ?.filter((item) => !!manualSelectors?.length || item.value !== 'continue')
         ?.forEach((el) => {
           if (el.allow_extra_prompt) {
             allowShowInput.push(el)
@@ -354,7 +362,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
         })
     }
     return { allowShowInput, showButton }
-  }, [renderNum])
+  }, [renderNum, manualSelectors])
 
   const noAIOptionsAllowShowInput = useCreation(() => {
     return (
@@ -463,7 +471,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     setRequireQS(value ? `${value}:` : '')
   })
   const aiOptions = useCreation(() => {
-    if (info.type !== 'require_user_interactive') {
+    if (info.type !== 'require_user_interactive' || !!manualSelectors?.length) {
       return null
     }
     const { options } = info.data as AIAgentGrpcApi.AIReviewRequire
@@ -497,7 +505,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
         </div>
       </>
     )
-  }, [renderNum, requireQS, aiOptionsSelect, i18nRefresh])
+  }, [renderNum, requireQS, aiOptionsSelect, i18nRefresh, manualSelectors])
   //#endregion
   // 是否显示继续执行按钮
   const isContinue = useCreation(() => {
@@ -517,19 +525,6 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
       InteractiveJSONInput: value,
     }
     onSend({ token: sessionId, type: toAIChatSendType(chatType), params, optionValue })
-  })
-  const securityReviewOptions = useCreation(() => {
-    if (info.type !== 'tool_use_review_require') return undefined
-    const options = (info.data as AIAgentGrpcApi.ToolUseReviewRequire)?.options
-    return options?.length ? options : undefined
-  }, [renderNum])
-  const securityRejectOption = securityReviewOptions?.find((item) => {
-    const value = `${item.value || ''}`.toLowerCase()
-    return value === 'cancel' || value === 'deny' || item.prompt === '取消' || item.prompt === '拒绝执行'
-  })
-  const handleSecurityReject = useMemoizedFn(() => {
-    const value = securityRejectOption?.value || 'cancel'
-    onSendAIByValue(JSON.stringify({ suggestion: value }), value)
   })
   const footerNode = useCreation(() => {
     const renderFooterRightExtra = () => {
@@ -571,11 +566,6 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
               })}
             </div>
           )}
-          {!!securityReviewOptions?.length && (
-            <YakitButton type="outline2" onClick={handleSecurityReject}>
-              {t('AIReActChatReview.rejectExecute')}
-            </YakitButton>
-          )}
           <button className={styles['continue-btn']} onClick={handleContinue}>
             {t('YakitButton.runNow')}
             <ColorsOutlineWarpIcon />
@@ -587,9 +577,24 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
       <div className={styles['btn-group']}>
         {isContinue && renderFooterRightExtra()}
         {info.type === 'require_user_interactive' && (
-          <YakitButton disabled={!isRequireQS} loading={requireLoading} onClick={handleAIRequireQSSend}>
-            {t('YakitButton.submitted')}
-          </YakitButton>
+          <>
+            {!!manualSelectors?.length && !!noAIOptionsList.showButton.length && (
+              <div className={styles['review-selectors-showButton-wrapper']}>
+                {noAIOptionsList.showButton.map((el) => {
+                  return (
+                    <YakitButton key={el.value} type="outline2" onClick={() => handleShowEdit(el)}>
+                      {el.prompt || el.value}
+                    </YakitButton>
+                  )
+                })}
+              </div>
+            )}
+            {!manualSelectors?.length && (
+              <YakitButton disabled={!isRequireQS} loading={requireLoading} onClick={handleAIRequireQSSend}>
+                {t('YakitButton.submitted')}
+              </YakitButton>
+            )}
+          </>
         )}
       </div>
     )
@@ -601,8 +606,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     isRequireQS,
     requireLoading,
     noAIOptionsList.showButton,
-    securityReviewOptions,
-    handleSecurityReject,
+    manualSelectors,
     i18nRefresh,
   ])
 

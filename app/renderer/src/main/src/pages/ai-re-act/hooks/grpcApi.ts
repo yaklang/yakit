@@ -1150,8 +1150,6 @@ export declare namespace AIAgentGrpcApi {
     reason: string
     tool: string
     tool_description: string
-    /** 安全规则询问时后端附加的显式选项（继续执行 / 拒绝执行） */
-    options?: AIRequireOption[]
     /** 前端自定义字段-展示 ai 评分使用 */
     aiReview?: AIReviewJudgement
   }
@@ -1179,7 +1177,10 @@ export declare namespace AIAgentGrpcApi {
   export interface AIReviewRequire {
     id: string
     prompt: string
-    options: AIRequireOption[]
+    /** 澄清、迭代续期等交互通过 options 下发快捷选项 */
+    options?: AIRequireOption[]
+    /** 安全规则人工询问通过 selectors 下发选项，allow_extra_prompt 决定展示位置 */
+    selectors?: ReviewSelector[]
   }
 
   /** 工具相关信息、执行结果与总结 */
