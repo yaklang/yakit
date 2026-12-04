@@ -8,7 +8,8 @@ export function browserHandoffQuestion(item: ChatBrowserHandoff, sessionId: stri
   const t = (key: string) => i18n.t(`AIBrowserHandoffCard.${key}`, { ns: 'aiAgent' })
   let titleKey = 'actionRequired'
   if (handoff.reason === 'qr_code') titleKey = 'login'
-  if (handoff.reason === 'captcha') titleKey = /滑块|滑塊|\bslider\b/i.test(handoff.message || '') ? 'slider' : 'verification'
+  if (handoff.reason === 'captcha')
+    titleKey = /滑块|滑塊|\bslider\b/i.test(handoff.message || '') ? 'slider' : 'verification'
   const state = handoff.state === 'completed' ? 'submitted' : handoff.state === 'cancelled' ? 'cancelled' : 'pending'
   let host: string | undefined
   try {
@@ -33,7 +34,9 @@ export function browserHandoffQuestion(item: ChatBrowserHandoff, sessionId: stri
           {
             id: handoff.handoffId,
             title: t(titleKey),
-            prompt: [host, t(handoff.reason === 'qr_code' ? 'scanPrompt' : 'confirmPrompt')].filter(Boolean).join(' · '),
+            prompt: [host, t(handoff.reason === 'qr_code' ? 'scanPrompt' : 'confirmPrompt')]
+              .filter(Boolean)
+              .join(' · '),
             multiple: false,
             allowFreeText: false,
             options: [{ id: 'completed', label: t('done') }],

@@ -19,7 +19,9 @@ vi.mock('@/i18n/useI18nNamespaces', async () => {
     useI18nNamespaces: () => ({
       t: (key: string, options?: Record<string, unknown>) => {
         const [namespace, id] = key.split('.')
-        const labels = locale[namespace as 'InteractiveUI' | 'AIBrowserHandoffCard'] as Record<string, string> | undefined
+        const labels = locale[namespace as 'InteractiveUI' | 'AIBrowserHandoffCard'] as
+          | Record<string, string>
+          | undefined
         const label = labels?.[id] || key
         return label.replace(/\{\{(\w+)\}\}/g, (_, name) => String(options?.[name] ?? ''))
       },
@@ -147,7 +149,9 @@ describe('browser handoff in the clarification panel', () => {
     expect(screen.getByRole('img', { name: /登录二维码/ })).toHaveAttribute('src', qr)
     expect(JSON.stringify(data)).not.toContain(qr)
     expect(
-      vi.mocked(callBrowserExtensionCapability).mock.calls.every(([, method]) => method === 'browser.handoff.presentation.get'),
+      vi
+        .mocked(callBrowserExtensionCapability)
+        .mock.calls.every(([, method]) => method === 'browser.handoff.presentation.get'),
     ).toBe(true)
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '打开 浏览器' }))

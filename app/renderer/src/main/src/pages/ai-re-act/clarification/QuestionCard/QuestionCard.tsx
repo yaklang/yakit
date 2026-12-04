@@ -489,11 +489,7 @@ export function QuestionCard({
             </div>
             <div className={`${styles.questionActionGroup} ${styles.questionSecondaryActions}`}>
               {request.mode === 'blocking' && request.state === 'pending' && (
-                <YakitButton
-                  type="text2"
-                  disabled={busy}
-                  onClick={() => void cancel()}
-                >
+                <YakitButton type="text2" disabled={busy} onClick={() => void cancel()}>
                   {t('InteractiveUI.cancelWait')}
                 </YakitButton>
               )}
