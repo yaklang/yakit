@@ -181,6 +181,7 @@ vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
     updateDraftMaterials: (id: string, _category: string, files: { path: string; isFolder: boolean }[]) => {
       fileSessions.get(id)!.rawData.draftMaterials.files = files
     },
+    flushDeferredSessionStores: vi.fn(),
   },
 }))
 const { deferEditor, i18n, notifyElementResize } = vi.hoisted(() => ({

@@ -231,6 +231,7 @@ vi.mock('../../ai-re-act/hooks/ChatMultiSessionController', async () => {
       registerDraftSession: vi.fn(),
       discardUnsentDraft: vi.fn(),
       updateSessionConfig: vi.fn(),
+      flushDeferredSessionStores: vi.fn(),
       ensureSession: (id: string) => {
         if (!ipc.sessions.has(id)) {
           ipc.sessions.set(id, {
