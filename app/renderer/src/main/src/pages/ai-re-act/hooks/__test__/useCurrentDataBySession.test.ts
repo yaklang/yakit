@@ -6,10 +6,16 @@ const mocks = vi.hoisted(() => ({
   sessionId: '',
   pendingChat: undefined as { status: string; data: unknown } | undefined,
   ensureSession: vi.fn(),
+  flushDeferredSessionStores: vi.fn(),
 }))
 vi.mock('@/pages/ai-agent/useContext/useStore', () => ({ default: () => ({ pendingChat: mocks.pendingChat }) }))
 vi.mock('../useCurrentSessionId', () => ({ default: () => mocks.sessionId }))
-vi.mock('../ChatMultiSessionController', () => ({ globalSessionEngine: { ensureSession: mocks.ensureSession } }))
+vi.mock('../ChatMultiSessionController', () => ({
+  globalSessionEngine: {
+    ensureSession: mocks.ensureSession,
+    flushDeferredSessionStores: mocks.flushDeferredSessionStores,
+  },
+}))
 
 const useData = () => ({
   store: useCurrentStore(),
@@ -53,7 +59,8 @@ it.each(['connecting', 'failed'])('renders %s data without creating a session un
   mocks.sessionId = 'backend-session'
   mocks.ensureSession.mockReturnValue(data)
   rerender()
-  expect(mocks.ensureSession).toHaveBeenCalledWith('backend-session')
+  expect(mocks.ensureSession).toHaveBeenCalledWith('backend-session', true)
+  expect(mocks.flushDeferredSessionStores).toHaveBeenCalled()
   expect(result.current.store).toBe(data.store.renderStore)
   expect(result.current.rawData).toBe(data.rawData)
 
@@ -61,7 +68,8 @@ it.each(['connecting', 'failed'])('renders %s data without creating a session un
   mocks.sessionId = 'history'
   mocks.ensureSession.mockReturnValue(history)
   rerender()
-  expect(mocks.ensureSession).toHaveBeenLastCalledWith('history')
+  expect(mocks.ensureSession).toHaveBeenLastCalledWith('history', true)
+  expect(mocks.flushDeferredSessionStores).toHaveBeenCalled()
   expect(result.current.store).toBe(history.store.renderStore)
   expect(result.current.store).not.toBe(data.store.renderStore)
 })

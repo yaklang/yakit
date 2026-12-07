@@ -377,11 +377,21 @@ export class ChatMultiSessionController {
   }
 
   /** 将已有数据引用登记到正式会话池；保留首问及 React 对原 store 的订阅。 */
-  private registerSessionData(sessionId: string, data: ReturnType<ChatMultiSessionController['createSessionData']>) {
+  private registerSessionData(
+    sessionId: string,
+    data: ReturnType<ChatMultiSessionController['createSessionData']>,
+    deferNotify = false,
+  ) {
     this.clearPendingReviewPolicy(sessionId)
     this.requestPool.set(sessionId, data.request)
     this.rawDataPool.set(sessionId, data.rawData)
     this.metaPool.set(sessionId, data.meta)
+    if (deferNotify) {
+      this.storePool.set(sessionId, data.store)
+      this.sessionStoresNotifyDeferred = true
+      return
+    }
+    this.sessionStoresNotifyDeferred = false
     this.sessionStores.setState(new Map(this.storePool).set(sessionId, data.store), true)
   }
 
@@ -967,6 +977,8 @@ export class ChatMultiSessionController {
   private requestPool = new Map<string, AIStartParams>()
   /** 按会话 ID 保存内存 store，欢迎页可以在首次连接前初始化。 */
   public readonly sessionStores = createStore(() => new Map<string, ReturnType<typeof createChatStore>>())
+  /** 渲染期只改了当前 Map，提交后再换成新 Map 通知订阅者。 */
+  private sessionStoresNotifyDeferred = false
   private get storePool() {
     return this.sessionStores.getState()
   }
@@ -984,12 +996,13 @@ export class ChatMultiSessionController {
     }
   }
 
-  /** 获取对应会话的所有数据集 */
-  public ensureSession(sessionId: string) {
+  /** 获取对应会话的所有数据集。deferNotify 用于渲染期，避免同步通知订阅者打断当前渲染。 */
+  public ensureSession(sessionId: string, deferNotify = false) {
     if (!this.storePool.has(sessionId)) {
       this.registerSessionData(
         sessionId,
         this.createSessionData(() => sessionId),
+        deferNotify,
       )
     }
     return {
@@ -998,6 +1011,13 @@ export class ChatMultiSessionController {
       rawData: this.rawDataPool.get(sessionId)!,
       meta: this.metaPool.get(sessionId)!,
     }
+  }
+
+  /** 提交渲染期登记的会话，通知工作空间等订阅者。 */
+  public flushDeferredSessionStores() {
+    if (!this.sessionStoresNotifyDeferred) return
+    this.sessionStoresNotifyDeferred = false
+    this.sessionStores.setState(new Map(this.storePool), true)
   }
 
   public updateDraftMaterials<K extends keyof AIDraftMaterials>(

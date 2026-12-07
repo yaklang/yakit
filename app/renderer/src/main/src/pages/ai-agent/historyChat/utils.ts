@@ -41,10 +41,15 @@ const matchesDeleteScope = (session: AISession, request: DeleteAISessionRequest)
   if (filter.Platform?.length && !filter.Platform.includes((session.IMSourceMeta?.Platform ?? '').toLowerCase())) {
     return false
   }
+  if (filter.WorkSpaceId?.length) {
+    const workspaceId = Number(session.WorkSpaceId)
+    if (!filter.WorkSpaceId.some((id) => Number(id) === workspaceId)) return false
+  }
   return !!(
     filter.SessionID?.length ||
     filter.Source?.length ||
     filter.Platform?.length ||
+    filter.WorkSpaceId?.length ||
     filter.BeforeTimestamp ||
     filter.AfterTimestamp
   )
@@ -65,7 +70,7 @@ const getDeleteScopeTabs = (request: DeleteAISessionRequest) => {
  * 删除成功后通知界面关闭对应页签。按时间范围删除且未指定会话 ID 时，
  * 先向引擎确认哪些会话已删除，再按最新的页签绑定发送关闭事件。
  */
-const closeDeletedSessionTabs = async (request: DeleteAISessionRequest) => {
+export const closeDeletedSessionTabs = async (request: DeleteAISessionRequest) => {
   let tabs = getDeleteScopeTabs(request)
   const filter = request.Filter
   if (!request.DeleteAll && !filter?.SessionID?.length && (filter?.BeforeTimestamp || filter?.AfterTimestamp)) {

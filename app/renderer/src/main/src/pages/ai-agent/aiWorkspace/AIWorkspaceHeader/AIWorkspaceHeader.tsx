@@ -13,6 +13,7 @@ import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitD
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { onNewChat } from '../../historyChat/HistoryChat'
+import { closeDeletedSessionTabs } from '../../historyChat/utils'
 import useAIAgentStore from '../../useContext/useStore'
 import { SideSettingButton } from '../../aiChatWelcome/AIChatWelcomeSideSetting'
 import {
@@ -22,6 +23,7 @@ import {
   grpcUpdateAIWorkSpace,
 } from '@/pages/ai-agent/grpc'
 import { YakitModalConfirm } from '@/components/yakitUI/YakitModal/YakitModalConfirm'
+import emiter from '@/utils/eventBus/eventBus'
 import { yakitNotify } from '@/utils/notification'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
@@ -232,6 +234,8 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
               setCurrentWorkspace(undefined)
             }
             loadWorkspaces()
+            emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
+            closeDeletedSessionTabs({ Filter: { WorkSpaceId: [Number(item.id)] } })
           })
           .catch(() => {
             // 失败提示由 grpc 层弹出，这里只关掉确认框
@@ -259,7 +263,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
         setCreateOpen(true)
         break
       case 'session':
-        onNewChat(openChatInNewTab, pageId)
+        onNewChat(openChatInNewTab ?? true, pageId)
         break
       case 'folder':
         addToCurrentWorkspace(true)

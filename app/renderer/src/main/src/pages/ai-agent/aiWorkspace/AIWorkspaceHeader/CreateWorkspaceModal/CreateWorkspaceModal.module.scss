@@ -1,5 +1,15 @@
+.folder-hint {
+  width: 100%;
+  color: var(--Colors-Use-Neutral-Text-4-Help-text);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+
 .folder-actions {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
 }
 

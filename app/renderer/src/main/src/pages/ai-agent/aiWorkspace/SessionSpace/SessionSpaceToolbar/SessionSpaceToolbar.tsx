@@ -238,7 +238,6 @@ const SessionSpaceToolbar: FC<SessionSpaceToolbarProps> = ({
             <>
               {clearButton}
               {newChatButton}
-              <span className={styles['toolbar-divider']} />
               {searchButton}
             </>
           )}

@@ -536,6 +536,7 @@
     "deleteConfirm": "Delete workspace \"{{name}}\"?",
     "deleteBlockedByRunning": "This workspace has a running session and cannot be deleted",
     "addFolder": "Add folder",
+    "addFolderHint": "You can add multiple folders at once. This only attaches folders to the workspace; files are not moved or copied.",
     "addFile": "Add file",
     "removeFromWorkspace": "Remove from workspace",
     "switchWorkspace": "Switch workspace",

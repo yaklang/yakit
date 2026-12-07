@@ -52,6 +52,7 @@ const FolderSelect: FC<{ value?: string[]; onChange?: (value: string[]) => void 
         <YakitButton type="outline2" icon={<FolderAddOutlined color="currentColor" />} onClick={openDialog}>
           {t('AIWorkspace.selectFolder')}
         </YakitButton>
+        <div className={styles['folder-hint']}>{t('AIWorkspace.addFolderHint')}</div>
       </div>
       <div className={styles['folder-list']}>
         {value.map((dir) => (
@@ -153,7 +154,7 @@ const CreateWorkspaceModal: FC<CreateWorkspaceModalProps> = ({ open, workspace, 
         {!editing && (
           <Form.Item
             required
-            label={t('AIWorkspace.directory')}
+            label={t('AIWorkspace.addFolder')}
             name="directories"
             rules={[
               {

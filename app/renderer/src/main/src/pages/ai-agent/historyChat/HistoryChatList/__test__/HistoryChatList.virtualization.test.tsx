@@ -192,6 +192,14 @@ describe('HistoryChatList viewport rendering', () => {
     expect(rowFor('Session 0')).not.toHaveClass(styles['history-item-active'])
   })
 
+  it('嵌入历史在 activeChat 为空时回退到当前页签会话高亮', async () => {
+    ctx.activeChat = undefined
+    render(view('', sessions.slice(0, 2)))
+    await screen.findByText('Session 0')
+    expect(rowFor('Session 0')).toHaveClass(styles['history-item-active'])
+    expect(rowFor('Session 1')).not.toHaveClass(styles['history-item-active'])
+  })
+
   it('多开 AI Tab 时，编辑弹窗在当前可见页打开并可保存', async () => {
     mocks.realEditModal = true
     render(

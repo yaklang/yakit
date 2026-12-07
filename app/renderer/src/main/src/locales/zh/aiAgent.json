@@ -536,6 +536,7 @@
     "deleteConfirm": "确定删除工作空间「{{name}}」吗？",
     "deleteBlockedByRunning": "该工作空间有正在运行的会话，无法删除",
     "addFolder": "添加文件夹",
+    "addFolderHint": "可以一次添加多个。只是把文件夹挂到这个工作空间，不会移动或者复制文件。",
     "addFile": "添加文件",
     "removeFromWorkspace": "从工作空间移除",
     "switchWorkspace": "切换工作空间",

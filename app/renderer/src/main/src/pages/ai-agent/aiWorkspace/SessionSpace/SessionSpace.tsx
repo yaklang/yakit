@@ -23,6 +23,7 @@ import {
 import useAIAgentDispatcher from '../../useContext/useDispatcher'
 import useAIAgentStore from '../../useContext/useStore'
 import type { AISession } from '../../type/aiChat'
+import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { setRemoteValue } from '@/utils/kv'
@@ -51,6 +52,8 @@ import { Flex } from 'antd'
 const SessionSpace: FC = () => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const { openChatInNewTab, pageId } = useAIAgentStore()
+  // 工作区侧栏在聊天页 Provider 外，context 默认没有 openChatInNewTab，必须新开 Tab
+  const shouldOpenChatInNewTab = openChatInNewTab ?? true
   const { setActiveChat, setSetting } = useAIAgentDispatcher()
   const activeSessionId = useCurrentSessionId()
   const chatDataStoreKey = useGetChatDataStoreKey()
@@ -85,6 +88,12 @@ const SessionSpace: FC = () => {
   useEffect(() => {
     const handleSessionData = (data: string) => {
       const payload = JSONParseLog(data, { throwOnError: false }) as { type?: string; payload?: AISession } | undefined
+      if (payload?.type === 'refresh') {
+        dispatcher.setSessions([])
+        dispatcher.resetPagination()
+        dispatcher.loadHistoryData(true)
+        return
+      }
       if (payload?.type !== 'prependSession' || !payload.payload) return
       const session = payload.payload
       if (!AI_AGENT_HISTORY_AI_SOURCES.includes(session.Source ?? '')) return
@@ -141,7 +150,14 @@ const SessionSpace: FC = () => {
     return activeSessions.filter((item) => getSessionDisplayTitle(item).toLowerCase().includes(lower))
   }, [activeSessions, statusFilter, searchDebounce])
   const historySessions = statusFilter === 'active' ? [] : idleSessions
-  const handleNewChat = useMemoizedFn(() => onNewChat(openChatInNewTab, pageId))
+  const visibleIdleSessions = useMemo(() => {
+    if (statusFilter === 'active') return []
+    if (!searchDebounce) return idleSessions
+    const lower = searchDebounce.toLowerCase()
+    return idleSessions.filter((item) => getSessionDisplayTitle(item).toLowerCase().includes(lower))
+  }, [idleSessions, statusFilter, searchDebounce])
+  const listEmpty = visibleActiveSessions.length === 0 && visibleIdleSessions.length === 0
+  const handleNewChat = useMemoizedFn(() => onNewChat(shouldOpenChatInNewTab, pageId))
   const handleEditActiveName = useMemoizedFn(async (result: boolean, info?: AISession) => {
     if (result && info) {
       try {
@@ -195,7 +211,7 @@ const SessionSpace: FC = () => {
   })
   const handleOpenSession = useMemoizedFn((item: SessionSpaceView) => {
     alignWorkspace(item)
-    if (openChatInNewTab) {
+    if (shouldOpenChatInNewTab) {
       openAIAgentChatTab(item)
       return
     }
@@ -238,39 +254,48 @@ const SessionSpace: FC = () => {
         onChange={setStatusFilter}
       />
       <div className={styles['list']}>
-        {visibleActiveSessions.length > 0 && (
-          <section className={styles['active-group']}>
-            <div className={styles['group-title']}>{t('SessionSpace.active')}</div>
-            <Flex vertical gap={1}>
-              {visibleActiveSessions.map((item) => (
-                <SessionSpaceItem
-                  key={item.SessionID}
-                  item={item}
-                  selected={item.SessionID === activeSessionId}
-                  onClick={handleOpenSession}
-                  onEdit={setEditingSession}
-                  onDelete={handleDeleteActive}
-                />
-              ))}
-            </Flex>
-          </section>
-        )}
-        {statusFilter !== 'active' && (
-          <div className={styles['history-list']}>
-            <HistoryChatList
-              search={searchDebounce}
-              sessionList={historySessions}
-              aiSource={AI_AGENT_HISTORY_AI_SOURCES}
-              setSessions={dispatcher.setSessions}
-              loadHistoryData={dispatcher.loadHistoryData}
-              getSessions={dispatcher.getSessions}
-              embedded
-              groupBy={sourceFilter === 'local' && scope === 'all' ? 'workspace' : 'time'}
-              workspaceNames={workspaceNames}
-              currentWorkspaceId={workspaceId}
-              onOpenSession={alignWorkspace}
-            />
+        {listEmpty ? (
+          <div className={styles.empty}>
+            <YakitEmpty title={t('SessionSpace.noContent')} />
           </div>
+        ) : (
+          <>
+            {visibleActiveSessions.length > 0 && (
+              <section className={styles['active-group']}>
+                <div className={styles['group-title']}>{t('SessionSpace.active')}</div>
+                <Flex vertical gap={1}>
+                  {visibleActiveSessions.map((item) => (
+                    <SessionSpaceItem
+                      key={item.SessionID}
+                      item={item}
+                      selected={item.SessionID === activeSessionId}
+                      onClick={handleOpenSession}
+                      onEdit={setEditingSession}
+                      onDelete={handleDeleteActive}
+                    />
+                  ))}
+                </Flex>
+              </section>
+            )}
+            {statusFilter !== 'active' && (
+              <div className={styles['history-list']}>
+                <HistoryChatList
+                  search={searchDebounce}
+                  sessionList={historySessions}
+                  aiSource={AI_AGENT_HISTORY_AI_SOURCES}
+                  setSessions={dispatcher.setSessions}
+                  loadHistoryData={dispatcher.loadHistoryData}
+                  getSessions={dispatcher.getSessions}
+                  embedded
+                  openChatInNewTab={shouldOpenChatInNewTab}
+                  groupBy={sourceFilter === 'local' && scope === 'all' ? 'workspace' : 'time'}
+                  workspaceNames={workspaceNames}
+                  currentWorkspaceId={workspaceId}
+                  onOpenSession={alignWorkspace}
+                />
+              </div>
+            )}
+          </>
         )}
       </div>
       {editingSession && (

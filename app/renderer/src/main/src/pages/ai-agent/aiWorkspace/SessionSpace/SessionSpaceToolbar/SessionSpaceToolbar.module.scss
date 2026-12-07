@@ -23,6 +23,7 @@
     content: '';
     width: 1px;
     height: 12px;
+    margin-right: 4px;
     background: var(--Colors-Use-Neutral-Border);
   }
 }
@@ -59,13 +60,6 @@
   align-items: center;
   margin-left: auto;
   flex-shrink: 0;
-}
-
-.toolbar-divider {
-  width: 1px;
-  height: 16px;
-  margin: 0 4px;
-  background: var(--Colors-Use-Neutral-Border);
 }
 
 .search-row {

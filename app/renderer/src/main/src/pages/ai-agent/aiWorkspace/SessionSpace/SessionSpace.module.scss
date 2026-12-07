@@ -35,3 +35,10 @@
   min-height: 0;
   overflow: hidden;
 }
+
+.empty {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-top: 48px;
+}

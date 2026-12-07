@@ -118,6 +118,17 @@ describe('frontend allocated session identity', () => {
     expect(onRender).not.toHaveBeenCalled()
   })
 
+  it('渲染期登记会话不立刻通知 sessionStores，提交后再通知', () => {
+    const listener = vi.fn()
+    const unsubscribe = controller.sessionStores.subscribe(listener)
+    const created = controller.ensureSession('render-session', true)
+    expect(controller.sessionStores.getState().get('render-session')).toBe(created.store)
+    expect(listener).not.toHaveBeenCalled()
+    controller.flushDeferredSessionStores()
+    expect(listener).toHaveBeenCalledTimes(1)
+    unsubscribe()
+  })
+
   it('清理未发送草稿的内存，保留仍打开的标签及其草稿', () => {
     const discarded = controller.ensureSession('discarded')
     const open = controller.ensureSession('open')

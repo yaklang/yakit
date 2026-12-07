@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import AIWorkspaceHeader from '../AIWorkspaceHeader'
 import { getCurrentWorkspace, getWorkspaceNames, setCurrentWorkspace } from '../../currentWorkspace'
+import emiter from '@/utils/eventBus/eventBus'
 
 const mocks = vi.hoisted(() => ({
   onNewChat: vi.fn(),
@@ -15,7 +16,9 @@ const mocks = vi.hoisted(() => ({
   getRemoteValue: vi.fn(async (_key: string) => ''),
   setRemoteValue: vi.fn(async (_key: string, _value: string) => undefined),
   notify: vi.fn(),
+  closeDeletedSessionTabs: vi.fn(),
   activeCounts: {} as Record<string, number>,
+  openChatInNewTab: false as boolean | undefined,
 }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
@@ -26,6 +29,9 @@ vi.mock('../../../aiChatWelcome/AIChatWelcomeSideSetting', () => ({
 }))
 vi.mock('../../../historyChat/HistoryChat', () => ({
   onNewChat: (...args: unknown[]) => mocks.onNewChat(...args),
+}))
+vi.mock('../../../historyChat/utils', () => ({
+  closeDeletedSessionTabs: (...args: unknown[]) => mocks.closeDeletedSessionTabs(...args),
 }))
 vi.mock('../../../components/aiFileSystemList/utils', () => ({
   onOpenFileFolder: (...args: unknown[]) => mocks.onOpenFileFolder(...args),
@@ -61,7 +67,7 @@ vi.mock('@/pages/ai-agent/grpc', () => ({
   grpcDeleteAIWorkSpace: (...args: unknown[]) => mocks.deleteAIWorkSpace(...args),
 }))
 vi.mock('../../../useContext/useStore', () => ({
-  default: () => ({ openChatInNewTab: false, pageId: 'page-1' }),
+  default: () => ({ openChatInNewTab: mocks.openChatInNewTab, pageId: 'page-1' }),
 }))
 
 beforeAll(() => {
@@ -85,6 +91,7 @@ const selectFolders = async (paths: string[]) => {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.openChatInNewTab = false
   mocks.activeCounts = {}
   mocks.getRemoteValue.mockResolvedValue('')
   setCurrentWorkspace(undefined)
@@ -156,6 +163,14 @@ describe('AIWorkspaceHeader', () => {
     expect(onCreateWorkspace).toHaveBeenCalledWith('新空间')
   })
 
+  it('工作区在 Provider 外时新建会话打开新 Tab', async () => {
+    mocks.openChatInNewTab = undefined
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'HistoryChat.newChat' }))
+    expect(mocks.onNewChat).toHaveBeenCalledWith(true, 'page-1')
+  })
+
   it('加号菜单可新建空间、会话和文件夹', async () => {
     const onCreateWorkspace = vi.fn()
     render(<AIWorkspaceHeader onCreateWorkspace={onCreateWorkspace} />)
@@ -187,6 +202,8 @@ describe('AIWorkspaceHeader', () => {
     fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
       target: { value: '某项目代码审计' },
     })
+    expect(screen.getByTitle('AIWorkspace.addFolder')).toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.addFolderHint')).toBeInTheDocument()
     await selectFolders(['C:/audit'])
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
     await waitFor(() =>
@@ -211,7 +228,8 @@ describe('AIWorkspaceHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
     expect(await screen.findByText('AIWorkspace.nameRequired')).toBeInTheDocument()
     expect(mocks.updateAIWorkSpace).not.toHaveBeenCalled()
-    expect(screen.queryByText('AIWorkspace.directory')).not.toBeInTheDocument()
+    expect(screen.queryByText('AIWorkspace.addFolder')).not.toBeInTheDocument()
+    expect(screen.queryByText('AIWorkspace.addFolderHint')).not.toBeInTheDocument()
     expect(screen.queryByText('/a')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'AIWorkspace.selectFolder' })).not.toBeInTheDocument()
 
@@ -258,8 +276,11 @@ describe('AIWorkspaceHeader', () => {
 
     const confirm = mocks.confirm.mock.calls[0][0] as { onOk: () => void }
     expect(confirm).toBeTruthy()
+    const emit = vi.spyOn(emiter, 'emit')
     confirm.onOk()
     await waitFor(() => expect(mocks.deleteAIWorkSpace).toHaveBeenCalledWith({ Id: [1] }))
+    expect(emit).toHaveBeenCalledWith('sessionData', JSON.stringify({ type: 'refresh' }))
+    expect(mocks.closeDeletedSessionTabs).toHaveBeenCalledWith({ Filter: { WorkSpaceId: [1] } })
   })
 
   it('工作空间有正在运行的会话时不删除', async () => {

@@ -24,10 +24,14 @@ const mocks = vi.hoisted(() => {
   class AISessionDeleteCancelledError extends Error {}
   return {
     loadHistoryData: vi.fn().mockResolvedValue(0),
+    resetPagination: vi.fn(),
     setSessions: vi.fn(),
     setActiveChat: vi.fn(),
     getSessions: vi.fn(() => [] as AISession[]),
     onNewChat: vi.fn(),
+    openAIAgentChatTab: vi.fn(),
+    openChatInNewTab: false as boolean | undefined,
+    listOpenChatInNewTab: undefined as boolean | undefined,
     sessions: [] as AISession[],
     kinds: {} as Record<string, string>,
     updateTitle: vi.fn().mockResolvedValue(undefined),
@@ -48,24 +52,45 @@ vi.mock('../../../historyChat/HistoryChatList/hook/useSessionList', () => ({
       loadHistoryData: mocks.loadHistoryData,
       setSessions: mocks.setSessions,
       getSessions: mocks.getSessions,
-      resetPagination: vi.fn(),
+      resetPagination: mocks.resetPagination,
     },
   ],
 }))
 vi.mock('../../../historyChat/HistoryChat', () => ({
   onNewChat: (...args: unknown[]) => mocks.onNewChat(...args),
+  openAIAgentChatTab: (...args: unknown[]) => mocks.openAIAgentChatTab(...args),
 }))
 vi.mock('../../../historyChat/HistoryChatList/HistoryChatList', () => ({
-  default: ({ sessionList }: { sessionList: AISession[] }) => (
-    <div>
-      {sessionList.map((item) => (
-        <div key={item.SessionID}>{item.Title}</div>
-      ))}
-    </div>
-  ),
+  default: ({
+    sessionList,
+    openChatInNewTab,
+    onOpenSession,
+  }: {
+    sessionList: AISession[]
+    openChatInNewTab?: boolean
+    onOpenSession?: (item: AISession) => void
+  }) => {
+    mocks.listOpenChatInNewTab = openChatInNewTab
+    return (
+      <div>
+        {sessionList.map((item) => (
+          <div
+            key={item.SessionID}
+            role="button"
+            onClick={() => {
+              onOpenSession?.(item)
+              if (openChatInNewTab) mocks.openAIAgentChatTab(item)
+            }}
+          >
+            {item.Title}
+          </div>
+        ))}
+      </div>
+    )
+  },
 }))
 vi.mock('../../../useContext/useStore', () => ({
-  default: () => ({ openChatInNewTab: false, pageId: 'page-1', setting: { Source: 'ai' } }),
+  default: () => ({ openChatInNewTab: mocks.openChatInNewTab, pageId: 'page-1', setting: { Source: 'ai' } }),
 }))
 vi.mock('../../../useContext/useDispatcher', () => ({
   default: () => ({
@@ -117,11 +142,16 @@ vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({
 vi.mock('../../currentWorkspace', () => ({
   useCurrentWorkspace: () => ({ id: '11', name: '213', directories: [] }),
   useWorkspaceNames: () => ({}),
+  getWorkspaceNames: () => ({}),
+  getCurrentWorkspace: () => ({ id: '11', name: '213', directories: [] }),
+  getWorkspaceCatalog: () => [{ id: '11', name: '213', directories: [] }],
 }))
 
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.kinds = {}
+  mocks.openChatInNewTab = false
+  mocks.listOpenChatInNewTab = undefined
   mocks.sessions = [makeSession('session-1', '历史会话一'), makeSession('session-2', '<未命名>')]
   mocks.getSessions.mockReturnValue([])
   mocks.updateTitle.mockResolvedValue(undefined)
@@ -147,6 +177,14 @@ describe('SessionSpace', () => {
     render(<SessionSpace />)
     fireEvent.click(screen.getByRole('tab', { name: 'SessionSpace.active 0' }))
     expect(screen.queryByText('历史会话一')).not.toBeInTheDocument()
+    expect(screen.getByText('SessionSpace.noContent')).toBeInTheDocument()
+  })
+
+  it('没有会话时展示空状态', () => {
+    mocks.sessions = []
+    render(<SessionSpace />)
+    expect(screen.getByText('SessionSpace.noContent')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'SessionSpace.unlimited 0' })).toBeInTheDocument()
   })
 
   it('本空间只展示 source 为 ai 且 WorkSpaceId 匹配的会话，全部保留其余会话', () => {
@@ -178,6 +216,14 @@ describe('SessionSpace', () => {
     expect(screen.getByRole('radio', { name: 'SessionSpace.spaceSessions' })).not.toBeChecked()
   })
 
+  it('sessionData refresh 会清空并重新拉取列表', () => {
+    render(<SessionSpace />)
+    emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
+    expect(mocks.setSessions).toHaveBeenCalledWith([])
+    expect(mocks.resetPagination).toHaveBeenCalled()
+    expect(mocks.loadHistoryData).toHaveBeenCalledWith(true)
+  })
+
   it('新建会话插入列表后出现在本空间', () => {
     mocks.sessions = []
     render(<SessionSpace />)
@@ -192,6 +238,14 @@ describe('SessionSpace', () => {
     render(<SessionSpace />)
     fireEvent.click(screen.getByRole('button', { name: 'HistoryChat.newChat' }))
     expect(mocks.onNewChat).toHaveBeenCalledWith(false, 'page-1')
+  })
+
+  it('侧栏没有聊天页 openChatInNewTab 时，点击历史会话打开对应 Tab', () => {
+    mocks.openChatInNewTab = undefined
+    render(<SessionSpace />)
+    expect(mocks.listOpenChatInNewTab).toBe(true)
+    fireEvent.click(screen.getByText('历史会话一'))
+    expect(mocks.openAIAgentChatTab).toHaveBeenCalledWith(expect.objectContaining({ SessionID: 'session-1' }))
   })
 
   it('活跃会话编辑成功、取消和失败', async () => {

@@ -536,6 +536,7 @@
     "deleteConfirm": "確定刪除工作空間「{{name}}」嗎？",
     "deleteBlockedByRunning": "該工作空間有正在執行的會話，無法刪除",
     "addFolder": "新增資料夾",
+    "addFolderHint": "可以一次新增多個。只是把資料夾掛到這個工作空間，不會移動或複製檔案。",
     "addFile": "新增檔案",
     "removeFromWorkspace": "從工作空間移除",
     "switchWorkspace": "切換工作空間",

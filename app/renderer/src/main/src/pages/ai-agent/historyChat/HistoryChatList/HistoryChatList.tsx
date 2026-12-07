@@ -161,7 +161,7 @@ const HistoryChatList: FC<{
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const { activeChat, pageId } = useAIAgentStore()
   const { sessionId: sidebarSessionId } = useSidebarSession()
-  const highlightedSessionId = embedded ? activeChat?.SessionID : sidebarSessionId
+  const highlightedSessionId = embedded ? activeChat?.SessionID || sidebarSessionId : sidebarSessionId
   const { setActiveChat, setSetting } = useAIAgentDispatcher()
   const listRef = useRef<HTMLDivElement | null>(null)
   const chatTotalRef = useRef(0)
