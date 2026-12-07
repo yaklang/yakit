@@ -2,6 +2,7 @@ import { defaultAdvancedConfigValue, defaultPostTemplate } from '@/defaultConsta
 import { YakitRoute } from '@/enums/yakitRoute'
 import type { PageNodeItemProps, PageProps } from '@/store/pageInfo'
 import type { MultipleNodeInfo } from './MainOperatorContentType'
+import { dedupeCacheNodesById } from './cacheNodeDedupe'
 
 /**
  * 服务端推送的 Web Fuzzer 节点。
@@ -51,7 +52,8 @@ const flattenNodes = (nodes: WebFuzzerPushNode[]): WebFuzzerPushNode[] => {
  */
 export const filterMissingWebFuzzerNodes = (currentNodes: MultipleNodeInfo[], incomingNodes: WebFuzzerPushNode[]) => {
   const currentIds = new Set(flattenNodes(currentNodes as WebFuzzerPushNode[]).map((node) => node.id))
-  return incomingNodes.filter((node) => !currentIds.has(node.id))
+  // 同一批次也可能带重复 id，先按 id 去重，避免重复创建
+  return dedupeCacheNodesById(incomingNodes).filter((node) => !currentIds.has(node.id))
 }
 
 /**

@@ -157,6 +157,13 @@ describe('rebuildWebFuzzerTabTree', () => {
     ])
   })
 
+  it('dedupes duplicated ids inside the same incoming batch', () => {
+    expect(filterMissingWebFuzzerNodes([], [tab('tab-a'), tab('tab-a'), tab('tab-b'), tab('tab-b')])).toEqual([
+      tab('tab-a'),
+      tab('tab-b'),
+    ])
+  })
+
   it('groups existing tabs without replacing their stable ids', () => {
     const current = [tab('tab-a', '0', 1), tab('tab-b', '0', 2)] as MultipleNodeInfo[]
     const changed = [
@@ -299,6 +306,13 @@ describe('getChangedWebFuzzerTabIds', () => {
 })
 
 describe('getFuzzerProcessedCacheData', () => {
+  it('dedupes duplicated pageIds before writing the live cache', () => {
+    const tabA = tab('tab-a')
+    const pageList = page([tabA, tab('tab-b'), tabA, tabA], 'tab-a').pageList
+    const cached = getFuzzerProcessedCacheData(pageList)
+    expect(cached.map((item) => item.id)).toEqual(['tab-a', 'tab-b'])
+  })
+
   it('preserves the gateway binding through cache serialization and tab restoration', () => {
     const currentPage = page([tab('tab-a')], 'tab-a')
     const selection = { deviceId: 'browser', profileId: 'profile', profileName: 'AES' }

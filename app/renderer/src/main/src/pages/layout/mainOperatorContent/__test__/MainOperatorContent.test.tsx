@@ -17,6 +17,7 @@ import emiter from '@/utils/eventBus/eventBus'
 import { useConfigManagementTab } from '@/store'
 import { useHttpFlowStore } from '@/store/httpFlow'
 import { restoreAIAgentTabCache, serializeAIAgentTabCache } from '@/store/aiAgentTabCache'
+import { dedupeCacheNodesById, dedupeMultipleNodeTree, dedupePageNodesByPageId } from '../cacheNodeDedupe'
 
 const routeMenuI18n = vi.hoisted(() => ({ t: (key: string) => key }))
 const routeMenuSource = vi.hoisted(() => ({ getPublicRouteMenu: vi.fn<(mode?: unknown) => PublicRouteMenuProps[]>() }))
@@ -1218,6 +1219,7 @@ describe('MainOperatorContent onUpdateSorting', () => {
       setPagesData,
       cloneDeep: (value: unknown) => JSON.parse(JSON.stringify(value)),
       defPage: { pageList: [], routeKey: '', singleNode: false, currentSelectPageId: '' },
+      dedupePageNodesByPageId,
     })
 
     onUpdateSorting(subPage, 'wf')
@@ -1389,7 +1391,15 @@ const setup = ({ mode = 'classic', savedKey = '', memfit = true, enterprise = fa
     YakitRouteToPageInfo: { ai: { label: 'AI' } },
     saveAIAgentCache: Object.assign(vi.fn(), { cancel: vi.fn(), flush: vi.fn() }),
     saveFuzzerCache: Object.assign(vi.fn(), { cancel: vi.fn() }),
-    getRemoteProjectValue: vi.fn(() => ai.promise),
+    // AI 恢复读 AIAgentTabs 走 deferred；WF 自愈读 FuzzerCache 直接返回空数组
+    getRemoteProjectValue: vi.fn((key: string) => (key === 'ai-tabs' ? ai.promise : Promise.resolve('[]'))),
+    setRemoteProjectValue: vi.fn(async () => {}),
+    FuzzerRemoteGV: { FuzzerCache: 'fuzzer-list-cache' },
+    safeParseFuzzerCache: JSON.parse,
+    dedupeCacheNodesById,
+    dedupePageNodesByPageId,
+    dedupeMultipleNodeTree,
+    debugToPrintLogs: vi.fn(),
     grpcQueryAISession: vi.fn().mockResolvedValue({ Data: [] }),
     mergeAIAgentPageTabs: vi.fn((current) => current),
     restoreAIAgentTabCache,
@@ -1720,7 +1730,7 @@ describe('MainOperatorContent initial cache loading', () => {
     expect(app.bindings.mergeAIAgentPageTabs).toHaveBeenLastCalledWith(expect.any(Array), { pageList: [local] })
     expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(6000)
-    expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledOnce()
+    expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledWith('ai-tabs')
     app.dispose()
   })
 
@@ -1751,7 +1761,7 @@ describe('MainOperatorContent initial cache loading', () => {
     const modal = app.bindings.showYakitModal.mock.calls[0][0]
     modal.onCancel()
     await modal.onOk()
-    expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledExactlyOnceWith('ai-tabs')
+    expect(app.bindings.getRemoteProjectValue.mock.calls.filter(([key]) => key === 'ai-tabs')).toHaveLength(1)
     expect(app.bindings.setPagesData).not.toHaveBeenCalled()
     expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
     expect(app.locked()).toBe(true)
@@ -1867,7 +1877,8 @@ describe('MainOperatorContent initial cache loading', () => {
     app.dispose()
     expect(modal.destroy).toHaveBeenCalled()
     await app.bindings.showYakitModal.mock.calls[1][0].onOk()
-    expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledTimes(2)
+    // AI 恢复失败重试共 2 次；WF 缓存自愈的读取不计入
+    expect(app.bindings.getRemoteProjectValue.mock.calls.filter(([key]) => key === 'ai-tabs')).toHaveLength(2)
   })
 
   it('appends a new AI tab after surviving tabs with larger historical sort values', () => {
@@ -2019,7 +2030,8 @@ describe('MainOperatorContent initial cache loading', () => {
     app.mount()
     app.wf.resolve('[]')
     await settle()
-    expect(app.bindings.getRemoteProjectValue).not.toHaveBeenCalled()
+    // 仍会读一次 WF 缓存做自愈，但不应再读 AI 缓存
+    expect(app.bindings.getRemoteProjectValue).not.toHaveBeenCalledWith('ai-tabs')
     expect(app.bindings.saveAIAgentCache).toHaveBeenCalledExactlyOnceWith(page)
     expect(app.bindings.yakitNotify).not.toHaveBeenCalled()
     expect(app.locked()).toBe(false)
@@ -2072,7 +2084,7 @@ describe('MainOperatorContent initial cache loading', () => {
     const page = { pageList: [{ pageId: 'local', pageName: 'Local conversation' }] }
     sync(page)
     expect(app.bindings.mergeAIAgentPageTabs).toHaveBeenLastCalledWith(expect.any(Array), page)
-    expect(app.bindings.getRemoteProjectValue).not.toHaveBeenCalled()
+    expect(app.bindings.getRemoteProjectValue).not.toHaveBeenCalledWith('ai-tabs')
     expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
     expect(app.bindings.setPagesData).not.toHaveBeenCalled()
     expect(app.locked()).toBe(false)
@@ -2163,6 +2175,11 @@ describe('MainOperatorContent initial cache loading', () => {
           defPage: { pageList: [] },
           getCurrentSelectPageId: () => '',
           adoptOrphanCacheTabs: (value: unknown) => value,
+          dedupeCacheNodesById,
+          dedupePageNodesByPageId,
+          dedupeMultipleNodeTree,
+          debugToPrintLogs: vi.fn(),
+          saveFuzzerCache: vi.fn(),
           randomString: () => 'random',
           defaultAdvancedConfigValue: {},
           sanitizeFuzzerCachePageParams: (value: unknown) => value,
@@ -2190,6 +2207,63 @@ describe('MainOperatorContent initial cache loading', () => {
       expect(currentTabs.find((page) => page.routeKey === 'wf').multipleNode[0].id).toBe('wf-1')
     },
   )
+
+  it('dedupes duplicated cache nodes and heals the project cache', async () => {
+    const groupId = '[dup]-1-group'
+    const cached = [
+      { id: groupId, groupId: '0', verbose: '漏洞328复测', sortFieId: 2, pageParams: {} },
+      { id: 'child-a', groupId, verbose: '328-对照', sortFieId: 1, pageParams: {} },
+      { id: 'child-b', groupId, verbose: '328-回读', sortFieId: 2, pageParams: {} },
+      { id: groupId, groupId: '0', verbose: '未命名[恢复1]', sortFieId: 1, pageParams: {} },
+      { id: groupId, groupId: '0', verbose: '未命名[恢复1]', sortFieId: 1, pageParams: {} },
+    ]
+    const setPagesData = vi.fn()
+    const saveFuzzerCache = vi.fn()
+    const restore = execute(`return (${declaration('fetchFuzzerList')!.initializer!.getText(source)})(cached, false)`, {
+      cached,
+      useMemoizedFn: (fn: unknown) => fn,
+      getFuzzerCacheData: async () => ({}),
+      clearDataByRoute: vi.fn(),
+      clearFuzzerSequence: vi.fn(),
+      YakitRoute: { HTTPFuzzer: 'wf' },
+      YakitRouteToPageInfo: { wf: { label: 'Web Fuzzer' } },
+      routeConvertKey: () => 'wf',
+      routeKeyToLabel: new Map(),
+      cloneDeep: structuredClone,
+      defPage: { pageList: [] },
+      getCurrentSelectPageId: () => '',
+      adoptOrphanCacheTabs: (value: unknown) => value,
+      dedupeCacheNodesById,
+      dedupePageNodesByPageId,
+      dedupeMultipleNodeTree,
+      debugToPrintLogs: vi.fn(),
+      saveFuzzerCache,
+      randomString: () => 'random',
+      defaultAdvancedConfigValue: {},
+      sanitizeFuzzerCachePageParams: (value: unknown) => value,
+      defaultPostTemplate: 'request',
+      HotPatchDefaultContent: '',
+      compareAsc: (a: any, b: any, key: string) => a[key] - b[key],
+      pageCache: [],
+      getPageCache: () => [],
+      setPagesData,
+      setPageCache: vi.fn(),
+      setCurrentTabKey: vi.fn(),
+      setSelectGroupId: vi.fn(),
+      isSecurityExpert: false,
+      yakitNotify: vi.fn(),
+      t: (key: string) => key,
+    })
+    await restore
+
+    const pageList = setPagesData.mock.calls[0][1].pageList as { pageId: string }[]
+    // 3 个同 id 分组去重成 1 个，子页签各挂一次
+    expect(pageList).toHaveLength(3)
+    expect(new Set(pageList.map((item) => item.pageId))).toEqual(new Set([groupId, 'child-a', 'child-b']))
+    // 检测到重复后立刻写回，不等 500ms 防抖
+    expect(saveFuzzerCache).toHaveBeenCalledTimes(1)
+    expect(saveFuzzerCache.mock.calls[0][0].pageList).toHaveLength(3)
+  })
 
   it('restores WF with the default page selection behavior', async () => {
     const fetchFuzzerList = vi.fn(async () => {})
@@ -2334,6 +2408,8 @@ describe('WebFuzzer sequence import hot patch defaults', () => {
       JSONParseLog: JSON.parse,
       yakitFailed,
       HotPatchDefaultContent: 'DEFAULT_HOT_PATCH',
+      dedupeCacheNodesById,
+      dedupePageNodesByPageId,
     }
     const onFuzzerSequenceImportUpdateMenu = execute(
       `return ${declaration('onFuzzerSequenceImportUpdateMenu')!.initializer!.getText(source)}`,

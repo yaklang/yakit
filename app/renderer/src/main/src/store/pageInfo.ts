@@ -27,6 +27,7 @@ import type { YakExecutorParam } from '@/pages/invoker/YakExecutorParams'
 import type { CodecResponseProps, RightItemsProps } from '@/pages/codec/NewCodec'
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
 import { omitAIAgentDraftSessionId, serializeAIAgentTabCache } from './aiAgentTabCache'
+import { dedupePageNodesByPageId } from '@/pages/layout/mainOperatorContent/cacheNodeDedupe'
 const tOriginal = i18n.getFixedT(null, 'store')
 
 /**
@@ -750,8 +751,9 @@ export const saveFuzzerCache = debounce(
 /**
  * 处理 WF 需要缓存的数据。
  */
-export const getFuzzerProcessedCacheData = (pageList) => {
-  const cache = pageList.map((ele) => {
+export const getFuzzerProcessedCacheData = (pageList: PageNodeItemProps[]) => {
+  // 兜底：任何保存路径都不允许把重复 pageId 写进项目库（旧版本残留、MCP 推送合并等）。
+  const cache = dedupePageNodesByPageId(pageList).map((ele) => {
     const advancedConfigValue = ele.pageParamsInfo?.webFuzzerPageInfo?.advancedConfigValue || defaultAdvancedConfigValue
     const hotPatchCode = ele.pageParamsInfo?.webFuzzerPageInfo?.hotPatchCode
     return {

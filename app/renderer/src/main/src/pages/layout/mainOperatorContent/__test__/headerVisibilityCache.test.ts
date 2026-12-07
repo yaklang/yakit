@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
 import { adoptOrphanCacheTabs } from '../adoptOrphanCacheTabs'
+import { dedupeCacheNodesById, dedupeMultipleNodeTree, dedupePageNodesByPageId } from '../cacheNodeDedupe'
 import { safeParseFuzzerCache, sanitizeFuzzerCachePageParams } from '@/store/parseFuzzerCache'
 
 // Execute the production serialization and both restoration branches without mounting the application shell.
@@ -54,6 +55,7 @@ const serialize = (pageList: ReturnType<typeof nodes>) =>
     pageList,
     defaultAdvancedConfigValue: {},
     defaultPostTemplate: 'template',
+    dedupePageNodesByPageId,
   })
 const restore = async (cache: unknown, add: boolean) => {
   let id = 0
@@ -74,6 +76,11 @@ const restore = async (cache: unknown, add: boolean) => {
     defPage: { pageList: [] },
     getCurrentSelectPageId: () => '',
     adoptOrphanCacheTabs,
+    dedupeCacheNodesById,
+    dedupePageNodesByPageId,
+    dedupeMultipleNodeTree,
+    debugToPrintLogs: vi.fn(),
+    saveFuzzerCache: vi.fn(),
     randomString: () => `id-${id++}`,
     generateGroupId: () => `group-${id++}`,
     generateTabIdentity: () => ({ tabId: `tab-${id++}` }),
