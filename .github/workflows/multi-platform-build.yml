@@ -514,6 +514,7 @@ jobs:
         CI: ''
         NODE_OPTIONS: --max_old_space_size=4096
         YAKIT_BUILTIN_ENGINE: ${{ inputs.engine && 'on' || 'off' }}
+        YAKIT_BUILTIN_ENGINE_FORMAT: elf
         YAKIT_LEGACY: ${{ inputs.legacy && 'true' || 'false' }}
         CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         DEB_ARCH: ${{ matrix.deb_arch }}
@@ -547,7 +548,7 @@ jobs:
         - name: Install Linux packaging tools and dependencies
           run: |
             sudo apt-get update
-            sudo apt-get install -y zip
+            sudo apt-get install -y file zip
             yarn cli install
 
         - name: Install Legacy Electron
@@ -592,8 +593,8 @@ jobs:
             checksum=$(curl -fsSL "$base/$upstream.sha256.txt" | awk 'NR == 1 {print $1}')
             [[ "$checksum" =~ ^[a-fA-F0-9]{64}$ ]] || { echo 'Invalid engine checksum' >&2; exit 1; }
             printf '%s  %s\n' "$checksum" "$dest" | sha256sum -c -
-            chmod +x "$dest"
-            zip "${dest}.zip" "$dest"
+            chmod 0755 "$dest"
+            echo "ENGINE_BUILD_TYPE=$build_type" >> "$GITHUB_ENV"
             printf '%s\n' "$build_type" > "bins/engine-build-type.linux.${DEB_ARCH}"
             if [ "$OMIT_ENGINE_VERSION" = true ]; then
               rm bins/engine-version.txt
@@ -643,8 +644,11 @@ jobs:
                   `- Architecture: ${process.env.DEB_ARCH}`,
                   `- Electron: ${electronVersion}`,
                   `- Built-in engine: ${process.env.YAKIT_BUILTIN_ENGINE}`,
+                  `- Built-in engine format: ${process.env.YAKIT_BUILTIN_ENGINE === 'on' ? 'ELF' : 'not bundled'}`,
                   `- Engine version: ${process.env.ENGINE_VERSION || 'not bundled'}`,
+                  `- Engine build type: ${process.env.ENGINE_BUILD_TYPE || 'not bundled'}`,
                   '- Download the installer and SHA256 from this run\'s Artifacts.',
+                  '- Customer signing or repackaging changes the installer; regenerate the final SHA256 afterwards.',
                   '',
                 ].join('\n'))
               })
@@ -660,6 +664,32 @@ jobs:
             test "$(dpkg-deb --field "release/$DEB_FILE" Maintainer)" = "$DEB_MAINTAINER"
             dpkg-deb --info "release/$DEB_FILE"
             dpkg-deb --contents "release/$DEB_FILE"
+            unpack_root=$(mktemp -d)
+            trap 'rm -rf "$unpack_root"' EXIT
+            dpkg-deb --extract "release/$DEB_FILE" "$unpack_root"
+            if find "$unpack_root" -type f -path '*/bins/yak.zip' -print -quit | grep -q .; then
+              echo 'deb must expose the built-in engine as ELF, not bins/yak.zip' >&2
+              exit 1
+            fi
+            mapfile -t packaged_engines < <(find "$unpack_root" -type f -path '*/bins/yak_linux_*')
+            if [ "$YAKIT_BUILTIN_ENGINE" = on ]; then
+              test "${#packaged_engines[@]}" -eq 1
+              engine="${packaged_engines[0]}"
+              test "$(basename "$engine")" = "yak_linux_${DEB_ARCH}"
+              test "$(stat -c '%a' "$engine")" = 755
+              test "$(od -An -tx1 -N4 "$engine" | tr -d ' \n')" = 7f454c46
+              case "$DEB_ARCH" in
+                amd64) file "$engine" | grep -q 'x86-64' ;;
+                arm64) file "$engine" | grep -Eq 'aarch64|ARM64' ;;
+              esac
+              cmp "bins/yak_linux_${DEB_ARCH}" "$engine"
+              timeout 30 "$engine" version | grep -F -- "$ENGINE_VERSION"
+              node scripts/engine-startup/verify-real-engine.cjs "$(realpath "$engine")"
+              engine_path="${engine#"$unpack_root"}"
+              printf '%s\n' "- Packaged engine path: \`$engine_path\`" >> "$GITHUB_STEP_SUMMARY"
+            else
+              test "${#packaged_engines[@]}" -eq 0
+            fi
             cd release
             sha256sum "$DEB_FILE" > "$DEB_FILE.sha256"
             sha256sum -c "$DEB_FILE.sha256"

@@ -8,7 +8,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 const require = createRequire(import.meta.url)
 const {
   resolveEngineMode,
+  resolveEngineFormat,
   engineArchiveFor,
+  enginePayloadFor,
   engineSha256For,
   assertEngineArchive,
 } = require('../../../packageScript/buildHook/enginePackaging')
@@ -33,6 +35,37 @@ describe('built-in engine packaging', () => {
     expect(engineArchiveFor('linux', 'arm64')).toBe('bins/yak_linux_arm64.zip')
     expect(engineArchiveFor('darwin', 'x64')).toBe('bins/yak_darwin_amd64.zip')
     expect(engineArchiveFor('darwin', 'arm64')).toBe('bins/yak_darwin_arm64.zip')
+  })
+
+  it('defaults to zip and validates the explicit package format', () => {
+    expect(resolveEngineFormat('')).toBe('zip')
+    expect(resolveEngineFormat('ZIP')).toBe('zip')
+    expect(resolveEngineFormat('elf')).toBe('elf')
+    expect(() => resolveEngineFormat('binary')).toThrow('YAKIT_BUILTIN_ENGINE_FORMAT must be zip or elf')
+  })
+
+  it('maps a Linux ELF to a directly visible packaged executable', () => {
+    expect(enginePayloadFor('linux', 'x64', 'elf')).toEqual({
+      source: 'bins/yak_linux_amd64',
+      destination: 'bins/yak_linux_amd64',
+    })
+    expect(enginePayloadFor('linux', 'arm64', 'elf')).toEqual({
+      source: 'bins/yak_linux_arm64',
+      destination: 'bins/yak_linux_arm64',
+    })
+  })
+
+  it('keeps archives as the default and rejects ELF packaging on other platforms', () => {
+    expect(enginePayloadFor('linux', 'x64', 'zip')).toEqual({
+      source: 'bins/yak_linux_amd64.zip',
+      destination: 'bins/yak.zip',
+    })
+    expect(enginePayloadFor('darwin', 'arm64', 'zip')).toEqual({
+      source: 'bins/yak_darwin_arm64.zip',
+      destination: 'bins/yak.zip',
+    })
+    expect(() => enginePayloadFor('darwin', 'arm64', 'elf')).toThrow('ELF engine packaging is only supported on Linux')
+    expect(() => enginePayloadFor('win32', 'x64', 'elf')).toThrow('ELF engine packaging is only supported on Linux')
   })
 
   it('derives the macOS sha256 sidecar path from the engine archive', () => {

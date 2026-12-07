@@ -1,8 +1,15 @@
 const packageJson = require('../../package.json')
 const writeEngineBuildTypeFile = require('./write-engine-build-type')
-const { resolveEngineMode, engineArchiveFor, engineSha256For, assertEngineArchive } = require('./enginePackaging')
+const {
+  resolveEngineMode,
+  resolveEngineFormat,
+  enginePayloadFor,
+  engineSha256For,
+  assertEngineArchive,
+} = require('./enginePackaging')
 
 const ENGINE_MODE = resolveEngineMode()
+const ENGINE_FORMAT = resolveEngineFormat()
 const withBuiltinEngine = ENGINE_MODE === 'on'
 
 module.exports = async function (context) {
@@ -16,9 +23,9 @@ module.exports = async function (context) {
     3: 'arm64',
   }
   const arch = archMap[context.arch]
-  const engineArchive = engineArchiveFor(context.electronPlatformName, arch)
-  const engineSha256 = context.electronPlatformName === 'darwin' ? engineSha256For(engineArchive) : ''
-  assertEngineArchive(engineArchive, { withBuiltinEngine })
+  const enginePayload = enginePayloadFor(context.electronPlatformName, arch, ENGINE_FORMAT)
+  const engineSha256 = context.electronPlatformName === 'darwin' ? engineSha256For(enginePayload.source) : ''
+  assertEngineArchive(enginePayload.source, { withBuiltinEngine })
   assertEngineArchive(engineSha256, { withBuiltinEngine })
 
   if (withBuiltinEngine) {
@@ -59,8 +66,8 @@ module.exports = async function (context) {
     ]
     if (withBuiltinEngine) {
       win32ExtraFiles.push({
-        from: engineArchive,
-        to: 'bins/yak.zip',
+        from: enginePayload.source,
+        to: enginePayload.destination,
       })
     }
     win32Config.extraFiles = win32ExtraFiles
@@ -84,8 +91,8 @@ module.exports = async function (context) {
     ]
     if (withBuiltinEngine) {
       linuxExtraFiles.push({
-        from: engineArchive,
-        to: 'bins/yak.zip',
+        from: enginePayload.source,
+        to: enginePayload.destination,
       })
     }
     switch (arch) {
@@ -120,8 +127,8 @@ module.exports = async function (context) {
     ]
     if (withBuiltinEngine) {
       darwinExtraFiles.push({
-        from: engineArchive,
-        to: 'bins/yak.zip',
+        from: enginePayload.source,
+        to: enginePayload.destination,
       })
       darwinExtraFiles.push({
         from: engineSha256,
