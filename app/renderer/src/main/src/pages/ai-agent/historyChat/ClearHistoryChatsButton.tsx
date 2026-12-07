@@ -25,6 +25,7 @@ import { DAY_MS, getChatTimestamp } from './HistoryChatList/HistoryChatList'
 import {
   AISessionDeleteCancelledError,
   DeleteSessionsAISourceEnum,
+  closeDeletedSessionTabs,
   handAIHistoryChatRemove,
   type DeleteSessionsAISourceType,
 } from './utils'
@@ -202,7 +203,9 @@ const ClearHistoryChatsButton = ({
             : Array.from(new Set([...visibleSessions.map((item) => item.SessionID), ...getRouteSessionIds(sources)])),
       })
       if (unboundSessionIds.length > 0) {
-        await grpcDeleteAISession({ Filter: { SessionID: unboundSessionIds, Source: historyQuerySources } }, true)
+        const unboundFilter = { Filter: { SessionID: unboundSessionIds, Source: historyQuerySources } }
+        await grpcDeleteAISession(unboundFilter, true)
+        await closeDeletedSessionTabs(unboundFilter)
       }
       const activeInScope = !!activeChat && (!scopedWorkSpaceId || sessionInScopedWorkspace(activeChat))
       if (activeInScope) {
@@ -268,7 +271,9 @@ const ClearHistoryChatsButton = ({
         deleteSessionsParams: { sessionIds, source: [] },
       })
       if (unboundDayIds.length > 0) {
-        await grpcDeleteAISession({ Filter: { SessionID: unboundDayIds, Source: historyQuerySources } }, true)
+        const unboundFilter = { Filter: { SessionID: unboundDayIds, Source: historyQuerySources } }
+        await grpcDeleteAISession(unboundFilter, true)
+        await closeDeletedSessionTabs(unboundFilter)
       }
       const kept = (item: AISession) =>
         (scopedWorkSpaceId != null && !sessionInScopedWorkspace(item)) || getChatTimestamp(item) > beforeTimestamp

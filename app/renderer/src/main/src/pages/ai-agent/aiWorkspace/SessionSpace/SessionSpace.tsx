@@ -8,6 +8,7 @@ import { grpcUpdateAISessionTitle } from '../../grpc'
 import { EditChatNameModal } from '../../UtilModals'
 import { AISessionDeleteCancelledError, handAIHistoryChatRemove } from '../../historyChat/utils'
 import { syncAIAgentPageInfo } from '../../utils/syncAIAgentPageInfo'
+import { mergeAISessionUpdate } from '../../historyChat/mergeAISessionUpdate'
 import { yakitNotify } from '@/utils/notification'
 import { getMainOperatorPageBodyContainerOrBody } from '@/utils/getMainOperatorPageBodyContainer'
 import { onNewChat, openAIAgentChatTab } from '../../historyChat/HistoryChat'
@@ -87,11 +88,21 @@ const SessionSpace: FC = () => {
 
   useEffect(() => {
     const handleSessionData = (data: string) => {
-      const payload = JSONParseLog(data, { throwOnError: false }) as { type?: string; payload?: AISession } | undefined
+      const payload = JSONParseLog(data, { throwOnError: false }) as
+        | { type?: string; payload?: AISession; sessionId?: string; updates?: Partial<AISession> }
+        | undefined
       if (payload?.type === 'refresh') {
         dispatcher.setSessions([])
         dispatcher.resetPagination()
         dispatcher.loadHistoryData(true)
+        return
+      }
+      if (payload?.type === 'updateSession' && payload.sessionId && payload.updates) {
+        dispatcher.setSessions((prev) =>
+          prev.map((item) =>
+            mergeAISessionUpdate(item, payload.sessionId as string, payload.updates as Partial<AISession>),
+          ),
+        )
         return
       }
       if (payload?.type !== 'prependSession' || !payload.payload) return

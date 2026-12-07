@@ -60,9 +60,16 @@ const WorkspaceSelectPanel: FC<WorkspaceSelectPanelProps> = ({
             <div
               key={item.id}
               role="option"
+              tabIndex={0}
               aria-selected={selected}
               className={classNames(styles['panel-item'], { [styles['panel-item-selected']]: selected })}
               onClick={() => onSelect(item)}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                onSelect(item)
+              }}
             >
               <div className={styles['item-main']}>
                 <div className={classNames(styles['item-name'], 'yakit-content-single-ellipsis')} title={displayName}>

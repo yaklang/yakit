@@ -14,6 +14,8 @@ import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { onNewChat } from '../../historyChat/HistoryChat'
 import { closeDeletedSessionTabs } from '../../historyChat/utils'
+import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
+import { sessionWorkSpaceIndex } from '../../sessionWorkSpaceIndex'
 import useAIAgentStore from '../../useContext/useStore'
 import { SideSettingButton } from '../../aiChatWelcome/AIChatWelcomeSideSetting'
 import {
@@ -235,7 +237,16 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
             }
             loadWorkspaces()
             emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
-            closeDeletedSessionTabs({ Filter: { WorkSpaceId: [Number(item.id)] } })
+            const workspaceId = Number(item.id)
+            const sessionIds = Object.entries(sessionWorkSpaceIndex.getState().ids)
+              .filter(([, id]) => Number(id) === workspaceId)
+              .map(([sessionId]) => sessionId)
+            if (sessionIds.length) {
+              void globalSessionEngine.deleteSessions({ sessionIds, source: [] }).catch((error) => {
+                yakitNotify('error', t('AIWorkspace.updateFailed', { error: String(error) }))
+              })
+            }
+            closeDeletedSessionTabs({ Filter: { WorkSpaceId: [workspaceId] } })
           })
           .catch(() => {
             // 失败提示由 grpc 层弹出，这里只关掉确认框

@@ -73,9 +73,11 @@ if (typeof window !== 'undefined' && !window.require) {
   window.require = (() => ({
     ipcRenderer: {
       on: () => {},
+      off: () => {},
       removeListener: () => {},
       removeAllListeners: () => {},
       send: () => {},
+      invoke: async () => undefined,
     },
   })) as unknown as typeof window.require
 }

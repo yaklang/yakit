@@ -36,6 +36,29 @@ const mergeDirectories = async (directories: string[], incoming: HistoryItem[]) 
   return current.map((item) => item.path)
 }
 
+const workspaceWriteQueues = new Map<string, Promise<void>>()
+
+export const resetWorkspaceWriteQueue = () => {
+  workspaceWriteQueues.clear()
+}
+
+const enqueueWorkspaceWrite = async (workspaceId: string, task: () => Promise<void>) => {
+  const previous = workspaceWriteQueues.get(workspaceId) ?? Promise.resolve()
+  const next = previous.then(task, task)
+  workspaceWriteQueues.set(
+    workspaceId,
+    next.then(
+      () => undefined,
+      () => undefined,
+    ),
+  )
+  try {
+    await next
+  } catch (error) {
+    yakitNotify('error', t('AIWorkspace.updateFailed', { error: String(error) }))
+  }
+}
+
 const writeDirectories = async (workspaceId: string, directories: string[]) => {
   const latest = getCurrentWorkspace()
   if (!latest || latest.id !== workspaceId) return
@@ -52,8 +75,12 @@ export const addPathsToCurrentWorkspace = async (incoming: HistoryItem[]) => {
     yakitNotify('info', t('AIWorkspace.selectFirst'))
     return
   }
-  const directories = await mergeDirectories(current.directories, incoming)
-  await writeDirectories(current.id, directories)
+  await enqueueWorkspaceWrite(current.id, async () => {
+    const latest = getCurrentWorkspace()
+    if (!latest || latest.id !== current.id) return
+    const directories = await mergeDirectories(latest.directories, incoming)
+    await writeDirectories(latest.id, directories)
+  })
 }
 
 export const addToCurrentWorkspace = async (isFolder: boolean) => {
@@ -83,27 +110,31 @@ const isDirectoryPath = async (path: string): Promise<boolean | undefined> => {
 export const removeFromCurrentWorkspace = async (path: string) => {
   const current = getCurrentWorkspace()
   if (!current || !current.directories.includes(path)) return
-  const targetIsDirectory = await isDirectoryPath(path)
-  if (targetIsDirectory === undefined) {
-    yakitNotify('error', t('AIWorkspace.checkDirectoryFailed'))
-    return
-  }
-  if (targetIsDirectory) {
-    const folderFlags = await Promise.all(current.directories.map((item) => isDirectoryPath(item)))
-    if (folderFlags.some((flag) => flag === undefined)) {
+  await enqueueWorkspaceWrite(current.id, async () => {
+    const latest = getCurrentWorkspace()
+    if (!latest || latest.id !== current.id || !latest.directories.includes(path)) return
+    const targetIsDirectory = await isDirectoryPath(path)
+    if (targetIsDirectory === undefined) {
       yakitNotify('error', t('AIWorkspace.checkDirectoryFailed'))
       return
     }
-    const folderCount = folderFlags.filter(Boolean).length
-    if (folderCount <= 1) {
-      yakitNotify('info', t('AIWorkspace.keepOneFolder'))
-      return
+    if (targetIsDirectory) {
+      const folderFlags = await Promise.all(latest.directories.map((item) => isDirectoryPath(item)))
+      if (folderFlags.some((flag) => flag === undefined)) {
+        yakitNotify('error', t('AIWorkspace.checkDirectoryFailed'))
+        return
+      }
+      const folderCount = folderFlags.filter(Boolean).length
+      if (folderCount <= 1) {
+        yakitNotify('info', t('AIWorkspace.keepOneFolder'))
+        return
+      }
     }
-  }
-  const directories = current.directories.filter((item) => item !== path)
-  await grpcUpdateAIWorkSpace({ Id: Number(current.id), Name: current.name, Directories: directories })
-  const fresh = getCurrentWorkspace()
-  if (fresh?.id === current.id) setCurrentWorkspace({ ...fresh, directories })
+    await writeDirectories(
+      latest.id,
+      latest.directories.filter((item) => item !== path),
+    )
+  })
 }
 
 export const useWorkspaceDirectories = () => {

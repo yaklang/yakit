@@ -6,6 +6,7 @@ import type { AISession } from '../../type/aiChat'
 
 const mocks = vi.hoisted(() => ({
   remove: vi.fn().mockResolvedValue(undefined),
+  closeDeletedSessionTabs: vi.fn().mockResolvedValue(undefined),
   deleteSession: vi.fn().mockResolvedValue(undefined),
   setSessions: vi.fn(),
   sessions: [] as AISession[],
@@ -32,6 +33,7 @@ vi.mock('../utils', () => ({
   AISessionDeleteCancelledError: class extends Error {},
   DeleteSessionsAISourceEnum: { ai: 'ai' },
   handAIHistoryChatRemove: (...args: unknown[]) => mocks.remove(...args),
+  closeDeletedSessionTabs: (...args: unknown[]) => mocks.closeDeletedSessionTabs(...args),
 }))
 
 const session = (id: string, workSpaceId?: number | string | null): AISession =>
@@ -96,6 +98,9 @@ describe('本空间清空', () => {
     expect(image.sessionID).toEqual(expect.arrayContaining(['bound', 'legacy']))
     expect(image.sessionID).not.toContain('other')
     expect(mocks.deleteSession).toHaveBeenCalledWith({ Filter: { SessionID: ['legacy'], Source: ['ai'] } }, true)
+    expect(mocks.closeDeletedSessionTabs).toHaveBeenCalledWith({
+      Filter: { SessionID: ['legacy'], Source: ['ai'] },
+    })
   })
 
   it('按天清理使用秒级 BeforeTimestamp 和 WorkSpaceId，并补删未绑定会话', async () => {
@@ -122,5 +127,8 @@ describe('本空间清空', () => {
     expect(filter.BeforeTimestamp).toBeLessThan(1e12)
     expect(mocks.remove.mock.calls[0][0].handleClearAIImageParams.sessionID).toEqual(['old-bound', 'legacy'])
     expect(mocks.deleteSession).toHaveBeenCalledWith({ Filter: { SessionID: ['legacy'], Source: ['ai'] } }, true)
+    expect(mocks.closeDeletedSessionTabs).toHaveBeenCalledWith({
+      Filter: { SessionID: ['legacy'], Source: ['ai'] },
+    })
   })
 })

@@ -27,13 +27,19 @@ vi.mock('@/pages/ai-agent/grpc', () => ({ grpcUpdateAIWorkSpace: updateWorkspace
 vi.mock('@/utils/fileSystemDialog', () => ({ handleOpenFileSystemDialog: openDialog }))
 
 import { setCurrentWorkspace } from '../currentWorkspace'
-import { addPathsToCurrentWorkspace, addToCurrentWorkspace, removeFromCurrentWorkspace } from '../workspaceSelection'
+import {
+  addPathsToCurrentWorkspace,
+  addToCurrentWorkspace,
+  removeFromCurrentWorkspace,
+  resetWorkspaceWriteQueue,
+} from '../workspaceSelection'
 
 const t = i18n.getFixedT(null, 'aiAgent')
 
 describe('workspaceSelection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetWorkspaceWriteQueue()
     setCurrentWorkspace(undefined)
     updateWorkspace.mockResolvedValue(undefined)
   })
@@ -71,6 +77,23 @@ describe('workspaceSelection', () => {
     await removeFromCurrentWorkspace('/tmp/file')
     expect(updateWorkspace).not.toHaveBeenCalled()
     expect(notify).toHaveBeenCalledWith('error', t('AIWorkspace.checkDirectoryFailed'))
+  })
+
+  it('并发新增路径会排队，后一次基于最新目录写回', async () => {
+    setCurrentWorkspace({ id: '11', name: '项目', directories: ['/tmp/a'] })
+    await Promise.all([
+      addPathsToCurrentWorkspace([{ path: '/tmp/b', isFolder: true }]),
+      addPathsToCurrentWorkspace([{ path: '/tmp/c', isFolder: true }]),
+    ])
+    expect(updateWorkspace).toHaveBeenCalledTimes(2)
+    expect(updateWorkspace.mock.calls[1][0].Directories).toEqual(['/tmp/a', '/tmp/b', '/tmp/c'])
+  })
+
+  it('写入失败时提示错误', async () => {
+    setCurrentWorkspace({ id: '11', name: '项目', directories: ['/tmp/a'] })
+    updateWorkspace.mockRejectedValueOnce(new Error('offline'))
+    await addPathsToCurrentWorkspace([{ path: '/tmp/b', isFolder: true }])
+    expect(notify).toHaveBeenCalledWith('error', t('AIWorkspace.updateFailed', { error: 'Error: offline' }))
   })
 
   it('多个文件夹时移除其中一个并写回', async () => {

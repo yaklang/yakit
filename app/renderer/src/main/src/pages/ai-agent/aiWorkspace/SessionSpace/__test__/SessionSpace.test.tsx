@@ -216,6 +216,18 @@ describe('SessionSpace', () => {
     expect(screen.getByRole('radio', { name: 'SessionSpace.spaceSessions' })).not.toBeChecked()
   })
 
+  it('sessionData updateSession 合并已有会话标题', () => {
+    render(<SessionSpace />)
+    emiter.emit(
+      'sessionData',
+      JSON.stringify({ type: 'updateSession', sessionId: 'session-1', updates: { Title: '改名后' } }),
+    )
+    const update = mocks.setSessions.mock.calls.at(-1)?.[0] as (prev: AISession[]) => AISession[]
+    expect(
+      update([makeSession('session-1', '历史会话一'), makeSession('session-2', '其它')]).map((item) => item.Title),
+    ).toEqual(['改名后', '其它'])
+  })
+
   it('sessionData refresh 会清空并重新拉取列表', () => {
     render(<SessionSpace />)
     emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))

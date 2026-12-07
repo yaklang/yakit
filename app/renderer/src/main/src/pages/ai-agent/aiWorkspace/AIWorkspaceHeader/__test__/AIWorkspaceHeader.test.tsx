@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   setRemoteValue: vi.fn(async (_key: string, _value: string) => undefined),
   notify: vi.fn(),
   closeDeletedSessionTabs: vi.fn(),
+  deleteSessions: vi.fn().mockResolvedValue(undefined),
+  workspaceSessionIds: { 'session-a': 1, 'session-b': 2 } as Record<string, number>,
   activeCounts: {} as Record<string, number>,
   openChatInNewTab: false as boolean | undefined,
 }))
@@ -32,6 +34,12 @@ vi.mock('../../../historyChat/HistoryChat', () => ({
 }))
 vi.mock('../../../historyChat/utils', () => ({
   closeDeletedSessionTabs: (...args: unknown[]) => mocks.closeDeletedSessionTabs(...args),
+}))
+vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
+  globalSessionEngine: { deleteSessions: (...args: unknown[]) => mocks.deleteSessions(...args) },
+}))
+vi.mock('../../../sessionWorkSpaceIndex', () => ({
+  sessionWorkSpaceIndex: { getState: () => ({ ids: mocks.workspaceSessionIds }) },
 }))
 vi.mock('../../../components/aiFileSystemList/utils', () => ({
   onOpenFileFolder: (...args: unknown[]) => mocks.onOpenFileFolder(...args),
@@ -93,6 +101,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.openChatInNewTab = false
   mocks.activeCounts = {}
+  mocks.workspaceSessionIds = { 'session-a': 1, 'session-b': 2 }
+  mocks.deleteSessions.mockResolvedValue(undefined)
   mocks.getRemoteValue.mockResolvedValue('')
   setCurrentWorkspace(undefined)
   mocks.queryAIWorkSpace.mockResolvedValue({
@@ -143,7 +153,7 @@ describe('AIWorkspaceHeader', () => {
     expect(screen.getByRole('option', { name: /红队演练 · redhaze/ })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: /Yak 联调开发/ })).toBeInTheDocument()
     expect(screen.getAllByText('AIWorkspace.folderCount')).toHaveLength(2)
-    fireEvent.click(screen.getByRole('option', { name: /Yak 联调开发/ }))
+    fireEvent.keyDown(screen.getByRole('option', { name: /Yak 联调开发/ }), { key: 'Enter' })
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: '2', name: 'Yak 联调开发', folderCount: 3 }))
     expect(screen.getByRole('button', { name: 'Yak 联调开发' })).toBeInTheDocument()
 
@@ -280,7 +290,33 @@ describe('AIWorkspaceHeader', () => {
     confirm.onOk()
     await waitFor(() => expect(mocks.deleteAIWorkSpace).toHaveBeenCalledWith({ Id: [1] }))
     expect(emit).toHaveBeenCalledWith('sessionData', JSON.stringify({ type: 'refresh' }))
+    expect(mocks.deleteSessions).toHaveBeenCalledWith({ sessionIds: ['session-a'], source: [] })
     expect(mocks.closeDeletedSessionTabs).toHaveBeenCalledWith({ Filter: { WorkSpaceId: [1] } })
+  })
+
+  it('无绑定会话时删除工作空间不清理会话引擎', async () => {
+    mocks.workspaceSessionIds = {}
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    const option = await screen.findByRole('option', { name: /红队演练/ })
+    fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.deleteWorkspace' }))
+    const confirm = mocks.confirm.mock.calls[0][0] as { onOk: () => void }
+    confirm.onOk()
+    await waitFor(() => expect(mocks.deleteAIWorkSpace).toHaveBeenCalledWith({ Id: [1] }))
+    expect(mocks.deleteSessions).not.toHaveBeenCalled()
+    expect(mocks.closeDeletedSessionTabs).toHaveBeenCalledWith({ Filter: { WorkSpaceId: [1] } })
+  })
+
+  it('清理绑定会话失败时提示错误', async () => {
+    mocks.deleteSessions.mockRejectedValueOnce(new Error('idb failed'))
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    const option = await screen.findByRole('option', { name: /红队演练/ })
+    fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.deleteWorkspace' }))
+    const confirm = mocks.confirm.mock.calls[0][0] as { onOk: () => void }
+    confirm.onOk()
+    await waitFor(() => expect(mocks.deleteSessions).toHaveBeenCalled())
+    expect(mocks.notify).toHaveBeenCalledWith('error', 'AIWorkspace.updateFailed')
   })
 
   it('工作空间有正在运行的会话时不删除', async () => {
