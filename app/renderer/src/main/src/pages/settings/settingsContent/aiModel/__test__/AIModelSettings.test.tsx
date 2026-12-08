@@ -34,6 +34,7 @@ const createConfig = () => ({
       Provider: { Type: 'aibalance' },
       ExtraParams: [],
       SupportsImageInput: false,
+      SupportsImageToolCalling: true,
     },
   ],
   LightweightModels: [{ ProviderId: '3', ModelName: 'lite', Provider: { Type: 'openai' }, ExtraParams: [] }],
@@ -64,6 +65,8 @@ vi.mock('@/utils/notification', () => ({
 }))
 
 vi.mock('@/pages/ai-agent/aiModelList/AIModelList', async (importOriginal) => {
+  // 模块类型无法用 import type 描述，显式豁免。
+  // eslint-disable-next-line @typescript-eslint/consistent-type-imports
   const { AIOnlineModel } = await importOriginal<typeof import('@/pages/ai-agent/aiModelList/AIModelList')>()
   return {
     AIOnlineModel,
@@ -130,19 +133,14 @@ describe('AIModelSettings', () => {
   it('在已配置模型旁展示识图状态，查看详情时保留当前模型', async () => {
     const user = userEvent.setup()
     render(<AIModelSettings />)
-    const supported = within(screen.getByText('standard').parentElement!).getByRole('img', {
-      name: 'ModelVision.imageInputSupported',
-    })
-    expect(
-      within(screen.getByText('thinking').parentElement!).getByRole('img', {
-        name: 'ModelVision.imageInputUnsupported',
-      }),
-    ).toBeVisible()
-    expect(
-      within(screen.getByText('lite').parentElement!).getByRole('img', {
-        name: 'ModelVision.imageInputUnverified',
-      }),
-    ).toBeVisible()
+    const row = (name: string) => within(screen.getByText(name).parentElement!)
+    const supported = row('standard').getByRole('img', { name: /ModelVision.readImage/ })
+    expect(supported).toHaveAccessibleName(
+      'ModelVision.readImage: ModelVision.supported; ModelVision.imageTools: ModelVision.unsupported',
+    )
+    // 图片输入不支持、或识图能力待验证时都不展示图标
+    expect(row('thinking').queryByRole('img', { name: /ModelVision.readImage/ })).not.toBeInTheDocument()
+    expect(row('lite').queryByRole('img', { name: /ModelVision.readImage/ })).not.toBeInTheDocument()
     await user.hover(supported)
     const details = await screen.findByRole('tooltip')
     expect(within(details).getByText('ModelVision.readImage')).toBeInTheDocument()

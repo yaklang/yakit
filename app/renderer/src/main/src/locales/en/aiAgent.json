@@ -1440,9 +1440,6 @@
   "ModelVision": {
     "detect": "Detect vision capabilities",
     "readImage": "Image input",
-    "imageInputSupported": "Image input supported",
-    "imageInputUnsupported": "Image input unsupported",
-    "imageInputUnverified": "Image input unverified",
     "imageTools": "Tool calls with images",
     "supported": "Supported",
     "unsupported": "Unsupported",

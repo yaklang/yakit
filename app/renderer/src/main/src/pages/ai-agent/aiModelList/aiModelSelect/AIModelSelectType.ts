@@ -12,7 +12,9 @@ export interface AIModelSelectProps {
 
 export interface ModelNameOptionLabelProps {
   name: string
-  id: string
+  id?: string
+  model?: AIModelConfig
+  descriptionId?: string
 }
 
 export interface AIModelEditContentItemProps {

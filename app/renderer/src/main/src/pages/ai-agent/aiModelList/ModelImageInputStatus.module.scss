@@ -1,61 +1,25 @@
 .image-input-status {
-  position: relative;
   display: inline-grid;
   flex: none;
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 5px;
-  color: var(--Colors-Use-Neutral-Text-3-Secondary);
-  background: var(--Colors-Use-Neutral-Bg-Hover);
+  border-radius: 50%;
+  color: var(--Colors-Use-Success-Primary);
+  background: var(--Colors-Use-Success-Bg-Hover);
   cursor: help;
 
   .glyph {
-    display: flex;
+    display: block;
+    width: 14px;
+    height: 14px;
     pointer-events: none;
-
-    svg {
-      display: block;
-      width: 14px;
-      height: 14px;
-    }
-  }
-
-  &[data-status='supported'] {
-    color: var(--Colors-Use-Success-Primary);
-    background: var(--Colors-Use-Success-Bg-Hover);
-  }
-
-  &[data-status='unsupported']::after {
-    position: absolute;
-    width: 15px;
-    height: 1.5px;
-    border-radius: 1px;
-    background: currentColor;
-    box-shadow: 0 0 0 1px var(--Colors-Use-Neutral-Bg-Hover);
-    transform: rotate(-45deg);
-    pointer-events: none;
-    content: '';
   }
 
   &:focus-visible {
     outline: 2px solid var(--Colors-Use-Main-Primary);
     outline-offset: 1px;
   }
-}
-
-.question-mark {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 8px;
-  border-radius: 3px;
-  background: var(--Colors-Use-Neutral-Bg-Hover);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 10px;
-  text-align: center;
-  pointer-events: none;
 }
 
 .details {

@@ -96,6 +96,7 @@ export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
   return (
     <div
       className={classNames(styles['ai-custom-file'], {
+        [styles['ai-custom-file-readonly']]: !editable,
         [styles['ai-custom-file-selected']]: selected,
         [styles['ai-custom-file-update']]: isUpdate,
       })}

@@ -242,9 +242,20 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
   const findModelByName = (name: string) => {
     if (!selectIntelligentItem || selectIntelligentItem.ModelName === name) return selectIntelligentItem
     const key = getModelEffortKey(selectIntelligentItem, name)
-    return (
+    const effortModel =
       modelEffortsRef.current.get(key) ??
       aiDraftConfig.IntelligentModels.find((model) => getModelEffortKey(model) === key)
+    if (effortModel) return effortModel
+    // 下拉展示的是当前连接的模型名称，辅助/视觉等其它分层里配置过的模型也要能查到识图能力
+    const models = [
+      ...aiDraftConfig.IntelligentModels,
+      ...aiDraftConfig.LightweightModels,
+      ...aiDraftConfig.VisionModels,
+    ]
+    const connection = getModelListConfig(selectIntelligentItem)
+    return (
+      models.find((model) => model.ModelName === name && getModelListConfig(model) === connection) ??
+      models.find((model) => model.ModelName === name)
     )
   }
 
@@ -336,7 +347,7 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
         model: findModelByName(name),
         value: name,
       })),
-    [modelNames, aiDraftConfig.IntelligentModels],
+    [modelNames, aiDraftConfig.IntelligentModels, aiDraftConfig.LightweightModels, aiDraftConfig.VisionModels],
   )
   const isHaveData =
     aiDraftConfig.IntelligentModels.length > 0 ||
@@ -451,13 +462,7 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
                   <>
                     <span className={styles['select-option-text']}>{modelName}</span>
                     {selectIntelligentItem && (
-                      <>
-                        <ModelImageInputStatus
-                          model={selectIntelligentItem}
-                          className={styles['select-option-image-input']}
-                        />
-                        <span className={styles['select-option-effort']}>{reasoningEffortLabel}</span>
-                      </>
+                      <span className={styles['select-option-effort']}>{reasoningEffortLabel}</span>
                     )}
                   </>
                 )}
@@ -473,7 +478,7 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
 })
 
 export const ModelNameOptionLabel: React.FC<ModelNameOptionLabelProps> = React.memo((props) => {
-  const { name, id } = props
+  const { name, id, model, descriptionId } = props
   const isMemfit = useCreation(() => {
     return isMemfitStart(name)
   }, [name])
@@ -484,6 +489,7 @@ export const ModelNameOptionLabel: React.FC<ModelNameOptionLabelProps> = React.m
     <div id={id} className={styles['option-label-wrapper']}>
       <span className={styles['label']}>{getModelName(name)}</span>
       {isMemfit && <div className={styles['option-icon-wrapper']}>{AIOnlineModelIconMap['aibalance']}</div>}
+      <ModelImageInputStatus model={model} descriptionId={descriptionId} />
       {isFree && <AIModelFreeTag />}
     </div>
   )
@@ -511,12 +517,9 @@ const AIModelEditContentItem: React.FC<AIModelEditContentItemProps> = React.memo
               aria-selected={value === option.value}
               onClick={() => onSelect(option.value)}
             >
-              <ModelNameOptionLabel id={labelId} name={option.value} />
-              <span className={styles['model-name-status']}>
-                <ModelImageInputStatus descriptionId={statusId} model={option.model} />
-                <span className={styles['edit-content-check']} aria-hidden="true">
-                  {value === option.value && <CheckOutlined color="currentColor" />}
-                </span>
+              <ModelNameOptionLabel id={labelId} name={option.value} model={option.model} descriptionId={statusId} />
+              <span className={styles['edit-content-check']} aria-hidden="true">
+                {value === option.value && <CheckOutlined color="currentColor" />}
               </span>
             </div>
           )

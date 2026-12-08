@@ -233,8 +233,8 @@ describe('AIModelSelect', () => {
     expect(mocks.save).not.toHaveBeenCalled()
   })
 
-  it('展示当前连接的读图能力，并在切换未验证模型时更新状态', async () => {
-    const [current, other] = config.IntelligentModels
+  it('仅在模型支持识图时展示图标，已选模型不展示', async () => {
+    const [current] = config.IntelligentModels
     config.IntelligentModels = [
       {
         ...current,
@@ -242,41 +242,54 @@ describe('AIModelSelect', () => {
         SupportsImageInput: true,
         SupportsImageToolCalling: false,
       },
-      { ...current, ModelName: 'text-model', SupportsImageInput: false },
-      { ...other, ModelName: 'same-name', SupportsImageInput: true },
+      { ...current, ModelName: 'text-model', SupportsImageInput: false, SupportsImageToolCalling: true },
+      { ...current, ModelName: 'same-name', SupportsImageInput: undefined, SupportsImageToolCalling: true },
     ]
     useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
     mocks.names.mockResolvedValue({ ModelName: ['vision-model', 'text-model', 'same-name'] })
 
     const dropdown = await openModels()
-    const selected = within(screen.getByTestId('selected-model'))
-    expect(selected.getByRole('img', { name: 'ModelVision.imageInputSupported' })).toHaveAccessibleDescription(
-      'ModelVision.imageTools · ModelVision.unsupported',
-    )
+    expect(within(screen.getByTestId('selected-model')).queryByRole('img')).not.toBeInTheDocument()
     expect(within(dropdown).getByRole('option', { name: 'vision-model' })).toHaveAccessibleDescription(
-      'ModelVision.imageInputSupported',
+      'ModelVision.readImage: ModelVision.supported; ModelVision.imageTools: ModelVision.unsupported',
     )
-    expect(within(dropdown).getByRole('option', { name: 'text-model' })).toHaveAccessibleDescription(
-      'ModelVision.imageInputUnsupported',
-    )
+    // 图片输入不支持时，带图工具调用同样视为不可用
+    expect(within(dropdown).getByRole('option', { name: 'text-model' })).not.toHaveAccessibleDescription()
     const unverified = within(dropdown).getByRole('option', { name: 'same-name' })
-    expect(unverified).toHaveAccessibleDescription('ModelVision.imageInputUnverified')
+    expect(unverified).toHaveAccessibleDescription(
+      'ModelVision.readImage: ModelVision.unknown; ModelVision.imageTools: ModelVision.supported',
+    )
     await act(async () => fireEvent.click(unverified))
-    expect(selected.getByRole('img', { name: 'ModelVision.imageInputUnverified' })).toBeVisible()
+    expect(within(screen.getByTestId('selected-model')).queryByRole('img')).not.toBeInTheDocument()
   })
 
-  it('企业模型列表使用各自连接的读图能力', async () => {
+  it('辅助/视觉分层配置的模型也展示识图能力', async () => {
+    config.LightweightModels = [{ ...createModel('light', 'current-provider'), SupportsImageInput: true }]
+    config.VisionModels = [{ ...createModel('vision', 'current-provider'), SupportsImageToolCalling: true }]
+    useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
+    mocks.names.mockResolvedValue({ ModelName: ['configured-a', 'light', 'vision'] })
+
+    const dropdown = await openModels()
+    expect(within(dropdown).getByRole('option', { name: 'light' })).toHaveAccessibleDescription(
+      'ModelVision.readImage: ModelVision.supported; ModelVision.imageTools: ModelVision.unknown',
+    )
+    expect(within(dropdown).getByRole('option', { name: 'vision' })).toHaveAccessibleDescription(
+      'ModelVision.readImage: ModelVision.unknown; ModelVision.imageTools: ModelVision.supported',
+    )
+  })
+
+  it('企业模型列表使用各自连接的识图能力', async () => {
     config.IntelligentModels[0].SupportsImageInput = true
     config.IntelligentModels[1].SupportsImageInput = false
     useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
     render(<EnterpriseAIModelSelect />)
     expect(
-      within(screen.getByTestId('selected-model')).getByRole('img', { name: 'ModelVision.imageInputSupported' }),
+      within(screen.getByTestId('selected-model')).getByRole('img', { name: /ModelVision.supported/ }),
     ).toBeVisible()
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
     const dropdown = within(screen.getByRole('region', { name: '模型列表' }))
-    expect(dropdown.getByRole('img', { name: 'ModelVision.imageInputSupported' })).toBeVisible()
-    expect(dropdown.getByRole('img', { name: 'ModelVision.imageInputUnsupported' })).toBeVisible()
+    expect(dropdown.getByRole('img', { name: /ModelVision.supported/ })).toBeVisible()
+    expect(dropdown.queryByRole('img', { name: /ModelVision.unsupported/ })).not.toBeInTheDocument()
   })
 
   it.each(['memfit', 'yakitEE'])('%s 的脚本模型使用已配置名称，不触发模型发现', async (edition) => {

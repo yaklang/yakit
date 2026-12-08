@@ -342,7 +342,14 @@ export const AIMilkdownInputBase: React.FC<AIMilkdownInputBaseProps> = React.mem
       })
     })
     return (
-      <div className={classNames(styles['ai-milkdown-input'], classNameWrapper)} onContextMenu={onContextMenu}>
+      <div
+        className={classNames(
+          styles['ai-milkdown-input'],
+          { [styles['ai-milkdown-input-readonly']]: readonly },
+          classNameWrapper,
+        )}
+        onContextMenu={onContextMenu}
+      >
         <Milkdown />
       </div>
     )
