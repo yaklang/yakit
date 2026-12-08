@@ -10,12 +10,16 @@
 // 细、半透明滚动条：默认更淡，悬停/拖动时略实一点
 %thin-transparent-scrollbar {
   scrollbar-width: thin;
+  scrollbar-color: var(--Colors-Use-Neutral-Text-3-Secondary) transparent;
+  // color-mix 需要 Chromium 111+；Electron 22（108）不支持时保留上一条声明
   scrollbar-color: color-mix(in srgb, var(--Colors-Use-Neutral-Text-3-Secondary) 28%, transparent) transparent;
 
   &::-webkit-scrollbar {
     width: 4px;
   }
   &::-webkit-scrollbar-thumb {
+    background-color: var(--Colors-Use-Neutral-Text-3-Secondary);
+    // color-mix 不支持时保留上一条不透明底色
     background-color: color-mix(in srgb, var(--Colors-Use-Neutral-Text-3-Secondary) 22%, transparent);
     border-radius: 999px;
     border: 1px solid transparent;

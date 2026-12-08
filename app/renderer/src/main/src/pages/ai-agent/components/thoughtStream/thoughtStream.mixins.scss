@@ -94,6 +94,12 @@
 
   &::before {
     top: 0;
+    // color-mix 需要 Chromium 111+；Electron 22（108）回退为纯底色淡出
+    background: linear-gradient(
+      180deg,
+      var(--group-stream-mask-bg, var(--Colors-Use-Basic-Background)) 0%,
+      transparent 100%
+    );
     background: linear-gradient(
       180deg,
       var(--group-stream-mask-bg, var(--Colors-Use-Basic-Background)) 0%,
@@ -104,6 +110,12 @@
 
   &::after {
     bottom: 0;
+    // color-mix 需要 Chromium 111+；Electron 22（108）回退为纯底色淡出
+    background: linear-gradient(
+      0deg,
+      var(--group-stream-mask-bg, var(--Colors-Use-Basic-Background)) 0%,
+      transparent 100%
+    );
     background: linear-gradient(
       0deg,
       var(--group-stream-mask-bg, var(--Colors-Use-Basic-Background)) 0%,
