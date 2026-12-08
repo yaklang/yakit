@@ -819,6 +819,26 @@ describe('AIAgent 配置广播', () => {
     }
   })
 
+  it.each([
+    { scenario: '省略运行 ID 时保留旧值', fields: {}, expected: ['old-run'] },
+    { scenario: '明确返回空数组时清空旧值', fields: { RelatedRuntimeIDs: [] }, expected: [] },
+  ])('恢复已有运行 ID 的会话：$scenario', async ({ fields, expected }) => {
+    const session = { SessionID: 'history', RelatedRuntimeIDs: ['old-run'] } as AISession
+    const StartParams = { AICallTokenLimit: 600 }
+    querySessionMock.mockResolvedValueOnce(
+      sessionResponse([{ SessionID: session.SessionID, StartParams, ...fields } as AISession]),
+    )
+    render(<AIAgent pageId="test" initialSession={session} />)
+
+    // 同时检查响应带回的参数，避免在恢复完成前把初始旧值当作结果。
+    await waitFor(() =>
+      expect(JSON.parse(screen.getByTestId('active-chat').textContent!)).toMatchObject({
+        StartParams,
+        RelatedRuntimeIDs: expected,
+      }),
+    )
+  })
+
   it('本页新建会话绑定 SessionID 后跳过查询，保留当前配置和首问标题', async () => {
     querySessionMock.mockResolvedValue(
       sessionResponse([
