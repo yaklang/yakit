@@ -6,7 +6,7 @@
   "scripts": {
     "cli": "node ./cli/cli.mjs",
     "check-deps": "node scripts/check-deps.js",
-    "postinstall": "echo skip node node_modules/electron/install.js && electron-builder install-app-deps",
+    "postinstall": "echo skip electron-builder install-app-deps",
     "release-render": "cd app/renderer/src/main && yarn release-render",
     "release-irify": "node scripts/release-irify.js",
     "release-memfit": "node scripts/release-memfit.js",
@@ -57,8 +57,8 @@
     "typecheck:electron": "tsc -p tsconfig.electron.json && tsc -p tsconfig.preload.json",
     "build:electron": "node scripts/build-electron.mjs --mode production",
     "build:electron:dev": "node scripts/build-electron.mjs --mode development",
-    "pack-forge-linux-irify": "PLATFORM=irify electron-forge make --platform=linux",
-    "pack-forge-linux-memfit": "PLATFORM=memfit electron-forge make --platform=linux",
+    "pack-forge-linux-irify": "PLATFORM=irify electron-forge make --platform=linux --arch=sw_64",
+    "pack-forge-linux-memfit": "PLATFORM=memfit electron-forge make --platform=linux --arch=sw_64",
     "test:electron-build": "vitest run e2e/fixtures/__test__/electron-build.test.mjs e2e/fixtures/__test__/cli-build.test.mjs --maxWorkers=1",
     "ci:electron": "yarn typecheck:electron && yarn test:electron-build",
     "renderer:baseline": "node scripts/renderer-baseline-report.mjs"
