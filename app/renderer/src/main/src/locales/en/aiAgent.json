@@ -525,6 +525,7 @@
     "namePlaceholder": "e.g. Project code audit",
     "nameRequired": "Please enter a name",
     "nameDuplicated": "Name already exists",
+    "nameMaxLength": "Name can be at most 100 characters",
     "directory": "Folder",
     "directoryRequired": "Please select a folder",
     "selectFolder": "Select folder",

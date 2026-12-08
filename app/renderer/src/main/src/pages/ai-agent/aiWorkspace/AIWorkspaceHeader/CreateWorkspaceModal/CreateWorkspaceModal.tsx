@@ -11,6 +11,8 @@ import { mergeOnePath } from '@/pages/ai-agent/components/aiFileSystemList/utils
 import { onFileNotify } from '@/pages/ai-agent/components/aiFileSystemList/utils'
 import styles from './CreateWorkspaceModal.module.scss'
 
+export const WORKSPACE_NAME_MAX_LENGTH = 100
+
 export interface CreateWorkspaceValue {
   name: string
   directories: string[]
@@ -137,6 +139,7 @@ const CreateWorkspaceModal: FC<CreateWorkspaceModalProps> = ({ open, workspace, 
           name="name"
           rules={[
             { required: true, whitespace: true, message: t('AIWorkspace.nameRequired') },
+            { max: WORKSPACE_NAME_MAX_LENGTH, message: t('AIWorkspace.nameMaxLength') },
             {
               validator: (_, value: string) => {
                 const name = value?.trim() ?? ''
@@ -148,7 +151,12 @@ const CreateWorkspaceModal: FC<CreateWorkspaceModalProps> = ({ open, workspace, 
             },
           ]}
         >
-          <YakitInput placeholder={t('AIWorkspace.namePlaceholder')} allowClear />
+          <YakitInput
+            placeholder={t('AIWorkspace.namePlaceholder')}
+            allowClear
+            showCount
+            maxLength={WORKSPACE_NAME_MAX_LENGTH}
+          />
         </Form.Item>
         {!editing && (
           <Form.Item

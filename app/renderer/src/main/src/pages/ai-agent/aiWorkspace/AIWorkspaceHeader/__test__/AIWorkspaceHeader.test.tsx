@@ -279,6 +279,31 @@ describe('AIWorkspaceHeader', () => {
     expect(mocks.updateAIWorkSpace).not.toHaveBeenCalled()
   })
 
+  it('新建和编辑名称最长 100 个字符', async () => {
+    const overLimit = 'a'.repeat(101)
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'AIWorkspace.addWorkspace' }))
+    const createInput = await screen.findByPlaceholderText('AIWorkspace.namePlaceholder')
+    expect(createInput).toHaveAttribute('maxlength', '100')
+    fireEvent.change(createInput, { target: { value: overLimit } })
+    await selectFolders(['C:/limit'])
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
+    expect(await screen.findByText('AIWorkspace.nameMaxLength')).toBeInTheDocument()
+    expect(mocks.createAIWorkSpace).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    const option = await screen.findByRole('option', { name: /红队演练/ })
+    fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.editWorkspace' }))
+    const editInput = await screen.findByPlaceholderText('AIWorkspace.namePlaceholder')
+    expect(editInput).toHaveAttribute('maxlength', '100')
+    fireEvent.change(editInput, { target: { value: overLimit } })
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
+    expect(await screen.findByText('AIWorkspace.nameMaxLength')).toBeInTheDocument()
+    expect(mocks.updateAIWorkSpace).not.toHaveBeenCalled()
+  })
+
   it('删除工作空间前先确认，确认后按 Id 调用删除接口', async () => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))

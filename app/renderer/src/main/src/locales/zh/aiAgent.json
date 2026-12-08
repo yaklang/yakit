@@ -525,6 +525,7 @@
     "namePlaceholder": "例如:某项目代码审计",
     "nameRequired": "请输入名称",
     "nameDuplicated": "名称已存在",
+    "nameMaxLength": "名称最多 100 个字符",
     "directory": "文件夹",
     "directoryRequired": "请选择文件夹",
     "selectFolder": "选择文件夹",

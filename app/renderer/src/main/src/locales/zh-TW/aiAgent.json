@@ -525,6 +525,7 @@
     "namePlaceholder": "例如:某專案程式碼審計",
     "nameRequired": "請輸入名稱",
     "nameDuplicated": "名稱已存在",
+    "nameMaxLength": "名稱最多 100 個字元",
     "directory": "資料夾",
     "directoryRequired": "請選擇資料夾",
     "selectFolder": "選擇資料夾",
