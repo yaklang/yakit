@@ -8,6 +8,7 @@ import {
   AIInputEventSyncTypeEnum,
   AISourceEnum,
   AITaskStatus,
+  isAIAgentWorkspaceSource,
   isReadonlySyncQuery,
   omitLegacyAIContextLimits,
   toServerAIStartParams,
@@ -1407,14 +1408,21 @@ export class ChatMultiSessionController {
     // 清理本次启动参数，避免修改调用方保留的重试入参。
     const { Params: startConfig, ...startEvent } = cloneDeep(params)
     const workSpaceId = Number(getCurrentWorkspace()?.id)
+    const startSessionParams = omitLegacyAIContextLimits(startConfig ?? {})
+    const bindWorkspace =
+      kind === 'new' &&
+      isAIAgentWorkspaceSource(startSessionParams.Source) &&
+      Number.isInteger(workSpaceId) &&
+      workSpaceId > 0
+    if (kind === 'new' && !bindWorkspace) delete startSessionParams.WorkSpaceId
     const startParams = {
       ...startEvent,
       IsStart: true,
       Params: {
-        ...omitLegacyAIContextLimits(startConfig ?? {}),
+        ...startSessionParams,
         TimelineSessionID: sessionId,
-        // 只在新建时绑定当前工作空间；重连沿用会话已有绑定。
-        ...(kind === 'new' && Number.isInteger(workSpaceId) && workSpaceId > 0 ? { WorkSpaceId: workSpaceId } : {}),
+        // 只在 AI Agent 本地新建时绑定当前工作空间；重连沿用会话已有绑定。
+        ...(bindWorkspace ? { WorkSpaceId: workSpaceId } : {}),
       },
     }
     if (kind === 'new') {

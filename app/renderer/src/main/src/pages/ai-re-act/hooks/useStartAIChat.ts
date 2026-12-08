@@ -8,7 +8,7 @@ import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
 import { formatAIAgentSetting, getAIReActRequestParams } from '@/pages/ai-agent/utils'
 import { syncAIAgentPageInfo } from '@/pages/ai-agent/utils/syncAIAgentPageInfo'
 import { getCurrentWorkspace } from '@/pages/ai-agent/aiWorkspace/currentWorkspace'
-import { AISourceEnum, type AIInputEvent, type AIStartParams } from './grpcApi'
+import { AISourceEnum, isAIAgentWorkspaceSource, type AIInputEvent, type AIStartParams } from './grpcApi'
 import type { AIHandleStartResProps, AIReActChatProps } from '../aiReActChat/AIReActChatType'
 import { randomString } from '@/utils/randomUtil'
 import emiter from '@/utils/eventBus/eventBus'
@@ -52,7 +52,9 @@ export function useStartAIChat({
     request.PreferSessionCachedConfig = !isNew
     if (isNew) request.Attach = false
     const workSpaceId = Number(getCurrentWorkspace()?.id)
-    if (isNew && Number.isInteger(workSpaceId) && workSpaceId > 0) request.WorkSpaceId = workSpaceId
+    if (isNew && isAIAgentWorkspaceSource(source) && Number.isInteger(workSpaceId) && workSpaceId > 0) {
+      request.WorkSpaceId = workSpaceId
+    }
     if (!isNew && activeChat?.SessionID === sessionID) rememberSessionWorkSpaces([activeChat])
     const { attachedResourceInfo } = getAIReActRequestParams(value)
     // 这里只构造启动事件；Controller 在完成新会话绑定后负责发送首问。

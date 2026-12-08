@@ -47,6 +47,10 @@ export enum AISourceEnum {
 
 export type AISource = `${AISourceEnum}`
 
+/** 仅 AI Agent 本地会话绑定工作空间；Fuzzer / History 等来源不写入 WorkSpaceId */
+export const isAIAgentWorkspaceSource = (source?: string) =>
+  source === AISourceEnum.aiAgent || source === AISourceEnum.other
+
 export interface AIStartParams {
   ClientUI?: string
   CoordinatorId?: string

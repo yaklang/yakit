@@ -251,7 +251,8 @@ const HistoryChatList: FC<{
   const historyRows = useMemo<HistoryRow[]>(() => {
     const groups = groupBy === 'workspace' ? workspaceHistory : groupedHistory
     return groups.flatMap((group, index) => {
-      const collapsed = groupBy === 'workspace' && (collapsedWorkspaces[group.key] ?? workspaceHistory.length > 1)
+      const collapsed =
+        groupBy === 'workspace' && (collapsedWorkspaces[group.key] ?? (!search && workspaceHistory.length > 1))
       const header: HistoryRow = {
         type: 'group',
         key: `group:${group.key}`,
@@ -268,10 +269,10 @@ const HistoryChatList: FC<{
         ...group.list.map((session) => ({ type: 'session' as const, key: `session:${session.SessionID}`, session })),
       ]
     })
-  }, [groupBy, groupedHistory, workspaceHistory, collapsedWorkspaces])
+  }, [groupBy, groupedHistory, workspaceHistory, collapsedWorkspaces, search])
 
   const toggleWorkspace = useMemoizedFn((groupKey: string) => {
-    const defaultCollapsed = workspaceHistory.length > 1
+    const defaultCollapsed = !search && workspaceHistory.length > 1
     setCollapsedWorkspaces((prev) => ({
       ...prev,
       [groupKey]: !(prev[groupKey] ?? defaultCollapsed),

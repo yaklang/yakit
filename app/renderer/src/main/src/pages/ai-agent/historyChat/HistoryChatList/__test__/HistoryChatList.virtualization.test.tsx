@@ -616,4 +616,48 @@ describe('HistoryChatList viewport rendering', () => {
     )
     expect(await screen.findByText('空间甲会话')).toBeInTheDocument()
   })
+
+  it('搜索时展开多工作空间命中分组，不因默认折叠隐藏会话', async () => {
+    const grouped = [
+      {
+        SessionID: 'ws-a',
+        Title: '空间甲命中',
+        Source: 'ai',
+        UpdatedAt: 1,
+        WorkSpaceId: 1,
+        StartParams: { WorkSpaceId: 999 },
+      },
+      {
+        SessionID: 'ws-b',
+        Title: '空间乙命中',
+        Source: 'ai',
+        UpdatedAt: 1,
+        WorkSpaceId: 2,
+        StartParams: { WorkSpaceId: 999 },
+      },
+      {
+        SessionID: 'ws-c',
+        Title: '其它会话',
+        Source: 'ai',
+        UpdatedAt: 1,
+        WorkSpaceId: 3,
+        StartParams: { WorkSpaceId: 999 },
+      },
+    ] as AISession[]
+    render(
+      <VirtuosoMockContext.Provider value={{ viewportHeight: 480, itemHeight: 32 }}>
+        <HistoryChatList
+          search="命中"
+          sessionList={grouped}
+          aiSource={['ai']}
+          embedded
+          groupBy="workspace"
+          workspaceNames={{ '1': '空间甲', '2': '空间乙', '3': '空间丙' }}
+        />
+      </VirtuosoMockContext.Provider>,
+    )
+    expect(await screen.findByText('空间甲命中')).toBeInTheDocument()
+    expect(screen.getByText('空间乙命中')).toBeInTheDocument()
+    expect(screen.queryByText('其它会话')).not.toBeInTheDocument()
+  })
 })

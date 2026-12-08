@@ -1,22 +1,26 @@
 import type { ComponentProps } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ClearHistoryChatsButton from '../ClearHistoryChatsButton'
 import type { AISession } from '../../type/aiChat'
+import emiter from '@/utils/eventBus/eventBus'
+import { ReActChatEventEnum } from '../../defaultConstant'
 
 const mocks = vi.hoisted(() => ({
   remove: vi.fn().mockResolvedValue(undefined),
   closeDeletedSessionTabs: vi.fn().mockResolvedValue(undefined),
   deleteSession: vi.fn().mockResolvedValue(undefined),
   setSessions: vi.fn(),
+  setActiveChat: vi.fn(),
   sessions: [] as AISession[],
   route: [] as string[],
+  activeChat: undefined as AISession | undefined,
 }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({ useI18nNamespaces: () => ({ t: (key: string) => key }) }))
-vi.mock('../../useContext/useStore', () => ({ default: () => ({ activeChat: undefined }) }))
+vi.mock('../../useContext/useStore', () => ({ default: () => ({ activeChat: mocks.activeChat, pageId: 'page' }) }))
 vi.mock('../../useContext/useDispatcher', () => ({
-  default: () => ({ getSetting: () => ({ Source: 'ai' }), setActiveChat: vi.fn() }),
+  default: () => ({ getSetting: () => ({ Source: 'ai' }), setActiveChat: mocks.setActiveChat }),
 }))
 vi.mock('@/pages/ai-re-act/hooks/useGetChatDataStoreKey', () => ({
   default: () => 'aiChatDataStore',
@@ -70,7 +74,29 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.sessions = []
   mocks.route = []
+  mocks.activeChat = undefined
+  vi.spyOn(emiter, 'emit')
 })
+
+afterEach(() => {
+  vi.mocked(emiter.emit).mockRestore()
+})
+
+const expectActiveChatReset = () => {
+  expect(emiter.emit).toHaveBeenCalledWith(
+    'onReActChatEvent',
+    JSON.stringify({ type: ReActChatEventEnum.NEW_CHAT, pageId: 'page' }),
+  )
+  expect(mocks.setActiveChat).toHaveBeenCalledWith(undefined)
+}
+
+const expectActiveChatKept = () => {
+  expect(emiter.emit).not.toHaveBeenCalledWith(
+    'onReActChatEvent',
+    JSON.stringify({ type: ReActChatEventEnum.NEW_CHAT, pageId: 'page' }),
+  )
+  expect(mocks.setActiveChat).not.toHaveBeenCalled()
+}
 
 describe('本空间清空', () => {
   it('Filter 带 WorkSpaceId，本空间没有会话时不传空图片列表', async () => {
@@ -130,5 +156,64 @@ describe('本空间清空', () => {
     expect(mocks.closeDeletedSessionTabs).toHaveBeenCalledWith({
       Filter: { SessionID: ['legacy'], Source: ['ai'] },
     })
+  })
+})
+
+describe('来源过滤清空', () => {
+  it('飞书过滤清空不重置正在查看的本地会话', async () => {
+    mocks.activeChat = session('local-active', 8)
+    mocks.sessions = [
+      {
+        ...session('feishu-1'),
+        Source: 'im',
+        IMSourceMeta: { Platform: 'feishu', ChatType: 'private' },
+      } as AISession,
+    ]
+    renderButton({
+      aiSource: ['ai', 'im', ''],
+      historySourceFilter: 'feishu',
+      workSpaceId: undefined,
+    })
+    await confirmClearAll()
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalled())
+    expect(mocks.remove).toHaveBeenCalledWith(
+      expect.objectContaining({
+        grpcDeleteAISessionParams: { Filter: { Source: ['im'], Platform: ['feishu'] } },
+      }),
+    )
+    expectActiveChatKept()
+  })
+
+  it('本地清空全部 DeleteAll 时重置正在查看的 IM 会话', async () => {
+    mocks.activeChat = {
+      ...session('im-active'),
+      Source: 'im',
+      IMSourceMeta: { Platform: 'feishu', ChatType: 'private' },
+    } as AISession
+    renderButton({
+      aiSource: ['ai', 'im', ''],
+      historySourceFilter: 'local',
+      workSpaceId: undefined,
+    })
+    await confirmClearAll()
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalled())
+    expect(mocks.remove.mock.calls[0][0].grpcDeleteAISessionParams).toEqual({ DeleteAll: true })
+    expectActiveChatReset()
+  })
+
+  it('未开启来源过滤时按 Source 命中当前会话并重置', async () => {
+    mocks.activeChat = session('local-active')
+    mocks.sessions = [mocks.activeChat]
+    renderButton({
+      aiSource: ['ai'],
+      enableHistorySourceFilter: false,
+      workSpaceId: undefined,
+    })
+    await confirmClearAll()
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalled())
+    expect(mocks.remove.mock.calls[0][0].grpcDeleteAISessionParams).toEqual({
+      Filter: { Source: ['ai'], Platform: [] },
+    })
+    expectActiveChatReset()
   })
 })

@@ -31,6 +31,7 @@ import {
   type DeleteSessionsAISourceType,
 } from './utils'
 import {
+  filterHistorySessionsBySource,
   getHistorySourceDeleteSessionSource,
   getHistorySourceQueryPlatform,
   getHistorySourceQuerySources,
@@ -208,7 +209,13 @@ export const useClearHistoryChats = ({
         await grpcDeleteAISession(unboundFilter, true)
         await closeDeletedSessionTabs(unboundFilter)
       }
-      const activeInScope = !!activeChat && (!scopedWorkSpaceId || sessionInScopedWorkspace(activeChat))
+      const activeInScope =
+        !!activeChat &&
+        (!!filter.DeleteAll ||
+          ((!scopedWorkSpaceId || sessionInScopedWorkspace(activeChat)) &&
+            (enableHistorySourceFilter
+              ? filterHistorySessionsBySource([activeChat], historySourceFilter).length > 0
+              : historyQuerySources.some((item) => (activeChat.Source ?? '') === item))))
       if (activeInScope) {
         emiter.emit('onReActChatEvent', JSON.stringify({ type: ReActChatEventEnum.NEW_CHAT, pageId }))
         setActiveChat?.(undefined)

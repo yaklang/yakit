@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   syncAIAgentPageInfo: vi.fn(),
   emit: vi.fn(),
   setting: { Source: 'ai', TimelineSessionID: 'stale-setting' },
+  workspace: { id: '11' } as { id: string } | undefined,
 }))
 vi.mock('@/pages/ai-agent/useContext/useStore', () => ({ default: () => ({ activeChat: mocks.activeChat }) }))
 vi.mock('@/pages/ai-agent/useContext/useDispatcher', () => ({
@@ -27,6 +28,9 @@ vi.mock('@/pages/ai-agent/utils', () => ({
 vi.mock('@/utils/eventBus/eventBus', () => ({ default: { emit: mocks.emit } }))
 vi.mock('@/pages/ai-agent/utils/syncAIAgentPageInfo', () => ({
   syncAIAgentPageInfo: mocks.syncAIAgentPageInfo,
+}))
+vi.mock('@/pages/ai-agent/aiWorkspace/currentWorkspace', () => ({
+  getCurrentWorkspace: () => mocks.workspace,
 }))
 
 beforeEach(() => {
@@ -98,6 +102,7 @@ describe('submission identity', () => {
       const input = mocks.onStart.mock.calls[0][0]
       expect(input.params.AttachedResourceInfo).toEqual([resource])
       expect(input.params.Params.Source).toBe('webFuzzer')
+      expect(input.params.Params).not.toHaveProperty('WorkSpaceId')
       expect(input.params.Params.PreferSessionCachedConfig).toBe(kind === 'resume')
       expect(setMention).toHaveBeenCalledWith({
         mentionId: 'prepared-focus',
@@ -154,6 +159,7 @@ describe('submission identity', () => {
     expect(input.kind).toBe('new')
     expect(input.sessionId).toBe('image-draft')
     expect(input.params.Params.TimelineSessionID).toBe('image-draft')
+    expect(input.params.Params.WorkSpaceId).toBe(11)
     expect(input.params.Params.PreferSessionCachedConfig).toBe(false)
   })
 

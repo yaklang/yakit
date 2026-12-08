@@ -812,6 +812,24 @@ describe('frontend allocated session identity', () => {
     expect(resumed.Params).not.toHaveProperty('WorkSpaceId')
   })
 
+  it('webFuzzer 新建不写入当前工作空间 ID', async () => {
+    workspaceMocks.getCurrentWorkspace.mockReturnValue({ id: '11' })
+    controller.handleStartSession({
+      kind: 'new',
+      sessionId: 'fuzzer-session',
+      route: YakitRoute.HTTPFuzzer,
+      pageId: 'page',
+      params: {
+        IsStart: true,
+        Params: { Source: AISourceEnum.webFuzzer, UserQuery: 'fuzz', WorkSpaceId: 11 },
+      },
+    })
+    await tick()
+    const started = ipcRendererMock.invoke.mock.calls.find(([method]) => method === 'start-ai-re-act')![2]
+    expect(started.Params.Source).toBe(AISourceEnum.webFuzzer)
+    expect(started.Params).not.toHaveProperty('WorkSpaceId')
+  })
+
   it.each(['end', 'cancel'] as const)('persists queued IPC messages before %s completes', async (action) => {
     const token = await start()
     await emit(token, 'pong', 'client-session')
