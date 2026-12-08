@@ -10,6 +10,7 @@ import type { QuestionPreviewProps } from './type'
 import styles from './QuestionPreview.module.scss'
 
 const answerNodes = new Set(['directly_answer', 're-act-loop-answer-payload', 'result'])
+const summaryLimit = 512
 
 // 优先使用界面展示的问题文本，缺失时使用原始提问。
 export const getQuestionText = (content?: AIChatQSData) => {
@@ -72,7 +73,15 @@ const QuestionPreview: FC<QuestionPreviewProps> = ({ token, fallbackTitle }) => 
       text = getAnswerText(content).trimStart()
       if (text) break
     }
-    const showExcerpt = (answer: string) => setSummary(answer.length > 512 ? answer.slice(0, 512) + '…' : answer)
+    const showExcerpt = (answer: string) => {
+      if (answer.length <= summaryLimit) {
+        setSummary(answer)
+        return
+      }
+      // 最后一个码元若是代理对的开头，将整个字符留在摘要之外。
+      const end = answer.codePointAt(summaryLimit - 1)! > 0xffff ? summaryLimit - 1 : summaryLimit
+      setSummary(answer.slice(0, end) + '…')
+    }
     showExcerpt(text)
     const missingTokens = questionText ? missing : [token, ...missing]
     if (!sessionId || !missingTokens.length) return

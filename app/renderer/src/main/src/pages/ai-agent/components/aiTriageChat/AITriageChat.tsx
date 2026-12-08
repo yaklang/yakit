@@ -54,7 +54,7 @@ export const AITriageChatContent: React.FC<AITriageChatContentProps> = memo((pro
   })
 
   return (
-    <div className={styles['triage-chat-content-wrapper']}>
+    <div className={styles['triage-chat-content-wrapper']} data-question-item={isAnswer ? undefined : true}>
       {edit ? (
         <AITriageChatContentEdit
           content={content}

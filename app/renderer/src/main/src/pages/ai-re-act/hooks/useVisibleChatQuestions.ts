@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useMemoizedFn } from 'ahooks'
 
-const questionSelector = '[data-question-bubble]'
+const questionSelector = '[data-question-item]'
 
 // 将返回的 ref 回调绑定到聊天滚动容器，可见问题变化时通知左侧导航更新高亮。
 const useVisibleChatQuestions = (onChange?: (tokens: ReadonlySet<string>) => void, enabled = true) => {
@@ -74,7 +74,7 @@ const useVisibleChatQuestions = (onChange?: (tokens: ReadonlySet<string>) => voi
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['data-chat-token', 'data-question-bubble'],
+      attributeFilter: ['data-chat-token', 'data-question-item'],
     })
 
     return () => {

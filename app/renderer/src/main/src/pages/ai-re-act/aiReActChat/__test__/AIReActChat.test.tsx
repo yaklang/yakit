@@ -321,15 +321,18 @@ describe('AIReActChat', () => {
       expect(view.container.querySelector('.chat-layout-wrapper')?.previousElementSibling).toBeNull()
     }
     expectNoNavigation()
+    expect(reportVisibleQuestions).toEqual(expect.any(Function))
 
     chat.width = 879
     view.rerender(<AIReActChat {...baseProps} title="窄窗口" />)
     act(() => addQuestion('third', '问题三'))
     expectNoNavigation()
+    expect(reportVisibleQuestions).toBeUndefined()
 
     chat.width = 880
     view.rerender(<AIReActChat {...baseProps} title="宽窗口" />)
     expect(within(screen.getByRole('navigation')).getAllByRole('button')).toHaveLength(3)
+    expect(reportVisibleQuestions).toEqual(expect.any(Function))
 
     act(() => chatStore.setState({ chatElements: chatStore.getState().chatElements.slice(0, 2) }))
     expectNoNavigation()
@@ -339,6 +342,7 @@ describe('AIReActChat', () => {
     chat.width = 879
     view.rerender(<AIReActChat {...baseProps} title="再次缩窄" />)
     expectNoNavigation()
+    expect(reportVisibleQuestions).toBeUndefined()
   })
 
   it('随聊天视口变化更新所有可见问题的导航标记', () => {
@@ -511,6 +515,20 @@ describe('AIReActChat', () => {
     const answerText = await within(preview).findByText(answer)
     expect(questionText.compareDocumentPosition(answerText) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(preview).queryByText(otherAnswer)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['刚好达到上限', 'a'.repeat(510) + '😀', 'a'.repeat(510) + '😀'],
+    ['完整 emoji 后超出上限', 'a'.repeat(510) + '😀b', 'a'.repeat(510) + '😀…'],
+    ['emoji 跨越上限', 'a'.repeat(511) + '😀', 'a'.repeat(511) + '…'],
+  ])('回答摘要在%s时按完整字符截断', async (_, answer, expected) => {
+    addQuestion('question', '摘要边界')
+    addAnswer('answer', answer)
+    renderNavigation()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '摘要边界' }))
+    const preview = await screen.findByRole('tooltip')
+    expect(await within(preview).findByText(expected)).toBeInTheDocument()
   })
 
   it('从任务分组中取最新回答，跳过随后出现的思考和工具输出', async () => {

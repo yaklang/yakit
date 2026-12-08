@@ -759,6 +759,7 @@ describe('AIAgent 配置广播', () => {
     const restored = {
       ...session,
       Title: '查询标题',
+      RelatedRuntimeIDs: ['run-1', 'run-2'],
       StartParams: {
         ...StartParams,
         CoordinatorId: 'coordinator',
@@ -783,6 +784,9 @@ describe('AIAgent 配置广播', () => {
     try {
       render(<AIAgent pageId="history-tab" initialSession={session} />)
       await waitFor(() => expect(screen.getByTestId('goal')).toHaveTextContent('7'))
+      expect(JSON.parse(screen.getByTestId('active-chat').textContent!).RelatedRuntimeIDs).toEqual(
+        restored.RelatedRuntimeIDs,
+      )
       expect(screen.getByTestId('active-title')).toHaveTextContent('旧标题')
       expect(querySessionMock.mock.calls[0][0]).toEqual(
         expect.objectContaining({
@@ -965,12 +969,18 @@ describe('AIAgent 配置广播', () => {
       await act(async () =>
         pending.resolve(
           sessionResponse([
-            { ...session, Title: '查询标题', StartParams: { EnablePlan: false, ReviewPolicy: 'manual' } } as AISession,
+            {
+              ...session,
+              Title: '查询标题',
+              RelatedRuntimeIDs: ['history-run'],
+              StartParams: { EnablePlan: false, ReviewPolicy: 'manual' },
+            } as AISession,
           ]),
         ),
       )
 
       expect(JSON.parse(screen.getByTestId('setting').textContent!)).toEqual(currentSetting)
+      expect(JSON.parse(screen.getByTestId('active-chat').textContent!).RelatedRuntimeIDs).toEqual(['history-run'])
       expect(globalSessionEngine.updateSessionConfig).toHaveBeenCalledOnce()
       expect(setRemoteValueMock).toHaveBeenCalledTimes(persistedCount)
       expect(ipc.pages.get(YakitRoute.AI_Agent).pageList[0].pageName).toBe('查询标题')

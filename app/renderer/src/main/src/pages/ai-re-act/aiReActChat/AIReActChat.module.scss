@@ -134,6 +134,22 @@
   width: 0;
   overflow: hidden;
 }
+
+.chat-review-container {
+  // 沿用聊天区完整高度，横向排除导航占位。
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.ai-re-act-chat:has(> [data-session-question-navigation]) .chat-review-container {
+  left: 24px;
+}
+
 .chat-container {
   flex: 1;
   width: 100%;

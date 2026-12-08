@@ -51,7 +51,7 @@ const SessionQuestionNavigation: FC<SessionQuestionNavigationProps> = ({ scrollT
   if (!showNavigation) return null
 
   return (
-    <div className={styles['session-question-navigation']}>
+    <div className={styles['session-question-navigation']} data-session-question-navigation>
       <nav
         ref={listRef}
         className={styles['question-list']}

@@ -36,10 +36,10 @@ beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', QuestionIntersectionObserver)
   scroller = document.createElement('div')
   scroller.innerHTML = `
-    <div data-chat-token="first"><div data-question-bubble>第一个问题</div></div>
+    <div data-chat-token="first"><div data-question-item>第一个问题</div></div>
     <div data-chat-token="answer"><div>回答内容</div></div>
-    <div data-chat-token="second"><div data-question-bubble>第二个问题</div></div>
-    <div data-chat-token="overscan"><div data-question-bubble>预渲染的问题</div></div>
+    <div data-chat-token="second"><div data-question-item>第二个问题</div></div>
+    <div data-chat-token="overscan"><div data-question-item>预渲染的问题</div></div>
   `
   document.body.append(scroller)
 })
@@ -57,7 +57,7 @@ describe('聊天问题实际可见范围', () => {
     const hook = renderHook(() => useVisibleChatQuestions(onChange))
     act(() => hook.result.current(scroller))
     const observer = observers[0]
-    const [first, second, overscan] = scroller.querySelectorAll('[data-question-bubble]')
+    const [first, second, overscan] = scroller.querySelectorAll('[data-question-item]')
     expect(observer.options?.root).toBe(scroller)
     expect(observer.observe).toHaveBeenCalledTimes(3)
     expect(onChange).toHaveBeenLastCalledWith(new Set())
@@ -83,12 +83,12 @@ describe('聊天问题实际可见范围', () => {
     const hook = renderHook(() => useVisibleChatQuestions(onChange))
     act(() => hook.result.current(scroller))
     const observer = observers[0]
-    const first = scroller.querySelector('[data-question-bubble]')!
+    const first = scroller.querySelector('[data-question-item]')!
     intersect(observer, [[first, 1]])
 
     const newItem = document.createElement('div')
     newItem.dataset.chatToken = 'new-question'
-    newItem.innerHTML = '<div data-question-bubble>新问题</div>'
+    newItem.innerHTML = '<div data-question-item>新问题</div>'
     await act(async () => scroller.append(newItem))
     const newQuestion = newItem.firstElementChild!
     expect(observer.observe).toHaveBeenCalledWith(newQuestion)
@@ -128,7 +128,7 @@ describe('聊天问题实际可见范围', () => {
     const hook = renderHook(() => useVisibleChatQuestions(onChange))
     act(() => hook.result.current(scroller))
     const observer = observers[0]
-    const first = scroller.querySelector('[data-question-bubble]')!
+    const first = scroller.querySelector('[data-question-item]')!
     intersect(observer, [[first, 1]])
 
     act(() => hook.result.current(null))
@@ -154,10 +154,27 @@ describe('聊天问题实际可见范围', () => {
     act(() => hook.result.current(scroller))
     expect(observers).toHaveLength(0)
     hook.rerender({ enabled: true })
-    const first = scroller.querySelector('[data-question-bubble]')!
+    const first = scroller.querySelector('[data-question-item]')!
     intersect(observers[0], [[first, 1]])
     expect(onChange).toHaveBeenLastCalledWith(new Set(['first']))
     hook.rerender({ enabled: false })
+    expect(onChange).toHaveBeenLastCalledWith(new Set())
+  })
+
+  it('撤下导航回调时断开两个观察器，恢复回调后重新观察', () => {
+    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect')
+    const onChange = vi.fn()
+    const hook = renderHook(({ wide }) => useVisibleChatQuestions(wide ? onChange : undefined), {
+      initialProps: { wide: true },
+    })
+    act(() => hook.result.current(scroller))
+    const first = scroller.querySelector('[data-question-item]')!
+    intersect(observers[0], [[first, 1]])
+    hook.rerender({ wide: false })
+    expect(observers[0].disconnect).toHaveBeenCalledOnce()
+    expect(disconnect).toHaveBeenCalledOnce()
+    hook.rerender({ wide: true })
+    expect(observers[1].observe).toHaveBeenCalledWith(first)
     expect(onChange).toHaveBeenLastCalledWith(new Set())
   })
 })

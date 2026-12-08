@@ -10,6 +10,11 @@ import type useAutoScrollFn from '../../hooks/useVirtuosoAutoScroll'
 import emiter from '@/utils/eventBus/eventBus'
 import { AIReActChatContents } from '../AIReActChatContents'
 import type { AIReActChatContentsRef } from '../AIReActChatContentsType'
+import SessionQuestionNavigation from '@/pages/ai-agent/aiChatContent/session-question-navigation/SessionQuestionNavigation'
+
+vi.mock('../../hooks/aiChatItemHighlight.module.scss', () => ({
+  default: { 'item-wrapper-highlighted': 'item-wrapper-highlighted' },
+}))
 
 const SessionContext = createContext('session-1')
 const AgentContext = createContext<{
@@ -68,7 +73,7 @@ vi.mock('../../hooks/useVirtuosoAutoScroll', async (importOriginal) => {
 // 消息内容用固定尺寸文本代替，Virtuoso、加载组件及滚动 hooks 均使用真实实现。
 vi.mock('@/pages/ai-agent/components/aiChatListItem/AIChatListItem', () => ({
   AIChatListItem: ({ item }: { item: ReActChatRenderElement }) => (
-    <div data-question-bubble={store.getState().items[item.token]?.type === AIChatQSDataTypeEnum.QUESTION || undefined}>
+    <div data-question-item={store.getState().items[item.token]?.type === AIChatQSDataTypeEnum.QUESTION || undefined}>
       消息 {item.token}
     </div>
   ),
@@ -171,6 +176,61 @@ const finishPositioning = async () => {
 }
 
 describe('AIReActChatContents 首屏加载', () => {
+  it('历史消息前插后点击导航，按当前索引滚动并高亮所选问题', async () => {
+    const ref = createRef<AIReActChatContentsRef>()
+    const elements = createItems(20)
+    const items = Object.fromEntries(
+      ['3', '8', '15'].map((token) => {
+        rawData.contents.set(token, { type: AIChatQSDataTypeEnum.QUESTION, data: `问题 ${token}` })
+        return [token, { token, kind: 'item' as const, type: AIChatQSDataTypeEnum.QUESTION, nodeId: '', renderNum: 0 }]
+      }),
+    )
+    store.setState({ chatElements: elements, items })
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body)
+    const observed: { target: Element; callback: IntersectionObserverCallback }[] = []
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private callback: IntersectionObserverCallback) {}
+        observe(target: Element) {
+          observed.push({ target, callback: this.callback })
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    render(
+      <>
+        <SessionQuestionNavigation
+          visibleQuestions={new Set()}
+          scrollToItemIndex={(index, behavior) => ref.current?.scrollToItemIndex(index, behavior)}
+        />
+        {chatElement('session-1', ref)}
+      </>,
+    )
+    await finishPositioning()
+    scrollTo.mockClear()
+    act(() => store.setState({ chatElements: [...createItems(5, -5), ...elements] }))
+    fireEvent.click(screen.getByRole('button', { name: '问题 8' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    const targetIndex = store.renderStore.getState().chatElements.findIndex((item) => item.token === '8')
+    expect(targetIndex).toBe(13)
+    expect(getScroller().scrollTop).toBe(targetIndex * ITEM_HEIGHT - (VIEWPORT_HEIGHT - ITEM_HEIGHT) / 2)
+    const target = getScroller().querySelector('[data-chat-token="8"]')!
+    const watcher = observed.find((entry) => entry.target === target)!
+    expect(watcher).toBeDefined()
+    act(() =>
+      watcher.callback(
+        [{ target, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      ),
+    )
+    expect(target).toHaveClass('item-wrapper-highlighted')
+    expect(getScroller().querySelectorAll('.item-wrapper-highlighted')).toHaveLength(1)
+  })
+
   it('首屏定位完成后以真实 scroller 观察问题气泡，并回调消息 token', async () => {
     let notifyIntersection!: IntersectionObserverCallback
     let observedRoot: Element | Document | null | undefined

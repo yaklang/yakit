@@ -240,6 +240,7 @@ export const AIReActChat: React.FC<AIReActChatProps> = React.memo(
 
     const aiReActChatContentsRef = useRef<AIReActChatContentsRef>(null)
     const [visibleQuestions, setVisibleQuestions] = useState<ReadonlySet<string>>(() => new Set())
+    const hasQuestionNavigationWidth = wrapperWidth >= 880
     const scrollToItemIndex = useMemoizedFn<AIReActChatContentsRef['scrollToItemIndex']>((index, behavior) => {
       aiReActChatContentsRef.current?.scrollToItemIndex(index, behavior)
     })
@@ -259,7 +260,7 @@ export const AIReActChat: React.FC<AIReActChatProps> = React.memo(
               [styles['ai-re-act-chat-hidden']]: !showFreeChat,
             })}
           >
-            {wrapperWidth >= 880 && (
+            {hasQuestionNavigationWidth && (
               <SessionQuestionNavigation
                 key={pendingChat?.streamToken || activeChat?.viewKey || activeChat?.SessionID}
                 visibleQuestions={visibleQuestions}
@@ -278,7 +279,10 @@ export const AIReActChat: React.FC<AIReActChatProps> = React.memo(
                   />
                 )}
                 <AIToDoListWrapper />
-                <AIReActChatContents ref={aiReActChatContentsRef} onVisibleQuestionsChange={setVisibleQuestions} />
+                <AIReActChatContents
+                  ref={aiReActChatContentsRef}
+                  onVisibleQuestionsChange={hasQuestionNavigationWidth ? setVisibleQuestions : undefined}
+                />
                 {pendingChat?.status === 'failed' && (
                   <div className={styles['connection-error']} role="status">
                     {pendingChat.error || t('ChatSessionNotify.connectionStopped')}
@@ -292,7 +296,9 @@ export const AIReActChat: React.FC<AIReActChatProps> = React.memo(
                     </YakitButton>
                   </div>
                 )}
-                <AIReActTaskChatReview />
+                <div className={styles['chat-review-container']}>
+                  <AIReActTaskChatReview />
+                </div>
               </div>
               <div className={classNames(styles['chat-footer'])}>
                 <div className={styles['footer-body']}>

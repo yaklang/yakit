@@ -125,8 +125,33 @@ describe('AIRightPanel layout contract', () => {
     expect(todoListBlock).toContain('margin-top: 8px')
     expect(todoListBlock).not.toContain('margin:')
 
-    // review 弹层绝对定位于全宽根容器上，同样需要轨道对齐消息区中心
+    // review 弹层在排除导航宽度的定位容器中，沿用消息区内容轨道。
     const reviewBoxBlock = agentChatSource.match(/\.review-box\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
     expect(reviewBoxBlock).toContain('@include mixin.ai-right-panel-content-track')
+  })
+
+  it('审核浮层按实际导航占位调整水平范围，并沿用聊天区完整高度与底部间距', () => {
+    const chatCss = compile(chatStylePath).css
+    const reviewCss = compile(agentChatStylePath).css
+    const chatSource = readFileSync(path.resolve(pageDir, '../aiReActChat/AIReActChat.tsx'), 'utf8')
+    const navigationSource = readFileSync(
+      path.resolve(pageDir, '../../ai-agent/aiChatContent/session-question-navigation/SessionQuestionNavigation.tsx'),
+      'utf8',
+    )
+
+    expect(chatSource).toMatch(
+      /<div className=\{styles\['chat-review-container'\]\}>\s*<AIReActTaskChatReview \/>\s*<\/div>/,
+    )
+    // 两个显示条件都满足后才有标记，导航隐藏时宿主使用 inset: 0。
+    expect(navigationSource).toContain('if (!showNavigation) return null')
+    expect(navigationSource).toContain('data-session-question-navigation')
+    expect(chatCss).toMatch(/\.chat-review-container\s*\{[^}]*position: absolute;[^}]*inset: 0;/)
+    expect(chatCss).toMatch(
+      /\.ai-re-act-chat:has\(> \[data-session-question-navigation\]\) \.chat-review-container\s*\{\s*left: 24px;/,
+    )
+    expect(chatCss).toMatch(/\.chat-review-container\s*\{[^}]*pointer-events: none;/)
+    expect(chatCss).toMatch(/\.chat-review-container > \*\s*\{\s*pointer-events: auto;/)
+    expect(reviewCss).toMatch(/\.review-box\s*\{[^}]*bottom: 0;[^}]*max-height: calc\(100% - 120px\);/)
+    expect(reviewCss).toMatch(/\.review-box\s*\{[^}]*margin-bottom: 24px;/)
   })
 })
