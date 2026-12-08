@@ -8,6 +8,7 @@ import { useSize } from 'ahooks'
 import { useTheme } from '@/hook/useTheme'
 import cloneDeep from 'lodash/cloneDeep'
 import { getCssVar } from '@/utils/tool'
+import { useReportChartState } from './useReportChartState'
 
 interface VerticalOptionBarProps {
   content: any
@@ -42,6 +43,7 @@ interface EchartsCardProps {
 }
 
 export const VerticalOptionBar: React.FC<VerticalOptionBarProps> = (props) => {
+  const bindPreviewState = useReportChartState()
   const { theme } = useTheme()
   const { content } = props
   const ref = useRef<HTMLDivElement>(null)
@@ -150,7 +152,9 @@ export const VerticalOptionBar: React.FC<VerticalOptionBarProps> = (props) => {
     const option = buildOptions(content) // 每次重新生成完整 option
     myChart.setOption(option)
 
+    const releasePreviewState = bindPreviewState(myChart)
     return () => {
+      releasePreviewState()
       myChart.dispose()
     }
   }, [size?.width, theme, content]) // theme 变化时会重新渲染
@@ -164,6 +168,7 @@ export const VerticalOptionBar: React.FC<VerticalOptionBarProps> = (props) => {
 
 // 堆叠柱状图
 export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
+  const bindPreviewState = useReportChartState()
   const { theme } = useTheme()
   const { content } = props
   const ref = useRef(null)
@@ -316,7 +321,9 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
     const myChart = echarts.init(chartRef.current)
     myChart.setOption(option)
 
+    const releasePreviewState = bindPreviewState(myChart)
     return () => {
+      releasePreviewState()
       myChart.dispose()
     }
   }, [size?.width, theme, content])
@@ -333,6 +340,7 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
 
 // 空心圆环
 export const HollowPie: React.FC<HollowPieProps> = (props) => {
+  const bindPreviewState = useReportChartState()
   const { data, title } = props
   const { theme } = useTheme()
   const ref = useRef(null)
@@ -458,7 +466,9 @@ export const HollowPie: React.FC<HollowPieProps> = (props) => {
     if (!chartRef.current) return
     const myChart = echarts.init(chartRef.current)
     myChart.setOption(buildOptions())
+    const releasePreviewState = bindPreviewState(myChart)
     return () => {
+      releasePreviewState()
       myChart.dispose()
     }
   }, [size?.width, theme, data, title])
@@ -476,6 +486,7 @@ export const HollowPie: React.FC<HollowPieProps> = (props) => {
 }
 // 多层饼环
 export const MultiPie: React.FC<MultiPieProps> = (props) => {
+  const bindPreviewState = useReportChartState()
   const { name_verbose, name, data } = props.content
   const { theme } = useTheme()
   const ref = useRef(null)
@@ -636,7 +647,9 @@ export const MultiPie: React.FC<MultiPieProps> = (props) => {
     optionRef.current.xAxis.axisLabel.color = axisColor
     const myChart = echarts.init(chartRef.current)
     myChart.setOption(optionRef.current)
+    const releasePreviewState = bindPreviewState(myChart)
     return () => {
+      releasePreviewState()
       myChart.dispose()
     }
   }, [size?.width, theme, data, name, name_verbose])
@@ -649,6 +662,7 @@ export const MultiPie: React.FC<MultiPieProps> = (props) => {
 
 // 南丁格尔玫瑰图
 export const NightingleRose: React.FC<NightingleRoseProps> = (props) => {
+  const bindPreviewState = useReportChartState()
   const { name_verbose, name, data } = props.content
   const { theme } = useTheme()
   const ref = useRef(null)
@@ -797,7 +811,9 @@ export const NightingleRose: React.FC<NightingleRoseProps> = (props) => {
     })
     myChart.setOption(baseOption)
 
+    const releasePreviewState = bindPreviewState(myChart)
     return () => {
+      releasePreviewState()
       myChart.dispose()
     }
   }, [size?.width, theme, data, name, name_verbose])
@@ -838,15 +854,16 @@ interface EchartsOptionProps {
 
 // echarts任意图表(后端传入option控制)
 export const EchartsOption: React.FC<EchartsOptionProps> = (props) => {
+  const bindPreviewState = useReportChartState()
   const { option, name } = props.content
   const ref = useRef(null)
   const size = useSize(ref)
   const chartRef = useRef(null)
-  const optionRef = useRef<EChartsOption>(option)
   useEffect(() => {
     const myChart = echarts.init(chartRef.current)
     try {
-      const setOption = cloneDeep(optionRef.current) as any
+      // 数据版本变化时从当前源配置重建，避免虚拟项复用时继续展示旧报告。
+      const setOption = cloneDeep(option) as any
       if (name === 'nightingale-rose') {
         setOption.series[0].label.formatter = (params) => {
           return params.name + '\n' + (params.data.realPercent || 0.0).toFixed(2) + '%'
@@ -871,14 +888,15 @@ export const EchartsOption: React.FC<EchartsOptionProps> = (props) => {
           return result
         }
       }
-      optionRef.current = setOption
-      myChart.setOption(optionRef.current)
+      myChart.setOption(setOption)
     } catch (error) {}
 
+    const releasePreviewState = bindPreviewState(myChart)
     return () => {
+      releasePreviewState()
       myChart.dispose()
     }
-  }, [size?.width])
+  }, [size?.width, option, name, bindPreviewState])
 
   // 下载word报告时用于适配
   const echartType = useMemo(() => {

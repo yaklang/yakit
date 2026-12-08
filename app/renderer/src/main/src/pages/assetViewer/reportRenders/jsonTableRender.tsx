@@ -1,53 +1,164 @@
 import type React from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ReportItemRenderProp } from './render'
-import { Table } from 'antd'
+import { Pagination, Table, Tooltip } from 'antd'
 import { MinusSquareOutlined, PlusSquareOutlined } from '@ant-design/icons'
 import classNames from 'classnames'
 import { TableVirtualResize } from '@/components/TableVirtualResize/TableVirtualResize'
 import styles from './jsonTableRender.module.scss'
+import { useReportPreviewState } from './previewState'
 
 const PREVIEW_TABLE_MAX_HEIGHT = 400
 // 为表头预留 40px，滚动仅限制浏览区域，不截断数据或影响完整报告导出。
 const PREVIEW_TABLE_SCROLL = { y: PREVIEW_TABLE_MAX_HEIGHT - 40 }
+const VIRTUAL_TABLE_THRESHOLD = 50
+const MERGED_TABLE_PAGE_ROWS = 100
+const VIRTUAL_TABLE_ROW_HEIGHT = 28
+
+const useVirtualTablePosition = (key: string) => {
+  const [scrollTop, setScrollTop] = useReportPreviewState(`${key}-scroll-top`, 0)
+  const latestScrollTop = useRef(scrollTop)
+  const handleScrollCapture = useCallback((event: React.UIEvent<HTMLDivElement>) => {
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.classList.contains(styles['virtual-table-scroll-container'])
+    ) {
+      latestScrollTop.current = event.target.scrollTop
+    }
+  }, [])
+  useLayoutEffect(
+    () => () => {
+      setScrollTop(latestScrollTop.current)
+    },
+    [setScrollTop],
+  )
+  return { onScrollCapture: handleScrollCapture, scrollToIndex: Math.floor(scrollTop / VIRTUAL_TABLE_ROW_HEIGHT) }
+}
+
+const useNativeTablePosition = (key: string) => {
+  const [scrollTop, setScrollTop] = useReportPreviewState(`${key}-scroll-top`, 0)
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const wrapper = wrapperRef.current
+    const body = wrapper?.querySelector<HTMLElement>('.ant-table-body')
+    if (!wrapper || !body) return
+    // 按实际溢出判断，兼容长文本换行、折叠和窗口缩放；短表同时移除表头滚动条占位。
+    const updateOverflow = () => {
+      wrapper.dataset.reportScrollable = String(body.scrollHeight > body.clientHeight)
+    }
+    updateOverflow()
+    const observer = new ResizeObserver(updateOverflow)
+    observer.observe(body)
+    const table = body.querySelector('table')
+    if (table) observer.observe(table)
+    return () => {
+      observer.disconnect()
+      delete wrapper.dataset.reportScrollable
+    }
+  })
+  useLayoutEffect(() => {
+    const body = wrapperRef.current?.querySelector<HTMLElement>('.ant-table-body')
+    if (!body) return
+    body.scrollTop = scrollTop
+    return () => setScrollTop(body.scrollTop)
+  }, [scrollTop, setScrollTop])
+  return wrapperRef
+}
+
+const VirtualCell: React.FC<{ value: unknown; color?: string }> = ({ value, color }) => {
+  const content = value === null || value === undefined ? '' : String(value)
+  return (
+    <Tooltip title={content || undefined}>
+      <div className={styles['virtual-cell-content']} style={color ? { color } : undefined}>
+        {content}
+      </div>
+    </Tooltip>
+  )
+}
+
+const normalizeReportRows = (data: any) => {
+  const header: string[] = []
+  const rows: any[] = []
+  if (!Array.isArray(data)) return { header, rows }
+  data.forEach((item, index) => {
+    const fields: any[] = Object.entries(item)
+    fields.sort((a: any, b: any) => a[1].sort - b[1].sort)
+    const row: any = { key: index }
+    fields.forEach((field, fieldIndex) => {
+      if (index === 0) header.push(field[0])
+      row[`name-${fieldIndex}`] = field[1]
+    })
+    rows.push(row)
+  })
+  return { header, rows }
+}
+
+const reportVirtualColumns = (header: string[], onCollapse?: () => void) =>
+  header.map((title, index) => ({
+    title,
+    dataKey: `name-${index}`,
+    render: (text: any) => <VirtualCell value={text?.value} color={text?.color} />,
+    beforeIconExtra:
+      index === 0 && onCollapse ? (
+        <MinusSquareOutlined aria-label="收起表格" className={styles['virtual-fold-trigger']} onClick={onCollapse} />
+      ) : undefined,
+  }))
+
+const ReportVirtualTable: React.FC<{
+  header: string[]
+  data: any[]
+  stateKey: string
+  onCollapse?: () => void
+}> = ({ header, data, stateKey, onCollapse }) => {
+  const position = useVirtualTablePosition(stateKey)
+  return (
+    <div className={styles['virtual-report-table']} onScrollCapture={position.onScrollCapture}>
+      <TableVirtualResize
+        isRefresh={false}
+        loading={false}
+        titleHeight={0}
+        isShowTitle={false}
+        renderKey="key"
+        data={data}
+        pagination={{ total: data.length, limit: data.length, page: 1, onChange: () => {} }}
+        columns={reportVirtualColumns(header, onCollapse)}
+        containerClassName={styles['virtual-table-scroll-container']}
+        scrollToIndex={position.scrollToIndex}
+        useUpAndDown={false}
+      />
+    </div>
+  )
+}
 
 export interface JSONTableRenderProp extends ReportItemRenderProp {}
 
 export const JSONTableRender: React.FC<JSONTableRenderProp> = (props) => {
-  const [header, setHeader] = useState<string[]>([])
-  const [data, setData] = useState<object[]>([])
-
-  useEffect(() => {
+  const position = useVirtualTablePosition('json-table')
+  const { header, data } = useMemo(() => {
     try {
-      const _data = JSON.parse(props.item.content) as { header: string[]; data: string[][] }
-      const { header, data } = _data
-      setHeader(header)
-      setData(
-        data
-          .map((i, _index) => {
-            const obj = { _index }
-            for (let pIndex = 0; pIndex < header.length; pIndex++) {
-              if (i === null || i === undefined) {
-                return { _index: -1 }
-              }
-              if (pIndex >= i.length) {
-                obj[header[pIndex]] = ''
-              } else {
-                obj[header[pIndex]] = i[pIndex]
-              }
-            }
-            return obj
-          })
-          .filter((i) => i._index >= 0) as object[],
-      )
-    } catch (e) {
-      console.info(e)
+      const parsed = JSON.parse(props.item.content) as { header?: unknown; data?: unknown }
+      if (!Array.isArray(parsed.header) || !Array.isArray(parsed.data)) return { header: [], data: [] }
+      const header = parsed.header.map(String)
+      const data = parsed.data.flatMap((row, _index) => {
+        if (!Array.isArray(row)) return []
+        const item: Record<string, unknown> = { _index }
+        header.forEach((name, index) => {
+          item[name] = index < row.length ? row[index] : ''
+        })
+        return [item]
+      })
+      return { header, data }
+    } catch {
+      return { header: [], data: [] }
     }
-  }, [props.item])
+  }, [props.item.content])
 
   return (
     // 虚拟表格需要明确的父容器高度；28px 行高加表头、底部状态区及边框，小表按内容收缩。
-    <div style={{ height: Math.min(PREVIEW_TABLE_MAX_HEIGHT, Math.max(120, data.length * 28 + 64)), minWidth: 0 }}>
+    <div
+      onScrollCapture={position.onScrollCapture}
+      style={{ height: Math.min(PREVIEW_TABLE_MAX_HEIGHT, Math.max(120, data.length * 28 + 64)), minWidth: 0 }}
+    >
       <TableVirtualResize
         isRefresh={false}
         loading={false}
@@ -62,8 +173,10 @@ export const JSONTableRender: React.FC<JSONTableRenderProp> = (props) => {
           onChange: () => {},
         }}
         columns={header.map((i) => {
-          return { title: i, dataKey: i, ellipsis: true }
+          return { title: i, dataKey: i, ellipsis: true, render: (text: unknown) => <VirtualCell value={text} /> }
         })}
+        containerClassName={styles['virtual-table-scroll-container']}
+        scrollToIndex={position.scrollToIndex}
         useUpAndDown={false}
       />
     </div>
@@ -73,33 +186,9 @@ export const JSONTableRender: React.FC<JSONTableRenderProp> = (props) => {
 export const FoldTable: React.FC<RiskTableProp> = (props) => {
   const { data: datas } = props
   const { data } = datas
-
-  const [header, setHeader] = useState<string[]>([])
-  const [dataSource, setDataSource] = useState<any[]>([])
-  const [extendItem, setExtendItem] = useState<boolean>(true)
-  useEffect(() => {
-    // 每次从当前数据重建，避免 StrictMode 重复初始化或切换报告后累积旧行。
-    const tableData: any[] = []
-    const header: string[] = []
-    if (Array.isArray(data)) {
-      data.map((item, index) => {
-        const newArr: any = Object.entries(item)
-        newArr.sort(function (a: any, b: any) {
-          return a[1].sort - b[1].sort
-        })
-        const itemData: any = { key: index }
-        newArr.map((itemIn: any[], indexIn: number) => {
-          if (index === 0) {
-            header.push(itemIn[0])
-          }
-          itemData[`name-${indexIn}`] = itemIn[1]
-        })
-        tableData.push(itemData)
-      })
-    }
-    setHeader(header)
-    setDataSource(extendItem ? tableData : [])
-  }, [data, extendItem])
+  const { header, rows: dataSource } = useMemo(() => normalizeReportRows(data), [data])
+  const [extendItem, setExtendItem] = useReportPreviewState('fold-table-expanded', true)
+  const tableWrapperRef = useNativeTablePosition('fold-table')
 
   const columns = useMemo(() => {
     const initColumns: { title: any; dataIndex: string; key: string }[] = (header as string[]).map((item, index) => {
@@ -125,13 +214,13 @@ export const FoldTable: React.FC<RiskTableProp> = (props) => {
     return initColumns
   }, [header, extendItem])
 
-  const headerRow = {
-    onClick: () => {
-      setExtendItem(!extendItem)
-    },
+  const headerRow = { onClick: () => setExtendItem((expanded) => !expanded) }
+  if (extendItem && dataSource.length > VIRTUAL_TABLE_THRESHOLD) {
+    return <ReportVirtualTable header={header} data={dataSource} stateKey="fold-table" onCollapse={headerRow.onClick} />
   }
   return (
     <div
+      ref={tableWrapperRef}
       className={classNames({
         [styles['fold-table']]: !extendItem,
       })}
@@ -142,7 +231,7 @@ export const FoldTable: React.FC<RiskTableProp> = (props) => {
         tableLayout="fixed"
         bordered={true}
         columns={columns}
-        dataSource={dataSource}
+        dataSource={extendItem ? dataSource : []}
         pagination={false}
         onHeaderRow={() => headerRow}
       ></Table>
@@ -156,44 +245,35 @@ export interface ReportTableProp {
 
 export const ReportMergeTable: React.FC<ReportTableProp> = (props) => {
   const { data: content } = props
-
-  const header: string[] = []
-  const data: any[] = []
-  if (Array.isArray(content.data)) {
-    content.data.map((item, index) => {
-      const newArr = Object.entries(item)
-      newArr.sort(function (a: any, b: any) {
-        return a[1].sort - b[1].sort
+  const { header, pages } = useMemo(() => {
+    const header: string[] = []
+    const groups = new Map<unknown, any[][]>()
+    if (Array.isArray(content.data)) {
+      content.data.forEach((item, index) => {
+        const fields = Object.entries(item).sort((a: any, b: any) => a[1].sort - b[1].sort)
+        const row = fields.map((field: any) => field[1]?.value ?? '')
+        if (index === 0) fields.forEach((field) => header.push(field[0]))
+        const group = groups.get(row[0]) || []
+        group.push(row)
+        groups.set(row[0], group)
       })
-      const itemData: any[] = []
-      newArr.map((itemIn: any) => {
-        if (index === 0) {
-          header.push(itemIn[0])
-        }
-        itemData.push(itemIn[1]?.value ?? '')
-      })
-      data.push(itemData)
-    })
-  }
-
-  let newData: string[][] = []
-  const result = data.reduce((acc, item) => {
-    const key = item[0]
-    if (!acc[key]) {
-      acc[key] = []
     }
-    acc[key].push(item)
-    return acc
-  }, Object.create(null))
-  const sortedArr = Object.values(result)
-  // 合并范围按分组一次计算，单元格通过 onCell 读取，避免每次渲染重复扫描全部行。
-  const rowSpans: number[] = []
-  sortedArr.map((item) => {
-    if (Array.isArray(item)) {
-      newData = [...newData, ...item]
-      rowSpans.push(item.length, ...Array(Math.max(0, item.length - 1)).fill(0))
+    // 分页只在分组边界切开，确保任何一页中的 rowSpan 都完整有效。
+    const pages: any[][][] = [[]]
+    for (const group of groups.values()) {
+      const page = pages[pages.length - 1]
+      const pageRows = page.reduce((total, rows) => total + rows.length, 0)
+      if (page.length && pageRows + group.length > MERGED_TABLE_PAGE_ROWS) pages.push([])
+      pages[pages.length - 1].push(group)
     }
-  })
+    return { header, pages }
+  }, [content.data])
+  const [storedPage, setStoredPage] = useReportPreviewState('merged-table-page', 1)
+  const page = Math.min(Math.max(storedPage, 1), Math.max(pages.length, 1))
+  const tableWrapperRef = useNativeTablePosition(`merged-table-page-${page}`)
+  const groups = pages[page - 1] || []
+  const newData = groups.flat()
+  const rowSpans = groups.flatMap((group) => [group.length, ...Array(Math.max(0, group.length - 1)).fill(0)])
 
   const columns: { title: string; dataIndex: string; key: string }[] = (header as string[]).map((item, index) => {
     if (index === 0) {
@@ -221,7 +301,7 @@ export const ReportMergeTable: React.FC<ReportTableProp> = (props) => {
   })
 
   return (
-    <div>
+    <div ref={tableWrapperRef} className={styles['merged-table-wrapper']}>
       <Table
         className={classNames(styles['risk-table'])}
         scroll={PREVIEW_TABLE_SCROLL}
@@ -231,6 +311,17 @@ export const ReportMergeTable: React.FC<ReportTableProp> = (props) => {
         dataSource={dataSource}
         pagination={false}
       ></Table>
+      {pages.length > 1 && (
+        <Pagination
+          className={styles['merged-table-pagination']}
+          size="small"
+          current={page}
+          pageSize={1}
+          total={pages.length}
+          showSizeChanger={false}
+          onChange={(nextPage) => setStoredPage(nextPage)}
+        />
+      )}
     </div>
   )
 }
@@ -248,30 +339,8 @@ export const RiskTable: React.FC<RiskTableProp> = (props) => {
   const { data: datas } = props
   const { data } = datas
 
-  const [header, setHeader] = useState<string[]>([])
-  const [dataSource, setDataSource] = useState<any[]>([])
-  useEffect(() => {
-    const header: string[] = []
-    const tableData: any[] = []
-    data.map((item, index) => {
-      const newArr: any = Object.entries(item)
-      newArr.sort(function (a: any, b: any) {
-        return a[1].sort - b[1].sort
-      })
-      // 报告行按原始顺序展示，以行序号区分内容相同的记录。
-      const itemData: any = { key: index }
-      newArr.map((itemIn: any[], indexIn: number) => {
-        if (index === 0) {
-          header.push(itemIn[0])
-        }
-        itemData[`name-${indexIn}`] = itemIn[1]
-      })
-      tableData.push(itemData)
-    })
-    // console.log("tableData", tableData);
-    setHeader(header)
-    setDataSource(tableData)
-  }, [data])
+  const { header, rows: dataSource } = useMemo(() => normalizeReportRows(data), [data])
+  const tableWrapperRef = useNativeTablePosition('risk-table')
 
   const columns = useMemo(() => {
     const initColumns: { title: string; dataIndex: string; key: string }[] = (header as string[]).map((item, index) => {
@@ -287,8 +356,11 @@ export const RiskTable: React.FC<RiskTableProp> = (props) => {
     return initColumns
   }, [header])
 
+  if (dataSource.length > VIRTUAL_TABLE_THRESHOLD) {
+    return <ReportVirtualTable header={header} data={dataSource} stateKey="risk-table" />
+  }
   return (
-    <div>
+    <div ref={tableWrapperRef}>
       <Table
         className={classNames(styles['risk-table'])}
         scroll={PREVIEW_TABLE_SCROLL}

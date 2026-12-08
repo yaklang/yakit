@@ -4,7 +4,7 @@ import { YakitResizeBox } from '@/components/yakitUI/YakitResizeBox/YakitResizeB
 import { YakitCard } from '@/components/yakitUI/YakitCard/YakitCard'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { RefreshIcon, SelectIcon } from '@yakit-libs/yakit-ui-icons/oldicon'
-import { Pagination, Space, Tooltip } from 'antd'
+import { Space, Tooltip } from 'antd'
 import { ClipboardListOutlined, TrashOutlined, QuestionMarkCircleOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { RollingLoadList } from '@/components/RollingLoadList/RollingLoadList'
 import { genDefaultPagination, type QueryGeneralRequest, type QueryGeneralResponse } from '../invoker/schema'
@@ -45,6 +45,7 @@ import {
   VerticalOptionBar,
 } from './reportRenders/EchartsInit'
 import { FoldHoleCard, FoldRuleCard } from './reportRenders/ReportExtendCard'
+import { ReportVirtualPreview } from './reportRenders/ReportVirtualPreview'
 import { AutoCard } from '@/components/AutoCard'
 import styles from './ReportViewerPage.module.scss'
 import { getEnvTypeByProjects } from '../softwareSettings/projectUtils'
@@ -355,27 +356,6 @@ const ReportList: React.FC<ReportListProp> = (props) => {
   )
 }
 
-// 根据阈值切割报告 用于分页显示 性能优化项
-const truncateArrayBySize = (arr: ReportItem[], maxSizeKB: number, maxItemsPerChunk = 250): ReportItem[][] => {
-  const maxSizeBytes = maxSizeKB * 1024
-  let currentChunkSize = 0
-  const result: ReportItem[][] = [[]]
-  for (const item of arr) {
-    const itemSize = new Blob([JSON.stringify(item)]).size
-    const currentChunk = result[result.length - 1]
-
-    // 如果加入该 item 会超过最大字节限制 或者 超过最大数量限制，创建新的 chunk
-    if (currentChunkSize + itemSize > maxSizeBytes || currentChunk.length >= maxItemsPerChunk) {
-      result.push([])
-      currentChunkSize = 0
-    }
-    result[result.length - 1].push(item)
-    currentChunkSize += itemSize
-  }
-
-  return result
-}
-
 interface ReportViewerProp {
   reportId?: number
 }
@@ -392,9 +372,23 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
     PublishedAt: 0,
     Title: '-',
   })
-  const [allReportItems, setAllReportItems] = useState<ReportItem[][]>([])
-  const [current, setCurrent] = useState<number>(1)
-  const [reportItems, setReportItems] = useState<ReportItem[]>([])
+  const preview = useMemo(() => {
+    try {
+      const items = report.JsonRaw && report.JsonRaw !== '-' ? JSON.parse(report.JsonRaw) : []
+      if (!Array.isArray(items)) throw new Error('Invalid report items')
+      // 与报告同步生成预览，避免新报告先挂载旧图表；导出仍使用完整 JsonRaw。
+      return {
+        items: items.map((item) =>
+          item && typeof item.type === 'string' && typeof item.content === 'string'
+            ? item
+            : { type: 'unknown', content: JSON.stringify(item) ?? '' },
+        ) as ReportItem[],
+        failed: false,
+      }
+    } catch {
+      return { items: [] as ReportItem[], failed: true }
+    }
+  }, [report.Id, report.JsonRaw])
   const wordJobRef = useRef<string | null>(null)
   const [wordProgress, setWordProgress] = useState<{ stage: string; completed?: number; total?: number } | null>(null)
   const [downloadLoading, setDownloadLoading] = useState<boolean>(false)
@@ -445,22 +439,10 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
   }, [reportId])
 
   useEffect(() => {
-    try {
-      const items = report.JsonRaw && report.JsonRaw !== '-' && (JSON.parse(report.JsonRaw) as ReportItem[])
-      if (!!items && items.length > 0) {
-        const newReportItems = truncateArrayBySize(items, 90) // 每页90KB
-        setAllReportItems(newReportItems)
-        setReportItems(newReportItems[0])
-        setCurrent(1)
-      } else {
-        setAllReportItems([])
-        setReportItems([])
-        setCurrent(1)
-      }
-    } catch (e) {
+    if (preview.failed) {
       yakitNotify('error', `Parse Report[${props.reportId}]'s items failed`)
     }
-  }, [report])
+  }, [preview, props.reportId])
 
   const downloadPdf = useMemoizedFn(async () => {
     if (!report.JsonRaw || report.JsonRaw === '-') {
@@ -560,11 +542,6 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
       setWordProgress(null)
     }
   })
-
-  const onChangePagination = (page: number) => {
-    setReportItems(allReportItems[page - 1] || [])
-    setCurrent(page)
-  }
 
   const getDownloadMenu = useMemo(() => {
     if (GetReleaseEdition() === PRODUCT_RELEASE_EDITION.Yakit) {
@@ -710,29 +687,9 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
               </div>
             }
           >
-            <div className={styles['card-body']} style={{ overflow: 'auto' }}>
-              <Space direction={'vertical'} style={{ width: '100%' }}>
-                {reportItems.map((i, index) => (
-                  <ReportItemRender item={i} key={index} />
-                ))}
-              </Space>
+            <div className={styles['card-body']} style={{ overflow: 'hidden', minHeight: 0 }}>
+              <ReportVirtualPreview key={report.Id} items={preview.items} renderItem={renderPreviewItem} />
             </div>
-            {allReportItems.length > 1 && (
-              <div className={styles['pagination']}>
-                <Pagination
-                  size="small"
-                  total={allReportItems.length}
-                  current={current}
-                  pageSize={1}
-                  showTotal={(total) => (
-                    <div style={{ color: 'var(--Colors-Use-Neutral-Text-1-Title)' }}>
-                      {t('ReportViewerPage.pages', { total })}
-                    </div>
-                  )}
-                  onChange={onChangePagination}
-                />
-              </div>
-            )}
           </YakitCard>
         </YakitSpin>
       )}
@@ -743,6 +700,9 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
 interface ReportItemRenderProp {
   item: ReportItem
 }
+
+// 稳定的渲染入口避免导出进度更新时重新创建整组预览组件。
+const renderPreviewItem = (item: ReportItem) => <ReportItemRender item={item} />
 
 const tryParseJSON = (raw: string) => {
   try {

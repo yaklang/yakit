@@ -104,4 +104,15 @@
   .rule-risk-content {
     margin-left: 24px;
   }
+  .rule-risk-virtual-list {
+    // 长详情使用独立滚动窗口，外层报告虚拟项无需挂载全部漏洞卡片。
+    height: clamp(320px, 65vh, 720px);
+    border: 1px solid var(--Colors-Use-Neutral-Border);
+    border-radius: 4px;
+    background-color: var(--Colors-Use-Basic-Background);
+  }
+  .rule-risk-item {
+    // Virtuoso 的高度测量不包含外边距，使用内边距分隔可变高卡片。
+    padding: 8px 12px;
+  }
 }

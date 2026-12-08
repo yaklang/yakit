@@ -1,6 +1,7 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { EchartsCard, MultiPie } from '../EchartsInit'
+import type * as Ahooks from 'ahooks'
+import { EchartsCard, EchartsOption, MultiPie } from '../EchartsInit'
 
 const mocks = vi.hoisted(() => ({
   theme: 'light',
@@ -13,11 +14,14 @@ const mocks = vi.hoisted(() => ({
   chart: {
     setOption: vi.fn(),
     dispose: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
+    getOption: vi.fn(() => ({ legend: [] })),
   },
 }))
 
 vi.mock('ahooks', async () => {
-  const actual = await vi.importActual<typeof import('ahooks')>('ahooks')
+  const actual = await vi.importActual<typeof Ahooks>('ahooks')
   return { ...actual, useSize: () => ({ width: 600, height: 400 }) }
 })
 vi.mock('echarts', () => ({
@@ -40,6 +44,21 @@ describe('报告图表主题和列表标识', () => {
   })
 
   afterEach(cleanup)
+
+  it('同一预览位置的数据变化后使用新图表配置并释放旧实例', () => {
+    const oldOption = { title: { text: '旧报告' }, tooltip: {}, series: [{ type: 'bar' as const, data: [1] }] }
+    const newOption = { title: { text: '新报告' }, tooltip: {}, series: [{ type: 'bar' as const, data: [9] }] }
+    const view = render(<EchartsOption content={{ type: 'e-chart', name: 'bar-graph', option: oldOption }} />)
+    expect(mocks.chart.setOption.mock.calls.at(-1)?.[0].series[0].data).toEqual([1])
+    view.rerender(<EchartsOption content={{ type: 'e-chart', name: 'bar-graph', option: newOption }} />)
+    expect(mocks.chart.setOption.mock.calls.at(-1)?.[0]).toMatchObject({
+      title: { text: '新报告' },
+      series: [{ data: [9] }],
+    })
+    expect(mocks.chart.dispose).toHaveBeenCalledTimes(1)
+    expect(oldOption.tooltip).toEqual({})
+    expect(newOption.tooltip).toEqual({})
+  })
 
   it('多层统计图跟随主题更新标题、标签和提示框颜色', () => {
     const content = {
