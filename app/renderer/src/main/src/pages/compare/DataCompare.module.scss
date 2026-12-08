@@ -27,6 +27,11 @@
           color: var(--Colors-Use-Main-Hover);
         }
       }
+      &:active {
+        svg {
+          color: var(--Colors-Use-Main-Pressed);
+        }
+      }
     }
   }
 
@@ -58,4 +63,79 @@
     justify-content: flex-end;
     gap: 8px;
   }
+}
+
+.code-comparison {
+  width: 100%;
+  height: 100%;
+
+  // 通过覆盖 Monaco 内置 --vscode-diffEditor-* 变量，最少代码对齐数据对比设计稿
+  :global {
+    .monaco-diff-editor,
+    .monaco-editor {
+      --vscode-diffEditor-removedLineBackground: color-mix(in srgb, var(--Colors-Use-Red-Primary) 20%, transparent);
+      --vscode-diffEditor-removedTextBackground: color-mix(in srgb, var(--Colors-Use-Red-Primary) 60%, transparent);
+      --vscode-diffEditor-insertedLineBackground: color-mix(in srgb, var(--Colors-Use-Green-Primary) 20%, transparent);
+      --vscode-diffEditor-insertedTextBackground: color-mix(in srgb, var(--Colors-Use-Green-Primary) 60%, transparent);
+      --vscode-diffEditorGutter-removedLineBackground: transparent;
+      --vscode-diffEditorGutter-insertedLineBackground: transparent;
+      --vscode-diffEditor-border: var(--Colors-Use-Neutral-Border);
+      --compare-hatch: var(--yakit-colors-Neutral-40);
+    }
+
+    .monaco-diff-editor {
+      &.side-by-side .editor.modified {
+        box-shadow: none;
+      }
+
+      .compare-text-delete {
+        color: var(--yakit-colors-Red-100) !important;
+      }
+
+      .compare-text-insert {
+        color: var(--yakit-colors-Green-100) !important;
+      }
+
+      .diagonal-fill {
+        background-size: auto !important;
+        background-image: repeating-linear-gradient(
+          -45deg,
+          transparent 0,
+          transparent 3px,
+          var(--compare-hatch) 3px,
+          var(--compare-hatch) 4px
+        );
+        border-radius: 0 2px 2px 0;
+      }
+
+      // hover / active 态
+      .view-lines .view-line:hover {
+        background-color: color-mix(in srgb, var(--Colors-Use-Neutral-Text-1-Title) 4%, transparent);
+      }
+
+      .current-line {
+        background-color: color-mix(in srgb, var(--Colors-Use-Neutral-Text-1-Title) 6%, transparent) !important;
+        border: none !important;
+      }
+
+      .view-overlays > div:has(.line-delete, .line-insert) .current-line {
+        background-color: transparent !important;
+      }
+
+      .view-overlays > div:has(.current-line) .line-delete {
+        background-color: color-mix(in srgb, var(--Colors-Use-Red-Primary) 32%, transparent);
+      }
+
+      .view-overlays > div:has(.current-line) .line-insert {
+        background-color: color-mix(in srgb, var(--Colors-Use-Green-Primary) 32%, transparent);
+      }
+    }
+  }
+}
+
+:global(html[data-theme='dark']) .code-comparison :global(.monaco-diff-editor),
+:global(html[data-theme='dark']) .code-comparison :global(.monaco-editor) {
+  --vscode-diffEditor-removedLineBackground: color-mix(in srgb, var(--Colors-Use-Red-Primary) 15%, transparent);
+  --vscode-diffEditor-insertedLineBackground: color-mix(in srgb, var(--Colors-Use-Green-Primary) 15%, transparent);
+  --compare-hatch: color-mix(in srgb, var(--Colors-Use-Neutral-Text-4-Help-text) 26%, transparent);
 }

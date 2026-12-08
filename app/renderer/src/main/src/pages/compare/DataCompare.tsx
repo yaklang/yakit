@@ -17,8 +17,17 @@ import { useUpdateEffect, useMemoizedFn } from 'ahooks'
 import { showByRightContext } from '@/components/yakitUI/YakitMenu/showByRightContext'
 import type { YakitMenuItemType } from '@/components/yakitUI/YakitMenu/YakitMenu'
 import { XSolid } from '@yakit-libs/yakit-ui-icons/solid'
+import { attachDiffTextHighlight, getDiffLineHeight } from './diffTextHighlight'
 
 const { ipcRenderer } = window.require('electron')
+
+const DIFF_BASE_OPTIONS: monacoEditor.editor.IStandaloneDiffEditorConstructionOptions = {
+  fontFamily: "'JetBrains Mono', Consolas, Menlo, Monaco, monospace",
+  letterSpacing: 0.5,
+  // 避免 Monaco 匹配高亮的不透明背景遮挡 diff 底色，并规避重复字符下选区尾部 1 字符被重叠覆盖的 bug
+  selectionHighlight: false,
+  occurrencesHighlight: false,
+}
 
 interface textModelProps {
   content: string
@@ -42,6 +51,7 @@ export const DataCompare: React.FC<DataCompareProps> = (props) => {
     <AutoCard
       title={t('DataCompare.comparer')}
       bodyStyle={{ padding: 0 }}
+      style={{ backgroundColor: 'var(--Colors-Use-Basic-Background)' }}
       bordered={false}
       extra={
         <Space>
@@ -232,6 +242,8 @@ export const CodeComparison: React.FC<CodeComparisonProps> = React.forwardRef((p
 
     const isWrap = !noWrap
     diffEditorRef.current = monaco.createDiffEditor(diff, {
+      ...DIFF_BASE_OPTIONS,
+      lineHeight: getDiffLineHeight(fontSize),
       enableSplitViewResizing: false,
       originalEditable,
       automaticLayout: true,
@@ -240,6 +252,7 @@ export const CodeComparison: React.FC<CodeComparisonProps> = React.forwardRef((p
       fontSize,
       contextmenu: false,
     })
+    attachDiffTextHighlight(diffEditorRef.current)
 
     if (setNoWrap) setNoWrap(!noWrap)
     setModelEditor({ content: leftCode, language: language }, { content: rightCode, language: language }, language)
@@ -284,6 +297,8 @@ export const CodeComparison: React.FC<CodeComparisonProps> = React.forwardRef((p
 
     const diff = diffDivRef.current as unknown as HTMLDivElement
     diffEditorRef.current = monaco.createDiffEditor(diff, {
+      ...DIFF_BASE_OPTIONS,
+      lineHeight: getDiffLineHeight(fontSize),
       enableSplitViewResizing: false,
       originalEditable,
       automaticLayout: true,
@@ -292,6 +307,7 @@ export const CodeComparison: React.FC<CodeComparisonProps> = React.forwardRef((p
       fontSize,
       contextmenu: false,
     })
+    attachDiffTextHighlight(diffEditorRef.current)
 
     if (res.info) {
       const { info } = res
@@ -340,7 +356,7 @@ export const CodeComparison: React.FC<CodeComparisonProps> = React.forwardRef((p
   }, [])
 
   useUpdateEffect(() => {
-    diffEditorRef.current?.updateOptions({ fontSize })
+    diffEditorRef.current?.updateOptions({ fontSize, lineHeight: getDiffLineHeight(fontSize) })
   }, [fontSize])
 
   // 注册自定义右键菜单
@@ -377,5 +393,5 @@ export const CodeComparison: React.FC<CodeComparisonProps> = React.forwardRef((p
     }
   }, [rightContextMenu])
 
-  return <div ref={diffDivRef} style={{ width: '100%', height: '100%' }}></div>
+  return <div ref={diffDivRef} className={styles['code-comparison']}></div>
 })
