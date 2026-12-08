@@ -42,7 +42,9 @@
       color: var(--Colors-Use-Neutral-Text-1-Title);
     }
     .ant-table.ant-table-bordered > .ant-table-container > .ant-table-content > table > thead > tr > th,
-    .ant-table.ant-table-bordered > .ant-table-container > .ant-table-content > table > tbody > tr > td {
+    .ant-table.ant-table-bordered > .ant-table-container > .ant-table-content > table > tbody > tr > td,
+    .ant-table.ant-table-bordered > .ant-table-container > .ant-table-header > table > thead > tr > th,
+    .ant-table.ant-table-bordered > .ant-table-container > .ant-table-body > table > tbody > tr > td {
       border-right: 1px solid var(--Colors-Use-Neutral-Border);
     }
     .ant-table-tbody > tr.ant-table-row:hover > td,
@@ -62,6 +64,18 @@
 
 .risk-table {
   :global {
+    // 长表头换行时压缩滚动区，保证整张预览表仍不超过 400px。
+    .ant-table-container {
+      display: flex;
+      flex-direction: column;
+      max-height: 400px;
+    }
+    .ant-table-header {
+      flex-shrink: 0;
+    }
+    .ant-table-body {
+      min-height: 0;
+    }
     .ant-table {
       overflow: hidden;
     }
@@ -101,7 +115,9 @@
       color: var(--Colors-Use-Neutral-Text-1-Title);
     }
     .ant-table.ant-table-bordered > .ant-table-container > .ant-table-content > table > thead > tr > th,
-    .ant-table.ant-table-bordered > .ant-table-container > .ant-table-content > table > tbody > tr > td {
+    .ant-table.ant-table-bordered > .ant-table-container > .ant-table-content > table > tbody > tr > td,
+    .ant-table.ant-table-bordered > .ant-table-container > .ant-table-header > table > thead > tr > th,
+    .ant-table.ant-table-bordered > .ant-table-container > .ant-table-body > table > tbody > tr > td {
       border-right: 1px solid var(--Colors-Use-Neutral-Border);
     }
     .ant-table-tbody > tr.ant-table-row:hover > td,

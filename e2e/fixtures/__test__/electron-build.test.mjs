@@ -85,7 +85,10 @@ describe('Electron bundle contract', () => {
     expect(await exists(path.join(output, 'obsolete.js'))).toBe(false)
     const info = JSON.parse(await readFile(path.join(output, 'build-info.json'), 'utf8'))
     expect(info.mode).toBe('production')
-    expect(Object.keys(info.hashes)).toHaveLength(4)
+    expect(Object.keys(info.hashes)).toHaveLength(5)
+    expect(info.hashes['workers/report-export.js']).toMatch(/^[a-f0-9]{64}$/)
+    expect(await exists(path.join(output, 'resources/report-export/assets.js'))).toBe(true)
+    expect(await exists(path.join(output, 'resources/report-export/index.html'))).toBe(true)
     const metadata = JSON.parse(await readFile(path.join(output, 'metafile.json'), 'utf8'))
     const modules = require('../../../app/main/ipcModules.js')
     await checkRegistry()
@@ -484,6 +487,7 @@ async function createPackFixture() {
   for (const file of ['index.js', 'preload.js', 'engineLinkPreload.js', 'screenshots/preload.js', 'ipcModules.js']) {
     await writeFixtureFile(root, `app/main/${file}`, 'module.exports = {}\n')
   }
+  await writeFixtureFile(root, 'app/main/reportExport/worker.js', 'module.exports = {}\n')
   await mkdir(path.join(root, 'app/main/screenshots/lib'), { recursive: true })
   await writeFixtureFile(root, 'app/main/handlers/libs/fixture.js', 'module.exports = {}\n')
   for (const file of rendererResources) await writeFixtureFile(root, file)
@@ -524,7 +528,7 @@ await prepareElectronPack(targets[0])
 const info = JSON.parse(await readFile(path.join(output, 'build-info.json'), 'utf8'))
 assert.equal(info.mode, 'production')
 assert.equal(info.version, '1.2.3')
-assert.equal(Object.keys(info.hashes).length, 4)
+assert.equal(Object.keys(info.hashes).length, 5)
 for (const [index, architecture] of ['x64', 'arm64'].entries()) {
   const electronVersion = index === 0 ? '22.3.27' : require('electron/package.json').version
   const archive = path.join(repoRoot, 'reports/electron-build',

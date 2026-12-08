@@ -1,6 +1,5 @@
 import type React from 'react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { YakitResizeBox } from '@/components/yakitUI/YakitResizeBox/YakitResizeBox'
 import { YakitCard } from '@/components/yakitUI/YakitCard/YakitCard'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
@@ -28,9 +27,6 @@ import { openABSFileLocated } from '@/utils/openWebsite'
 import { yakitDialog } from '@/services/electronBridge'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import type { ReportItem } from './reportRenders/schema'
-import html2canvas from 'html2canvas'
-import { saveAs } from 'file-saver'
-import { asBlob } from 'html-docx-js-typescript'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { showYakitModal } from '@/components/yakitUI/YakitModal/YakitModalConfirm'
 import { YakitEditor } from '@/components/yakitUI/YakitEditor/YakitEditor'
@@ -380,23 +376,6 @@ const truncateArrayBySize = (arr: ReportItem[], maxSizeKB: number, maxItemsPerCh
   return result
 }
 
-const getEchartsHtml2CanvasOptions = (echartType: string | null) => {
-  switch (echartType) {
-    case 'vertical-bar':
-    case 'stacked-vertical-bar':
-      return { scale: 1, windowWidth: 1000, x: 150, y: 0 }
-    case 'hollow-pie':
-    case 'e-chart':
-      return { scale: 1, windowWidth: 1000 }
-    case 'multi-pie':
-      return { scale: 0.8, windowWidth: 1200 }
-    case 'nightingle-rose':
-      return { scale: 1, windowWidth: 1000, x: 150, y: 0, height: 400 }
-    default:
-      return {}
-  }
-}
-
 interface ReportViewerProp {
   reportId?: number
 }
@@ -413,38 +392,32 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
     PublishedAt: 0,
     Title: '-',
   })
-  const isEchartsToImg = useRef<boolean>(true)
   const [allReportItems, setAllReportItems] = useState<ReportItem[][]>([])
   const [current, setCurrent] = useState<number>(1)
   const [reportItems, setReportItems] = useState<ReportItem[]>([])
-  // Word 导出时临时渲染全量报告项（预览分页仅用于展示，不应限制导出范围）
-  const [wordExportItems, setWordExportItems] = useState<ReportItem[] | null>(null)
-  const displayReportItems = wordExportItems ?? reportItems
-  const divRef = useRef<HTMLDivElement>(null)
-  const wordExportRenderReadyRef = useRef<(() => void) | null>(null)
-  const wordExportInFlightRef = useRef(false)
+  const wordJobRef = useRef<string | null>(null)
+  const [wordProgress, setWordProgress] = useState<{ stage: string; completed?: number; total?: number } | null>(null)
   const [downloadLoading, setDownloadLoading] = useState<boolean>(false)
 
-  useLayoutEffect(() => {
-    if (!wordExportItems?.length) return
-    let cancelled = false
-    let innerFrame = 0
-    const outerFrame = requestAnimationFrame(() => {
-      innerFrame = requestAnimationFrame(() => {
-        if (cancelled) return
-        wordExportRenderReadyRef.current?.()
-        wordExportRenderReadyRef.current = null
-      })
-    })
-    return () => {
-      cancelled = true
-      cancelAnimationFrame(outerFrame)
-      cancelAnimationFrame(innerFrame)
+  useEffect(() => {
+    // 只接收当前任务的进度；页面卸载时取消主进程任务，避免后台继续占用 worker。
+    const onProgress = (
+      _event: unknown,
+      progress: { jobId: string; stage: string; completed?: number; total?: number },
+    ) => {
+      if (progress.jobId === wordJobRef.current) setWordProgress(progress)
     }
-  }, [wordExportItems])
+    ipcRenderer.on('ReportWordProgress', onProgress)
+    return () => {
+      ipcRenderer.removeListener('ReportWordProgress', onProgress)
+      if (wordJobRef.current) void ipcRenderer.invoke('CancelReportWord', wordJobRef.current)
+    }
+  }, [])
 
   useEffect(() => {
+    // 报告切换可能发生在异步查询返回前，用 cancelled 防止旧结果覆盖新页面。
     if ((reportId || 0) <= 0) {
+      setLoading(false)
       setReport({
         ...report,
         Id: 0,
@@ -452,17 +425,23 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
       return
     }
 
-    isEchartsToImg.current = true
+    let cancelled = false
+    setReport((previous) => ({ ...previous, Id: 0 }))
     setLoading(true)
     ipcRenderer
       .invoke('QueryReport', { Id: reportId, Type: getEnvTypeByProjects() })
       .then((r: Report) => {
-        if (r) setReport(r)
+        if (!cancelled && r) setReport(r)
       })
       .catch((e) => {
-        yakitNotify('error', `Query Report[${props.reportId}] failed`)
+        if (!cancelled) yakitNotify('error', `Query Report[${props.reportId}] failed`)
       })
-      .finally(() => setTimeout(() => setLoading(false), 100))
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [reportId])
 
   useEffect(() => {
@@ -538,94 +517,51 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
     )
   }
 
-  const waitForWordExportDom = (timeoutMs = 30000) =>
-    new Promise<void>((resolve, reject) => {
-      let settled = false
-      const onReady = () => {
-        if (settled) return
-        settled = true
-        window.clearTimeout(timer)
-        resolve()
-      }
-      const timer = window.setTimeout(() => {
-        if (settled) return
-        settled = true
-        if (wordExportRenderReadyRef.current === onReady) {
-          wordExportRenderReadyRef.current = null
-        }
-        reject(new Error('Word export DOM render timeout'))
-      }, timeoutMs)
-      wordExportRenderReadyRef.current = onReady
-    })
-
-  const captureWordHtml = async () => {
-    if (!divRef.current) return
-    const contentHTML = divRef.current
-    if (isEchartsToImg.current) {
-      isEchartsToImg.current = false
-      const echartsElements = contentHTML.querySelectorAll('[data-type="echarts-box"]')
-      const promises = Array.from(echartsElements).map(async (element) => {
-        const echartType = (element as HTMLElement).getAttribute('data-echart-type')
-        const options = getEchartsHtml2CanvasOptions(echartType)
-        const canvas = await html2canvas(element as HTMLElement, options)
-        return canvas.toDataURL('image/jpeg')
-      })
-
-      const echartsImages = await Promise.all(promises)
-      echartsImages.forEach((imageDataUrl, index) => {
-        const img = document.createElement('img')
-        img.src = imageDataUrl
-        img.style.display = 'none'
-        echartsElements[index].appendChild(img)
-      })
-    }
-
-    let wordStr: string = contentHTML.outerHTML
-    if (wordStr.includes('附录：')) {
-      wordStr = wordStr.substring(0, contentHTML.outerHTML.indexOf('附录：'))
-    }
-    wordStr = wordStr
-      .replace(/<table(.*?)>/g, '<table$1 border="1">')
-      .replace(/<th(.*?)>/g, '<th$1 style="width: 10%">')
-      .replace(/<div[^>]*id=("nightingle-rose-title"|"nightingle-rose-content")[^>]*>[\s\S]*?<\/div>/g, '')
-
-    const wordBlob = await asBlob(wordStr)
-    // 浏览器环境 asBlob 返回 Blob；类型声明含 Node Buffer 分支
-    if (!(wordBlob instanceof Blob)) {
-      throw new Error('asBlob did not return a Blob in browser')
-    }
-    saveAs(wordBlob, `${report.Title}.doc`)
-  }
-
   const downloadWord = useMemoizedFn(async () => {
-    const fullItems = allReportItems.flat()
-    if (!fullItems.length) return
-    // 同步拦截重复点击，避免 downloadLoading 尚未渲染时覆盖 resolve 导致先前导出永久挂起
-    if (wordExportInFlightRef.current) return
-    wordExportInFlightRef.current = true
-
-    setDownloadLoading(true)
+    // 渲染端只传报告标识和快照哈希，主进程负责查询、生成、保存及定位最终文件。
+    if (wordJobRef.current) return
+    if (!report.JsonRaw || report.JsonRaw === '-') {
+      yakitNotify('error', t('ReportViewerPage.emptyReportData'))
+      return
+    }
+    const jobId = crypto.randomUUID()
+    wordJobRef.current = jobId
+    setWordProgress({ stage: 'selecting' })
     try {
-      const renderReady = waitForWordExportDom()
-      flushSync(() => {
-        setWordExportItems(fullItems)
+      const result = await ipcRenderer.invoke('ExportReportWord', {
+        jobId,
+        reportId: report.Id,
+        type: getEnvTypeByProjects(),
+        hash: report.Hash,
+        title: report.Title,
+        saveLabels: {
+          title: t('ReportViewerPage.wordSaveRecoveryTitle'),
+          message: t('ReportViewerPage.wordSaveRecoveryMessage'),
+          retry: t('ReportViewerPage.wordSaveRetry'),
+          saveAs: t('ReportViewerPage.wordSaveAs'),
+          cancel: t('ReportViewerPage.wordSaveCancel'),
+        },
       })
-      await renderReady
-      // 多页报告含图表时需额外等待 ECharts 初始化
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      await captureWordHtml()
-    } catch (e) {
-      yakitNotify('error', `Export Word failed: ${e}`)
+      if (result?.ok) {
+        yakitNotify('success', t('ReportViewerPage.exportSuccess'))
+        if (result.warnings?.length) {
+          yakitNotify(
+            'warning',
+            t('ReportViewerPage.wordWarnings', { count: result.warnings.length }) +
+              '\n' +
+              result.warnings.slice(0, 3).join('\n'),
+          )
+        }
+      }
+    } catch (error) {
+      yakitNotify('error', t('ReportViewerPage.wordFailed', { error: String(error) }))
     } finally {
-      wordExportRenderReadyRef.current = null
-      wordExportInFlightRef.current = false
-      setWordExportItems(null)
-      setDownloadLoading(false)
+      wordJobRef.current = null
+      setWordProgress(null)
     }
   })
 
   const onChangePagination = (page: number) => {
-    isEchartsToImg.current = true
     setReportItems(allReportItems[page - 1] || [])
     setCurrent(page)
   }
@@ -667,16 +603,22 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
     }
   }, [])
 
+  const wordProgressText = wordProgress
+    ? t('ReportViewerPage.wordProgress', { stage: t('ReportViewerPage.wordStage_' + wordProgress.stage) }) +
+      (wordProgress.total ? ' (' + (wordProgress.completed || 0) + '/' + wordProgress.total + ')' : '')
+    : ''
+
   return (
     <div className={styles['report-viewer']}>
-      {report.Id <= 0 ? (
-        <YakitEmpty title={t('ReportViewerPage.selectReport')} className={styles['report-empty']}></YakitEmpty>
-      ) : loading ? (
+      {loading ? (
         <YakitSpin spinning={loading} wrapperClassName={styles['loading-wrapper']}></YakitSpin>
+      ) : report.Id <= 0 ? (
+        <YakitEmpty title={t('ReportViewerPage.selectReport')} className={styles['report-empty']}></YakitEmpty>
       ) : (
         <YakitSpin spinning={downloadLoading}>
           <YakitCard
             className={styles['card']}
+            headClassName={styles['report-header']}
             headStyle={{
               height: 32,
               minHeight: 32,
@@ -693,12 +635,33 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
             }}
             title={
               <div className={styles['card-title']}>
-                <span className={styles['card-title-text']}>{report.Title}</span>
+                <span className={styles['card-title-text']} title={report.Title}>
+                  {report.Title}
+                </span>
                 <YakitTag>{reportId}</YakitTag>
               </div>
             }
             extra={
               <div className={styles['card-extra']}>
+                {wordProgress && (
+                  <div className={styles['word-progress']}>
+                    <Tooltip title={wordProgressText}>
+                      <span className={styles['word-progress-text']} role="status" aria-live="polite">
+                        {wordProgressText}
+                      </span>
+                    </Tooltip>
+                    <YakitButton
+                      size="small"
+                      type="outline1"
+                      colors="danger"
+                      onClick={() => {
+                        if (wordJobRef.current) void ipcRenderer.invoke('CancelReportWord', wordJobRef.current)
+                      }}
+                    >
+                      {t('ReportViewerPage.cancelWord')}
+                    </YakitButton>
+                  </div>
+                )}
                 <YakitButton
                   size="small"
                   onClick={() => {
@@ -747,9 +710,9 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
               </div>
             }
           >
-            <div ref={divRef} className={styles['card-body']} style={{ overflow: 'auto' }}>
+            <div className={styles['card-body']} style={{ overflow: 'auto' }}>
               <Space direction={'vertical'} style={{ width: '100%' }}>
-                {displayReportItems.map((i, index) => (
+                {reportItems.map((i, index) => (
                   <ReportItemRender item={i} key={index} />
                 ))}
               </Space>
@@ -885,7 +848,6 @@ const ReportItemRender: React.FC<ReportItemRenderProp> = (props) => {
       return (
         <BarGraph
           type={'bar'}
-          width={450}
           direction={props.item?.direction}
           data={parsed.value as { key: string; value: number }[]}
         />

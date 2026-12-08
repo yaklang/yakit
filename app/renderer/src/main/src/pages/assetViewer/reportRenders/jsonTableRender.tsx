@@ -1,11 +1,15 @@
 import type React from 'react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReportItemRenderProp } from './render'
 import { Table } from 'antd'
 import { MinusSquareOutlined, PlusSquareOutlined } from '@ant-design/icons'
 import classNames from 'classnames'
 import { TableVirtualResize } from '@/components/TableVirtualResize/TableVirtualResize'
 import styles from './jsonTableRender.module.scss'
+
+const PREVIEW_TABLE_MAX_HEIGHT = 400
+// 为表头预留 40px，滚动仅限制浏览区域，不截断数据或影响完整报告导出。
+const PREVIEW_TABLE_SCROLL = { y: PREVIEW_TABLE_MAX_HEIGHT - 40 }
 
 export interface JSONTableRenderProp extends ReportItemRenderProp {}
 
@@ -42,24 +46,27 @@ export const JSONTableRender: React.FC<JSONTableRenderProp> = (props) => {
   }, [props.item])
 
   return (
-    <TableVirtualResize
-      isRefresh={false}
-      loading={false}
-      titleHeight={42}
-      isShowTitle={false}
-      renderKey="_index"
-      data={data}
-      pagination={{
-        total: data.length,
-        limit: 20,
-        page: 1,
-        onChange: () => {},
-      }}
-      columns={header.map((i) => {
-        return { title: i, dataKey: i, ellipsis: true }
-      })}
-      useUpAndDown={false}
-    />
+    // 虚拟表格需要明确的父容器高度；28px 行高加表头、底部状态区及边框，小表按内容收缩。
+    <div style={{ height: Math.min(PREVIEW_TABLE_MAX_HEIGHT, Math.max(120, data.length * 28 + 64)), minWidth: 0 }}>
+      <TableVirtualResize
+        isRefresh={false}
+        loading={false}
+        titleHeight={42}
+        isShowTitle={false}
+        renderKey="_index"
+        data={data}
+        pagination={{
+          total: data.length,
+          limit: 20,
+          page: 1,
+          onChange: () => {},
+        }}
+        columns={header.map((i) => {
+          return { title: i, dataKey: i, ellipsis: true }
+        })}
+        useUpAndDown={false}
+      />
+    </div>
   )
 }
 
@@ -67,39 +74,32 @@ export const FoldTable: React.FC<RiskTableProp> = (props) => {
   const { data: datas } = props
   const { data } = datas
 
-  const tableData = useRef<any[]>([])
   const [header, setHeader] = useState<string[]>([])
   const [dataSource, setDataSource] = useState<any[]>([])
   const [extendItem, setExtendItem] = useState<boolean>(true)
   useEffect(() => {
+    // 每次从当前数据重建，避免 StrictMode 重复初始化或切换报告后累积旧行。
+    const tableData: any[] = []
+    const header: string[] = []
     if (Array.isArray(data)) {
-      const header: string[] = []
       data.map((item, index) => {
         const newArr: any = Object.entries(item)
         newArr.sort(function (a: any, b: any) {
           return a[1].sort - b[1].sort
         })
-        const itemData: any = {}
+        const itemData: any = { key: index }
         newArr.map((itemIn: any[], indexIn: number) => {
           if (index === 0) {
             header.push(itemIn[0])
           }
           itemData[`name-${indexIn}`] = itemIn[1]
         })
-        tableData.current = [...tableData.current, itemData]
+        tableData.push(itemData)
       })
-      setHeader(header)
-      // setDataSource(tableData.current)
     }
-  }, [])
-
-  useEffect(() => {
-    if (extendItem) {
-      setDataSource(tableData.current)
-    } else {
-      setDataSource([])
-    }
-  }, [extendItem])
+    setHeader(header)
+    setDataSource(extendItem ? tableData : [])
+  }, [data, extendItem])
 
   const columns = useMemo(() => {
     const initColumns: { title: any; dataIndex: string; key: string }[] = (header as string[]).map((item, index) => {
@@ -137,6 +137,8 @@ export const FoldTable: React.FC<RiskTableProp> = (props) => {
       })}
     >
       <Table
+        className={styles['risk-table']}
+        scroll={extendItem ? PREVIEW_TABLE_SCROLL : undefined}
         tableLayout="fixed"
         bordered={true}
         columns={columns}
@@ -168,7 +170,7 @@ export const ReportMergeTable: React.FC<ReportTableProp> = (props) => {
         if (index === 0) {
           header.push(itemIn[0])
         }
-        itemData.push(itemIn[1]?.value || '')
+        itemData.push(itemIn[1]?.value ?? '')
       })
       data.push(itemData)
     })
@@ -182,11 +184,14 @@ export const ReportMergeTable: React.FC<ReportTableProp> = (props) => {
     }
     acc[key].push(item)
     return acc
-  }, {})
+  }, Object.create(null))
   const sortedArr = Object.values(result)
+  // 合并范围按分组一次计算，单元格通过 onCell 读取，避免每次渲染重复扫描全部行。
+  const rowSpans: number[] = []
   sortedArr.map((item) => {
     if (Array.isArray(item)) {
       newData = [...newData, ...item]
+      rowSpans.push(item.length, ...Array(Math.max(0, item.length - 1)).fill(0))
     }
   })
 
@@ -196,24 +201,7 @@ export const ReportMergeTable: React.FC<ReportTableProp> = (props) => {
         title: item,
         dataIndex: `name-${index}`,
         key: `name-${index}`,
-        render: (text: any, record: any, index: number) => {
-          const firstRowIndex = newData.findIndex((item: string[]) => item[0] === text)
-          if (index === firstRowIndex) {
-            const count = newData.filter((item: string[]) => item[0] === text).length
-            return {
-              children: text,
-              props: {
-                rowSpan: count,
-              },
-            }
-          }
-          return {
-            children: null,
-            props: {
-              rowSpan: 0,
-            },
-          }
-        },
+        onCell: (_record: any, rowIndex?: number) => ({ rowSpan: rowSpans[rowIndex ?? 0] }),
       }
     }
     return {
@@ -236,6 +224,7 @@ export const ReportMergeTable: React.FC<ReportTableProp> = (props) => {
     <div>
       <Table
         className={classNames(styles['risk-table'])}
+        scroll={PREVIEW_TABLE_SCROLL}
         tableLayout="fixed"
         bordered={true}
         columns={columns}
@@ -269,7 +258,8 @@ export const RiskTable: React.FC<RiskTableProp> = (props) => {
       newArr.sort(function (a: any, b: any) {
         return a[1].sort - b[1].sort
       })
-      const itemData: any = {}
+      // 报告行按原始顺序展示，以行序号区分内容相同的记录。
+      const itemData: any = { key: index }
       newArr.map((itemIn: any[], indexIn: number) => {
         if (index === 0) {
           header.push(itemIn[0])
@@ -281,7 +271,7 @@ export const RiskTable: React.FC<RiskTableProp> = (props) => {
     // console.log("tableData", tableData);
     setHeader(header)
     setDataSource(tableData)
-  }, [])
+  }, [data])
 
   const columns = useMemo(() => {
     const initColumns: { title: string; dataIndex: string; key: string }[] = (header as string[]).map((item, index) => {
@@ -301,6 +291,7 @@ export const RiskTable: React.FC<RiskTableProp> = (props) => {
     <div>
       <Table
         className={classNames(styles['risk-table'])}
+        scroll={PREVIEW_TABLE_SCROLL}
         tableLayout="fixed"
         bordered={true}
         columns={columns}

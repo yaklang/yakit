@@ -61,7 +61,6 @@ export const ReportItemRender: React.FC<ReportItemRenderProp> = (props) => {
       return (
         <BarGraph
           type={'bar'}
-          width={450}
           direction={props.item?.direction}
           data={parsed.value as { key: string; value: number }[]}
         />

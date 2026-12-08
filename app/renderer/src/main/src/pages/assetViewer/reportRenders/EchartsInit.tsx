@@ -477,6 +477,7 @@ export const HollowPie: React.FC<HollowPieProps> = (props) => {
 // 多层饼环
 export const MultiPie: React.FC<MultiPieProps> = (props) => {
   const { name_verbose, name, data } = props.content
+  const { theme } = useTheme()
   const ref = useRef(null)
   const size = useSize(ref)
   const chartRef = useRef(null)
@@ -529,6 +530,10 @@ export const MultiPie: React.FC<MultiPieProps> = (props) => {
     series: [],
   })
   useEffect(() => {
+    const titleColor = getCssVar('--Colors-Use-Neutral-Text-1-Title')
+    const axisColor = getCssVar('--Colors-Use-Neutral-Text-4-Help-text')
+    const tooltipBg = getCssVar('--Colors-Use-Basic-Background')
+    const tooltipBorder = getCssVar('--Colors-Use-Neutral-Border')
     const series: any[] = []
     if (Array.isArray(data)) {
       data.map((item, index) => {
@@ -581,6 +586,7 @@ export const MultiPie: React.FC<MultiPieProps> = (props) => {
           },
           label: {
             show: true,
+            color: titleColor,
             formatter: function (param: any) {
               return `${param.name}  ${param.data.value[2]}`
             },
@@ -621,14 +627,19 @@ export const MultiPie: React.FC<MultiPieProps> = (props) => {
     optionRef.current.tooltip.formatter = function (arg: any) {
       return arg.name + '   ' + arg.data.value[2]
     }
+    optionRef.current.tooltip.backgroundColor = tooltipBg
+    optionRef.current.tooltip.borderColor = tooltipBorder
+    optionRef.current.tooltip.textStyle = { color: titleColor }
     optionRef.current.series = series
     optionRef.current.title.text = name_verbose || name
+    optionRef.current.title.textStyle = { color: titleColor, fontWeight: 'bold' }
+    optionRef.current.xAxis.axisLabel.color = axisColor
     const myChart = echarts.init(chartRef.current)
     myChart.setOption(optionRef.current)
     return () => {
       myChart.dispose()
     }
-  }, [size?.width])
+  }, [size?.width, theme, data, name, name_verbose])
   return (
     <div className={styles['echarts-box']} ref={ref} data-type="echarts-box" data-echart-type="multi-pie">
       <div className={classNames(styles['echart-item'], styles['echart-item-multi-pie'])} ref={chartRef}></div>
@@ -900,7 +911,7 @@ interface EchartsCardProps {
   dataSource: any[]
 }
 
-// 卡片 (为了生成word样式-改成标签内样式)
+// 统计卡片只负责在线展示；Word 使用原生表格导出完整数据。
 export const EchartsCard: React.FC<EchartsCardProps> = (props) => {
   const { dataTitle, dataSource } = props
   return (
@@ -915,20 +926,12 @@ export const EchartsCard: React.FC<EchartsCardProps> = (props) => {
       >
         {dataTitle}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-        {dataSource.map((item: any) => {
+      <div className={styles['stat-card-grid']}>
+        {dataSource.map((item: any, index: number) => {
           return (
-            <div
-              style={{
-                height: 66,
-                width: '46%',
-                padding: 10,
-                border: '1px solid var(--Colors-Use-Neutral-Border)',
-                boxSizing: 'content-box',
-              }}
-            >
-              <div style={{ color: 'var(--Colors-Use-Neutral-Text-1-Title)' }}>{item.key_verbose || item.key}</div>
-              <div style={{ marginTop: 10, fontSize: 24 }}>{item.value}</div>
+            <div key={`${item.key_verbose || item.key || 'card'}-${index}`} className={styles['stat-card']}>
+              <div className={styles['stat-card-label']}>{item.key_verbose || item.key}</div>
+              <div className={styles['stat-card-value']}>{item.value}</div>
             </div>
           )
         })}

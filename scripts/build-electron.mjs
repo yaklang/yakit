@@ -17,6 +17,7 @@ const entrySources = {
   'preload/main': 'app/main/preload',
   'preload/engine-link': 'app/main/engineLinkPreload',
   'preload/screenshots': 'app/main/screenshots/preload',
+  'workers/report-export': 'app/main/reportExport/worker',
 }
 
 // 检查路径是否可访问；缺失或无权限时均视为不可用。
@@ -123,6 +124,35 @@ async function copyResources(outputDir) {
   }
 }
 
+// 文档 worker 只依赖根项目；存在渲染端源码时再打包图表资源，纯主进程检出仍可独立构建。
+async function buildReportAssets(outputDir, mode) {
+  const entry = path.join(repoRoot, 'app/renderer/src/main/src/reportExport/assets.tsx')
+  if (!(await exists(entry))) return
+  const directory = path.join(outputDir, 'resources/report-export')
+  await mkdir(directory, { recursive: true })
+  await build({
+    entryPoints: [entry],
+    outfile: path.join(directory, 'assets.js'),
+    bundle: true,
+    platform: 'browser',
+    format: 'iife',
+    target: 'chrome108',
+    minify: mode === 'production',
+    define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+    loader: { '.woff': 'file', '.woff2': 'file', '.ttf': 'file' },
+    assetNames: 'fonts/[name]-[hash]',
+    logLevel: 'warning',
+  })
+  await writeFile(
+    path.join(directory, 'index.html'),
+    `<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src https: http:">
+<link rel="stylesheet" href="assets.css">
+</head><body><script src="assets.js"></script></body></html>\n`,
+  )
+}
+
 // 打安装包前检查页面及公共运行资源；仅构建主进程时不要求两个渲染端已有产物。
 export async function validateRendererArtifacts(root = repoRoot) {
   const required = [
@@ -188,6 +218,7 @@ export async function buildElectron({ mode = 'production' } = {}) {
       metadata[name] = result.metafile
     }
     await copyResources(staging)
+    await buildReportAssets(staging, mode)
     await writeFile(
       path.join(staging, 'build-info.json'),
       JSON.stringify({ mode, version: manifest.version, hashes }, null, 2) + '\n',

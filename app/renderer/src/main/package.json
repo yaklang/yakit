@@ -51,7 +51,6 @@
     "echarts-wordcloud": "2.1.0",
     "file-saver": "^2.0.5",
     "hint.css": "^2.7.0",
-    "html-docx-js-typescript": "^0.1.5",
     "html2canvas": "^1.4.1",
     "i18next": "^26.3.6",
     "i18next-resources-to-backend": "^1.2.1",
