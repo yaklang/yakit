@@ -1254,7 +1254,6 @@
     "tableTitle": "Command execution security rules",
     "disableBuiltinRules": "Disable built-in rules",
     "disableBuiltinRulesTip": "When enabled, built-in rules are disabled during command review.",
-    "masterRulesDisabledTip": "The command execution security rules master switch is off, so built-in rules will not take effect.",
     "ruleId": "ID",
     "importRules": "Import config",
     "exportRules": "Export config",

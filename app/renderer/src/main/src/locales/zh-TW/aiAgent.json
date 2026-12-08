@@ -1254,7 +1254,6 @@
     "tableTitle": "命令執行安全規則",
     "disableBuiltinRules": "停用內建規則",
     "disableBuiltinRulesTip": "開啟則會在命令審查過程中停用內建規則",
-    "masterRulesDisabledTip": "命令執行安全規則總開關已關閉，內建規則不會生效",
     "ruleId": "ID",
     "importRules": "匯入配置",
     "exportRules": "匯出配置",

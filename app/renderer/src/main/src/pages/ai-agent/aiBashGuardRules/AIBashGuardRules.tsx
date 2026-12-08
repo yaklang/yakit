@@ -339,7 +339,6 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
 
   const globalConfigDisabled =
     globalState.queryLoading || globalState.updateLoading || !globalState.aiGlobalConfigRef.current
-  const masterRulesDisabled = globalState.aiGlobalConfig.DisableCommandSecurityRules ?? false
   const builtinRulesDisabled = globalState.aiGlobalConfig.DisableBuiltinSyntaxFlowRules ?? false
 
   return (
@@ -350,20 +349,12 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
           <div className={mitmStyles['heard-right-operation-disableTrafficGuard']}>
             <label>
               {t('AIBashGuardRules.disableBuiltinRules')}
-              <Tooltip
-                destroyOnHidden
-                title={t(
-                  masterRulesDisabled
-                    ? 'AIBashGuardRules.masterRulesDisabledTip'
-                    : 'AIBashGuardRules.disableBuiltinRulesTip',
-                )}
-                placement="top"
-              >
+              <Tooltip destroyOnHidden title={t('AIBashGuardRules.disableBuiltinRulesTip')} placement="top">
                 <QuestionMarkCircleOutlined color="currentColor" />
               </Tooltip>
               <YakitSwitch
                 checked={builtinRulesDisabled}
-                disabled={globalConfigDisabled || savingGlobalConfig || masterRulesDisabled}
+                disabled={globalConfigDisabled || savingGlobalConfig}
                 onChange={onBuiltinRulesChange}
                 size="middle"
               />

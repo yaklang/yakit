@@ -161,15 +161,17 @@ describe('AIBashGuardRules built-in rules switch', () => {
     })
   })
 
-  it('prevents changes while the master switch is off', async () => {
+  it('stays editable while the master switch is off', async () => {
     mocks.config.DisableCommandSecurityRules = true
     renderRules()
 
     await screen.findByText('AIBashGuardRules.empty')
     const toggle = screen.getByRole('switch')
-    expect(toggle.hasAttribute('disabled')).toBe(true)
+    expect(toggle.hasAttribute('disabled')).toBe(false)
     fireEvent.click(toggle)
-    expect(mocks.save).not.toHaveBeenCalled()
+    await waitFor(() => {
+      expect(mocks.save).toHaveBeenCalledWith({ DisableBuiltinSyntaxFlowRules: true })
+    })
   })
 })
 
