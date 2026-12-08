@@ -18,9 +18,10 @@ describe('workspaceSessionDelete', () => {
     expect(sessionBelongsToWorkspace(11, 8, { includeUnbound: true, names })).toBe(false)
   })
 
-  it('本空间没有会话 id 时不传图片清理参数，全局清空仍传空数组', () => {
-    expect(imageSessionIdsForClear([], true)).toBeUndefined()
-    expect(imageSessionIdsForClear(['s1'], true)).toEqual(['s1'])
-    expect(imageSessionIdsForClear([], false)).toEqual([])
+  it('按会话清理没有 id 时跳过，明确全量清理才传空数组', () => {
+    expect(imageSessionIdsForClear([], 'sessions')).toBeUndefined()
+    expect(imageSessionIdsForClear(['s1'], 'sessions')).toEqual(['s1'])
+    expect(imageSessionIdsForClear(['s1'], 'directory')).toEqual([])
+    expect(imageSessionIdsForClear([], 'directory')).toEqual([])
   })
 })

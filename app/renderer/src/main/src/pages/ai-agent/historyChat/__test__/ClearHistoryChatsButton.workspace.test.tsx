@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn().mockResolvedValue(undefined),
   closeDeletedSessionTabs: vi.fn().mockResolvedValue(undefined),
   deleteSession: vi.fn().mockResolvedValue(undefined),
+  deleteLocal: vi.fn().mockResolvedValue(undefined),
+  clearImage: vi.fn(),
+  notify: vi.fn(),
   setSessions: vi.fn(),
   setActiveChat: vi.fn(),
   sessions: [] as AISession[],
@@ -30,9 +33,17 @@ vi.mock('@/store/pageInfo', () => ({
   usePageInfo: Object.assign(() => 'ai-agent', { getState: () => ({ pages: new Map() }) }),
 }))
 vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
-  globalSessionEngine: { getSessionIdsBySourceAndRoute: () => mocks.route, getSession: () => undefined },
+  globalSessionEngine: {
+    getSessionIdsBySourceAndRoute: () => mocks.route,
+    getSession: () => undefined,
+    deleteSessions: (...args: unknown[]) => mocks.deleteLocal(...args),
+  },
 }))
 vi.mock('../../grpc', () => ({ grpcDeleteAISession: (...args: unknown[]) => mocks.deleteSession(...args) }))
+vi.mock('../../components/aiMilkdownInput/aiCustomFile/hooks/useDeleteAIImageByNode', () => ({
+  handleClearAIImage: (...args: unknown[]) => mocks.clearImage(...args),
+}))
+vi.mock('@/utils/notification', () => ({ yakitNotify: (...args: unknown[]) => mocks.notify(...args) }))
 vi.mock('../utils', () => ({
   AISessionDeleteCancelledError: class extends Error {},
   DeleteSessionsAISourceEnum: { ai: 'ai' },
@@ -121,9 +132,11 @@ describe('本空间清空', () => {
     await confirmClearAll()
     await waitFor(() => expect(mocks.deleteSession).toHaveBeenCalled())
     const image = mocks.remove.mock.calls[0][0].handleClearAIImageParams
-    expect(image.sessionID).toEqual(expect.arrayContaining(['bound', 'legacy']))
-    expect(image.sessionID).not.toContain('other')
+    expect(image.sessionID).toEqual(['bound'])
+    expect(mocks.remove.mock.calls[0][0].deleteSessionsParams).toEqual({ sessionIds: ['bound'], source: [] })
     expect(mocks.deleteSession).toHaveBeenCalledWith({ Filter: { SessionID: ['legacy'], Source: ['ai'] } }, true)
+    expect(mocks.deleteLocal).toHaveBeenCalledWith({ sessionIds: ['legacy'], source: [] })
+    expect(mocks.clearImage).toHaveBeenCalledWith({ chatDataStoreKey: 'aiChatDataStore', sessionID: ['legacy'] })
     expect(mocks.closeDeletedSessionTabs).toHaveBeenCalledWith({
       Filter: { SessionID: ['legacy'], Source: ['ai'] },
     })
@@ -151,11 +164,38 @@ describe('本空间清空', () => {
     })
     expect(Math.abs(filter.BeforeTimestamp - expectedSeconds)).toBeLessThanOrEqual(2)
     expect(filter.BeforeTimestamp).toBeLessThan(1e12)
-    expect(mocks.remove.mock.calls[0][0].handleClearAIImageParams.sessionID).toEqual(['old-bound', 'legacy'])
+    expect(mocks.remove.mock.calls[0][0].handleClearAIImageParams.sessionID).toEqual(['old-bound'])
+    expect(mocks.remove.mock.calls[0][0].deleteSessionsParams.sessionIds).toEqual(['old-bound'])
     expect(mocks.deleteSession).toHaveBeenCalledWith({ Filter: { SessionID: ['legacy'], Source: ['ai'] } }, true)
+    expect(mocks.deleteLocal).toHaveBeenCalledWith({ sessionIds: ['legacy'], source: [] })
+    expect(mocks.clearImage).toHaveBeenCalledWith({ chatDataStoreKey: 'aiChatDataStore', sessionID: ['legacy'] })
     expect(mocks.closeDeletedSessionTabs).toHaveBeenCalledWith({
       Filter: { SessionID: ['legacy'], Source: ['ai'] },
     })
+  })
+
+  it('未绑定会话远端删除失败时不清理它的本地缓存和图片', async () => {
+    mocks.sessions = [session('bound', 8), session('legacy', 0)]
+    mocks.deleteSession.mockRejectedValueOnce(new Error('remote failed'))
+    renderButton({ includeUnboundWorkspace: true, workspaceNames: { '8': 'default' } })
+    await confirmClearAll()
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('error', 'HistoryChat.clearFailed'))
+    expect(mocks.remove.mock.calls[0][0].handleClearAIImageParams.sessionID).toEqual(['bound'])
+    expect(mocks.deleteLocal).not.toHaveBeenCalled()
+    expect(mocks.clearImage).not.toHaveBeenCalled()
+  })
+
+  it('本空间缺少有效 id 时不提交 DeleteAll', async () => {
+    mocks.sessions = [session('local', 8)]
+    renderButton({
+      aiSource: ['ai', 'im', ''],
+      clearTarget: 'workspace',
+      workSpaceId: undefined,
+    })
+    await confirmClearAll()
+    expect(mocks.remove).not.toHaveBeenCalled()
+    expect(mocks.deleteSession).not.toHaveBeenCalled()
+    expect(mocks.notify).toHaveBeenCalledWith('warning', 'HistoryChat.workspaceNotReady')
   })
 })
 
@@ -179,9 +219,52 @@ describe('来源过滤清空', () => {
     expect(mocks.remove).toHaveBeenCalledWith(
       expect.objectContaining({
         grpcDeleteAISessionParams: { Filter: { Source: ['im'], Platform: ['feishu'] } },
+        handleClearAIImageParams: { chatDataStoreKey: 'aiChatDataStore', sessionID: [] },
       }),
     )
     expectActiveChatKept()
+  })
+
+  it('新入口清空飞书只清理该平台会话的图片', async () => {
+    mocks.route = ['route-feishu']
+    mocks.sessions = [
+      {
+        ...session('feishu-1'),
+        Source: 'im',
+        IMSourceMeta: { Platform: 'feishu', ChatType: 'private' },
+      } as AISession,
+      session('local-kept', 8),
+    ]
+    renderButton({
+      aiSource: ['ai', 'im', ''],
+      historySourceFilter: 'feishu',
+      clearTarget: 'all',
+      preciseSessionImages: true,
+      workSpaceId: undefined,
+    })
+    await confirmClearAll()
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalled())
+    expect(mocks.remove.mock.calls[0][0].grpcDeleteAISessionParams).toEqual({
+      Filter: { Source: ['im'], Platform: ['feishu'] },
+    })
+    expect(mocks.remove.mock.calls[0][0].handleClearAIImageParams.sessionID).toEqual(
+      expect.arrayContaining(['feishu-1', 'route-feishu']),
+    )
+    expect(mocks.remove.mock.calls[0][0].handleClearAIImageParams.sessionID).not.toContain('local-kept')
+  })
+
+  it('新入口明确全量清理时仍传空图片 ID', async () => {
+    renderButton({
+      aiSource: ['ai', 'im', ''],
+      historySourceFilter: 'local',
+      clearTarget: 'all',
+      preciseSessionImages: true,
+      workSpaceId: undefined,
+    })
+    await confirmClearAll()
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalled())
+    expect(mocks.remove.mock.calls[0][0].grpcDeleteAISessionParams).toEqual({ DeleteAll: true })
+    expect(mocks.remove.mock.calls[0][0].handleClearAIImageParams.sessionID).toEqual([])
   })
 
   it('本地清空全部 DeleteAll 时重置正在查看的 IM 会话', async () => {

@@ -23,6 +23,7 @@ import {
   grpcDeleteAIWorkSpace,
   grpcQueryAIWorkSpace,
   grpcUpdateAIWorkSpace,
+  grpcWorkspaceHasRunningSession,
 } from '@/pages/ai-agent/grpc'
 import { YakitModalConfirm } from '@/components/yakitUI/YakitModal/YakitModalConfirm'
 import emiter from '@/utils/eventBus/eventBus'
@@ -226,35 +227,47 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
           name: item.name.length > 20 ? `${item.name.slice(0, 20)}...` : item.name,
         }),
       onOk: () => {
-        const index = workspaces.findIndex((workspace) => workspace.id === item.id)
-        const remaining = workspaces.filter((workspace) => workspace.id !== item.id)
-        const next = selectedIdRef.current === item.id ? (remaining[index] ?? remaining[index - 1]) : undefined
-        grpcDeleteAIWorkSpace({ Id: [Number(item.id)] })
-          .then(() => {
-            if (editing?.id === item.id) setEditing(undefined)
-            if (next) rememberSelection(next)
-            else if (selectedIdRef.current === item.id) {
-              selectedIdRef.current = undefined
-              setSelectedId(undefined)
-              setCurrentWorkspace(undefined)
+        const workspaceId = Number(item.id)
+        void grpcWorkspaceHasRunningSession(workspaceId)
+          .then((running) => {
+            if (running) {
+              yakitNotify('warning', t('AIWorkspace.deleteBlockedByRunning'))
+              modal.destroy()
+              return
             }
-            loadWorkspaces()
-            emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
-            const workspaceId = Number(item.id)
-            const sessionIds = Object.entries(sessionWorkSpaceIndex.getState().ids)
-              .filter(([, id]) => Number(id) === workspaceId)
-              .map(([sessionId]) => sessionId)
-            if (sessionIds.length) {
-              void globalSessionEngine.deleteSessions({ sessionIds, source: [] }).catch((error) => {
-                yakitNotify('error', t('AIWorkspace.updateFailed', { error: String(error) }))
+            const index = workspaces.findIndex((workspace) => workspace.id === item.id)
+            const remaining = workspaces.filter((workspace) => workspace.id !== item.id)
+            const next = selectedIdRef.current === item.id ? (remaining[index] ?? remaining[index - 1]) : undefined
+            return grpcDeleteAIWorkSpace({ Id: [workspaceId] })
+              .then(() => {
+                if (editing?.id === item.id) setEditing(undefined)
+                if (next) rememberSelection(next)
+                else if (selectedIdRef.current === item.id) {
+                  selectedIdRef.current = undefined
+                  setSelectedId(undefined)
+                  setCurrentWorkspace(undefined)
+                }
+                loadWorkspaces()
+                emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
+                const sessionIds = Object.entries(sessionWorkSpaceIndex.getState().ids)
+                  .filter(([, id]) => Number(id) === workspaceId)
+                  .map(([sessionId]) => sessionId)
+                if (sessionIds.length) {
+                  void globalSessionEngine.deleteSessions({ sessionIds, source: [] }).catch((error) => {
+                    yakitNotify('error', t('AIWorkspace.updateFailed', { error: String(error) }))
+                  })
+                }
+                closeDeletedSessionTabs({ Filter: { WorkSpaceId: [workspaceId] } })
               })
-            }
-            closeDeletedSessionTabs({ Filter: { WorkSpaceId: [workspaceId] } })
+              .catch(() => {
+                // 失败提示由 grpc 层弹出，这里只关掉确认框
+              })
+              .finally(() => {
+                modal.destroy()
+              })
           })
-          .catch(() => {
-            // 失败提示由 grpc 层弹出，这里只关掉确认框
-          })
-          .finally(() => {
+          .catch((error) => {
+            yakitNotify('error', t('AIWorkspace.deleteCheckFailed', { error: String(error) }))
             modal.destroy()
           })
       },

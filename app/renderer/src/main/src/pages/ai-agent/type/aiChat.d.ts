@@ -95,6 +95,8 @@ export interface AISession {
    * 0 或空表示还没启动、尚未写入绑定。不要从 StartParams.WorkSpaceId 读取。
    */
   WorkSpaceId?: number
+  /** 引擎侧是否正在执行，包含交互式会话和计划任务。 */
+  IsRunning?: boolean
 }
 
 /** IM 会话结构化元数据（source=im 时由 IM 引擎回写） */

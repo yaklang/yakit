@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import SessionSpaceToolbar from '../SessionSpaceToolbar'
@@ -5,10 +6,19 @@ import SessionSpaceToolbar from '../SessionSpaceToolbar'
 const widths = { toolbar: 400, radio: 120, source: 80, actions: 140 }
 const layout = { paddingLeft: '0px', paddingRight: '0px', gap: '0px', marginLeft: '0px' }
 
-const { clearState } = vi.hoisted(() => ({
+const { clearState, clearProps } = vi.hoisted(() => ({
   clearState: {
     disabled: false,
     menuData: [{ key: '1', label: 'HistoryChat.oneDay' }],
+  },
+  clearProps: {
+    current: undefined as
+      | {
+          clearTarget?: string
+          workSpaceId?: number
+          preciseSessionImages?: boolean
+        }
+      | undefined,
   },
 }))
 
@@ -16,10 +26,13 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
 }))
 vi.mock('../../../../historyChat/ClearHistoryChatsButton', () => ({
-  useClearHistoryChats: () => ({
-    disabled: clearState.disabled,
-    menuData: clearState.menuData,
-  }),
+  useClearHistoryChats: (props: { clearTarget?: string; workSpaceId?: number; preciseSessionImages?: boolean }) => {
+    clearProps.current = props
+    return {
+      disabled: clearState.disabled,
+      menuData: clearState.menuData,
+    }
+  },
   default: function ClearHistoryChatsButton() {
     return <button type="button" aria-label="HistoryChat.clearChats" />
   },
@@ -68,10 +81,12 @@ beforeAll(() => {
   )
 })
 
-const renderToolbar = () => {
+const renderToolbar = (
+  override?: Partial<Pick<ComponentProps<typeof SessionSpaceToolbar>, 'scope' | 'sourceFilter'>>,
+) => {
   const onSearchReset = vi.fn()
   const onNewChat = vi.fn()
-  render(
+  const view = render(
     <SessionSpaceToolbar
       scope="all"
       search=""
@@ -84,12 +99,14 @@ const renderToolbar = () => {
       onNewChat={onNewChat}
       sourceFilter="local"
       onSourceFilter={vi.fn()}
+      {...override}
     />,
   )
-  return { onSearchReset, onNewChat }
+  return { onSearchReset, onNewChat, unmount: view.unmount }
 }
 
 beforeEach(() => {
+  clearProps.current = undefined
   clearState.disabled = false
   widths.toolbar = 400
   widths.actions = 140
@@ -171,6 +188,19 @@ describe('SessionSpaceToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
     fireEvent.mouseEnter(screen.getByText('HistoryChat.clearChats'))
     expect(await screen.findByText('HistoryChat.oneDay')).toBeInTheDocument()
+  })
+
+  it('本空间传工作空间 id，飞书清空不限定工作空间', () => {
+    const { unmount } = renderToolbar({ scope: 'space', sourceFilter: 'local' })
+    expect(clearProps.current).toEqual(
+      expect.objectContaining({ clearTarget: 'workspace', workSpaceId: 11, preciseSessionImages: true }),
+    )
+    unmount()
+
+    renderToolbar({ scope: 'space', sourceFilter: 'feishu' })
+    expect(clearProps.current).toEqual(
+      expect.objectContaining({ clearTarget: 'all', workSpaceId: undefined, preciseSessionImages: true }),
+    )
   })
 
   it('紧凑菜单在清空禁用时不展开二级菜单', () => {

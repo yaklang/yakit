@@ -17,7 +17,10 @@ import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitRadioButtons } from '@/components/yakitUI/YakitRadioButtons/YakitRadioButtons'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { AI_AGENT_HISTORY_AI_SOURCES } from '@/pages/ai-re-act/hooks/useGetChatDataStoreKey'
-import ClearHistoryChatsButton, { useClearHistoryChats } from '../../../historyChat/ClearHistoryChatsButton'
+import ClearHistoryChatsButton, {
+  useClearHistoryChats,
+  type HistoryClearTarget,
+} from '../../../historyChat/ClearHistoryChatsButton'
 import type { AISession } from '../../../type/aiChat'
 import type { SessionListDispatcher } from '../../../historyChat/HistoryChatList/hook/useSessionList'
 import type { HistorySourceFilter } from '../../../historyChat/source'
@@ -64,9 +67,10 @@ const SessionSpaceToolbar: FC<SessionSpaceToolbarProps> = ({
   const compactRef = useRef(false)
   const currentWorkspace = useCurrentWorkspace()
   const workspaceNames = useWorkspaceNames()
+  const clearTarget: HistoryClearTarget = sourceFilter === 'local' && scope === 'space' ? 'workspace' : 'all'
   const currentWorkspaceId = Number(currentWorkspace?.id)
   const workSpaceId =
-    sourceFilter === 'local' && scope === 'space' && Number.isInteger(currentWorkspaceId) && currentWorkspaceId > 0
+    clearTarget === 'workspace' && Number.isInteger(currentWorkspaceId) && currentWorkspaceId > 0
       ? currentWorkspaceId
       : undefined
   const includeUnboundWorkspace = workSpaceId != null && isDefaultWorkspaceName(currentWorkspace?.name)
@@ -118,8 +122,10 @@ const SessionSpaceToolbar: FC<SessionSpaceToolbarProps> = ({
     dispatcher,
     historySourceFilter: sourceFilter,
     enableHistorySourceFilter: true as const,
+    clearTarget,
     workSpaceId,
     includeUnboundWorkspace,
+    preciseSessionImages: true,
     workspaceNames,
     onSearchReset,
   }

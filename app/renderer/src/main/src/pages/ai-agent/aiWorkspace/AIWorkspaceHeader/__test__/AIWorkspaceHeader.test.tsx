@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   createAIWorkSpace: vi.fn(),
   updateAIWorkSpace: vi.fn(),
   deleteAIWorkSpace: vi.fn(),
+  workspaceHasRunningSession: vi.fn(async (_workSpaceId: number) => false),
   confirm: vi.fn(),
   openFileSystemDialog: vi.fn(),
   getRemoteValue: vi.fn(async (_key: string) => ''),
@@ -73,6 +74,7 @@ vi.mock('@/pages/ai-agent/grpc', () => ({
   grpcCreateAIWorkSpace: (...args: unknown[]) => mocks.createAIWorkSpace(...args),
   grpcUpdateAIWorkSpace: (...args: unknown[]) => mocks.updateAIWorkSpace(...args),
   grpcDeleteAIWorkSpace: (...args: unknown[]) => mocks.deleteAIWorkSpace(...args),
+  grpcWorkspaceHasRunningSession: (workSpaceId: number) => mocks.workspaceHasRunningSession(workSpaceId),
 }))
 vi.mock('../../../useContext/useStore', () => ({
   default: () => ({ openChatInNewTab: mocks.openChatInNewTab, pageId: 'page-1' }),
@@ -101,6 +103,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.openChatInNewTab = false
   mocks.activeCounts = {}
+  mocks.workspaceHasRunningSession.mockResolvedValue(false)
   mocks.workspaceSessionIds = { 'session-a': 1, 'session-b': 2 }
   mocks.deleteSessions.mockResolvedValue(undefined)
   mocks.getRemoteValue.mockResolvedValue('')
@@ -371,6 +374,31 @@ describe('AIWorkspaceHeader', () => {
     expect(mocks.confirm).not.toHaveBeenCalled()
     expect(mocks.deleteAIWorkSpace).not.toHaveBeenCalled()
     expect(mocks.notify).toHaveBeenCalledWith('warning', 'AIWorkspace.deleteBlockedByRunning')
+  })
+
+  it('确认时引擎仍有运行中的会话则不删除', async () => {
+    mocks.workspaceHasRunningSession.mockResolvedValueOnce(true)
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    const option = await screen.findByRole('option', { name: /红队演练/ })
+    fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.deleteWorkspace' }))
+    const confirm = mocks.confirm.mock.calls[0][0] as { onOk: () => void }
+    confirm.onOk()
+    await waitFor(() => expect(mocks.workspaceHasRunningSession).toHaveBeenCalledWith(1))
+    expect(mocks.deleteAIWorkSpace).not.toHaveBeenCalled()
+    expect(mocks.notify).toHaveBeenCalledWith('warning', 'AIWorkspace.deleteBlockedByRunning')
+  })
+
+  it('确认时无法查询运行状态则不删除', async () => {
+    mocks.workspaceHasRunningSession.mockRejectedValueOnce(new Error('offline'))
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    const option = await screen.findByRole('option', { name: /红队演练/ })
+    fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.deleteWorkspace' }))
+    const confirm = mocks.confirm.mock.calls[0][0] as { onOk: () => void }
+    confirm.onOk()
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('error', 'AIWorkspace.deleteCheckFailed'))
+    expect(mocks.deleteAIWorkSpace).not.toHaveBeenCalled()
   })
 
   it('查询失败时保留上一次工作空间列表', async () => {

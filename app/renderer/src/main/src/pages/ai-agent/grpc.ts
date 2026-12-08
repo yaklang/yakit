@@ -472,12 +472,55 @@ export const grpcUpdateAIWorkSpace: APIFunc<
   })
 }
 
-/** @name 删除 AI 工作区。必须指定 Id；绑定到该工作区的会话默认一并删除。 */
-export const grpcDeleteAIWorkSpace: APIFunc<AIWorkSpaceFilter, AIWorkSpaceOperateMessage> = (param, hiddenError) => {
+const WORKSPACE_RUNNING_PAGE_SIZE = 100
+
+/** 分页查询该工作空间是否有引擎侧正在执行的会话。查询失败时抛出，调用方不得继续删除。 */
+export const grpcWorkspaceHasRunningSession = async (workSpaceId: number) => {
+  let page = 1
+  let total = Number.POSITIVE_INFINITY
+  let seen = 0
+  while (seen < total) {
+    const response = await grpcQueryAISession(
+      {
+        Pagination: { Page: page, Limit: WORKSPACE_RUNNING_PAGE_SIZE, OrderBy: 'id', Order: 'asc' },
+        Filter: { WorkSpaceId: [workSpaceId] },
+      },
+      true,
+    )
+    const data = response.Data ?? []
+    if (data.some((session) => session.IsRunning)) return true
+    const reported = Number(response.Total)
+    if (Number.isFinite(reported) && reported >= 0) total = reported
+    seen += data.length
+    if (data.length < WORKSPACE_RUNNING_PAGE_SIZE || seen >= total) break
+    page += 1
+  }
+  return false
+}
+
+/** @name 删除 AI 工作区。必须指定 Id；绑定到该工作区的会话默认一并删除。运行中的会话会阻止删除。 */
+export const grpcDeleteAIWorkSpace: APIFunc<AIWorkSpaceFilter, AIWorkSpaceOperateMessage> = async (
+  param,
+  hiddenError,
+) => {
   if (!param.Id?.length) {
     const error = '删除 AI 工作区必须指定 Id'
     if (!hiddenError) yakitNotify('error', error)
     return Promise.reject(error)
+  }
+  for (const id of param.Id) {
+    let running = false
+    try {
+      running = await grpcWorkspaceHasRunningSession(id)
+    } catch (e) {
+      if (!hiddenError) yakitNotify('error', '无法确认工作空间是否有正在运行的会话:' + e)
+      return Promise.reject(e)
+    }
+    if (running) {
+      const error = '该工作空间有正在运行的会话，无法删除'
+      if (!hiddenError) yakitNotify('warning', error)
+      return Promise.reject(error)
+    }
   }
   return new Promise((resolve, reject) => {
     ipcRenderer

@@ -538,6 +538,7 @@
     "deleteConfirm": "确定删除工作空间「{{name}}」吗？该空间下的会话也会一并删除，且无法恢复。",
     "updateFailed": "更新工作空间失败：{{error}}",
     "deleteBlockedByRunning": "该工作空间有正在运行的会话，无法删除",
+    "deleteCheckFailed": "无法确认该工作空间是否有正在运行的会话：{{error}}",
     "addFolder": "添加文件夹",
     "addFolderHint": "可以一次添加多个。只是把文件夹挂到这个工作空间，不会移动或者复制文件。",
     "addFile": "添加文件",
@@ -1000,6 +1001,7 @@
   "HistoryChat": {
     "title": "历史",
     "noChatsToClear": "暂无可清除的会话",
+    "workspaceNotReady": "工作空间尚未就绪，无法清空本空间会话",
     "allChatsCleared": "已清空全部会话",
     "clearFailed": "清除会话失败：{{error}}",
     "noChatsBeforeDays": "暂无{{days}}天前的会话",

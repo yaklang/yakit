@@ -16,10 +16,10 @@ export const sessionBelongsToWorkspace = (
 }
 
 /**
- * 全局清空仍传空数组，主进程会清整个图片目录。
- * 本空间没有可删会话时返回 undefined，调用方必须跳过图片清理。
+ * directory：明确全量清理，返回空数组，主进程会清整个图片目录。
+ * sessions：只清这些会话。没有 ID 时返回 undefined，调用方必须跳过图片清理。
  */
-export const imageSessionIdsForClear = (sessionIds: string[], scoped: boolean) => {
-  if (!scoped) return []
+export const imageSessionIdsForClear = (sessionIds: string[], mode: 'directory' | 'sessions') => {
+  if (mode === 'directory') return []
   return sessionIds.length > 0 ? sessionIds : undefined
 }

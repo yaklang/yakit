@@ -1,10 +1,22 @@
 import '../../ai-re-act/hooks/__test__/setupElectron'
-import { describe, expect, it, vi } from 'vitest'
-import { ipcRendererMock } from '../../ai-re-act/hooks/__test__/setupElectron'
-import { grpcQueryAISession } from '../grpc'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ipcRendererMock, resetIpcMocks } from '../../ai-re-act/hooks/__test__/setupElectron'
+import { yakitNotify } from '@/utils/notification'
+import { grpcDeleteAIWorkSpace, grpcQueryAISession } from '../grpc'
 
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('../../ai-re-act/hooks/utils', () => ({ genBaseAIChatData: vi.fn(), isToolExecStream: vi.fn() }))
+
+const sessionPage = (sessions: Array<{ SessionID: string; IsRunning?: boolean }>, total = sessions.length) => ({
+  Data: sessions.map((session) => ({ ...session, WorkSpaceId: 1 })),
+  Total: total,
+  Pagination: { Page: 1, Limit: 100, OrderBy: 'id', Order: 'asc' },
+})
+
+beforeEach(() => {
+  resetIpcMocks()
+  vi.mocked(yakitNotify).mockClear()
+})
 
 describe('grpcQueryAISession WorkSpaceId', () => {
   it.each([
@@ -24,5 +36,49 @@ describe('grpcQueryAISession WorkSpaceId', () => {
 
     expect(ipcRendererMock.invoke).toHaveBeenCalledWith('QueryAISession', expect.any(Object))
     expect(result.Data[0].WorkSpaceId).toBe(expected)
+  })
+})
+
+describe('grpcDeleteAIWorkSpace 运行中保护', () => {
+  it('发现 IsRunning 时不调用删除接口', async () => {
+    ipcRendererMock.invoke.mockImplementation(async (channel: string) => {
+      if (channel === 'QueryAISession') return sessionPage([{ SessionID: 'running', IsRunning: true }])
+      throw new Error(channel)
+    })
+    await expect(grpcDeleteAIWorkSpace({ Id: [1] })).rejects.toThrow('该工作空间有正在运行的会话，无法删除')
+    expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('DeleteAIWorkSpace', expect.anything())
+    expect(yakitNotify).toHaveBeenCalledWith('warning', '该工作空间有正在运行的会话，无法删除')
+  })
+
+  it('后续页仍有运行中的会话时不删除', async () => {
+    ipcRendererMock.invoke.mockImplementation(async (channel: string, request: { Pagination?: { Page: number } }) => {
+      if (channel === 'QueryAISession' && request.Pagination?.Page === 1) {
+        return sessionPage(
+          Array.from({ length: 100 }, (_, index) => ({ SessionID: `idle-${index}`, IsRunning: false })),
+          101,
+        )
+      }
+      if (channel === 'QueryAISession') return sessionPage([{ SessionID: 'running', IsRunning: true }], 101)
+      throw new Error(channel)
+    })
+    await expect(grpcDeleteAIWorkSpace({ Id: [1] })).rejects.toThrow('该工作空间有正在运行的会话，无法删除')
+    expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('DeleteAIWorkSpace', expect.anything())
+  })
+
+  it('没有运行中的会话时才删除', async () => {
+    ipcRendererMock.invoke.mockImplementation(async (channel: string) => {
+      if (channel === 'QueryAISession') return sessionPage([{ SessionID: 'idle', IsRunning: false }])
+      if (channel === 'DeleteAIWorkSpace') return { EffectRows: 1 }
+      throw new Error(channel)
+    })
+    await grpcDeleteAIWorkSpace({ Id: [1] })
+    expect(ipcRendererMock.invoke).toHaveBeenCalledWith('DeleteAIWorkSpace', { Filter: { Id: [1] } })
+  })
+
+  it('无法确认运行状态时不删除', async () => {
+    ipcRendererMock.invoke.mockRejectedValueOnce(new Error('offline'))
+    await expect(grpcDeleteAIWorkSpace({ Id: [1] })).rejects.toThrow('offline')
+    expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('DeleteAIWorkSpace', expect.anything())
+    expect(yakitNotify).toHaveBeenCalledWith('error', expect.stringContaining('offline'))
   })
 })

@@ -17,6 +17,7 @@ import { sessionStatusStore } from '@/pages/ai-re-act/hooks/sessionStatus/sessio
 import useGetChatDataStoreKey, { getImageStoreKeyByAISource } from '@/pages/ai-re-act/hooks/useGetChatDataStoreKey'
 import type { AISource } from '@/pages/ai-re-act/hooks/grpcApi'
 import { ReActChatEventEnum } from '../defaultConstant'
+import { handleClearAIImage } from '../components/aiMilkdownInput/aiCustomFile/hooks/useDeleteAIImageByNode'
 import { grpcDeleteAISession } from '../grpc'
 import useAIAgentStore from '../useContext/useStore'
 import useAIAgentDispatcher from '../useContext/useDispatcher'
@@ -41,6 +42,9 @@ import { imageSessionIdsForClear, positiveWorkSpaceId, sessionBelongsToWorkspace
 import styles from './HistoryChat.module.scss'
 
 const ALL_DELETE_SESSION_SOURCES = Object.values(DeleteSessionsAISourceEnum) as DeleteSessionsAISourceType[]
+
+/** workspace：只清本空间。all：清空当前来源。不传则沿用旧入口。 */
+export type HistoryClearTarget = 'workspace' | 'all'
 
 const renderClearConfirm = (
   label: string,
@@ -77,11 +81,18 @@ export interface ClearHistoryChatsButtonProps {
   onLoadingChange?: (loading: boolean) => void
   getPopupContainer?: () => HTMLElement
   embedded?: boolean
-  /** 本空间清空时传入当前工作空间 id；不传则仍按全部删除 */
+  /**
+   * workspace 只清当前工作空间，缺少有效 id 时不提交。
+   * all 清空当前来源。不传时有有效 workSpaceId 才限定本空间，否则按全部删除。
+   */
+  clearTarget?: HistoryClearTarget
+  /** 本空间清空时的工作空间 id。clearTarget 为 workspace 且无效时禁止提交 */
   workSpaceId?: number
   /** 默认空间把未绑定会话算进本空间，删除时用 SessionID 补删 */
   includeUnboundWorkspace?: boolean
   workspaceNames?: Record<string, string>
+  /** 新入口：只有明确全量清理才传空图片 ID；平台筛选传该平台的会话 ID */
+  preciseSessionImages?: boolean
 }
 
 /** 历史会话的清空菜单：一天、一周、三十天、全部。 */
@@ -96,9 +107,11 @@ export const useClearHistoryChats = ({
   onLoadingChange,
   getPopupContainer,
   embedded,
+  clearTarget,
   workSpaceId,
   includeUnboundWorkspace = false,
   workspaceNames,
+  preciseSessionImages = false,
 }: ClearHistoryChatsButtonProps) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const { setActiveChat, getSetting } = useAIAgentDispatcher()
@@ -107,10 +120,13 @@ export const useClearHistoryChats = ({
   const currentRouteKey = usePageInfo((state) => state.getCurrentPageTabRouteKey(), shallow)
   const [clearLoading, setClearLoading] = useState(false)
   const isGlobalAIAgentHistory = aiSource.includes('ai') && aiSource.includes('im') && aiSource.includes('')
-  const scopedWorkSpaceId =
+  const workspaceClear = clearTarget === 'workspace'
+  const validWorkSpaceId =
     historySourceFilter === 'local' && workSpaceId != null && Number.isInteger(workSpaceId) && workSpaceId > 0
       ? workSpaceId
       : undefined
+  const scopedWorkSpaceId = clearTarget === 'all' ? undefined : validWorkSpaceId
+  const workspaceClearBlocked = workspaceClear && scopedWorkSpaceId == null
   const inScopedWorkspace = (workSpaceIdValue: number | string | null | undefined) =>
     scopedWorkSpaceId != null &&
     sessionBelongsToWorkspace(workSpaceIdValue, scopedWorkSpaceId, {
@@ -140,8 +156,21 @@ export const useClearHistoryChats = ({
     return sources.flatMap((source) => globalSessionEngine.getSessionIdsBySourceAndRoute(source, route))
   })
 
+  const removeUnboundSessions = useMemoizedFn(async (ids: string[], imageStoreKey: string) => {
+    if (ids.length === 0) return
+    const unboundFilter: DeleteAISessionRequest = { Filter: { SessionID: ids, Source: historyQuerySources } }
+    await grpcDeleteAISession(unboundFilter, true)
+    await closeDeletedSessionTabs(unboundFilter)
+    await globalSessionEngine.deleteSessions({ sessionIds: ids, source: [] })
+    handleClearAIImage({ chatDataStoreKey: imageStoreKey, sessionID: ids })
+  })
+
   const handleClearAllChat = useMemoizedFn(async () => {
     if (clearLoading) return
+    if (workspaceClearBlocked) {
+      yakitNotify('warning', t('HistoryChat.workspaceNotReady'))
+      return
+    }
     const sources = isGlobalAIAgentHistory ? aiSource : historyQuerySources
     if (!isGlobalAIAgentHistory && visibleSessions.length === 0 && getRouteSessionIds(sources).length === 0) {
       yakitNotify('info', t('HistoryChat.noChatsToClear'))
@@ -178,7 +207,8 @@ export const useClearHistoryChats = ({
             ),
           )
         : []
-      const imageSessionIds = imageSessionIdsForClear(scopedSessionIds, scopedWorkSpaceId != null)
+      const unboundSessionIdSet = new Set(unboundSessionIds)
+      const boundSessionIds = scopedSessionIds.filter((id) => !unboundSessionIdSet.has(id))
       if (scopedWorkSpaceId) {
         filter = { Filter: { Source: historyQuerySources, WorkSpaceId: [scopedWorkSpaceId] } }
         deleteSessionsSource = []
@@ -191,11 +221,30 @@ export const useClearHistoryChats = ({
       } else {
         filter = { Filter: { Source: historyQuerySources, Platform: historyQueryPlatform } }
       }
+      const directoryImageClear = !scopedWorkSpaceId && (!preciseSessionImages || !!filter.DeleteAll)
+      const listedPlatformSessionIds =
+        preciseSessionImages && !directoryImageClear && !scopedWorkSpaceId
+          ? Array.from(
+              new Set([
+                ...filterHistorySessionsBySource([...sessions, ...visibleSessions], historySourceFilter).map(
+                  (item) => item.SessionID,
+                ),
+                ...globalSessionEngine.getSessionIdsBySourceAndRoute(
+                  getHistorySourceDeleteSessionSource(historySourceFilter),
+                  currentRouteKey as YakitRouteType,
+                ),
+              ]),
+            )
+          : []
+      const imageSessionIds = imageSessionIdsForClear(
+        scopedWorkSpaceId ? boundSessionIds : listedPlatformSessionIds,
+        directoryImageClear ? 'directory' : 'sessions',
+      )
       await handAIHistoryChatRemove({
         grpcDeleteAISessionParams: filter,
         handleClearAIImageParams: imageSessionIds ? { chatDataStoreKey, sessionID: imageSessionIds } : undefined,
         deleteSessionsParams: {
-          sessionIds: scopedWorkSpaceId ? scopedSessionIds : [],
+          sessionIds: scopedWorkSpaceId ? boundSessionIds : [],
           source: deleteSessionsSource,
         },
         scheduleSessionIds: filter.DeleteAll
@@ -204,11 +253,7 @@ export const useClearHistoryChats = ({
             ? scopedSessionIds
             : Array.from(new Set([...visibleSessions.map((item) => item.SessionID), ...getRouteSessionIds(sources)])),
       })
-      if (unboundSessionIds.length > 0) {
-        const unboundFilter = { Filter: { SessionID: unboundSessionIds, Source: historyQuerySources } }
-        await grpcDeleteAISession(unboundFilter, true)
-        await closeDeletedSessionTabs(unboundFilter)
-      }
+      await removeUnboundSessions(unboundSessionIds, chatDataStoreKey)
       const activeInScope =
         !!activeChat &&
         (!!filter.DeleteAll ||
@@ -239,6 +284,10 @@ export const useClearHistoryChats = ({
 
   const handleClearChatByDays = useMemoizedFn(async (days: number) => {
     if (clearLoading) return
+    if (workspaceClearBlocked) {
+      yakitNotify('warning', t('HistoryChat.workspaceNotReady'))
+      return
+    }
 
     const beforeTimestamp = Date.now() - days * DAY_MS
     const sessionIds = visibleSessions
@@ -272,17 +321,19 @@ export const useClearHistoryChats = ({
               .filter((item) => sessionIds.includes(item.SessionID) && positiveWorkSpaceId(item.WorkSpaceId) == null)
               .map((item) => item.SessionID)
           : []
+      const unboundDayIdSet = new Set(unboundDayIds)
+      const boundDayIds = sessionIds.filter((id) => !unboundDayIdSet.has(id))
       const source = getSetting().Source || 'ai'
+      const imageStoreKey = getImageStoreKeyByAISource(source)
       await handAIHistoryChatRemove({
         grpcDeleteAISessionParams: { Filter: filter },
-        handleClearAIImageParams: { chatDataStoreKey: getImageStoreKeyByAISource(source), sessionID: sessionIds },
-        deleteSessionsParams: { sessionIds, source: [] },
+        handleClearAIImageParams: boundDayIds.length
+          ? { chatDataStoreKey: imageStoreKey, sessionID: boundDayIds }
+          : undefined,
+        deleteSessionsParams: { sessionIds: boundDayIds, source: [] },
+        scheduleSessionIds: sessionIds,
       })
-      if (unboundDayIds.length > 0) {
-        const unboundFilter = { Filter: { SessionID: unboundDayIds, Source: historyQuerySources } }
-        await grpcDeleteAISession(unboundFilter, true)
-        await closeDeletedSessionTabs(unboundFilter)
-      }
+      await removeUnboundSessions(unboundDayIds, imageStoreKey)
       const kept = (item: AISession) =>
         (scopedWorkSpaceId != null && !sessionInScopedWorkspace(item)) || getChatTimestamp(item) > beforeTimestamp
       const nextChats = sessions.filter(kept)
