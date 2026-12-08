@@ -30,6 +30,7 @@ import { AIReasoningEffortSelect } from '@/pages/ai-re-act/aiReasoningEffortSele
 import { yakitNotify } from '@/utils/notification'
 import { providerToListAiModelConfig, YAK_SCRIPT_PROVIDER } from '../../aiModelForm/providerConfig'
 import modelSelectStyles from '../AIModelSelect.module.scss'
+import { ModelImageInputStatus } from '../../ModelImageInputStatus'
 import styles from './EnterpriseAIModelSelect.module.scss'
 import classNames from 'classnames'
 import { AIModelTypeEnum, AIModelTypeInterFileNameEnum, AIOnlineModelIconMap } from '../../../defaultConstant'
@@ -344,6 +345,12 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
             {!iconOnly && (
               <>
                 <span className={modelSelectStyles['select-option-text']}>{modelName}</span>
+                {selectIntelligentItem && (
+                  <ModelImageInputStatus
+                    model={selectIntelligentItem}
+                    className={modelSelectStyles['select-option-image-input']}
+                  />
+                )}
                 <span className={modelSelectStyles['select-option-effort']}>{reasoningEffortLabel}</span>
               </>
             )}
@@ -1016,6 +1023,7 @@ const AIModelItem: React.FC<AIModelItemProps> = React.memo((props) => {
         <div className={styles['option-text']} title={value}>
           {value}
         </div>
+        <ModelImageInputStatus model={item} />
         {item?.IsOnline ? (
           <YakitTag size="small" color="warning" fullRadius>
             {t('ProjectManage.server')}

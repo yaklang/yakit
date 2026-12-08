@@ -156,6 +156,11 @@ const openModels = async () => {
 }
 const closeModels = () => fireEvent.click(screen.getByRole('button', { name: '关闭选择' }))
 const resetModel = () => fireEvent.click(screen.getByRole('button', { name: 'AIModelSelect.resetModel' }))
+const expectModelOptions = (dropdown: HTMLElement, names: string[]) => {
+  const options = within(dropdown).getAllByRole('option')
+  expect(options).toHaveLength(names.length)
+  names.forEach((name, index) => expect(options[index]).toHaveAccessibleName(name))
+}
 const expectModelRequest = (Type: string) =>
   expect(mocks.names).toHaveBeenLastCalledWith({
     Config: JSON.stringify({
@@ -224,9 +229,54 @@ describe('AIModelSelect', () => {
     useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
     render(<AIModelSelect />)
     const selected = await screen.findByTestId('selected-model')
-    const modelName = within(selected).getByText('configured-a')
-    expect(modelName.nextElementSibling).toHaveTextContent(`ConfigNetworkPage.${label}`)
+    expect(within(selected).getByText(`ConfigNetworkPage.${label}`)).toBeVisible()
     expect(mocks.save).not.toHaveBeenCalled()
+  })
+
+  it('展示当前连接的读图能力，并在切换未验证模型时更新状态', async () => {
+    const [current, other] = config.IntelligentModels
+    config.IntelligentModels = [
+      {
+        ...current,
+        ModelName: 'vision-model',
+        SupportsImageInput: true,
+        SupportsImageToolCalling: false,
+      },
+      { ...current, ModelName: 'text-model', SupportsImageInput: false },
+      { ...other, ModelName: 'same-name', SupportsImageInput: true },
+    ]
+    useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
+    mocks.names.mockResolvedValue({ ModelName: ['vision-model', 'text-model', 'same-name'] })
+
+    const dropdown = await openModels()
+    const selected = within(screen.getByTestId('selected-model'))
+    expect(selected.getByRole('img', { name: 'ModelVision.imageInputSupported' })).toHaveAccessibleDescription(
+      'ModelVision.imageTools · ModelVision.unsupported',
+    )
+    expect(within(dropdown).getByRole('option', { name: 'vision-model' })).toHaveAccessibleDescription(
+      'ModelVision.imageInputSupported',
+    )
+    expect(within(dropdown).getByRole('option', { name: 'text-model' })).toHaveAccessibleDescription(
+      'ModelVision.imageInputUnsupported',
+    )
+    const unverified = within(dropdown).getByRole('option', { name: 'same-name' })
+    expect(unverified).toHaveAccessibleDescription('ModelVision.imageInputUnverified')
+    await act(async () => fireEvent.click(unverified))
+    expect(selected.getByRole('img', { name: 'ModelVision.imageInputUnverified' })).toBeVisible()
+  })
+
+  it('企业模型列表使用各自连接的读图能力', async () => {
+    config.IntelligentModels[0].SupportsImageInput = true
+    config.IntelligentModels[1].SupportsImageInput = false
+    useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
+    render(<EnterpriseAIModelSelect />)
+    expect(
+      within(screen.getByTestId('selected-model')).getByRole('img', { name: 'ModelVision.imageInputSupported' }),
+    ).toBeVisible()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
+    const dropdown = within(screen.getByRole('region', { name: '模型列表' }))
+    expect(dropdown.getByRole('img', { name: 'ModelVision.imageInputSupported' })).toBeVisible()
+    expect(dropdown.getByRole('img', { name: 'ModelVision.imageInputUnsupported' })).toBeVisible()
   })
 
   it.each(['memfit', 'yakitEE'])('%s 的脚本模型使用已配置名称，不触发模型发现', async (edition) => {
@@ -396,11 +446,7 @@ describe('AIModelSelect', () => {
     expect(mocks.latest).not.toHaveBeenCalled()
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
     const dropdown = screen.getByRole('region', { name: '模型列表' })
-    expect(
-      within(dropdown)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['remote-model-1', 'remote-model-2'])
+    expectModelOptions(dropdown, ['remote-model-1', 'remote-model-2'])
     expect(within(dropdown).queryByText('configured-a')).not.toBeInTheDocument()
     expect(within(dropdown).queryByText('configured-b')).not.toBeInTheDocument()
     expect(within(dropdown).queryByRole('button', { name: 'YakitButton.edit' })).not.toBeInTheDocument()
@@ -580,11 +626,7 @@ describe('AIModelSelect', () => {
       'true',
     )
     expect(screen.getByTestId('selected-model')).toHaveTextContent('builtin-default')
-    expect(
-      within(dropdown)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['builtin-default', 'builtin-alternative'])
+    expectModelOptions(dropdown, ['builtin-default', 'builtin-alternative'])
     expect(mocks.latest).toHaveBeenCalledTimes(1)
     expectModelRequest('builtin-provider')
     expect(mocks.save).not.toHaveBeenCalled()
@@ -741,11 +783,7 @@ describe('AIModelSelect', () => {
     }
     await act(async () => resolveNewNames({ ModelName: ['builtin-default', 'builtin-alternative'] }))
     if (!oldFirst) await act(async () => resolveOldNames({ ModelName: ['old-model'] }))
-    expect(
-      within(dropdown)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['builtin-default', 'builtin-alternative'])
+    expectModelOptions(dropdown, ['builtin-default', 'builtin-alternative'])
     expect(within(dropdown).getByRole('button', { name: 'YakitButton.refresh' })).toBeEnabled()
     expect(mocks.save).not.toHaveBeenCalled()
     await act(async () => fireEvent.click(within(dropdown).getByRole('option', { name: 'builtin-alternative' })))

@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { AIModelEditContentItemProps, AIModelSelectProps, ModelNameOptionLabelProps } from './AIModelSelectType'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { useCreation, useDebounceFn, useInViewport, useMemoizedFn, useRequest } from 'ahooks'
@@ -13,6 +13,7 @@ import {
   sortMemfitNameFirst,
 } from '../utils'
 import styles from './AIModelSelect.module.scss'
+import { ModelImageInputStatus } from '../ModelImageInputStatus'
 import classNames from 'classnames'
 import { AIOnlineModelIconMap, defaultAIGlobalConfig } from '../../defaultConstant'
 import { AIModelFreeTag, OutlineAtomIconByStatus, setAIModal } from '../AIModelList'
@@ -236,15 +237,21 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
     })
     observer.observe(refRef.current)
     return () => observer.disconnect()
-  }, [open, selectIntelligentItem?.ModelName, reasoningEffortLabel])
+  }, [open, selectIntelligentItem?.ModelName, selectIntelligentItem?.SupportsImageInput, reasoningEffortLabel])
+
+  const findModelByName = (name: string) => {
+    if (!selectIntelligentItem || selectIntelligentItem.ModelName === name) return selectIntelligentItem
+    const key = getModelEffortKey(selectIntelligentItem, name)
+    return (
+      modelEffortsRef.current.get(key) ??
+      aiDraftConfig.IntelligentModels.find((model) => getModelEffortKey(model) === key)
+    )
+  }
 
   const onSelectModelName = useMemoizedFn((ModelName: string) => {
     if (!selectIntelligentItem || selectIntelligentItem.ModelName === ModelName) return
     modelEffortsRef.current.set(getModelEffortKey(selectIntelligentItem), selectIntelligentItem)
-    const key = getModelEffortKey(selectIntelligentItem, ModelName)
-    const nextModel =
-      modelEffortsRef.current.get(key) ??
-      aiDraftConfig.IntelligentModels.find((model) => getModelEffortKey(model) === key)
+    const nextModel = findModelByName(ModelName)
     setAIDraftConfig((old) => {
       const [currentModel, ...rest] = old.IntelligentModels
       if (!currentModel || currentModel.ModelName === ModelName) return old
@@ -326,10 +333,10 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
         ? [selectIntelligentItem.ModelName]
         : modelNames
       ).map((name) => ({
-        label: <ModelNameOptionLabel name={name} />,
+        model: findModelByName(name),
         value: name,
       })),
-    [modelNames, selectIntelligentItem?.Provider.Type, selectIntelligentItem?.ModelName],
+    [modelNames, aiDraftConfig.IntelligentModels],
   )
   const isHaveData =
     aiDraftConfig.IntelligentModels.length > 0 ||
@@ -444,7 +451,13 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
                   <>
                     <span className={styles['select-option-text']}>{modelName}</span>
                     {selectIntelligentItem && (
-                      <span className={styles['select-option-effort']}>{reasoningEffortLabel}</span>
+                      <>
+                        <ModelImageInputStatus
+                          model={selectIntelligentItem}
+                          className={styles['select-option-image-input']}
+                        />
+                        <span className={styles['select-option-effort']}>{reasoningEffortLabel}</span>
+                      </>
                     )}
                   </>
                 )}
@@ -460,7 +473,7 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
 })
 
 export const ModelNameOptionLabel: React.FC<ModelNameOptionLabelProps> = React.memo((props) => {
-  const { name } = props
+  const { name, id } = props
   const isMemfit = useCreation(() => {
     return isMemfitStart(name)
   }, [name])
@@ -468,7 +481,7 @@ export const ModelNameOptionLabel: React.FC<ModelNameOptionLabelProps> = React.m
     return isFreeEnd(name)
   }, [name])
   return (
-    <div className={styles['option-label-wrapper']}>
+    <div id={id} className={styles['option-label-wrapper']}>
       <span className={styles['label']}>{getModelName(name)}</span>
       {isMemfit && <div className={styles['option-icon-wrapper']}>{AIOnlineModelIconMap['aibalance']}</div>}
       {isFree && <AIModelFreeTag />}
@@ -478,24 +491,36 @@ export const ModelNameOptionLabel: React.FC<ModelNameOptionLabelProps> = React.m
 
 const AIModelEditContentItem: React.FC<AIModelEditContentItemProps> = React.memo((props) => {
   const { options, onChange, value, listClassName = '', emptyTips } = props
+  const listId = useId()
   const onSelect = useMemoizedFn((v: string) => {
     onChange(v)
   })
   return (
     <div className={styles['edit-content-item']}>
       <div className={classNames(styles['edit-content-options'], listClassName)} role="listbox">
-        {options.map((option) => (
-          <div
-            key={option.value}
-            className={styles['edit-content-options-item']}
-            role="option"
-            aria-selected={value === option.value}
-            onClick={() => onSelect(option.value)}
-          >
-            {option.label}
-            {value === option.value && <CheckOutlined className={styles['edit-content-check']} color="currentColor" />}
-          </div>
-        ))}
+        {options.map((option, index) => {
+          const labelId = `${listId}-model-${index}`
+          const statusId = `${listId}-image-input-${index}`
+          return (
+            <div
+              key={option.value}
+              className={styles['edit-content-options-item']}
+              role="option"
+              aria-labelledby={labelId}
+              aria-describedby={statusId}
+              aria-selected={value === option.value}
+              onClick={() => onSelect(option.value)}
+            >
+              <ModelNameOptionLabel id={labelId} name={option.value} />
+              <span className={styles['model-name-status']}>
+                <ModelImageInputStatus descriptionId={statusId} model={option.model} />
+                <span className={styles['edit-content-check']} aria-hidden="true">
+                  {value === option.value && <CheckOutlined color="currentColor" />}
+                </span>
+              </span>
+            </div>
+          )
+        })}
         {!options?.length && !!emptyTips && <div className={styles['edit-content-options-empty']}>{emptyTips}</div>}
       </div>
     </div>

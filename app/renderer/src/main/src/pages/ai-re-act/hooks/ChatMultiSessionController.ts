@@ -186,6 +186,7 @@ const genAIAgentChatMetaData = (): AIAgentChatMetaData => {
     currentPlanReviewExtraId: '',
     planReviewExtraData: new Map(),
     toolStderrStreamData: new Map(),
+    pendingToolImages: new Map(),
     systemEventUUID: [],
     cardKVPair: new Map(),
     loadingStatusTimestamps: new Map(),

@@ -124,6 +124,92 @@ describe('aiSingleItem handlers', () => {
     expect(persistToolResultIfTerminal).toHaveBeenLastCalledWith(req.sessionId, tool, req.meta.lifecycle)
   })
 
+  it.each([
+    ['a derived image', 'child-scope', 'obs-crop', 'read-1', 'original-image'],
+    ['a missing scope', undefined, 'obs-image', 'read-1', undefined],
+    ['an empty scope', '', 'obs-image', 'read-1', undefined],
+    ['a non-string scope', 42, 'obs-image', 'read-1', undefined],
+    ['a missing resource ID', 'child-scope', undefined, 'read-1', undefined],
+    ['an empty resource ID', 'child-scope', '', 'read-1', undefined],
+    ['a non-string resource ID', 'child-scope', 42, 'read-1', undefined],
+    ['a missing tool call ID', 'child-scope', 'obs-image', undefined, undefined],
+    ['an empty tool call ID', 'child-scope', 'obs-image', '', undefined],
+    ['a non-string tool call ID', 'child-scope', 'obs-image', 42, undefined],
+  ] as const)('ignores registrations with %s', async (_reason, scope, resourceId, toolCallId, originalImageId) => {
+    const req = makeHandlerRequest({
+      res: makeGrpcJsonRes('tool_call_start', { call_tool_id: 'read-1', tool: { name: 'read_image' } }),
+    })
+    aiToolResultDataHandlers.tool_call_start(req)
+    vi.mocked(persistToolResultIfTerminal).mockClear()
+
+    await aiSingleItemDataHandlers.image_context({
+      ...req,
+      res: makeGrpcJsonRes('structured', {
+        state: 'registered',
+        scope,
+        observation: {
+          id: resourceId,
+          image: {
+            source: { tool_call_id: toolCallId, original_name: 'image.png', original_image_id: originalImageId },
+          },
+        },
+      }),
+    })
+
+    const tool = req.rawData.contents.get('read-1')
+    expect(tool).toBeDefined()
+    expect(tool).not.toHaveProperty('data.tool.images')
+    expect(req.meta.pendingToolImages.size).toBe(0)
+    expect(persistToolResultIfTerminal).not.toHaveBeenCalled()
+  })
+
+  it('recovers a legacy image registration that arrives before its tool call', async () => {
+    const req = makeHandlerRequest({
+      res: makeGrpcJsonRes(
+        'tool_call_start',
+        { call_tool_id: 'read-1', tool: { name: 'read_image' } },
+        { IsSync: true },
+      ),
+    })
+    const register = {
+      ...req,
+      res: makeGrpcJsonRes(
+        'structured',
+        {
+          state: 'registered',
+          scope: 'session-scope',
+          observation: {
+            id: 'obs-first',
+            image: { source: { tool_call_id: 'read-1', original_name: 'first.png' } },
+          },
+        },
+        { IsSync: true },
+      ),
+    }
+    await aiSingleItemDataHandlers.image_context(register)
+    await aiSingleItemDataHandlers.image_context(register)
+    expect(req.rawData.contents.size).toBe(0)
+
+    aiToolResultDataHandlers.tool_call_start(req)
+    aiToolResultDataHandlers.tool_call_start(req)
+    await aiToolResultDataHandlers.tool_call_done({
+      ...req,
+      res: makeGrpcJsonRes('tool_call_done', { call_tool_id: 'read-1' }, { IsSync: true }),
+    })
+    const tool = req.rawData.contents.get('read-1')
+    expect(tool).toMatchObject({
+      data: {
+        tool: {
+          images: [
+            { sessionId: req.sessionId, scope: 'session-scope', resourceId: 'obs-first', originalName: 'first.png' },
+          ],
+        },
+      },
+    })
+    expect(req.meta.pendingToolImages.size).toBe(0)
+    expect(upsertSessionContent).toHaveBeenLastCalledWith(req.sessionId, 'read-1', tool, req.meta.lifecycle)
+  })
+
   it('D5: result inserts when not after_stream', () => {
     const req = makeHandlerRequest({
       res: makeGrpcJsonRes('result', { result: 'ok', after_stream: false }),

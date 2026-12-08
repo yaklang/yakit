@@ -97,6 +97,10 @@ div.community-model-select-popup:global(.ant-select-dropdown) {
     line-height: 16px;
     letter-spacing: 0.5px;
   }
+  .select-option-image-input {
+    display: var(--ai-footer-selector-label-display, inline-grid);
+    flex-shrink: 0;
+  }
   svg {
     width: 16px;
     height: 16px;
@@ -112,6 +116,13 @@ div.community-model-select-popup:global(.ant-select-dropdown) {
     justify-content: center;
     background: transparent;
   }
+}
+
+.model-name-status {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
 }
 
 .model-name-content {
@@ -132,6 +143,7 @@ div.community-model-select-popup:global(.ant-select-dropdown) {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 4px;
         cursor: pointer;
         border-radius: 4px;
         padding: 4px 8px;
@@ -152,6 +164,9 @@ div.community-model-select-popup:global(.ant-select-dropdown) {
         font-size: 12px;
       }
       .edit-content-check {
+        display: grid;
+        width: 16px;
+        place-items: center;
         color: var(--Colors-Use-Main-Primary);
         svg {
           width: 16px;

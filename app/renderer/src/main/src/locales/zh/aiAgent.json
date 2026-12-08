@@ -1439,7 +1439,10 @@
   },
   "ModelVision": {
     "detect": "检测视觉能力",
-    "readImage": "读图",
+    "readImage": "图片输入",
+    "imageInputSupported": "支持识图",
+    "imageInputUnsupported": "不支持识图",
+    "imageInputUnverified": "识图待验证",
     "imageTools": "带图工具调用",
     "supported": "支持",
     "unsupported": "不支持",

@@ -1,6 +1,11 @@
 import type { SessionLifecycle } from '@/pages/ai-re-act/hooks/sessionLifecycle'
 import type { AIAgentGrpcApi, AIInputEvent, AIStartParams, AISource } from '@/pages/ai-re-act/hooks/grpcApi'
-import type { ModelContextState, PlanItemDetailsData, AIChatQSData } from '@/pages/ai-re-act/hooks/aiRender'
+import type {
+  ModelContextState,
+  PlanItemDetailsData,
+  AIChatQSData,
+  AIToolImageReference,
+} from '@/pages/ai-re-act/hooks/aiRender'
 import type { AISkillListItem } from '@/pages/ai-re-act/aiRightPanel/AISkillLoadingPane/aiSkillList/type'
 import type { PaginationSchema } from '@/pages/invoker/schema'
 import type { AIForge, AIFocus } from './forge'
@@ -290,6 +295,8 @@ export interface AIAgentChatMetaData {
 
   /** 记录tool_xxx_stderr的stream数据 */
   toolStderrStreamData: Map<string, { content: string; uuid: string; status: 'start' | 'end' }>
+  /** 图片事件先到时，等对应工具初始化后挂到同一张卡片。 */
+  pendingToolImages: Map<string, AIToolImageReference[]>
 
   /** 记录都存在过的系统信息uuid, 只展示最新的一条系统信息 */
   systemEventUUID: string[]

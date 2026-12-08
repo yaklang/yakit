@@ -1,6 +1,6 @@
 import '@/pages/ai-re-act/hooks/__test__/setupElectron'
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
 import { AIChatQSDataTypeEnum, type AIYakExecFileRecord, type ChatToolResult } from '@/pages/ai-re-act/hooks/aiRender'
@@ -134,6 +134,12 @@ const createItem = (type: ChatToolResult['data']['type'] = 'stream'): ChatToolRe
   },
 })
 const fileList: AIYakExecFileRecord[] = [{ id: 'file-1', level: 'file', data: '', timestamp: 1, order: 1 }]
+const toolImage = {
+  sessionId: 'owning-session',
+  scope: 'child-scope',
+  resourceId: 'obs-image',
+  originalName: 'error dialog.png',
+}
 
 beforeEach(() => {
   language.current = 'zh'
@@ -151,9 +157,7 @@ it('shows a tool image in the collapsed result and reads its original when opene
   const read = vi.mocked(grpcReadAIImage)
   read.mockReset().mockResolvedValue({ Data: new Uint8Array([1, 2, 3]), MIMEType: 'image/png' })
   const item = createItem('result')
-  item.data.tool.images = [
-    { sessionId: 'owning-session', scope: 'child-scope', resourceId: 'obs-image', originalName: 'error dialog.png' },
-  ]
+  item.data.tool.images = [toolImage]
 
   const view = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
   try {
@@ -177,6 +181,53 @@ it('shows a tool image in the collapsed result and reads its original when opene
     URL.createObjectURL = createObjectURL
     URL.revokeObjectURL = revokeObjectURL
   }
+})
+
+it.each([
+  {
+    failure: 'empty bytes',
+    respond: async () => ({ Data: new Uint8Array(), MIMEType: 'image/png' }),
+  },
+  {
+    failure: 'a non-image MIME type',
+    respond: async () => ({ Data: new Uint8Array([1, 2, 3]), MIMEType: 'text/plain' }),
+  },
+  {
+    failure: 'a rejected RPC',
+    respond: async () => {
+      throw new Error('image unavailable')
+    },
+  },
+])('shows unavailable previews without allocating a blob URL for $failure', async ({ respond }) => {
+  const { createObjectURL, revokeObjectURL } = URL
+  const createBlobURL = vi.fn().mockReturnValue('blob:unexpected')
+  const revokeBlobURL = vi.fn()
+  URL.createObjectURL = createBlobURL
+  URL.revokeObjectURL = revokeBlobURL
+  const read = vi.mocked(grpcReadAIImage).mockReset().mockImplementation(respond)
+  const item = createItem('result')
+  item.data.tool.images = [toolImage]
+  const unavailable = 'ToolInvokerCard.imagePreview.unavailable'
+
+  let view: ReturnType<typeof render> | undefined
+  try {
+    view = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+    const thumbnail = screen.getByRole('button', { name: toolImage.originalName })
+    expect(await within(thumbnail).findByText(unavailable)).toBeVisible()
+    expect(thumbnail.querySelector('img')).toBeNull()
+
+    fireEvent.click(thumbnail)
+    const dialog = screen.getByRole('dialog')
+    expect(await within(dialog).findByText(unavailable)).toBeVisible()
+    expect(dialog.querySelector('img')).toBeNull()
+    expect(read.mock.calls.map(([request]) => request.Variant)).toEqual(['thumbnail', 'original'])
+  } finally {
+    view?.unmount()
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL = revokeObjectURL
+  }
+  expect(createBlobURL).not.toHaveBeenCalled()
+  expect(revokeBlobURL).not.toHaveBeenCalled()
 })
 
 describe('ToolInvokerCard 执行中折叠', () => {

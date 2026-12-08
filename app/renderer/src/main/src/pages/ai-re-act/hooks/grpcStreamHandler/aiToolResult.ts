@@ -75,11 +75,12 @@ export const handleToolImageRegistration = async (
     return
 
   const toolResult = await ensureToolResultContent(requestInfo, callToolId)
-  if (!toolResult) return
-  const images = toolResult.data.tool.images ?? []
+  const { lifecycle, pendingToolImages } = requestInfo.meta
+  if (!lifecycle.current) return
+  const images = (toolResult ? toolResult.data.tool.images : pendingToolImages.get(callToolId)) ?? []
   if (images.some((image) => image.scope === scope && image.resourceId === resourceId)) return
 
-  toolResult.data.tool.images = [
+  const registered = [
     ...images,
     {
       sessionId: requestInfo.sessionId,
@@ -88,12 +89,19 @@ export const handleToolImageRegistration = async (
       originalName: typeof source?.original_name === 'string' ? source.original_name : undefined,
     },
   ]
+  if (!toolResult) {
+    // Older sessions replay image registrations as standalone events, before the tool block.
+    pendingToolImages.set(callToolId, registered)
+    return
+  }
+
+  toolResult.data.tool.images = registered
   if (toolResult.data.type !== 'create') ensureToolResultOnUI(requestInfo, toolResult)
-  persistToolResultIfTerminal(requestInfo.sessionId, toolResult, requestInfo.meta.lifecycle)
+  persistToolResultIfTerminal(requestInfo.sessionId, toolResult, lifecycle)
 }
 
 const handleToolCallStart: AIMessageHandler = (requestInfo) => {
-  const { res, chatType, store, rawData } = requestInfo
+  const { res, chatType, store, rawData, meta } = requestInfo
   if (res.Type !== 'tool_call_start') return
 
   const ipcContent = Uint8ArrayToString(res.Content) || ''
@@ -112,6 +120,12 @@ const handleToolCallStart: AIMessageHandler = (requestInfo) => {
     startTime: start_time || 0,
     startTimeMS: start_time_ms || 0,
   }
+  const previous = rawData.contents.get(call_tool_id)
+  const images =
+    meta.pendingToolImages.get(call_tool_id) ??
+    (previous?.type === AIChatQSDataTypeEnum.TOOL_RESULT ? previous.data.tool.images : undefined)
+  if (images?.length) toolResult.tool.images = images
+  meta.pendingToolImages.delete(call_tool_id)
 
   rawData.contents.set(call_tool_id, {
     ...genBaseAIChatData(res),
