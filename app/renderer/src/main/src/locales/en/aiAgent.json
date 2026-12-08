@@ -855,6 +855,8 @@
     "sortByTokensDescending": "Sort by token count descending"
   },
   "AIChatContent": {
+    "userQuestions": "Session questions",
+    "questionNumber": "Question {{number}}",
     "noActiveChat": "There is no active session",
     "fileSystem": "File System",
     "newChatTitle": "New Session",

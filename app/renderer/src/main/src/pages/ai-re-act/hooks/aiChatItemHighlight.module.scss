@@ -2,7 +2,14 @@
   position: relative;
   z-index: 1;
 
-  > *:first-child {
+  [data-question-bubble],
+  &:not(:has([data-question-bubble])) > :first-child::after {
+    outline: 2px dashed transparent;
+    outline-offset: -2px;
+    animation: ai-chat-item-highlight 0.75s ease-in-out 2;
+  }
+
+  &:not(:has([data-question-bubble])) > :first-child {
     position: relative;
 
     &::after {
@@ -13,11 +20,9 @@
       bottom: 0;
       left: 0;
       border-radius: 12px;
-      outline: 2px dashed transparent;
       // 向内绘制，避免窄屏消息贴近滚动容器边缘时被裁切。
       outline-offset: -1px;
       pointer-events: none;
-      animation: ai-chat-item-highlight 0.75s ease-in-out 2;
     }
   }
 }

@@ -67,7 +67,11 @@ vi.mock('../../hooks/useVirtuosoAutoScroll', async (importOriginal) => {
 })
 // 消息内容用固定尺寸文本代替，Virtuoso、加载组件及滚动 hooks 均使用真实实现。
 vi.mock('@/pages/ai-agent/components/aiChatListItem/AIChatListItem', () => ({
-  AIChatListItem: ({ item }: { item: ReActChatRenderElement }) => <div>消息 {item.token}</div>,
+  AIChatListItem: ({ item }: { item: ReActChatRenderElement }) => (
+    <div data-question-bubble={store.getState().items[item.token]?.type === AIChatQSDataTypeEnum.QUESTION || undefined}>
+      消息 {item.token}
+    </div>
+  ),
 }))
 vi.mock('@/pages/ai-agent/components/aiMarkdown/AIMarkdown', () => ({ AIMarkdown: () => null }))
 vi.mock('@/pages/ai-agent/components/aiStreamChatContent/AIStreamChatContent', () => ({
@@ -167,6 +171,58 @@ const finishPositioning = async () => {
 }
 
 describe('AIReActChatContents 首屏加载', () => {
+  it('首屏定位完成后以真实 scroller 观察问题气泡，并回调消息 token', async () => {
+    let notifyIntersection!: IntersectionObserverCallback
+    let observedRoot: Element | Document | null | undefined
+    const observe = vi.fn()
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+          notifyIntersection = callback
+          observedRoot = options?.root
+        }
+        observe = observe
+        unobserve = vi.fn()
+        disconnect = vi.fn()
+      },
+    )
+    store.setState({
+      chatElements: createItems(1),
+      items: { '0': { token: '0', kind: 'item', type: AIChatQSDataTypeEnum.QUESTION, nodeId: '', renderNum: 0 } },
+    })
+    const onVisibleQuestionsChange = vi.fn()
+    const { unmount } = render(
+      <VirtuosoMockContext.Provider value={{ viewportHeight: VIEWPORT_HEIGHT, itemHeight: ITEM_HEIGHT }}>
+        <AIReActChatContents ref={null} onVisibleQuestionsChange={onVisibleQuestionsChange} />
+      </VirtuosoMockContext.Provider>,
+    )
+    expect(observe).not.toHaveBeenCalled()
+    await finishPositioning()
+    const question = screen.getByText('消息 0')
+    expect(observedRoot).toBe(getScroller())
+    expect(observe).toHaveBeenCalledWith(question)
+    act(() => {
+      notifyIntersection(
+        [
+          {
+            target: question,
+            isIntersecting: true,
+            intersectionRatio: 1,
+            boundingClientRect: question.getBoundingClientRect(),
+            intersectionRect: question.getBoundingClientRect(),
+            rootBounds: getScroller().getBoundingClientRect(),
+            time: performance.now(),
+          },
+        ],
+        {} as IntersectionObserver,
+      )
+    })
+    expect(onVisibleQuestionsChange).toHaveBeenLastCalledWith(new Set(['0']))
+    unmount()
+    expect(onVisibleQuestionsChange).toHaveBeenLastCalledWith(new Set())
+  })
+
   it('pending 绑定正式 ID 时保留列表与滚动位置，切到其他会话时才重新挂载', async () => {
     store.setState({ chatElements: createItems(20) })
     const result = render(
