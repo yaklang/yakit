@@ -2,7 +2,17 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { YakitRoute } from '@/enums/yakitRoute'
 import emiter from '@/utils/eventBus/eventBus'
-import { AIContextHeader } from '../AIContextHeader'
+import { AIContextHeader, useAIContextHeaderActions } from '../AIContextHeader'
+
+const HeaderHost = (props: { small?: boolean }) => {
+  const actions = useAIContextHeaderActions()
+  return (
+    <>
+      <AIContextHeader {...props} actions={actions} />
+      {actions.exportModal}
+    </>
+  )
+}
 
 const mocks = vi.hoisted(() => ({
   activeChat: undefined as { Id?: string; SessionID?: string } | undefined,
@@ -62,9 +72,14 @@ beforeEach(() => {
 })
 
 describe('AIContextHeader', () => {
+  it('小屏不渲染标题栏', () => {
+    const { container } = render(<HeaderHost small />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
   it('三个入口分别打开日志、导出和设置', () => {
     const emit = vi.spyOn(emiter, 'emit')
-    render(<AIContextHeader />)
+    render(<HeaderHost />)
     fireEvent.click(screen.getByRole('button', { name: 'AIRightPanel.viewLog' }))
     expect(mocks.openLog).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'AIRightPanel.exportLog' }))
@@ -78,7 +93,7 @@ describe('AIContextHeader', () => {
 
   it('没有活动会话时导出失败提示', async () => {
     mocks.activeChat = undefined
-    render(<AIContextHeader />)
+    render(<HeaderHost />)
     fireEvent.click(screen.getByRole('button', { name: 'AIRightPanel.exportLog' }))
     fireEvent.click(screen.getByRole('button', { name: 'confirm-export' }))
     expect(mocks.failed).toHaveBeenCalledWith('AIChatContent.noActiveChat')
@@ -86,7 +101,7 @@ describe('AIContextHeader', () => {
   })
 
   it('导出成功关闭弹窗，失败提示并收尾 loading', async () => {
-    render(<AIContextHeader />)
+    render(<HeaderHost />)
     fireEvent.click(screen.getByRole('button', { name: 'AIRightPanel.exportLog' }))
     fireEvent.click(screen.getByRole('button', { name: 'confirm-export' }))
     await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('success', 'YakitNotification.exportSuccess'))

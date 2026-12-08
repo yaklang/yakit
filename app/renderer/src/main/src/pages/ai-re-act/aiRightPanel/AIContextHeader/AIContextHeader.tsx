@@ -13,13 +13,16 @@ import { grpcExportAILogs } from '@/pages/ai-agent/grpc'
 import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
 import styles from './AIContextHeader.module.scss'
 
+export type AIContextHeaderActions = ReturnType<typeof useAIContextHeaderActions>
+
 export interface AIContextHeaderProps {
-  /** 小屏态（41px 图标栏）：隐藏标题，操作按钮纵向排列 */
+  /** 小屏态（41px 图标栏）：不渲染标题栏，入口改到「更多」 */
   small?: boolean
+  /** 与 ChatRightPanel 共用同一份 actions，避免重复注册日志窗口监听 */
+  actions?: AIContextHeaderActions
 }
 
-/** 右侧面板顶部：本次上下文标题，以及查看日志、导出日志、设置 */
-export const AIContextHeader = ({ small = false }: AIContextHeaderProps) => {
+export const useAIContextHeaderActions = () => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const { activeChat } = useAIAgentStore()
   const { onOpenLogWindow } = useAiChatLog()
@@ -60,45 +63,52 @@ export const AIContextHeader = ({ small = false }: AIContextHeaderProps) => {
       })
   })
 
-  const actions = (
-    <Flex gap={4} vertical={small} align={small ? 'center' : undefined}>
-      <YakitButton
-        type="text2"
-        aria-label={t('AIRightPanel.viewLog')}
-        icon={<DocumentTextOutlined />}
-        onClick={onOpenLogWindow}
-      />
-      <YakitButton
-        type="text2"
-        aria-label={t('AIRightPanel.exportLog')}
-        icon={<ExportOutlined />}
-        onClick={() => setExportModalVisible(true)}
-      />
-      <YakitButton
-        type="text2"
-        aria-label={t('AIRightPanel.aiSettings')}
-        icon={<CogOutlined />}
-        onClick={onOpenSettings}
-      />
-    </Flex>
+  const exportModal = (
+    <ExportAILogsModal
+      visible={exportModalVisible}
+      onCancel={onExportCancel}
+      onOk={onExportOk}
+      loading={exportLoading}
+    />
   )
 
+  return {
+    onOpenSettings,
+    onOpenLogWindow,
+    onExportOpen: () => setExportModalVisible(true),
+    exportModal,
+  }
+}
+
+/** 右侧面板顶部：本次上下文标题，以及查看日志、导出日志、设置（仅正常态） */
+export const AIContextHeader = ({ small = false, actions }: AIContextHeaderProps) => {
+  const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
+  if (small || !actions) return null
+  const { onOpenSettings, onOpenLogWindow, onExportOpen } = actions
+
   return (
-    <>
-      {small ? (
-        actions
-      ) : (
-        <Flex align="center" justify="space-between">
-          <span className={styles.title}>{t('AIContextHeader.title')}</span>
-          {actions}
-        </Flex>
-      )}
-      <ExportAILogsModal
-        visible={exportModalVisible}
-        onCancel={onExportCancel}
-        onOk={onExportOk}
-        loading={exportLoading}
-      />
-    </>
+    <Flex align="center" justify="space-between">
+      <span className={styles.title}>{t('AIContextHeader.title')}</span>
+      <Flex gap={4}>
+        <YakitButton
+          type="text2"
+          aria-label={t('AIRightPanel.viewLog')}
+          icon={<DocumentTextOutlined />}
+          onClick={onOpenLogWindow}
+        />
+        <YakitButton
+          type="text2"
+          aria-label={t('AIRightPanel.exportLog')}
+          icon={<ExportOutlined />}
+          onClick={onExportOpen}
+        />
+        <YakitButton
+          type="text2"
+          aria-label={t('AIRightPanel.aiSettings')}
+          icon={<CogOutlined />}
+          onClick={onOpenSettings}
+        />
+      </Flex>
+    </Flex>
   )
 }

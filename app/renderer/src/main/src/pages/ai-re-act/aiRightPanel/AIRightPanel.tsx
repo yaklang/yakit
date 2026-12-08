@@ -5,7 +5,7 @@ import useRunningAsyncTaskCount from '@/pages/ai-agent/chatTemplate/historyTaskT
 import { AIRightPanelPane } from './AIRightPanelPane'
 import { TimelineDumpButton } from './TimelineDumpButton'
 import { AISkillLoadingPane } from './AISkillLoadingPane/AISkillLoadingPane'
-import { AIContextHeader } from './AIContextHeader/AIContextHeader'
+import { AIContextHeader, useAIContextHeaderActions } from './AIContextHeader/AIContextHeader'
 import TimelineCard from '@/pages/ai-agent/chatTemplate/TimelineCard/TimelineCard'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { useStore } from 'zustand'
@@ -35,9 +35,12 @@ import { useCasualTaskTab } from '@/pages/ai-agent/aiChatContent/hooks/useCasual
 import { randomString } from '@/utils/randomUtil'
 import {
   BugOutlined,
-  ChromeOutlined,
   ChevronDoubleDownOutlined,
   ChevronDoubleUpOutlined,
+  ChromeOutlined,
+  CogOutlined,
+  DocumentTextOutlined,
+  ExportOutlined,
   FlowOutlined,
   CodepenOutlined,
   FlagOutlined,
@@ -71,6 +74,7 @@ const MAIN_MENUS: MenuItemDef[] = [
   { key: 'task-board', labelKey: 'AIRightPanel.taskBoard', icon: <ScrollTextOutlined /> },
   { key: 'workspace', labelKey: 'AIRightPanel.workspace', icon: <CodepenOutlined /> },
   { key: 'load-skills', labelKey: 'AIRightPanel.loadSkills', icon: <SmViewGridAddOutlined /> },
+  { key: 'timeline', labelKey: 'AIRightPanel.timeline', icon: <TimelineOutlined /> },
   { key: 'browser', labelKey: 'AIRightPanel.browserInstances', icon: <ChromeOutlined /> },
   { key: 'traffic', labelKey: 'AIRightPanel.traffic', icon: <FlowOutlined /> },
   { key: 'risk', labelKey: 'AIRightPanel.risk', icon: <BugOutlined /> },
@@ -78,8 +82,13 @@ const MAIN_MENUS: MenuItemDef[] = [
   { key: 'task-list', labelKey: 'AIRightPanel.taskList', icon: <FlagOutlined /> },
 ]
 
-/** 「更多」分组展开后追加显示的功能入口（收起态仅在底部显示「更多」按钮） */
-const MORE_MENUS: MenuItemDef[] = [{ key: 'timeline', labelKey: 'AIRightPanel.timeline', icon: <TimelineOutlined /> }]
+/** 小屏「更多」：时间线 + 标题栏三个入口（查看日志 / 导出日志 / 设置） */
+const MORE_MENUS: MenuItemDef[] = [
+  { key: 'ai-settings', labelKey: 'AIRightPanel.aiSettings', icon: <CogOutlined /> },
+  { key: 'timeline', labelKey: 'AIRightPanel.timeline', icon: <TimelineOutlined /> },
+  { key: 'export-log', labelKey: 'AIRightPanel.exportLog', icon: <ExportOutlined /> },
+  { key: 'view-log', labelKey: 'AIRightPanel.viewLog', icon: <DocumentTextOutlined /> },
+]
 
 /** 执行时长、工具调用统计等数据缺失时的占位符 */
 const PLACEHOLDER = '—'
@@ -621,7 +630,7 @@ const PaneSlot: React.FC<{
 
 type PanelState = ReturnType<typeof usePanelShared>
 
-// #region 会话模式：数据卡片 + 主菜单 + 底部「更多」分组 + 任务、导出日志等会话相关交互
+// #region 会话模式：数据卡片 + 主菜单 + 任务、导出日志等会话相关交互
 type ChatRightPanelProps = { panel: PanelState }
 
 const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
@@ -650,6 +659,8 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
   const riskTotal = levelCount?.total ?? Object.values(riskCounts ?? {}).reduce((total, count) => total + count, 0)
   const { t } = useI18nNamespaces(['aiAgent'])
   const [moreOpen, setMoreOpen] = useState(false)
+  const headerActions = useAIContextHeaderActions()
+  const { onOpenSettings, onOpenLogWindow, onExportOpen, exportModal } = headerActions
   // 菜单点击交互：打开工作区 tab / 导出与查看日志
   const { activeChat } = useAIAgentStore()
   const { getSetting, onSend } = useAIAgentDispatcher()
@@ -687,6 +698,8 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
     const showTaskBoard = !!currentChatStatusQuestionID && getSetting().Source === AISourceEnum.aiAgent
     return MAIN_MENUS.filter((item) => {
       if (!showTaskBoard && item.key === 'task-board') return false
+      // 小屏时间线收进「更多」，与查看日志 / 导出日志 / 设置一起
+      if (item.key === 'timeline') return !panel.isSmall
       // 浏览器实例、流量、漏洞、后台任务、异步任务没有数据时不占菜单位
       if (item.key === 'browser') return browserOnlineCount > 0
       if (item.key === 'traffic') return trafficCount > 0
@@ -695,7 +708,15 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
       if (item.key === 'task-list') return showTaskList
       return true
     })
-  }, [currentChatStatusQuestionID, browserOnlineCount, trafficCount, hasRisk, backgroundTaskCount, showTaskList])
+  }, [
+    currentChatStatusQuestionID,
+    browserOnlineCount,
+    trafficCount,
+    hasRisk,
+    backgroundTaskCount,
+    showTaskList,
+    panel.isSmall,
+  ])
   const totals: Partial<Record<AIRightPanelMenuKey, number | undefined>> = {
     browser: browserOnlineCount,
     traffic: trafficCount,
@@ -708,7 +729,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
   /**
    * 菜单点击：后台任务、任务列表、加载技能、时间线打开右侧内容面板；
    * 任务详情、流量、漏洞切换工作区 tab；工作空间、浏览器已展开则收起否则打开左侧对应页。
-   * 查看日志、导出日志、设置在顶部 AIContextHeader。
+   * 查看日志、导出日志、设置：正常态在顶部 AIContextHeader，小屏在「更多」。
    */
   const handleMenuClick = useMemoizedFn((key: AIRightPanelMenuKey) => {
     switch (key) {
@@ -733,6 +754,15 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
       case 'risk':
         emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.Risk }))
         break
+      case 'ai-settings':
+        onOpenSettings()
+        break
+      case 'export-log':
+        onExportOpen()
+        break
+      case 'view-log':
+        onOpenLogWindow()
+        break
       default:
         break
     }
@@ -755,7 +785,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
         [styles['right-panel-hidden']]: !!panel.activePane && !panel.isSmall,
       })}
     >
-      <AIContextHeader small={panel.isSmall} />
+      {!panel.isSmall && <AIContextHeader actions={headerActions} />}
       <MenuList
         menus={menus}
         small={panel.isSmall}
@@ -763,20 +793,25 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
         riskCounts={riskCounts}
         onMenuClick={handleMenuClick}
       />
-      <div className={styles['divider']} />
-      <div className={styles['bottom-group']}>
-        {moreOpen &&
-          MORE_MENUS.map((item) => (
-            <MenuItem
-              key={item.key}
-              icon={item.icon}
-              label={t(item.labelKey)}
-              small={panel.isSmall}
-              onClick={() => handleMenuClick(item.key)}
-            />
-          ))}
-        {renderMoreToggle()}
-      </div>
+      {panel.isSmall && (
+        <>
+          <div className={styles['divider']} />
+          <div className={styles['bottom-group']}>
+            {moreOpen &&
+              MORE_MENUS.map((item) => (
+                <MenuItem
+                  key={item.key}
+                  icon={item.icon}
+                  label={t(item.labelKey)}
+                  small
+                  onClick={() => handleMenuClick(item.key)}
+                />
+              ))}
+            {renderMoreToggle()}
+          </div>
+        </>
+      )}
+      {exportModal}
     </div>
   )
 })
@@ -785,8 +820,8 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
 /**
  * Memfit AI 右侧功能面板：
  * - 首页模式（welcome）：不渲染右侧菜单（入口已迁移到欢迎页 WelcomeTipsCards），仅关闭遗留浮层
- * - 正常态（宽 301px）：数据卡片 + 主菜单 + 底部「更多」分组，更多分组可在 展开/收起 间切换
- * - 小屏态（正常态面板会使列表可用宽度小于最大宽度时）：仅图标的窄栏（宽 41px）
+ * - 正常态（宽 301px）：数据卡片 + 主菜单（含时间线）+ 标题栏日志/设置
+ * - 小屏态：仅图标窄栏；时间线与查看/导出日志、设置收进底部「更多」
  */
 export const AIRightPanel: React.FC<AIRightPanelProps> = React.memo((props) => {
   const { welcome = false } = props
