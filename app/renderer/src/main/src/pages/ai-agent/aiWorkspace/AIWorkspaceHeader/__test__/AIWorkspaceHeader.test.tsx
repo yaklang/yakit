@@ -304,6 +304,23 @@ describe('AIWorkspaceHeader', () => {
     expect(mocks.updateAIWorkSpace).not.toHaveBeenCalled()
   })
 
+  it('删除确认文案中名称超过 20 个字符时截断为省略号', async () => {
+    const longName = 'a'.repeat(21)
+    mocks.queryAIWorkSpace.mockResolvedValue({
+      Pagination: { Page: 1, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
+      Total: 1,
+      Data: [{ Id: 1, Name: longName, Directories: ['/a'] }],
+    })
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    const option = await screen.findByRole('option', { name: new RegExp(longName.slice(0, 8)) })
+    fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.deleteWorkspace' }))
+    const confirm = mocks.confirm.mock.calls[0][0] as {
+      content: (modalT: (key: string, params?: { name: string }) => string) => string
+    }
+    expect(confirm.content((_key, params) => params?.name ?? '')).toBe(`${'a'.repeat(20)}...`)
+  })
+
   it('删除工作空间前先确认，确认后按 Id 调用删除接口', async () => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))

@@ -221,7 +221,10 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
       onOkText: (modalT) => modalT('YakitButton.delete'),
       okButtonProps: { colors: 'danger' },
       title: (modalT) => modalT('AIWorkspace.deleteWorkspace'),
-      content: (modalT) => modalT('AIWorkspace.deleteConfirm', { name: item.name }),
+      content: (modalT) =>
+        modalT('AIWorkspace.deleteConfirm', {
+          name: item.name.length > 20 ? `${item.name.slice(0, 20)}...` : item.name,
+        }),
       onOk: () => {
         const index = workspaces.findIndex((workspace) => workspace.id === item.id)
         const remaining = workspaces.filter((workspace) => workspace.id !== item.id)
