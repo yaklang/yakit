@@ -531,6 +531,7 @@
     "selectFile": "選擇檔案",
     "create": "建立",
     "editWorkspace": "編輯工作空間",
+    "editWorkspaceName": "編輯工作空間名稱",
     "defaultName": "預設空間",
     "deleteWorkspace": "刪除工作空間",
     "deleteConfirm": "確定刪除工作空間「{{name}}」嗎？該空間下的會話也會一併刪除，且無法恢復。",
@@ -557,7 +558,7 @@
     "active": "活躍",
     "inactive": "不活躍",
     "waitingReview": "等待審閱",
-    "noContent": "暫無內容"
+    "noContent": "暫無會話"
   },
   "AIMentionTabs": {
     "searchEmpty": "搜尋為空",
@@ -813,6 +814,7 @@
   },
   "FileTreeSystem": {
     "myOpenedFiles": "我開啟的檔案",
+    "fileSystem": "檔案系統",
     "aiArtifacts": "AI Artifacts"
   },
   "FileTreeSearch": {

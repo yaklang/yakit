@@ -531,6 +531,7 @@
     "selectFile": "选择文件",
     "create": "创建",
     "editWorkspace": "编辑工作空间",
+    "editWorkspaceName": "编辑工作空间名称",
     "defaultName": "默认空间",
     "deleteWorkspace": "删除工作空间",
     "deleteConfirm": "确定删除工作空间「{{name}}」吗？该空间下的会话也会一并删除，且无法恢复。",
@@ -557,7 +558,7 @@
     "active": "活跃",
     "inactive": "不活跃",
     "waitingReview": "等待审阅",
-    "noContent": "暂无内容"
+    "noContent": "暂无会话"
   },
   "AIMentionTabs": {
     "recent": "近期添加",
@@ -813,6 +814,7 @@
   },
   "FileTreeSystem": {
     "myOpenedFiles": "我打开的文件",
+    "fileSystem": "文件系统",
     "aiArtifacts": "AI Artifacts"
   },
   "FileTreeSearch": {

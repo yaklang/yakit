@@ -42,6 +42,7 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   // 当前工作空间的根路径。切换时整表替换，不和上一份列表合并
   const [uniquePaths, setUniquePaths] = useState<HistoryItem[]>([])
   const showFileCount = variant === 'sidebar' && !isOpen
+  const showRootCount = variant === 'sidebar' && !!isOpen
   const fileCount = useCreation(() => {
     if (!showFileCount) return undefined
 
@@ -51,6 +52,10 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
     }
     return count
   }, [showFileCount, path])
+  const rootCount = useCreation(() => {
+    if (!showRootCount) return undefined
+    return uniquePaths.filter((item) => item.isFolder !== false).length
+  }, [showRootCount, uniquePaths])
 
   // 多根路径时保持内容自适应 + 外层滚动；仅单根时撑满并启用 Tree 虚拟滚动
   const listFillHeight = fillHeight && uniquePaths.length === 1
@@ -144,6 +149,11 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
           {showFileCount && (
             <YakitTag size="small" fullRadius border={false} className={styles['file-tree-system-count']}>
               {fileCount}
+            </YakitTag>
+          )}
+          {showRootCount && (
+            <YakitTag size="small" fullRadius border={false} className={styles['file-tree-system-count']}>
+              {rootCount}
             </YakitTag>
           )}
         </div>

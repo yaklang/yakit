@@ -51,8 +51,21 @@ vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSys
   ),
 }))
 vi.mock('../../aiChatWelcome/FileTreeList/FileTreeSearchView/FileTreeSearchView', () => ({
-  default: ({ active, scopePathPreset }: { active?: boolean; scopePathPreset?: string }) => (
-    <div data-testid="workspace-search" data-active={String(!!active)} data-path={scopePathPreset ?? ''} />
+  default: ({
+    active,
+    scopePreset,
+    scopePathPreset,
+  }: {
+    active?: boolean
+    scopePreset?: string
+    scopePathPreset?: string
+  }) => (
+    <div
+      data-testid="workspace-search"
+      data-active={String(!!active)}
+      data-scope={scopePreset ?? ''}
+      data-path={scopePathPreset ?? ''}
+    />
   ),
 }))
 vi.mock('../workspaceSelection', () => ({
@@ -97,7 +110,7 @@ describe('AIWorkspace', () => {
   it('上半区直接渲染用户打开的文件夹，下半区为会话', () => {
     render(<AIWorkspace />)
     expect(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' })).toBeInTheDocument()
-    expect(screen.getByText('FileTreeSystem.myOpenedFiles')).toBeInTheDocument()
+    expect(screen.getByText('FileTreeSystem.fileSystem')).toBeInTheDocument()
     expect(screen.getByText('Session')).toBeInTheDocument()
     expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([1, 3]))
   })
@@ -107,6 +120,7 @@ describe('AIWorkspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'title-search' }))
     expect(screen.getByTestId('ai-workspace-view-track')).toHaveAttribute('data-show-second', 'true')
     expect(screen.getByTestId('workspace-search')).toHaveAttribute('data-active', 'true')
+    expect(screen.getByTestId('workspace-search')).toHaveAttribute('data-scope', 'all')
     expect(screen.queryByRole('button', { name: 'AIWorkspace.selectPlaceholder' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.close' }))
     expect(screen.getByTestId('ai-workspace-view-track')).toHaveAttribute('data-show-second', 'false')

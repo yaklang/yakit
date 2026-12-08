@@ -119,8 +119,14 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
       return
     }
 
-    setScope(scopePreset)
     const path = scopePathPreset?.trim()
+    if (scopePreset === FileTreeSearchScope.UserFolder && !path) {
+      setScope(FileTreeSearchScope.All)
+      setUserScopePath(undefined)
+      setCurrentOpenPath(undefined)
+      return
+    }
+    setScope(scopePreset)
     if (scopePreset === FileTreeSearchScope.UserFolder && path) {
       setUserScopePath(path)
       setCurrentOpenPath(undefined)
@@ -159,10 +165,11 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   const scopeOptions = useMemo(() => {
     return FILE_TREE_SEARCH_SCOPE_OPTIONS.filter((item) => {
       if (item.value === FileTreeSearchScope.CurrentOpen) return previewOpenFiles.length > 0
-      if (item.value === FileTreeSearchScope.AiFolder) return grpcFolders.length > 0
+      if (item.value === FileTreeSearchScope.AiFolder) return false
+      if (item.value === FileTreeSearchScope.UserFolder) return false
       return true
     }).map((item) => ({ value: item.value, label: t(item.labelKey) }))
-  }, [t, previewOpenFiles.length, grpcFolders.length])
+  }, [t, previewOpenFiles.length])
 
   const currentScopeLabel = useMemo(() => {
     if (scope === FileTreeSearchScope.UserFolder && userScopePath) {
@@ -216,38 +223,34 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   })
 
   const scopeMenuData = useMemo((): YakitMenuItemType[] => {
-    return scopeOptions.map((item) => {
-      if (item.value === FileTreeSearchScope.UserFolder) {
-        if (customFolder.length > 1) {
-          return {
-            key: item.value,
-            label: item.label,
-            children: customFolder.map((folder) => ({
-              key: toUserScopeMenuKey(folder.path),
-              label: getPathBaseName(folder.path),
-              title: folder.path,
-            })),
-          }
-        }
-        return { key: item.value, label: item.label }
+    const items: YakitMenuItemType[] = []
+    for (const item of scopeOptions) {
+      if (item.value === FileTreeSearchScope.All) {
+        items.push({ key: item.value, label: item.label })
+        items.push(
+          ...customFolder.map((folder) => ({
+            key: toUserScopeMenuKey(folder.path),
+            label: getPathBaseName(folder.path),
+            title: folder.path,
+          })),
+        )
+        continue
       }
-      if (item.value === FileTreeSearchScope.CurrentOpen) {
-        // 多个预览 tab 才出二级菜单；仅一个时保持一级项
-        if (previewOpenFiles.length > 1) {
-          return {
-            key: item.value,
-            label: item.label,
-            children: previewOpenFiles.map((file) => ({
-              key: toCurrentOpenMenuKey(file.path),
-              label: file.name || getPathBaseName(file.path),
-              title: file.path,
-            })),
-          }
-        }
-        return { key: item.value, label: item.label }
+      if (item.value === FileTreeSearchScope.CurrentOpen && previewOpenFiles.length > 1) {
+        items.push({
+          key: item.value,
+          label: item.label,
+          children: previewOpenFiles.map((file) => ({
+            key: toCurrentOpenMenuKey(file.path),
+            label: file.name || getPathBaseName(file.path),
+            title: file.path,
+          })),
+        })
+        continue
       }
-      return { key: item.value, label: item.label }
-    })
+      items.push({ key: item.value, label: item.label })
+    }
+    return items
   }, [scopeOptions, customFolder, previewOpenFiles])
 
   const scopeMenu = useCreation(

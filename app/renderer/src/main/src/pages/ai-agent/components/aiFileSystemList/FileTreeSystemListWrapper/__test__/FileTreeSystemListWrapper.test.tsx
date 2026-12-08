@@ -141,13 +141,8 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     expect(await screen.findByTestId('artifacts')).toBeVisible()
   })
 
-  it.each([
-    { variant: undefined, isOpen: false },
-    { variant: 'sidebar' as const, isOpen: true },
-  ])('普通列表或我打开的文件不统计数量，折叠时卸载树（$variant/$isOpen）', async (props) => {
-    const { container } = render(
-      <FileTreeSystemListWrapper {...props} title="文件列表" path={paths} setSelected={vi.fn()} />,
-    )
+  it('普通列表不统计数量，折叠时卸载树', async () => {
+    const { container } = render(<FileTreeSystemListWrapper title="文件列表" path={paths} setSelected={vi.fn()} />)
     await screen.findByTestId('artifacts')
     expect(container.querySelector('.ant-tag')).toBeNull()
     fireEvent.click(screen.getByText('文件列表'))
@@ -155,7 +150,17 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     expect(treeProps.size).toBe(0)
   })
 
-  it('切换 showFileCount 对应模式时隐藏计数，重新显示时使用最新路径', async () => {
+  it('工作空间文件系统在标题右侧显示根目录数量', async () => {
+    render(<FileTreeSystemListWrapper variant="sidebar" isOpen title="文件系统" path={paths} setSelected={vi.fn()} />)
+    await screen.findByTestId('artifacts')
+    const title = screen.getByText('文件系统').parentElement!
+    expect(within(title).getByText('1')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('文件系统'))
+    expect(screen.queryByTestId('artifacts')).not.toBeInTheDocument()
+    expect(within(title).getByText('1')).toBeInTheDocument()
+  })
+
+  it('切换 showFileCount 对应模式时隐藏文件计数，工作空间改显根目录数', async () => {
     const props = { title: '文件列表', setSelected: vi.fn() }
     const { container, rerender } = render(<FileTreeSystemListWrapper {...props} path={paths} />)
     await screen.findByTestId('report.txt')
@@ -168,7 +173,7 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     const updatedPaths = [...paths, { path: 'new.txt', isFolder: false }]
     rerender(<FileTreeSystemListWrapper {...props} variant="sidebar" isOpen path={updatedPaths} />)
     await screen.findByTestId('new.txt')
-    expect(container.querySelector('.ant-tag')).toBeNull()
+    expect(within(screen.getByText('文件列表').parentElement!).getByText('1')).toBeInTheDocument()
 
     rerender(<FileTreeSystemListWrapper {...props} variant="sidebar" path={updatedPaths} />)
     expect(within(title).getByText('2')).toBeInTheDocument()

@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState, type FC } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type FC } from 'react'
 import classNames from 'classnames'
-import { Dropdown, Tooltip } from 'antd'
+import { Tooltip } from 'antd'
 import {
   DotsHorizontalOutlined,
   MessageCirclePlusOutlined,
@@ -11,11 +11,13 @@ import {
 } from '@yakit-libs/yakit-ui-icons/outline'
 import { DingTalkSocialColorful, FeishuSocialColorful } from '@yakit-libs/yakit-ui-icons/colorful'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
+import type { YakitMenuItemType } from '@/components/yakitUI/YakitMenu/YakitMenu'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitRadioButtons } from '@/components/yakitUI/YakitRadioButtons/YakitRadioButtons'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { AI_AGENT_HISTORY_AI_SOURCES } from '@/pages/ai-re-act/hooks/useGetChatDataStoreKey'
-import ClearHistoryChatsButton from '../../../historyChat/ClearHistoryChatsButton'
+import ClearHistoryChatsButton, { useClearHistoryChats } from '../../../historyChat/ClearHistoryChatsButton'
 import type { AISession } from '../../../type/aiChat'
 import type { SessionListDispatcher } from '../../../historyChat/HistoryChatList/hook/useSessionList'
 import type { HistorySourceFilter } from '../../../historyChat/source'
@@ -54,7 +56,6 @@ const SessionSpaceToolbar: FC<SessionSpaceToolbarProps> = ({
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const [searchOpen, setSearchOpen] = useState(false)
   const [compact, setCompact] = useState(false)
-  const [moreOpen, setMoreOpen] = useState(false)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const radioRef = useRef<HTMLDivElement>(null)
   const sourceRef = useRef<HTMLDivElement>(null)
@@ -110,19 +111,44 @@ const SessionSpaceToolbar: FC<SessionSpaceToolbarProps> = ({
     return () => observer.disconnect()
   }, [])
 
-  const clearButton = (
-    <ClearHistoryChatsButton
-      sessions={sessions}
-      visibleSessions={visibleSessions}
-      aiSource={AI_AGENT_HISTORY_AI_SOURCES}
-      dispatcher={dispatcher}
-      historySourceFilter={sourceFilter}
-      enableHistorySourceFilter
-      workSpaceId={workSpaceId}
-      includeUnboundWorkspace={includeUnboundWorkspace}
-      workspaceNames={workspaceNames}
-      onSearchReset={onSearchReset}
-    />
+  const clearButtonProps = {
+    sessions,
+    visibleSessions,
+    aiSource: AI_AGENT_HISTORY_AI_SOURCES,
+    dispatcher,
+    historySourceFilter: sourceFilter,
+    enableHistorySourceFilter: true as const,
+    workSpaceId,
+    includeUnboundWorkspace,
+    workspaceNames,
+    onSearchReset,
+  }
+  const { disabled: clearDisabled, menuData: clearMenuData } = useClearHistoryChats(clearButtonProps)
+  const moreMenuData = useMemo(
+    (): YakitMenuItemType[] => [
+      {
+        key: 'clear',
+        label: t('HistoryChat.clearChats'),
+        itemIcon: <TrashOutlined size={16} color="currentColor" />,
+        disabled: clearDisabled,
+        children: clearMenuData,
+      },
+      {
+        key: 'new',
+        label: t('HistoryChat.newChat'),
+        itemIcon: <MessageCirclePlusOutlined size={16} color="currentColor" />,
+      },
+      {
+        key: 'search',
+        label: t('YakitInput.search'),
+        itemIcon: searchOpen ? (
+          <SearchXOutlined size={16} color="currentColor" />
+        ) : (
+          <SearchOutlined size={16} color="currentColor" />
+        ),
+      },
+    ],
+    [t, clearDisabled, clearMenuData, searchOpen],
   )
   const newChatButton = (
     <Tooltip title={t('HistoryChat.newChat')}>
@@ -187,56 +213,25 @@ const SessionSpaceToolbar: FC<SessionSpaceToolbarProps> = ({
         </div>
         <div ref={actionsRef} className={styles['toolbar-actions']} data-toolbar-actions>
           {compact ? (
-            <Dropdown
-              trigger={['click']}
-              placement="bottomRight"
-              open={moreOpen}
-              onOpenChange={setMoreOpen}
-              popupRender={() => (
-                <div className={styles['more-menu']}>
-                  <div className={styles['more-row']}>
-                    <TrashOutlined size={16} color="currentColor" />
-                    <span>{t('HistoryChat.clearChats')}</span>
-                    <div className={styles['more-row-hit']}>{clearButton}</div>
-                  </div>
-                  <button
-                    type="button"
-                    className={styles['more-row']}
-                    onClick={() => {
-                      setMoreOpen(false)
-                      onNewChat()
-                    }}
-                  >
-                    <MessageCirclePlusOutlined size={16} color="currentColor" />
-                    <span>{t('HistoryChat.newChat')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={styles['more-row']}
-                    onClick={() => {
-                      setMoreOpen(false)
-                      toggleSearch()
-                    }}
-                  >
-                    {searchOpen ? (
-                      <SearchXOutlined size={16} color="currentColor" />
-                    ) : (
-                      <SearchOutlined size={16} color="currentColor" />
-                    )}
-                    <span>{t('YakitInput.search')}</span>
-                  </button>
-                </div>
-              )}
+            <YakitDropdownMenu
+              dropdown={{ trigger: ['click'], placement: 'bottomRight' }}
+              menu={{
+                data: moreMenuData,
+                onClick: ({ key }) => {
+                  if (key === 'new') onNewChat()
+                  if (key === 'search') toggleSearch()
+                },
+              }}
             >
               <YakitButton
                 type="text2"
                 aria-label={t('HistoryChatList.more')}
                 icon={<DotsHorizontalOutlined color="currentColor" size={16} />}
               />
-            </Dropdown>
+            </YakitDropdownMenu>
           ) : (
             <>
-              {clearButton}
+              <ClearHistoryChatsButton {...clearButtonProps} />
               {newChatButton}
               {searchButton}
             </>

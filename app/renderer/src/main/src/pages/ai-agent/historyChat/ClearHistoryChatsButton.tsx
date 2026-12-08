@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMemoizedFn } from 'ahooks'
 import { TrashOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { Tooltip } from 'antd'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
+import type { YakitMenuItemType } from '@/components/yakitUI/YakitMenu/YakitMenu'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { yakitNotify } from '@/utils/notification'
@@ -83,7 +84,7 @@ export interface ClearHistoryChatsButtonProps {
 }
 
 /** 历史会话的清空菜单：一天、一周、三十天、全部。 */
-const ClearHistoryChatsButton = ({
+export const useClearHistoryChats = ({
   sessions,
   visibleSessions,
   aiSource,
@@ -301,49 +302,59 @@ const ClearHistoryChatsButton = ({
 
   const disabled = clearLoading || (!isGlobalAIAgentHistory && visibleSessions.length === 0)
 
+  const menuData: YakitMenuItemType[] = useMemo(
+    () => [
+      {
+        key: '1',
+        label: renderClearConfirm(
+          t('HistoryChat.oneDay'),
+          t('HistoryChat.clearConfirm', { days: t('HistoryChat.oneDay') }),
+          () => handleClearChatByDays(1),
+          embeddedOverlayOptions,
+        ),
+      },
+      {
+        key: '7',
+        label: renderClearConfirm(
+          t('HistoryChat.oneWeek'),
+          t('HistoryChat.clearConfirm', { days: t('HistoryChat.oneWeek') }),
+          () => handleClearChatByDays(7),
+          embeddedOverlayOptions,
+        ),
+      },
+      {
+        key: '30',
+        label: renderClearConfirm(
+          t('HistoryChat.thirtyDays'),
+          t('HistoryChat.clearConfirm', { days: t('HistoryChat.thirtyDays') }),
+          () => handleClearChatByDays(30),
+          embeddedOverlayOptions,
+        ),
+      },
+      { type: 'divider' },
+      {
+        key: 'all',
+        label: renderClearConfirm(
+          t('HistoryChat.clearAll'),
+          t('HistoryChat.clearAllConfirm'),
+          handleClearAllChat,
+          embeddedOverlayOptions,
+        ),
+      },
+    ],
+    [t, handleClearChatByDays, handleClearAllChat, embeddedOverlayOptions],
+  )
+
+  return { disabled, menuData, clearLoading, getPopupContainer, embedded, embeddedOverlayClass, t }
+}
+
+const ClearHistoryChatsButton = (props: ClearHistoryChatsButtonProps) => {
+  const { disabled, menuData, clearLoading, getPopupContainer, embedded, embeddedOverlayClass, t } =
+    useClearHistoryChats(props)
+
   return (
     <YakitDropdownMenu
-      menu={{
-        data: [
-          {
-            key: '1',
-            label: renderClearConfirm(
-              t('HistoryChat.oneDay'),
-              t('HistoryChat.clearConfirm', { days: t('HistoryChat.oneDay') }),
-              () => handleClearChatByDays(1),
-              embeddedOverlayOptions,
-            ),
-          },
-          {
-            key: '7',
-            label: renderClearConfirm(
-              t('HistoryChat.oneWeek'),
-              t('HistoryChat.clearConfirm', { days: t('HistoryChat.oneWeek') }),
-              () => handleClearChatByDays(7),
-              embeddedOverlayOptions,
-            ),
-          },
-          {
-            key: '30',
-            label: renderClearConfirm(
-              t('HistoryChat.thirtyDays'),
-              t('HistoryChat.clearConfirm', { days: t('HistoryChat.thirtyDays') }),
-              () => handleClearChatByDays(30),
-              embeddedOverlayOptions,
-            ),
-          },
-          { type: 'divider' },
-          {
-            key: 'all',
-            label: renderClearConfirm(
-              t('HistoryChat.clearAll'),
-              t('HistoryChat.clearAllConfirm'),
-              handleClearAllChat,
-              embeddedOverlayOptions,
-            ),
-          },
-        ],
-      }}
+      menu={{ data: menuData }}
       dropdown={{
         trigger: ['click'],
         placement: 'bottomRight',

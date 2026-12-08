@@ -14,7 +14,7 @@ const createPrefixedKeyCodec = (prefix: string) => ({
   parseKey: (key: string): string | undefined => (key.startsWith(prefix) ? key.slice(prefix.length) : undefined),
 })
 
-/** 「我打开的文件」二级菜单 key */
+/** 工作区文件夹一级菜单 key */
 export const USER_SCOPE_PATH_PREFIX = 'user-path:'
 const userScopePathKey = createPrefixedKeyCodec(USER_SCOPE_PATH_PREFIX)
 export const toUserScopeMenuKey = userScopePathKey.toKey
@@ -26,7 +26,7 @@ const currentOpenPathKey = createPrefixedKeyCodec(CURRENT_OPEN_PATH_PREFIX)
 export const toCurrentOpenMenuKey = currentOpenPathKey.toKey
 export const parseCurrentOpenMenuKey = currentOpenPathKey.parseKey
 
-/** 搜索范围选项（i18n key → value）；「当前打开」有预览 tab 时才展示 */
+/** 搜索范围选项（i18n key → value）；下拉里「全部」后跟工作区文件夹，不再展示 AI Artifacts / 我打开的文件 */
 export const FILE_TREE_SEARCH_SCOPE_OPTIONS = [
   { value: FileTreeSearchScope.All, labelKey: 'FileTreeSearch.all' },
   { value: FileTreeSearchScope.AiFolder, labelKey: 'FileTreeSystem.aiArtifacts' },

@@ -46,8 +46,9 @@ describe('subTabOverview', () => {
     const menu = buildSubTabOverviewMenu(nodes) as YakitMenuItemProps[]
     expect(menu.map((item) => item.label)).toEqual(['请求1', '登录'])
     expect(menu[0].children).toBeUndefined()
-    expect(menu[1].children?.map((item) => item.label)).toEqual(['登录-1'])
-    expect(menu[1].children?.[0].key).toBe('b')
+    const children = (menu[1].children ?? []) as YakitMenuItemProps[]
+    expect(children.map((item) => item.label)).toEqual(['登录-1'])
+    expect(children[0].key).toBe('b')
   })
 
   it('空组不出现在菜单里', () => {

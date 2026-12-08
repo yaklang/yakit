@@ -233,7 +233,8 @@ describe('AIWorkspaceHeader', () => {
 
     const nameInput = await screen.findByPlaceholderText('AIWorkspace.namePlaceholder')
     expect(nameInput).toHaveValue('红队演练 · redhaze')
-    expect(screen.getByText('AIWorkspace.name').closest('label')).not.toHaveClass('ant-form-item-required')
+    expect(screen.getByText('AIWorkspace.editWorkspaceName')).toBeInTheDocument()
+    expect(screen.queryByText('AIWorkspace.name')).not.toBeInTheDocument()
     fireEvent.change(nameInput, { target: { value: '   ' } })
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
     expect(await screen.findByText('AIWorkspace.nameRequired')).toBeInTheDocument()

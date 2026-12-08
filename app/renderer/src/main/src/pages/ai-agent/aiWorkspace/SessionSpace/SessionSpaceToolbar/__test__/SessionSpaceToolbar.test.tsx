@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import SessionSpaceToolbar from '../SessionSpaceToolbar'
@@ -6,18 +5,23 @@ import SessionSpaceToolbar from '../SessionSpaceToolbar'
 const widths = { toolbar: 400, radio: 120, source: 80, actions: 140 }
 const layout = { paddingLeft: '0px', paddingRight: '0px', gap: '0px', marginLeft: '0px' }
 
+const { clearState } = vi.hoisted(() => ({
+  clearState: {
+    disabled: false,
+    menuData: [{ key: '1', label: 'HistoryChat.oneDay' }],
+  },
+}))
+
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
 }))
 vi.mock('../../../../historyChat/ClearHistoryChatsButton', () => ({
+  useClearHistoryChats: () => ({
+    disabled: clearState.disabled,
+    menuData: clearState.menuData,
+  }),
   default: function ClearHistoryChatsButton() {
-    const [open, setOpen] = useState(false)
-    return (
-      <>
-        <button type="button" aria-label="HistoryChat.clearChats" onClick={() => setOpen(true)} />
-        {open ? <div role="menu">HistoryChat.oneDay</div> : null}
-      </>
-    )
+    return <button type="button" aria-label="HistoryChat.clearChats" />
   },
 }))
 vi.mock('../../../currentWorkspace', () => ({
@@ -66,6 +70,7 @@ beforeAll(() => {
 
 const renderToolbar = () => {
   const onSearchReset = vi.fn()
+  const onNewChat = vi.fn()
   render(
     <SessionSpaceToolbar
       scope="all"
@@ -76,15 +81,16 @@ const renderToolbar = () => {
       onScopeChange={vi.fn()}
       onSearchChange={vi.fn()}
       onSearchReset={onSearchReset}
-      onNewChat={vi.fn()}
+      onNewChat={onNewChat}
       sourceFilter="local"
       onSourceFilter={vi.fn()}
     />,
   )
-  return { onSearchReset }
+  return { onSearchReset, onNewChat }
 }
 
 beforeEach(() => {
+  clearState.disabled = false
   widths.toolbar = 400
   widths.actions = 140
   layout.paddingLeft = '0px'
@@ -132,10 +138,9 @@ describe('SessionSpaceToolbar', () => {
     renderToolbar()
     expect(screen.queryByRole('button', { name: 'YakitInput.search' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
-    expect(screen.getByRole('button', { name: 'HistoryChat.clearChats' })).toBeInTheDocument()
     expect(screen.getByText('HistoryChat.clearChats')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'HistoryChat.newChat' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'YakitInput.search' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'HistoryChat.newChat' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'YakitInput.search' })).toBeInTheDocument()
   })
 
   it('把 padding、gap 和外边距算进可用宽度', () => {
@@ -149,11 +154,14 @@ describe('SessionSpaceToolbar', () => {
     expect(screen.queryByRole('button', { name: 'YakitInput.search' })).not.toBeInTheDocument()
   })
 
-  it('紧凑菜单里可以搜索、关闭并打开清空菜单', () => {
+  it('紧凑菜单里可以搜索、关闭并悬浮出清空二级菜单', async () => {
     widths.toolbar = 200
-    const { onSearchReset } = renderToolbar()
+    const { onSearchReset, onNewChat } = renderToolbar()
     fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
-    fireEvent.click(screen.getByRole('button', { name: 'YakitInput.search' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'HistoryChat.newChat' }))
+    expect(onNewChat).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'YakitInput.search' }))
     expect(screen.getByPlaceholderText('YakitInput.searchKeyWordPlaceholder')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.close' }))
@@ -161,7 +169,18 @@ describe('SessionSpaceToolbar', () => {
     expect(screen.queryByPlaceholderText('YakitInput.searchKeyWordPlaceholder')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
-    fireEvent.click(screen.getByRole('button', { name: 'HistoryChat.clearChats' }))
-    expect(screen.getByRole('menu')).toHaveTextContent('HistoryChat.oneDay')
+    fireEvent.mouseEnter(screen.getByText('HistoryChat.clearChats'))
+    expect(await screen.findByText('HistoryChat.oneDay')).toBeInTheDocument()
+  })
+
+  it('紧凑菜单在清空禁用时不展开二级菜单', () => {
+    widths.toolbar = 200
+    clearState.disabled = true
+    renderToolbar()
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
+    const clearItem = screen.getByRole('menuitem', { name: /HistoryChat.clearChats/ })
+    expect(clearItem).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.mouseEnter(clearItem)
+    expect(screen.queryByText('HistoryChat.oneDay')).not.toBeInTheDocument()
   })
 })

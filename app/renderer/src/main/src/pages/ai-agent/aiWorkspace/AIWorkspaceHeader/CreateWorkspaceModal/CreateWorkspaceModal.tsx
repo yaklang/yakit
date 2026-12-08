@@ -119,7 +119,7 @@ const CreateWorkspaceModal: FC<CreateWorkspaceModalProps> = ({ open, workspace, 
   return (
     <YakitModal
       type="white"
-      title={t(editing ? 'AIWorkspace.editWorkspace' : 'AIWorkspace.addWorkspace')}
+      title={t(editing ? 'AIWorkspace.editWorkspaceName' : 'AIWorkspace.addWorkspace')}
       width={480}
       centered
       maskClosable={false}
@@ -133,9 +133,8 @@ const CreateWorkspaceModal: FC<CreateWorkspaceModalProps> = ({ open, workspace, 
     >
       <Form form={form} layout="vertical">
         <Form.Item
-          label={t('AIWorkspace.name')}
+          label={editing ? undefined : t('AIWorkspace.name')}
           name="name"
-          required={editing ? false : undefined}
           rules={[
             { required: true, whitespace: true, message: t('AIWorkspace.nameRequired') },
             {

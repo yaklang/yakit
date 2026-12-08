@@ -353,7 +353,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
           aria-label={t('AIWorkspace.add')}
         />
       </YakitDropdownMenu>
-      <SideSettingButton type="text2" />
+      <SideSettingButton />
       <CreateWorkspaceModal
         open={createOpen || !!editing}
         workspace={editing}

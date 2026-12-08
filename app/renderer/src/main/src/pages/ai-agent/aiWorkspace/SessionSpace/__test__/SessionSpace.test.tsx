@@ -185,6 +185,8 @@ describe('SessionSpace', () => {
     render(<SessionSpace />)
     expect(screen.getByText('SessionSpace.noContent')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'SessionSpace.unlimited 0' })).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'HistoryChat.newChat' })[1])
+    expect(mocks.onNewChat).toHaveBeenCalledWith(false, 'page-1')
   })
 
   it('本空间只展示 source 为 ai 且 WorkSpaceId 匹配的会话，全部保留其余会话', () => {

@@ -32,7 +32,7 @@ const AIWorkspace: FC = () => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const [selected, setSelected] = useState<FileNodeProps | undefined>()
   const [isSearchView, setIsSearchView] = useState(false)
-  const [searchScope, setSearchScope] = useState<FileTreeSearchScopeValue>(FileTreeSearchScope.UserFolder)
+  const [searchScope, setSearchScope] = useState<FileTreeSearchScopeValue>(FileTreeSearchScope.All)
   const [searchScopePath, setSearchScopePath] = useState<string>()
   const sessionId = useCurrentSessionId()
   const sessionStore = useStore(globalSessionEngine.sessionStores, (stores) =>
@@ -98,10 +98,10 @@ const AIWorkspace: FC = () => {
                       <FileTreeSystemListWrapper
                         variant="sidebar"
                         isOpen
-                        title={t('FileTreeSystem.myOpenedFiles')}
+                        title={t('FileTreeSystem.fileSystem')}
                         path={workspaceDirectories}
                         onOpenFolder={() => addToCurrentWorkspace(true)}
-                        onTitleSearch={() => openSearch(FileTreeSearchScope.UserFolder)}
+                        onTitleSearch={() => openSearch(FileTreeSearchScope.All)}
                         onRootSearch={(path) => openSearch(FileTreeSearchScope.UserFolder, path)}
                         onRemoveRoot={removeFromCurrentWorkspace}
                         removeRootLabel={t('AIWorkspace.removeFromWorkspace')}

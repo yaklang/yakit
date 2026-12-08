@@ -305,7 +305,7 @@ describe('FileTreeSearchView', () => {
     ['切换基础 AI 页签的子页', { selectedPageId: 'ai-agent-second' }],
   ] as const)('%s时即使搜索路径相同也取消旧请求，忽略其迟到的空结果', async (_name, nextPage) => {
     render(<FileTreeSearchView />)
-    selectScope('FileTreeSystem.myOpenedFiles')
+    selectScope('opened-file.txt')
     setHoldSearch(true)
     searchByEnter('Report')
     await waitFor(() => expect(pendingSearches).toHaveLength(1))
@@ -396,7 +396,7 @@ describe('FileTreeSearchView', () => {
   it('跨页打开搜索命中后，欢迎页的自动重搜保留高亮，再次提交搜索才清除', async () => {
     pages.setState({ currentPageTabRouteKey: 'plugin-store' })
     render(<FileTreeSearchView active />)
-    selectScope('FileTreeSystem.myOpenedFiles')
+    selectScope('opened-file.txt')
     searchByEnter('hello')
     const item = await screen.findByTestId('file-tree-search-result-item')
     emit.mockClear()
@@ -440,18 +440,19 @@ describe('FileTreeSearchView', () => {
     expect(typeSelect).toHaveAttribute('title', 'FileTreeSearch.regexp')
   })
 
-  it('搜索栏下方可选择全部 / ai文件夹 / 用户文件夹', () => {
+  it('搜索栏下方可选择全部和工作区文件夹', () => {
     render(<FileTreeSearchView />)
     const trigger = screen.getByTestId('file-tree-search-scope')
     expect(trigger).toHaveAttribute('title', 'FileTreeSearch.all')
 
     const menu = screen.getByTestId('file-tree-search-scope-menu')
     expect(within(menu).getByText('FileTreeSearch.all')).toBeInTheDocument()
-    expect(within(menu).getByText('FileTreeSystem.aiArtifacts')).toBeInTheDocument()
-    expect(within(menu).getByText('FileTreeSystem.myOpenedFiles')).toBeInTheDocument()
+    expect(within(menu).getByText('opened-file.txt')).toBeInTheDocument()
+    expect(within(menu).queryByText('FileTreeSystem.aiArtifacts')).not.toBeInTheDocument()
+    expect(within(menu).queryByText('FileTreeSystem.myOpenedFiles')).not.toBeInTheDocument()
 
-    selectScope('FileTreeSystem.aiArtifacts')
-    expect(trigger).toHaveAttribute('title', 'FileTreeSystem.aiArtifacts')
+    selectScope('opened-file.txt')
+    expect(trigger).toHaveAttribute('title', 'opened-file.txt')
   })
 
   it('初始未搜索时不展示空态插画，结果区留白', () => {
@@ -526,7 +527,7 @@ describe('FileTreeSearchView', () => {
   it('选择用户文件夹范围后仅搜索用户文件夹路径', async () => {
     render(<FileTreeSearchView />)
 
-    selectScope('FileTreeSystem.myOpenedFiles')
+    selectScope('opened-file.txt')
     searchByEnter('foo')
 
     await waitFor(() => {
@@ -536,12 +537,14 @@ describe('FileTreeSearchView', () => {
     })
   })
 
-  it('仅打开一个文件时「我打开的文件」无二级菜单', () => {
+  it('单个工作区文件夹与全部同一级、无二级菜单', () => {
     render(<FileTreeSearchView />)
+    const menu = screen.getByTestId('file-tree-search-scope-menu')
+    expect(within(menu).getByText('opened-file.txt')).toBeInTheDocument()
     expect(screen.queryByTestId('file-tree-search-scope-submenu-user')).not.toBeInTheDocument()
   })
 
-  it('打开多个文件时「我打开的文件」有二级菜单，点子项只搜该路径', async () => {
+  it('多个工作区文件夹与全部同一级，点子项只搜该路径', async () => {
     openedPaths.splice(
       0,
       openedPaths.length,
@@ -550,11 +553,12 @@ describe('FileTreeSearchView', () => {
     )
     render(<FileTreeSearchView />)
 
-    const submenu = screen.getByTestId('file-tree-search-scope-submenu-user')
-    expect(within(submenu).getByText('foo.txt')).toBeInTheDocument()
-    expect(within(submenu).getByText('bar.txt')).toBeInTheDocument()
+    const menu = screen.getByTestId('file-tree-search-scope-menu')
+    expect(within(menu).getByText('foo.txt')).toBeInTheDocument()
+    expect(within(menu).getByText('bar.txt')).toBeInTheDocument()
+    expect(screen.queryByTestId('file-tree-search-scope-submenu-user')).not.toBeInTheDocument()
 
-    fireEvent.click(within(submenu).getByText('foo.txt'))
+    fireEvent.click(within(menu).getByText('foo.txt'))
     expect(screen.getByTestId('file-tree-search-scope')).toHaveAttribute('title', 'foo.txt')
 
     searchByEnter('foo')
@@ -567,10 +571,9 @@ describe('FileTreeSearchView', () => {
 
   it('preset 进入时按新范围搜索，不受面板关闭前工具栏所选范围影响', async () => {
     const { rerender } = render(<FileTreeSearchView active={false} />)
-    selectScope('FileTreeSystem.aiArtifacts')
-    expect(screen.getByTestId('file-tree-search-scope')).toHaveAttribute('title', 'FileTreeSystem.aiArtifacts')
+    expect(screen.getByTestId('file-tree-search-scope')).toHaveAttribute('title', 'FileTreeSearch.all')
 
-    // 关闭后再以「我打开的文件」单路径 preset 进入
+    // 关闭后再以工作区文件夹单路径 preset 进入
     rerender(
       <FileTreeSearchView active scopePreset={FileTreeSearchScope.UserFolder} scopePathPreset="opened-file.txt" />,
     )
@@ -594,20 +597,21 @@ describe('FileTreeSearchView', () => {
 
     const callsAfterFirst = getRequestYakURLParams(invoke.mock.calls).length
     emit.mockClear()
-    selectScope('FileTreeSystem.aiArtifacts')
+    selectScope('opened-file.txt')
     expect(emit).toHaveBeenCalledWith('clearAIFilePreviewSearchHighlights')
-    expect(screen.getByTestId('file-tree-search-scope')).toHaveAttribute('title', 'FileTreeSystem.aiArtifacts')
+    expect(screen.getByTestId('file-tree-search-scope')).toHaveAttribute('title', 'opened-file.txt')
 
     await waitFor(() => {
       const paramsList = getRequestYakURLParams(invoke.mock.calls)
       expect(paramsList.length).toBe(callsAfterFirst + 1)
-      expect(paramsList[paramsList.length - 1]?.Url?.Path).toBe('ai-output')
+      expect(paramsList[paramsList.length - 1]?.Url?.Path).toBe('opened-file.txt')
     })
   })
 
   it('AI 文件夹和当前打开列出相同文件时，切换范围只重搜打开的文件', async () => {
     const root = '/aispace/session-1'
     const files = ['a.md', 'b.md'].map((name) => ({ name, path: `${root}/${name}` }))
+    openedPaths.splice(0)
     aiPaths.splice(0, aiPaths.length, ...files.map(({ path }) => ({ path, isFolder: false })))
     previewOpenFilesStore.setPreviewOpenFiles('ai-agent-first', files)
     setSearchResponse({
@@ -620,7 +624,6 @@ describe('FileTreeSearchView', () => {
       ],
     })
     render(<FileTreeSearchView />)
-    selectScope('FileTreeSystem.aiArtifacts')
     searchByEnter('hello')
     expect(await screen.findByText('closed.md')).toBeInTheDocument()
     expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual([root])
@@ -704,7 +707,7 @@ describe('FileTreeSearchView', () => {
     })
 
     render(<FileTreeSearchView />)
-    selectScope('FileTreeSystem.aiArtifacts')
+    selectScope('opened-file.txt')
     searchByEnter('hello')
 
     await waitFor(() => expect(screen.getByTestId('file-tree-search-loading')).toBeInTheDocument())
@@ -743,9 +746,9 @@ describe('FileTreeSearchView', () => {
     setSearchResponse({ Resources: [] })
     render(<FileTreeSearchView />)
 
-    selectScope('FileTreeSystem.aiArtifacts')
+    selectScope('opened-file.txt')
     await waitFor(() =>
-      expect(screen.getByTestId('file-tree-search-scope')).toHaveAttribute('title', 'FileTreeSystem.aiArtifacts'),
+      expect(screen.getByTestId('file-tree-search-scope')).toHaveAttribute('title', 'opened-file.txt'),
     )
     searchByEnter('nothing')
 
@@ -753,8 +756,9 @@ describe('FileTreeSearchView', () => {
     expect(screen.getByTestId('file-tree-search-all')).toBeInTheDocument()
     expect(screen.queryByText('FileTreeSearch.emptyNoResult')).not.toBeInTheDocument()
     expect(within(emptyScope).getByText('FileTreeSearch.all')).toBeInTheDocument()
-    expect(within(emptyScope).getByText('FileTreeSystem.myOpenedFiles')).toBeInTheDocument()
-    expect(within(emptyScope).getByText('FileTreeSystem.aiArtifacts')).toBeInTheDocument()
+    expect(within(emptyScope).getByText('opened-file.txt')).toBeInTheDocument()
+    expect(within(emptyScope).queryByText('FileTreeSystem.myOpenedFiles')).not.toBeInTheDocument()
+    expect(within(emptyScope).queryByText('FileTreeSystem.aiArtifacts')).not.toBeInTheDocument()
 
     const callsBefore = getRequestYakURLParams(invoke.mock.calls).length
     fireEvent.click(within(emptyScope).getByText('FileTreeSearch.all'))
@@ -790,16 +794,13 @@ describe('FileTreeSearchView', () => {
     expect(screen.queryByText('FileTreeSearch.emptyHint')).not.toBeInTheDocument()
   })
 
-  it('用户文件夹无路径或无结果时也展示范围下拉', async () => {
+  it('未指定文件夹路径时默认范围为全部', async () => {
     openedPaths.splice(0)
-    render(<FileTreeSearchView />)
+    const { rerender } = render(<FileTreeSearchView active={false} />)
+    rerender(<FileTreeSearchView active scopePreset={FileTreeSearchScope.UserFolder} />)
+    expect(screen.getByTestId('file-tree-search-scope')).toHaveAttribute('title', 'FileTreeSearch.all')
 
-    selectScope('FileTreeSystem.myOpenedFiles')
     searchByEnter('nothing')
-
-    const emptyScope = await screen.findByTestId('file-tree-search-empty-scope')
-    expect(screen.getByTestId('file-tree-search-all')).toBeInTheDocument()
-    expect(within(emptyScope).getByText('FileTreeSearch.all')).toBeInTheDocument()
     expect(getRequestYakURLParams(invoke.mock.calls)).toHaveLength(0)
   })
 })

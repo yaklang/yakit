@@ -531,6 +531,7 @@
     "selectFile": "Select file",
     "create": "Create",
     "editWorkspace": "Edit Workspace",
+    "editWorkspaceName": "Edit workspace name",
     "defaultName": "Default",
     "deleteWorkspace": "Delete Workspace",
     "deleteConfirm": "Delete workspace \"{{name}}\"? Sessions in this workspace will also be deleted and cannot be recovered.",
@@ -557,7 +558,7 @@
     "active": "Active",
     "inactive": "Inactive",
     "waitingReview": "Waiting for review",
-    "noContent": "No content yet"
+    "noContent": "No sessions yet"
   },
   "AIMentionTabs": {
     "recent": "Recently Added",
@@ -813,6 +814,7 @@
   },
   "FileTreeSystem": {
     "myOpenedFiles": "My Opened Files",
+    "fileSystem": "File System",
     "aiArtifacts": "AI Artifacts"
   },
   "FileTreeSearch": {

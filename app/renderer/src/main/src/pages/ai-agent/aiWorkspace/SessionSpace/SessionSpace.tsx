@@ -24,7 +24,9 @@ import {
 import useAIAgentDispatcher from '../../useContext/useDispatcher'
 import useAIAgentStore from '../../useContext/useStore'
 import type { AISession } from '../../type/aiChat'
+import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
+import { MessageCirclePlusOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { setRemoteValue } from '@/utils/kv'
@@ -267,7 +269,13 @@ const SessionSpace: FC = () => {
       <div className={styles['list']}>
         {listEmpty ? (
           <div className={styles.empty}>
-            <YakitEmpty title={t('SessionSpace.noContent')} />
+            <YakitEmpty title={t('SessionSpace.noContent')}>
+              <div className={styles['empty-actions']}>
+                <YakitButton type="primary" icon={<MessageCirclePlusOutlined />} onClick={handleNewChat}>
+                  {t('HistoryChat.newChat')}
+                </YakitButton>
+              </div>
+            </YakitEmpty>
           </div>
         ) : (
           <>

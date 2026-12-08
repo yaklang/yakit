@@ -1,6 +1,6 @@
 .workspace-panel {
   width: 280px;
-  padding: 8px 0;
+  padding: 8px 0 0;
 }
 
 .panel-header {
@@ -129,6 +129,9 @@
   flex-direction: column;
   margin-top: 4px;
   border-top: 1px solid var(--Colors-Use-Neutral-Border);
+  &:hover {
+    background: var(--Colors-Use-Main-Bg);
+  }
 }
 
 .panel-action {
