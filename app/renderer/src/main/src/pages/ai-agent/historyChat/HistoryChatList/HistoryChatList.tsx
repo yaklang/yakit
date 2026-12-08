@@ -403,7 +403,7 @@ const HistoryChatList: FC<{
           data={historyRows}
           scrollerRef={setScrollerRef}
           computeItemKey={(_index, row) => row.key}
-          defaultItemHeight={32}
+          defaultItemHeight={28}
           overscan={160}
           itemContent={(_index, row) =>
             row.type === 'group' ? (
@@ -428,15 +428,17 @@ const HistoryChatList: FC<{
                 </span>
               </div>
             ) : (
-              <HistoryChatListItem
-                item={row.session}
-                isActive={highlightedSessionId === row.session.SessionID}
-                handleSetActiveChat={handleSetActiveChat}
-                getPopupContainer={getPopupContainer}
-                overlayClassName={overlayClassName}
-                handleOpenEditName={handleOpenEditName}
-                handleDeleteChat={handleDeleteChat}
-              />
+              <div className={styles['history-item-row']}>
+                <HistoryChatListItem
+                  item={row.session}
+                  isActive={highlightedSessionId === row.session.SessionID}
+                  handleSetActiveChat={handleSetActiveChat}
+                  getPopupContainer={getPopupContainer}
+                  overlayClassName={overlayClassName}
+                  handleOpenEditName={handleOpenEditName}
+                  handleDeleteChat={handleDeleteChat}
+                />
+              </div>
             )
           }
         />

@@ -33,7 +33,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 0px 12px 0 8px;
+    padding: 8px 12px 4px 8px;
     color: var(--Colors-Use-Neutral-Text-3-Secondary);
     font-size: 12px;
     font-weight: 500;
@@ -58,9 +58,12 @@
   .history-group-arrow-collapsed {
     transform: rotate(-90deg);
   }
+  .history-item-row {
+    padding-bottom: 1px;
+  }
   .history-item {
     position: relative;
-    height: 32px;
+    height: 28px;
     padding: 0 8px;
     display: flex;
     justify-content: space-between;
