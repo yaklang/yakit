@@ -50,6 +50,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createChatStore } from '../../hooks/chatStore'
 import { AIChatQSDataTypeEnum } from '../../hooks/aiRender'
+import { AIStreamContentType, AI_STREAM_THOUGHT_NODE_ID } from '../../hooks/defaultConstant'
 import { AINotifyType } from '../../hooks/grpcApi'
 import emiter from '@/utils/eventBus/eventBus'
 import { isCommunityEdition } from '@/utils/envfile'
@@ -248,33 +249,50 @@ const addQuestion = (token: string, text: string, options: { isHistory?: boolean
   return content
 }
 
-const addAnswer = (token: string, text: string, nodeId?: string) => {
+const addAnswer = (
+  token: string,
+  text: string,
+  nodeId?: string,
+  {
+    parentTaskId,
+    contentType = AIStreamContentType.TEXT_MARKDOWN,
+    callToolId = '',
+  }: { parentTaskId?: string; contentType?: AIStreamContentType; callToolId?: string } = {},
+) => {
+  const chatType = parentTaskId ? 'task' : 'reAct'
   const base = {
     id: token,
-    chatType: 'reAct' as const,
+    chatType,
+    TaskId: parentTaskId,
     Timestamp: 1,
     AIService: '',
     AIModelName: '',
-  }
+  } as const
   const content: AIChatQSData = nodeId
     ? {
         ...base,
         type: AIChatQSDataTypeEnum.STREAM,
         data: {
-          CallToolID: '',
+          CallToolID: callToolId,
           EventUUID: token,
           NodeId: nodeId,
           NodeIdVerbose: { Zh: '', En: '' },
           status: 'start',
           content: text,
-          ContentType: 'text/markdown',
+          ContentType: contentType,
         },
       }
     : { ...base, type: AIChatQSDataTypeEnum.RESULT, data: text }
   rawData.contents.set(token, content)
   chatStore.getState().dispatchStreamingNode({
-    chatType: 'reAct',
-    node: { token, kind: 'item', type: content.type, nodeId },
+    chatType,
+    parentTaskId,
+    node: {
+      token,
+      kind: 'item',
+      type: content.type,
+      nodeId: contentType === AIStreamContentType.DEFAULT ? nodeId : undefined,
+    },
   })
   return content
 }
@@ -493,6 +511,52 @@ describe('AIReActChat', () => {
     const answerText = await within(preview).findByText(answer)
     expect(questionText.compareDocumentPosition(answerText) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(preview).queryByText(otherAnswer)).not.toBeInTheDocument()
+  })
+
+  it('从任务分组中取最新回答，跳过随后出现的思考和工具输出', async () => {
+    addQuestion('question', '任务问题')
+    const parentTaskId = 'task'
+    chatStore.getState().dispatchStreamingNode({
+      chatType: 'task',
+      node: { kind: 'task', token: parentTaskId, type: AIChatQSDataTypeEnum.TASK_NODE_GROUP },
+    })
+    // 连续的同类默认流由真实 store 合并为任务下的分组。
+    const grouped = { parentTaskId, contentType: AIStreamContentType.DEFAULT }
+    addAnswer('first', '较早的分组回答', 'directly_answer', grouped)
+    addAnswer('last', '最终分组回答', 'directly_answer', grouped)
+    addAnswer('thought', '思考过程', AI_STREAM_THOUGHT_NODE_ID, { parentTaskId })
+    addAnswer('tool', '工具输出', 'tool-output', { parentTaskId, callToolId: 'tool-call' })
+    renderNavigation()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '任务问题' }))
+    const preview = await screen.findByRole('tooltip')
+    expect(await within(preview).findByText('最终分组回答')).toBeInTheDocument()
+    expect(preview).not.toHaveTextContent('思考过程')
+    expect(preview).not.toHaveTextContent('工具输出')
+    expect(persistGetSessionContents).not.toHaveBeenCalled()
+  })
+
+  it('先展示内存中的较早回答，补读完成后替换为同轮最新回答', async () => {
+    addQuestion('question', '有多条回答的问题')
+    addAnswer('older', '较早回答')
+    const latest = addAnswer('latest', '最新回答')
+    rawData.contents.delete(latest.id)
+    let finish!: (rows: SessionContentItem[]) => void
+    persistGetSessionContents.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    renderNavigation()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '有多条回答的问题' }))
+    const preview = await screen.findByRole('tooltip')
+    expect(await within(preview).findByText('较早回答')).toBeInTheDocument()
+    expect(persistGetSessionContents.mock.calls).toEqual([['test-session', [latest.id]]])
+
+    await act(async () => finish([{ token: latest.id, content: latest }]))
+    expect(preview).toHaveTextContent('最新回答')
+    expect(preview).not.toHaveTextContent('较早回答')
   })
 
   it('尚无回答的问题预览仅显示本轮问题', async () => {
