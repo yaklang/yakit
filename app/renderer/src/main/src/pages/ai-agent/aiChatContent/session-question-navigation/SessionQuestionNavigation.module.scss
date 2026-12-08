@@ -1,0 +1,89 @@
+.session-question-navigation {
+  --navigation-top-padding: 12px;
+  position: relative;
+  flex: 0 0 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  min-width: 0;
+  padding-top: var(--navigation-top-padding);
+
+  &:has([data-fade-top])::before,
+  &:has([data-fade-bottom])::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    height: min(30px, calc((100% - var(--navigation-top-padding)) / 2));
+    pointer-events: none;
+    z-index: 1;
+    background: linear-gradient(to bottom, var(--Colors-Use-Basic-Background), transparent);
+  }
+
+  &::before {
+    top: var(--navigation-top-padding);
+  }
+
+  &::after {
+    bottom: 0;
+    transform: rotate(180deg);
+  }
+}
+
+.question-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-width: none;
+
+  .question-button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex: 0 0 10px;
+    width: 24px;
+    height: 10px;
+    cursor: pointer;
+  }
+}
+
+.question-mark {
+  width: 8px;
+  height: 2px;
+  background: var(--yakit-colors-Neutral-40);
+  transition:
+    width 160ms ease-out,
+    background-color 160ms ease-out;
+}
+
+.question-popover :global(.ant-popover-inner) {
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 24px));
+  padding: 8px;
+  border-radius: 12px;
+}
+
+.question-button:has(+ .question-button + .question-button:is(:hover, :focus-visible)) .question-mark,
+.question-button:is(:hover, :focus-visible) + .question-button + .question-button .question-mark {
+  width: 12px;
+}
+
+.question-button:has(+ .question-button:is(:hover, :focus-visible)) .question-mark,
+.question-button:is(:hover, :focus-visible) + .question-button .question-mark {
+  width: 18px;
+}
+
+.question-button[data-visible] .question-mark {
+  background: var(--Colors-Use-Neutral-Text-3-Secondary);
+}
+
+.question-button:is(:hover, :focus-visible) .question-mark {
+  width: 24px;
+  background: var(--Colors-Use-Main-Primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .question-mark {
+    transition: none;
+  }
+}

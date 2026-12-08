@@ -54,7 +54,7 @@ export const AITriageChatContent: React.FC<AITriageChatContentProps> = memo((pro
   })
 
   return (
-    <div className={styles['triage-chat-content-wrapper']}>
+    <div className={styles['triage-chat-content-wrapper']} data-question-item={isAnswer ? undefined : true}>
       {edit ? (
         <AITriageChatContentEdit
           content={content}
@@ -75,7 +75,12 @@ export const AITriageChatContent: React.FC<AITriageChatContentProps> = memo((pro
                 chatClassName || '',
               )}
             >
-              <div className={classNames(styles['content-wrapper'], contentClassName || '')}>{renderContent()}</div>
+              <div
+                className={classNames(styles['content-wrapper'], contentClassName || '')}
+                data-question-bubble={isAnswer ? undefined : true}
+              >
+                {renderContent()}
+              </div>
             </div>
 
             {!isAnswer && (

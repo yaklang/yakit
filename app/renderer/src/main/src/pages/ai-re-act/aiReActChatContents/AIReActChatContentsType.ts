@@ -3,6 +3,7 @@ import type { ChatStream } from '../hooks/aiRender'
 
 export interface AIReActChatContentsPProps {
   ref: ForwardedRef<AIReActChatContentsRef>
+  onVisibleQuestionsChange?: (tokens: ReadonlySet<string>) => void
 }
 
 export interface AIReActChatContentsRef {

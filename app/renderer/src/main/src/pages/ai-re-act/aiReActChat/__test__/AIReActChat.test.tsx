@@ -4,7 +4,12 @@ import type * as AIReActChatModule from '../AIReActChat'
 import type { AIReActChatRefProps } from '../AIReActChatType'
 import type { AIHandleStartResProps } from '../AIReActChatType'
 import type { AIReactChatTextareaProps } from '../aiReactChatTextarea/type'
-import type { AIReActChatContentsRef } from '../../aiReActChatContents/AIReActChatContentsType'
+import type {
+  AIReActChatContentsPProps,
+  AIReActChatContentsRef,
+} from '../../aiReActChatContents/AIReActChatContentsType'
+import type { AIChatQSData } from '../../hooks/aiRender'
+import type { SessionContentItem } from '../../hooks/persist/type'
 import { compileReactModule } from '@/utils/__test__/helpers/compileReactModule'
 import enLayout from '@/locales/en/layout.json'
 import zhLayout from '@/locales/zh/layout.json'
@@ -15,13 +20,15 @@ import zhAiAgent from '@/locales/zh/aiAgent.json'
 import type * as OutlineIcons from '@yakit-libs/yakit-ui-icons/outline'
 import styles from '../AIReActChat.module.scss'
 
-const { scrollToItemIndex, locale, formattedSetting, latestSetting } = vi.hoisted(() => ({
+const { scrollToItemIndex, locale, formattedSetting, latestSetting, persistGetSessionContents } = vi.hoisted(() => ({
   scrollToItemIndex: vi.fn(),
+  persistGetSessionContents: vi.fn<(sessionId: string, tokens: string[]) => Promise<SessionContentItem[]>>(),
   locale: { language: 'zh' },
   formattedSetting: { value: {} as Record<string, unknown> },
   latestSetting: { value: {} as Record<string, unknown> },
 }))
 const chat = vi.hoisted(() => ({
+  width: 1024,
   activeChat: undefined as { SessionID: string; isDraftSession?: boolean } | undefined,
   setValue: vi.fn(),
   prepare: vi.fn<() => { attachedResourceInfo: undefined } | undefined>(() => ({ attachedResourceInfo: undefined })),
@@ -30,28 +37,43 @@ const chat = vi.hoisted(() => ({
   onSend: vi.fn(),
 }))
 
-// CI 的根配置将样式模块替换为空对象；为通知图标用例验证的类名提供稳定映射。
+// CI 的根配置将样式模块替换为空对象，为测试使用的类名提供稳定映射。
 vi.mock('../AIReActChat.module.scss', () => ({
   default: {
+    'chat-layout-wrapper': 'chat-layout-wrapper',
     'notify-icon': 'notify-icon',
     'notify-icon-error': 'notify-icon-error',
     'notify-icon-yellow': 'notify-icon-yellow',
   },
 }))
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createChatStore } from '../../hooks/chatStore'
+import { AIChatQSDataTypeEnum } from '../../hooks/aiRender'
+import { AIStreamContentType, AI_STREAM_THOUGHT_NODE_ID } from '../../hooks/defaultConstant'
 import { AINotifyType } from '../../hooks/grpcApi'
 import emiter from '@/utils/eventBus/eventBus'
 import { isCommunityEdition } from '@/utils/envfile'
 
 let chatStore: ReturnType<typeof createChatStore>
+let rawData: { contents: Map<string, AIChatQSData> }
 
 beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
   chatStore = createChatStore()
+  rawData = { contents: new Map() }
   vi.clearAllMocks()
+  persistGetSessionContents.mockReset().mockResolvedValue([])
   chat.activeChat = undefined
   chat.pendingChat = undefined
+  chat.width = 1024
   chat.onStart.mockReturnValue('stream-token')
   chat.onSend.mockReturnValue(true)
   chat.prepare.mockReturnValue({ attachedResourceInfo: undefined })
@@ -61,7 +83,12 @@ beforeEach(() => {
   vi.mocked(isCommunityEdition).mockReturnValue(true)
 })
 
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 vi.mock('@/utils/envfile', () => ({ isCommunityEdition: vi.fn(() => true) }))
+vi.mock('@/pages/pluginHub/hooks/useListenWidth', () => ({ default: () => chat.width }))
 
 vi.mock('ahooks', async () => {
   const actual = await vi.importActual('ahooks')
@@ -95,15 +122,16 @@ vi.mock('@/utils/eventBus/eventBus', () => ({ default: { emit: vi.fn() } }))
 
 vi.mock('../../hooks/useCurrentDataBySession', () => ({
   useCurrentStore: () => chatStore,
-  useCurrentRawData: () => ({ contents: new Map() }),
+  useCurrentRawData: () => rawData,
 }))
-vi.mock('../../hooks/useCurrentSessionId', () => ({ default: () => 'test-session' }))
+vi.mock('../../hooks/useCurrentSessionId', () => ({ default: () => chat.activeChat?.SessionID || 'test-session' }))
 vi.mock('../../hooks/useSessionId', () => ({ default: () => ({ getSession: () => 'test-session' }) }))
 vi.mock('../../hooks/useAINodeLabel', () => ({ default: () => ({ nodeLabel: '' }) }))
 vi.mock('../../hooks/ChatMultiSessionController', () => ({
   globalSessionEngine: {
     ensureSession: () => ({ store: {} }),
     setActiveShowSession: vi.fn(),
+    persistGetSessionContents,
   },
 }))
 vi.mock('@/components/yakitUI/YakitButton/YakitButton', () => ({
@@ -143,9 +171,12 @@ vi.mock('@yakit-libs/yakit-ui-icons/outline', async (importOriginal) => ({
   ),
 }))
 
+let reportVisibleQuestions: AIReActChatContentsPProps['onVisibleQuestionsChange']
+
 vi.mock('../../aiReActChatContents/AIReActChatContents', () => ({
-  AIReActChatContents: React.forwardRef<AIReActChatContentsRef>((_props, ref) => {
+  AIReActChatContents: React.forwardRef<AIReActChatContentsRef, AIReActChatContentsPProps>((props, ref) => {
     React.useImperativeHandle(ref, () => ({ scrollToItemIndex }), [])
+    reportVisibleQuestions = props.onVisibleQuestionsChange
     return <div data-testid="chat-contents" />
   }),
 }))
@@ -199,7 +230,435 @@ const baseProps = {
   startRequest: vi.fn(),
 }
 
+const addQuestion = (token: string, text: string, options: { isHistory?: boolean; showQS?: string } = {}) => {
+  const content: AIChatQSData = {
+    id: token,
+    type: AIChatQSDataTypeEnum.QUESTION,
+    chatType: 'reAct',
+    data: text,
+    Timestamp: 1,
+    AIService: '',
+    AIModelName: '',
+    extraValue: options.showQS === undefined ? undefined : { showQS: options.showQS },
+  }
+  rawData.contents.set(token, content)
+  chatStore.getState().dispatchStreamingNode({
+    chatType: 'reAct',
+    node: { token, kind: 'item', type: AIChatQSDataTypeEnum.QUESTION, isHistory: options.isHistory },
+  })
+  return content
+}
+
+const addAnswer = (
+  token: string,
+  text: string,
+  nodeId?: string,
+  {
+    parentTaskId,
+    contentType = AIStreamContentType.TEXT_MARKDOWN,
+    callToolId = '',
+  }: { parentTaskId?: string; contentType?: AIStreamContentType; callToolId?: string } = {},
+) => {
+  const chatType = parentTaskId ? 'task' : 'reAct'
+  const base = {
+    id: token,
+    chatType,
+    TaskId: parentTaskId,
+    Timestamp: 1,
+    AIService: '',
+    AIModelName: '',
+  } as const
+  const content: AIChatQSData = nodeId
+    ? {
+        ...base,
+        type: AIChatQSDataTypeEnum.STREAM,
+        data: {
+          CallToolID: callToolId,
+          EventUUID: token,
+          NodeId: nodeId,
+          NodeIdVerbose: { Zh: '', En: '' },
+          status: 'start',
+          content: text,
+          ContentType: contentType,
+        },
+      }
+    : { ...base, type: AIChatQSDataTypeEnum.RESULT, data: text }
+  rawData.contents.set(token, content)
+  chatStore.getState().dispatchStreamingNode({
+    chatType,
+    parentTaskId,
+    node: {
+      token,
+      kind: 'item',
+      type: content.type,
+      nodeId: contentType === AIStreamContentType.DEFAULT ? nodeId : undefined,
+    },
+  })
+  return content
+}
+
+const addNavigationPadding = () => {
+  const state = chatStore.getState()
+  const count = state.chatElements.filter(
+    ({ token }) => state.items[token]?.type === AIChatQSDataTypeEnum.QUESTION,
+  ).length
+  for (let index = count; index < 3; index++) addQuestion(`padding-${index}`, `补充问题 ${index}`)
+}
+
+const renderNavigation = () => {
+  addNavigationPadding()
+  return render(<AIReActChat {...baseProps} />)
+}
+
 describe('AIReActChat', () => {
+  it('宽度达到 880px 且至少三个问题时显示导航，动态隐藏时移除占位', () => {
+    chat.width = 880
+    addQuestion('first', '问题一')
+    addQuestion('second', '问题二')
+    const view = render(<AIReActChat {...baseProps} />)
+    const expectNoNavigation = () => {
+      expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+      expect(view.container.querySelector('.chat-layout-wrapper')?.previousElementSibling).toBeNull()
+    }
+    expectNoNavigation()
+    expect(reportVisibleQuestions).toEqual(expect.any(Function))
+
+    chat.width = 879
+    view.rerender(<AIReActChat {...baseProps} title="窄窗口" />)
+    act(() => addQuestion('third', '问题三'))
+    expectNoNavigation()
+    expect(reportVisibleQuestions).toBeUndefined()
+
+    chat.width = 880
+    view.rerender(<AIReActChat {...baseProps} title="宽窗口" />)
+    expect(within(screen.getByRole('navigation')).getAllByRole('button')).toHaveLength(3)
+    expect(reportVisibleQuestions).toEqual(expect.any(Function))
+
+    act(() => chatStore.setState({ chatElements: chatStore.getState().chatElements.slice(0, 2) }))
+    expectNoNavigation()
+    act(() => addQuestion('fourth', '问题四'))
+    expect(within(screen.getByRole('navigation')).getAllByRole('button')).toHaveLength(3)
+
+    chat.width = 879
+    view.rerender(<AIReActChat {...baseProps} title="再次缩窄" />)
+    expectNoNavigation()
+    expect(reportVisibleQuestions).toBeUndefined()
+  })
+
+  it('随聊天视口变化更新所有可见问题的导航标记', () => {
+    addQuestion('first', '问题一')
+    addQuestion('second', '问题二')
+    renderNavigation()
+    const first = screen.getByRole('button', { name: '问题一' })
+    const second = screen.getByRole('button', { name: '问题二' })
+    act(() => reportVisibleQuestions?.(new Set(['first', 'second'])))
+    expect(first).toHaveAttribute('data-visible', 'true')
+    expect(second).toHaveAttribute('data-visible', 'true')
+    act(() => reportVisibleQuestions?.(new Set(['second'])))
+    expect(first).not.toHaveAttribute('data-visible')
+    expect(second).toHaveAttribute('data-visible', 'true')
+  })
+
+  it('问题导航按上下溢出状态显示滚动渐变', () => {
+    renderNavigation()
+    const navigation = screen.getByRole('navigation')
+    expect(navigation).not.toHaveAttribute('data-fade-top')
+    expect(navigation).not.toHaveAttribute('data-fade-bottom')
+    Object.defineProperties(navigation, {
+      clientHeight: { value: 100, configurable: true },
+      scrollHeight: { value: 200, configurable: true },
+      scrollTop: { value: 0, writable: true, configurable: true },
+    })
+
+    fireEvent.scroll(navigation)
+    expect(navigation).not.toHaveAttribute('data-fade-top')
+    expect(navigation).toHaveAttribute('data-fade-bottom', 'true')
+    fireEvent.scroll(navigation, { target: { scrollTop: 50 } })
+    expect(navigation).toHaveAttribute('data-fade-top', 'true')
+    expect(navigation).toHaveAttribute('data-fade-bottom', 'true')
+    fireEvent.scroll(navigation, { target: { scrollTop: 100 } })
+    expect(navigation).toHaveAttribute('data-fade-top', 'true')
+    expect(navigation).not.toHaveAttribute('data-fade-bottom')
+
+    Object.defineProperty(navigation, 'scrollHeight', { value: 100 })
+    fireEvent.scroll(navigation, { target: { scrollTop: 0 } })
+    expect(navigation).not.toHaveAttribute('data-fade-top')
+    expect(navigation).not.toHaveAttribute('data-fade-bottom')
+  })
+
+  it('会话问题导航紧邻聊天布局并位于其左侧', () => {
+    addQuestion('question-1', '第一个问题')
+    const { container } = renderNavigation()
+    const navigation = container.querySelector('.chat-layout-wrapper')?.previousElementSibling
+    expect(navigation).toContainElement(screen.getByRole('button', { name: '第一个问题' }))
+  })
+
+  it('仅列出用户问题，显示原始问题文本并按消息标识分别定位重复提问', () => {
+    addQuestion('question-1', '带上下文的问题', { showQS: '重复问题' })
+    chatStore.getState().dispatchStreamingNode({
+      chatType: 'reAct',
+      node: { token: 'answer-1', kind: 'item', type: AIChatQSDataTypeEnum.RESULT },
+    })
+    addQuestion('question-2', '重复问题')
+    chatStore.getState().dispatchStreamingNode({
+      chatType: 'reAct',
+      node: { token: 'questionnaire', kind: 'item', type: AIChatQSDataTypeEnum.UI_QUESTION },
+    })
+    renderNavigation()
+    expect(within(screen.getByRole('navigation')).getAllByRole('button')).toHaveLength(3)
+    const questions = screen.getAllByRole('button', { name: '重复问题' })
+    fireEvent.click(questions[0])
+    fireEvent.click(questions[1])
+    expect(scrollToItemIndex.mock.calls).toEqual([
+      [0, 'auto'],
+      [2, 'auto'],
+    ])
+    expect(screen.queryByRole('button', { name: '带上下文的问题' })).not.toBeInTheDocument()
+  })
+
+  it('问题标记可通过回车和空格定位', () => {
+    addQuestion('keyboard', '键盘定位')
+    renderNavigation()
+    const marker = screen.getByRole('button', { name: '键盘定位' })
+    expect(marker.tagName).toBe('DIV')
+    expect(marker.tabIndex).toBe(0)
+    fireEvent.keyDown(marker, { key: 'Enter' })
+    fireEvent.keyDown(marker, { key: ' ' })
+    expect(scrollToItemIndex.mock.calls).toEqual([
+      [0, 'auto'],
+      [0, 'auto'],
+    ])
+  })
+
+  it('前插历史和临时问题标识替换后使用最新列表索引定位', () => {
+    addQuestion('temporary-question', '当前问题')
+    renderNavigation()
+    act(() => addQuestion('older-question', '历史问题', { isHistory: true }))
+    act(() => {
+      const content = rawData.contents.get('temporary-question')!
+      rawData.contents.set('confirmed-question', { ...content, id: 'confirmed-question' })
+      rawData.contents.delete('temporary-question')
+      chatStore.getState().replaceItemToken('temporary-question', 'confirmed-question')
+    })
+    fireEvent.click(screen.getByRole('button', { name: '当前问题' }))
+    expect(scrollToItemIndex).toHaveBeenLastCalledWith(1, 'auto')
+    fireEvent.click(screen.getByRole('button', { name: '历史问题' }))
+    expect(scrollToItemIndex).toHaveBeenLastCalledWith(0, 'auto')
+    expect(screen.getAllByRole('button', { name: '当前问题' })).toHaveLength(1)
+  })
+
+  it('每次打开预览时按 token 补读历史标题，点击方块定位消息', async () => {
+    const content = addQuestion('older-question', '已缓存的历史问题')
+    addQuestion('another-question', '另一个历史问题')
+    rawData.contents.clear()
+    persistGetSessionContents.mockResolvedValue([{ token: 'older-question', content }])
+    renderNavigation()
+    expect(persistGetSessionContents).not.toHaveBeenCalled()
+    const [marker] = within(screen.getByRole('navigation')).getAllByRole('button')
+    fireEvent.mouseEnter(marker)
+    const preview = await screen.findByRole('tooltip')
+    expect(await within(preview).findByText('已缓存的历史问题')).toBeInTheDocument()
+    expect(persistGetSessionContents).toHaveBeenCalledWith('test-session', ['older-question'])
+    fireEvent.mouseLeave(marker)
+    await waitFor(() => expect(preview).not.toBeInTheDocument())
+    persistGetSessionContents.mockResolvedValue([])
+    fireEvent.focus(marker)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(marker.getAttribute('aria-label')!)
+    expect(persistGetSessionContents).toHaveBeenCalledTimes(2)
+    fireEvent.click(marker)
+    expect(scrollToItemIndex).toHaveBeenLastCalledWith(0, 'auto')
+  })
+
+  it('切换会话后更新问题列表，迟到的历史正文不会覆盖新会话同标识问题', async () => {
+    let finish!: (rows: SessionContentItem[]) => void
+    const oldContent = addQuestion('shared-question', '旧会话问题')
+    rawData.contents.clear()
+    persistGetSessionContents.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const view = renderNavigation()
+    fireEvent.focus(within(screen.getByRole('navigation')).getAllByRole('button')[0])
+    await waitFor(() => expect(persistGetSessionContents).toHaveBeenCalledOnce())
+
+    chat.activeChat = { SessionID: 'next-session' }
+    chatStore = createChatStore()
+    rawData = { contents: new Map() }
+    addQuestion('shared-question', '新会话问题')
+    addNavigationPadding()
+    view.rerender(<AIReActChat {...baseProps} title="新会话" />)
+    fireEvent.focus(screen.getByRole('button', { name: '新会话问题' }))
+    const preview = await screen.findByRole('tooltip')
+    expect(await within(preview).findByText('新会话问题')).toBeInTheDocument()
+
+    await act(async () => finish([{ token: 'shared-question', content: oldContent }]))
+    expect(preview).toHaveTextContent('新会话问题')
+    expect(preview).not.toHaveTextContent('旧会话问题')
+    fireEvent.click(screen.getByRole('button', { name: '新会话问题' }))
+    expect(scrollToItemIndex).toHaveBeenLastCalledWith(0, 'auto')
+  })
+
+  it.each([
+    ['第一轮问题', '第一轮回答摘要', '第二轮回答摘要'],
+    ['第二轮问题', '第二轮回答摘要', '第一轮回答摘要'],
+  ])('悬停 %s 时上方显示问题、下方显示本轮回答', async (question, answer, otherAnswer) => {
+    addQuestion('question-1', '第一轮问题')
+    addAnswer('answer-1', '第一轮回答摘要')
+    addQuestion('question-2', '第二轮问题')
+    addAnswer('answer-2', '第二轮回答摘要')
+    renderNavigation()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: question }))
+    const preview = await screen.findByRole('tooltip')
+    const questionText = within(preview).getByText(question)
+    const answerText = await within(preview).findByText(answer)
+    expect(questionText.compareDocumentPosition(answerText) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(preview).queryByText(otherAnswer)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['刚好达到上限', 'a'.repeat(510) + '😀', 'a'.repeat(510) + '😀'],
+    ['完整 emoji 后超出上限', 'a'.repeat(510) + '😀b', 'a'.repeat(510) + '😀…'],
+    ['emoji 跨越上限', 'a'.repeat(511) + '😀', 'a'.repeat(511) + '…'],
+  ])('回答摘要在%s时按完整字符截断', async (_, answer, expected) => {
+    addQuestion('question', '摘要边界')
+    addAnswer('answer', answer)
+    renderNavigation()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '摘要边界' }))
+    const preview = await screen.findByRole('tooltip')
+    expect(await within(preview).findByText(expected)).toBeInTheDocument()
+  })
+
+  it('从任务分组中取最新回答，跳过随后出现的思考和工具输出', async () => {
+    addQuestion('question', '任务问题')
+    const parentTaskId = 'task'
+    chatStore.getState().dispatchStreamingNode({
+      chatType: 'task',
+      node: { kind: 'task', token: parentTaskId, type: AIChatQSDataTypeEnum.TASK_NODE_GROUP },
+    })
+    // 连续的同类默认流由真实 store 合并为任务下的分组。
+    const grouped = { parentTaskId, contentType: AIStreamContentType.DEFAULT }
+    addAnswer('first', '较早的分组回答', 'directly_answer', grouped)
+    addAnswer('last', '最终分组回答', 'directly_answer', grouped)
+    addAnswer('thought', '思考过程', AI_STREAM_THOUGHT_NODE_ID, { parentTaskId })
+    addAnswer('tool', '工具输出', 'tool-output', { parentTaskId, callToolId: 'tool-call' })
+    renderNavigation()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '任务问题' }))
+    const preview = await screen.findByRole('tooltip')
+    expect(await within(preview).findByText('最终分组回答')).toBeInTheDocument()
+    expect(preview).not.toHaveTextContent('思考过程')
+    expect(preview).not.toHaveTextContent('工具输出')
+    expect(persistGetSessionContents).not.toHaveBeenCalled()
+  })
+
+  it('先展示内存中的较早回答，补读完成后替换为同轮最新回答', async () => {
+    addQuestion('question', '有多条回答的问题')
+    addAnswer('older', '较早回答')
+    const latest = addAnswer('latest', '最新回答')
+    rawData.contents.delete(latest.id)
+    let finish!: (rows: SessionContentItem[]) => void
+    persistGetSessionContents.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    renderNavigation()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '有多条回答的问题' }))
+    const preview = await screen.findByRole('tooltip')
+    expect(await within(preview).findByText('较早回答')).toBeInTheDocument()
+    expect(persistGetSessionContents.mock.calls).toEqual([['test-session', [latest.id]]])
+
+    await act(async () => finish([{ token: latest.id, content: latest }]))
+    expect(preview).toHaveTextContent('最新回答')
+    expect(preview).not.toHaveTextContent('较早回答')
+  })
+
+  it('尚无回答的问题预览仅显示本轮问题', async () => {
+    addQuestion('answered-question', '已回答问题')
+    addAnswer('previous-answer', '上一轮的回答')
+    addQuestion('unanswered-question', '等待回答的问题')
+    addQuestion('next-question', '下一轮问题')
+    addAnswer('next-answer', '下一轮的回答')
+    renderNavigation()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '等待回答的问题' }))
+    const preview = await screen.findByRole('tooltip')
+    expect(preview).toHaveTextContent('等待回答的问题')
+    expect(preview).not.toHaveTextContent('上一轮的回答')
+    expect(preview).not.toHaveTextContent('下一轮的回答')
+    expect(persistGetSessionContents).not.toHaveBeenCalled()
+  })
+
+  it('问题和回答均已回收时，只用一次查询补读当前轮次的预览', async () => {
+    const question = addQuestion('question-1', '历史问题')
+    const answer = addAnswer('answer-1', '历史回答')
+    addQuestion('question-2', '另一轮问题')
+    addAnswer('answer-2', '另一轮回答')
+    rawData.contents.clear()
+    persistGetSessionContents.mockResolvedValue([
+      { token: 'answer-1', content: answer },
+      { token: 'question-1', content: question },
+    ])
+    renderNavigation()
+    expect(persistGetSessionContents).not.toHaveBeenCalled()
+
+    fireEvent.mouseEnter(within(screen.getByRole('navigation')).getAllByRole('button')[0])
+    const preview = within(await screen.findByRole('tooltip'))
+    expect(await preview.findByText('历史问题')).toBeInTheDocument()
+    expect(await preview.findByText('历史回答')).toBeInTheDocument()
+    expect(persistGetSessionContents.mock.calls).toEqual([['test-session', ['question-1', 'answer-1']]])
+  })
+
+  it('仅在悬停时补读对应轮次已回收的回答正文', async () => {
+    addQuestion('question-1', '历史问题一')
+    const firstAnswer = addAnswer('answer-1', '第一轮历史回答')
+    addQuestion('question-2', '历史问题二')
+    const secondAnswer = addAnswer('answer-2', '第二轮历史回答')
+    rawData.contents.delete('answer-1')
+    rawData.contents.delete('answer-2')
+    persistGetSessionContents.mockImplementation(async (_sessionId, tokens) =>
+      [firstAnswer, secondAnswer]
+        .filter(({ id }) => tokens.includes(id))
+        .map((content) => ({ token: content.id, content })),
+    )
+    renderNavigation()
+    expect(persistGetSessionContents).not.toHaveBeenCalled()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '历史问题一' }))
+    const preview = await screen.findByRole('tooltip')
+    expect(await within(preview).findByText('第一轮历史回答')).toBeInTheDocument()
+    expect(persistGetSessionContents).toHaveBeenCalledWith('test-session', ['answer-1'])
+    expect(persistGetSessionContents.mock.calls.flatMap(([, tokens]) => tokens)).not.toContain('answer-2')
+    expect(preview).not.toHaveTextContent('第二轮历史回答')
+  })
+
+  it.each(['directly_answer', 're-act-loop-answer-payload'])('每次悬停读取 %s 当时的回答正文', async (nodeId) => {
+    addQuestion('stream-question', '流式问题')
+    const answer = addAnswer('stream-answer', '正在生成', nodeId)
+    renderNavigation()
+    const marker = screen.getByRole('button', { name: '流式问题' })
+    fireEvent.mouseEnter(marker)
+    const preview = await screen.findByRole('tooltip')
+    expect(await within(preview).findByText('正在生成')).toBeInTheDocument()
+
+    if (answer.type !== AIChatQSDataTypeEnum.STREAM) throw new Error('需要流式回答夹具')
+    act(() => {
+      answer.data.content = '完整生成的回答摘要'
+      answer.data.status = 'end'
+      chatStore.getState().incrementNodeVersion('stream-answer', 'item')
+    })
+    expect(within(preview).getByText('正在生成')).toBeInTheDocument()
+    fireEvent.mouseLeave(marker)
+    await waitFor(() => expect(preview).not.toBeInTheDocument())
+    fireEvent.mouseEnter(marker)
+    const reopened = await screen.findByRole('tooltip')
+    expect(await within(reopened).findByText('完整生成的回答摘要')).toBeInTheDocument()
+  })
+
   it('异步准备期间切换会话，迟到的受理结果不会清空新会话输入', async () => {
     let finish!: () => void
     const startRequest = vi.fn(

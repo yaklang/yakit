@@ -298,9 +298,6 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
           ]),
           Strategy: { ...AIAgentSettingDefault.Strategy, ...params?.Strategy },
         })
-        updateActiveChat((current) =>
-          current?.SessionID === sessionId ? { ...current, StartParams: params } : current,
-        )
       } else {
         const review = restoreReviewSettings(initialSetting, current, { ...AIAgentSettingDefault, ...params })
         if (
@@ -310,6 +307,14 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
           initializeSetting({ ...current, ...review })
         }
       }
+      updateActiveChat((chat) => {
+        if (chat.SessionID !== sessionId) return chat
+        return {
+          ...chat,
+          RelatedRuntimeIDs: session.RelatedRuntimeIDs ?? chat.RelatedRuntimeIDs,
+          ...(current === initialSetting && { StartParams: params }),
+        }
+      })
       const { queryPagesDataById } = usePageInfo.getState()
       const node = queryPagesDataById(YakitRoute.AI_Agent, pageId)
       if (!node) return

@@ -25,6 +25,12 @@
     padding: 4px;
     flex-direction: column-reverse;
     overflow: visible;
+    // 侧栏向左伸出输入框，留白处允许点击下方的问题导航。
+    pointer-events: none;
+
+    > * {
+      pointer-events: auto;
+    }
 
     [data-ai-summary-tag] {
       max-width: 100%;

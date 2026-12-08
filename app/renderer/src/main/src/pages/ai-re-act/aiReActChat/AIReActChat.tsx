@@ -1,11 +1,13 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 
 import styles from './AIReActChat.module.scss'
 import type { AINotifyMessageProps, AIReActChatProps, AISendResProps } from './AIReActChatType'
 import { AIReActChatContents } from '../aiReActChatContents/AIReActChatContents'
+import SessionQuestionNavigation from '@/pages/ai-agent/aiChatContent/session-question-navigation/SessionQuestionNavigation'
 import type { AIReActChatContentsRef } from '../aiReActChatContents/AIReActChatContentsType'
 import type { AIChatTextareaRefProps, AIChatTextareaSubmit } from '@/pages/ai-agent/template/type'
 import { useControllableValue, useCreation, useInViewport, useMemoizedFn } from 'ahooks'
+import useListenWidth from '@/pages/pluginHub/hooks/useListenWidth'
 import { yakitNotify } from '@/utils/notification'
 import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
 import classNames from 'classnames'
@@ -57,6 +59,7 @@ export const AIReActChat: React.FC<AIReActChatProps> = React.memo(
     const store = useCurrentStore()
 
     const wrapperRef = useRef<HTMLDivElement>(null)
+    const wrapperWidth = useListenWidth(wrapperRef)
     const [inViewPort = true] = useInViewport(wrapperRef)
 
     const [showFreeChat, setShowFreeChat] = useControllableValue<boolean>(props, {
@@ -236,6 +239,8 @@ export const AIReActChat: React.FC<AIReActChatProps> = React.memo(
     })
 
     const aiReActChatContentsRef = useRef<AIReActChatContentsRef>(null)
+    const [visibleQuestions, setVisibleQuestions] = useState<ReadonlySet<string>>(() => new Set())
+    const hasQuestionNavigationWidth = wrapperWidth >= 880
     const scrollToItemIndex = useMemoizedFn<AIReActChatContentsRef['scrollToItemIndex']>((index, behavior) => {
       aiReActChatContentsRef.current?.scrollToItemIndex(index, behavior)
     })
@@ -255,6 +260,13 @@ export const AIReActChat: React.FC<AIReActChatProps> = React.memo(
               [styles['ai-re-act-chat-hidden']]: !showFreeChat,
             })}
           >
+            {hasQuestionNavigationWidth && (
+              <SessionQuestionNavigation
+                key={pendingChat?.streamToken || activeChat?.viewKey || activeChat?.SessionID}
+                visibleQuestions={visibleQuestions}
+                scrollToItemIndex={scrollToItemIndex}
+              />
+            )}
             <div className={styles['chat-layout-wrapper']}>
               <div className={classNames(styles['chat-container'], chatContainerClassName)}>
                 {title && (
@@ -267,7 +279,10 @@ export const AIReActChat: React.FC<AIReActChatProps> = React.memo(
                   />
                 )}
                 <AIToDoListWrapper />
-                <AIReActChatContents ref={aiReActChatContentsRef} />
+                <AIReActChatContents
+                  ref={aiReActChatContentsRef}
+                  onVisibleQuestionsChange={hasQuestionNavigationWidth ? setVisibleQuestions : undefined}
+                />
                 {pendingChat?.status === 'failed' && (
                   <div className={styles['connection-error']} role="status">
                     {pendingChat.error || t('ChatSessionNotify.connectionStopped')}
@@ -281,7 +296,9 @@ export const AIReActChat: React.FC<AIReActChatProps> = React.memo(
                     </YakitButton>
                   </div>
                 )}
-                <AIReActTaskChatReview />
+                <div className={styles['chat-review-container']}>
+                  <AIReActTaskChatReview />
+                </div>
               </div>
               <div className={classNames(styles['chat-footer'])}>
                 <div className={styles['footer-body']}>

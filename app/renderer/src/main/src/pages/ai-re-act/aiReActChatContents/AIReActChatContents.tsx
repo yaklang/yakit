@@ -19,6 +19,7 @@ import { AIStreamContentType } from '../hooks/defaultConstant'
 import { Virtuoso, type Components, type ContextProp, type ListProps, type ItemProps } from 'react-virtuoso'
 import useVirtuosoAutoScroll from '../hooks/useVirtuosoAutoScroll'
 import useChatStreamLocateHighlight from '../hooks/useChatStreamLocateHighlight'
+import useVisibleChatQuestions from '../hooks/useVisibleChatQuestions'
 import type { ReActChatRenderElement, ChatReferenceMaterialPayload } from '../hooks/aiRender'
 import Loading from '@/components/Loading/Loading'
 import { ScrollText } from '@/pages/ai-agent/chatTemplate/TaskLoading/TaskLoading'
@@ -168,7 +169,7 @@ export const AIReActChatContents: React.FC<AIReActChatContentsPProps> = React.me
 )
 
 const AIReActChatContentsList: React.FC<AIReActChatContentsPProps> = React.memo(
-  forwardRef((_props, ref) => {
+  forwardRef((props, ref) => {
     const { t } = useI18nNamespaces(['aiAgent'])
     const listRootRef = useRef<HTMLDivElement | null>(null)
 
@@ -206,6 +207,11 @@ const AIReActChatContentsList: React.FC<AIReActChatContentsPProps> = React.memo(
         onHeightChanged: handleTotalListHeightChanged,
       })
     const initialLoading = !initLoading && renderLoading
+    const setQuestionScroller = useVisibleChatQuestions(props.onVisibleQuestionsChange, !initialLoading)
+    const handleScrollerRef = useMemoizedFn((element: HTMLElement | Window | null) => {
+      setScrollerRef(element)
+      setQuestionScroller(element)
+    })
 
     // 是否已滚动到底部：ref 供 hook 内部判断，state 触发重渲染控制置底按钮显隐
     const [isAtBottom, setIsAtBottom] = useState(true)
@@ -315,7 +321,7 @@ const AIReActChatContentsList: React.FC<AIReActChatContentsPProps> = React.memo(
           {!initLoading && (
             <Virtuoso
               ref={virtuosoRef}
-              scrollerRef={setScrollerRef}
+              scrollerRef={handleScrollerRef}
               defaultItemHeight={80}
               atBottomStateChange={handleAtBottomStateChange}
               atTopStateChange={handleAtTopStateChange}

@@ -759,6 +759,7 @@ describe('AIAgent 配置广播', () => {
     const restored = {
       ...session,
       Title: '查询标题',
+      RelatedRuntimeIDs: ['run-1', 'run-2'],
       StartParams: {
         ...StartParams,
         CoordinatorId: 'coordinator',
@@ -783,6 +784,9 @@ describe('AIAgent 配置广播', () => {
     try {
       render(<AIAgent pageId="history-tab" initialSession={session} />)
       await waitFor(() => expect(screen.getByTestId('goal')).toHaveTextContent('7'))
+      expect(JSON.parse(screen.getByTestId('active-chat').textContent!).RelatedRuntimeIDs).toEqual(
+        restored.RelatedRuntimeIDs,
+      )
       expect(screen.getByTestId('active-title')).toHaveTextContent('旧标题')
       expect(querySessionMock.mock.calls[0][0]).toEqual(
         expect.objectContaining({
@@ -813,6 +817,26 @@ describe('AIAgent 配置广播', () => {
     } finally {
       emiter.off('onAIAgentChatSettingChange', broadcast)
     }
+  })
+
+  it.each([
+    { scenario: '省略运行 ID 时保留旧值', fields: {}, expected: ['old-run'] },
+    { scenario: '明确返回空数组时清空旧值', fields: { RelatedRuntimeIDs: [] }, expected: [] },
+  ])('恢复已有运行 ID 的会话：$scenario', async ({ fields, expected }) => {
+    const session = { SessionID: 'history', RelatedRuntimeIDs: ['old-run'] } as AISession
+    const StartParams = { AICallTokenLimit: 600 }
+    querySessionMock.mockResolvedValueOnce(
+      sessionResponse([{ SessionID: session.SessionID, StartParams, ...fields } as AISession]),
+    )
+    render(<AIAgent pageId="test" initialSession={session} />)
+
+    // 同时检查响应带回的参数，避免在恢复完成前把初始旧值当作结果。
+    await waitFor(() =>
+      expect(JSON.parse(screen.getByTestId('active-chat').textContent!)).toMatchObject({
+        StartParams,
+        RelatedRuntimeIDs: expected,
+      }),
+    )
   })
 
   it('本页新建会话绑定 SessionID 后跳过查询，保留当前配置和首问标题', async () => {
@@ -965,12 +989,18 @@ describe('AIAgent 配置广播', () => {
       await act(async () =>
         pending.resolve(
           sessionResponse([
-            { ...session, Title: '查询标题', StartParams: { EnablePlan: false, ReviewPolicy: 'manual' } } as AISession,
+            {
+              ...session,
+              Title: '查询标题',
+              RelatedRuntimeIDs: ['history-run'],
+              StartParams: { EnablePlan: false, ReviewPolicy: 'manual' },
+            } as AISession,
           ]),
         ),
       )
 
       expect(JSON.parse(screen.getByTestId('setting').textContent!)).toEqual(currentSetting)
+      expect(JSON.parse(screen.getByTestId('active-chat').textContent!).RelatedRuntimeIDs).toEqual(['history-run'])
       expect(globalSessionEngine.updateSessionConfig).toHaveBeenCalledOnce()
       expect(setRemoteValueMock).toHaveBeenCalledTimes(persistedCount)
       expect(ipc.pages.get(YakitRoute.AI_Agent).pageList[0].pageName).toBe('查询标题')

@@ -855,6 +855,8 @@
     "sortByTokensDescending": "按token降序"
   },
   "AIChatContent": {
+    "userQuestions": "會話問題",
+    "questionNumber": "問題 {{number}}",
     "noActiveChat": "當前沒有活躍的會話",
     "fileSystem": "檔案系統",
     "newChatTitle": "新會話",
