@@ -8,12 +8,14 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { yakitNotify } from '@/utils/notification'
-import { getLocalValue, setLocalValue } from '@/utils/kv'
+import { setLocalValue } from '@/utils/kv'
 import { RobotDetailPanel } from './RobotDetailPanel'
 import { RobotLinkInfo } from './RobotBoundPanel'
 import {
   DEFAULT_IM_CONTROL_CONFIG,
+  IM_CONTROL_CONFIG_CACHE_KEY,
   deleteIMBot,
+  loadIMControlRuntimeConfig,
   listIMBots,
   normalizeIMControlConfig,
   normalizeIMControlConfigMap,
@@ -63,8 +65,6 @@ const CHANNEL_OPTIONS: RobotChannelOption[] = [
   { key: 'feishu', enabled: true, region: 'china' },
   { key: 'dingtalk', enabled: true },
 ]
-
-const IM_CONTROL_CONFIG_CACHE_KEY = 'robot-control-im-runtime-config'
 
 const getChannelIcon = (channel?: RobotChannelType) => {
   switch (channel) {
@@ -220,18 +220,9 @@ export const RobotControl: React.FC<RobotControlProps> = (props) => {
   })
 
   const loadRuntimeConfig = useMemoizedFn(async (): Promise<IMControlConfigMap> => {
-    try {
-      const value = await getLocalValue(IM_CONTROL_CONFIG_CACHE_KEY)
-      if (!value) return normalizeIMControlConfigMap()
-      const parsed = typeof value === 'string' ? JSON.parse(value) : value
-      const nextConfig = normalizeIMControlConfigMap(parsed)
-      setRuntimeConfigs(nextConfig)
-      return nextConfig
-    } catch (e) {
-      const nextConfig = normalizeIMControlConfigMap()
-      setRuntimeConfigs(nextConfig)
-      return nextConfig
-    }
+    const nextConfig = await loadIMControlRuntimeConfig()
+    setRuntimeConfigs(nextConfig)
+    return nextConfig
   })
 
   const getRuntimeConfigForPlatform = useMemoizedFn((platform?: string): IMControlConfig => {

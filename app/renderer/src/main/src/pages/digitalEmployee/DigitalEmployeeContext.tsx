@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { grpcQueryAIForge } from '@/pages/ai-agent/grpc'
 import type { AIForge } from '@/pages/ai-agent/type/forge'
-import { DIGITAL_EMPLOYEES, DigitalEmployeeDefinition } from './config'
+import { DEFAULT_DIGITAL_EMPLOYEE_ROLE_ID, DIGITAL_EMPLOYEES, DigitalEmployeeDefinition } from './config'
 import { getDigitalEmployeeRoleId } from './roleAssignment'
 
 export type DigitalEmployeeResolveStatus = 'ready'
@@ -34,7 +34,7 @@ const createEmployees = (): DigitalEmployee[] => {
 }
 
 const EMPLOYEES = createEmployees()
-const DEFAULT_EMPLOYEE_ID = DIGITAL_EMPLOYEES[0]?.id
+const DEFAULT_EMPLOYEE_ID = DEFAULT_DIGITAL_EMPLOYEE_ROLE_ID
 const FORGE_PAGE_SIZE = 100
 
 const queryForgePage = (page: number) => {

@@ -1,4 +1,21 @@
+import { getLocalValue } from '@/utils/kv'
+import { normalizeIMControlConfigMap, type IMControlConfigMap } from '@/utils/imControl'
+
 const { ipcRenderer } = window.require('electron')
+
+export const IM_CONTROL_CONFIG_CACHE_KEY = 'robot-control-im-runtime-config'
+
+export const loadIMControlRuntimeConfig = async (): Promise<IMControlConfigMap> => {
+  try {
+    const value = await getLocalValue(IM_CONTROL_CONFIG_CACHE_KEY)
+    if (!value) return normalizeIMControlConfigMap()
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value
+    return normalizeIMControlConfigMap(parsed)
+  } catch (e) {
+    return normalizeIMControlConfigMap()
+  }
+}
+
 export {
   cancelIMControlState,
   onIMControlStateData,

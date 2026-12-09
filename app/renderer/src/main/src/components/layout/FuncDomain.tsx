@@ -86,6 +86,7 @@ import {
   OutlineWrenchIcon,
 } from '@/assets/icon/outline'
 import { RobotControl } from '@/pages/robotControl/RobotControl'
+import { listIMBots, loadIMControlRuntimeConfig } from '@/pages/robotControl/api'
 import robotControlStyles from '@/pages/robotControl/RobotControl.module.scss'
 import { deriveIMControlBadge, type IMControlBadgeStatus, type IMControlBadgeView } from '@/pages/robotControl/status'
 import { YakitEmpty } from '../yakitUI/YakitEmpty/YakitEmpty'
@@ -175,6 +176,7 @@ import {
   onIMControlStateData,
   onIMControlStateEnd,
   onIMControlStateError,
+  startIMControl,
   subscribeIMControlState,
 } from '@/utils/imControl'
 import { CeUserInfo, CeUserItemProps, UserMenuItemType, CeUserMenuContent } from '../CeUserMenu/CeUserMenu'
@@ -390,6 +392,7 @@ export const FuncDomain: React.FC<FuncDomainProp> = React.memo((props) => {
   const [imControlStatus, setIMControlStatus] = useState<IMControlBadgeStatus>()
   const [imControlStatusLoading, setIMControlStatusLoading] = useState<boolean>(false)
   const imControlStateRetryTimerRef = useRef<number>()
+  const imControlAutoStartRunRef = useRef(0)
   /** 当前远程连接状态 */
   const { dynamicStatus } = yakitDynamicStatus()
   const [dynamicConnect] = useState<boolean>(dynamicStatus.isDynamicStatus)
@@ -420,6 +423,50 @@ export const FuncDomain: React.FC<FuncDomainProp> = React.memo((props) => {
       }),
     [imControlStatus, imControlStatusLoading, userInfo.isLogin],
   )
+
+  useEffect(() => {
+    const runID = ++imControlAutoStartRunRef.current
+    if (!userInfo.isLogin || !isEngineLink) return
+
+    let disposed = false
+    const autoStartIMControl = async () => {
+      try {
+        const [botResult, runtimeConfig] = await Promise.all([listIMBots(), loadIMControlRuntimeConfig()])
+        if (disposed || imControlAutoStartRunRef.current !== runID) return
+
+        const enabledPlatforms = Array.from(
+          new Set(
+            (botResult.Bots || [])
+              .filter(
+                (bot) =>
+                  bot.Enabled !== false &&
+                  !!bot.AppId &&
+                  !!bot.AppSecret &&
+                  (bot.Platform === 'feishu' || bot.Platform === 'dingtalk'),
+              )
+              .map((bot) => bot.Platform),
+          ),
+        )
+        if (enabledPlatforms.length === 0) return
+
+        const result = await startIMControl(enabledPlatforms, runtimeConfig)
+        if (!result.Started) {
+          throw new Error(result.Message || 'IM 远程控制启动失败')
+        }
+      } catch (error) {
+        if (disposed || imControlAutoStartRunRef.current !== runID) return
+        yakitNotify('error', `移动端控制自动启动失败：${error}`)
+      }
+    }
+
+    void autoStartIMControl()
+    return () => {
+      disposed = true
+      if (imControlAutoStartRunRef.current === runID) {
+        imControlAutoStartRunRef.current += 1
+      }
+    }
+  }, [isEngineLink, userInfo.isLogin])
 
   useEffect(() => {
     if (!userInfo.isLogin) {

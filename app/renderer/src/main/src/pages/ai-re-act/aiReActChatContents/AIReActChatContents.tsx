@@ -214,8 +214,8 @@ export const AIReActChatContents: React.FC<AIReActChatContentsPProps> = React.me
 
     const Footer = useCallback(() => {
       if (!execute) return chatLength ? <div className={styles['end']}>当前会话已停止</div> : null
-      // 任务规划进行中时从 planTitle 取值，否则从 casualTitle 取值
-      const mainTitle = isTaskPlanning ? planTitle : casualTitle
+      // 任务规划进行中时从 planTitle 取值（为空时回退 casualTitle / 默认运行态文案），避免运行中误显示“当前会话已结束”
+      const mainTitle = isTaskPlanning ? planTitle || casualTitle || '任务执行中...' : casualTitle
       if (!mainTitle) return <div className={styles['end']}>当前会话已结束</div>
       return (
         <div className={styles['footer-loading']}>

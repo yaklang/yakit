@@ -29,6 +29,8 @@ export const DIGITAL_EMPLOYEE_PORTRAITS = [
   incidentResponder,
 ]
 
+export const DEFAULT_DIGITAL_EMPLOYEE_ROLE_ID = 'threat-analyst'
+
 export const DIGITAL_EMPLOYEES: DigitalEmployeeDefinition[] = [
   {
     id: 'threat-analyst',

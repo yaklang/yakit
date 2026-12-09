@@ -109,7 +109,7 @@ import { ProsemirrorAdapterProvider } from '@prosemirror-adapter/react'
 import { parserCtx } from '@milkdown/core'
 import { showByRightContext } from '@/components/yakitUI/YakitMenu/showByRightContext'
 import { isMemfit } from '@/utils/envfile'
-import { DIGITAL_EMPLOYEES } from '@/pages/digitalEmployee/config'
+import { DEFAULT_DIGITAL_EMPLOYEE_ROLE_ID, DIGITAL_EMPLOYEES } from '@/pages/digitalEmployee/config'
 import {
   applyDigitalEmployeeRoleToTags,
   getDigitalEmployeeRoleId,
@@ -744,7 +744,7 @@ const AIForgeEditorInfoForm: React.FC<AIForgeEditorInfoFormProps> = memo(
             Description: formData.Description ?? undefined,
             Tag: isMemfitMode
               ? applyDigitalEmployeeRoleToTags(formData.Tag, formData.DigitalEmployeeRoleId)
-              : formData.Tag ?? [],
+              : (formData.Tag ?? []),
             ToolNames: formData.ToolNames ?? [],
             ToolKeywords: formData.ToolKeywords ?? [],
           }
@@ -848,7 +848,10 @@ const AIForgeEditorInfoForm: React.FC<AIForgeEditorInfoFormProps> = memo(
               className={styles['form-container']}
               form={form}
               layout="vertical"
-              initialValues={{ ForgeType: 'yak' }}
+              initialValues={{
+                ForgeType: 'yak',
+                ...(isMemfitMode ? { DigitalEmployeeRoleId: DEFAULT_DIGITAL_EMPLOYEE_ROLE_ID } : {}),
+              }}
             >
               <Form.Item
                 label={
