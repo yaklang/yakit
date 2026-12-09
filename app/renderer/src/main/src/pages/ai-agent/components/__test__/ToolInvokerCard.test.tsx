@@ -279,6 +279,42 @@ describe('ToolInvokerCard Bash 安全规则命中', () => {
     expect(text).toContain('合并输出')
   })
 
+  it('自定义规则命中时展示匹配表达式与匹配方式', () => {
+    const { container } = render(
+      <ToolInvokerCard
+        itemData={createBashItem({
+          action: 'deny',
+          rule: 'rule-1',
+          title: '拦截',
+          description: '命中自定义规则',
+          pattern: '^ls\\s+-la',
+          match: 'regex',
+        })}
+        renderNum={1}
+        fileList={[]}
+      />,
+    )
+
+    fireEvent.click(screen.getByText('bash'))
+    const text = container.textContent || ''
+    expect(text).toContain('ToolInvokerCard.bashGuard.pattern (regex): ^ls\\s+-la')
+  })
+
+  it('规则名与匹配表达式相同时不重复展示表达式', () => {
+    const { container } = render(
+      <ToolInvokerCard
+        itemData={createBashItem({ action: 'deny', title: '^ls\\s+-la', pattern: '^ls\\s+-la', match: 'regex' })}
+        renderNum={1}
+        fileList={[]}
+      />,
+    )
+
+    fireEvent.click(screen.getByText('bash'))
+    const text = container.textContent || ''
+    expect(text).toContain('ToolInvokerCard.bashGuard.rule: ^ls\\s+-la')
+    expect(text).not.toContain('ToolInvokerCard.bashGuard.pattern')
+  })
+
   it('未命中安全规则时不展示标签', () => {
     const item = createItem('result')
     item.data.toolName = 'bash'

@@ -795,6 +795,7 @@
       "deny": "已被攔截",
       "ask": "安全確認",
       "rule": "觸發規則",
+      "pattern": "匹配表達式",
       "description": "描述",
       "reason": "原因",
       "executionLog": "執行日誌"
@@ -1254,6 +1255,7 @@
     "tableTitle": "命令執行安全規則",
     "disableBuiltinRules": "停用內建規則",
     "disableBuiltinRulesTip": "開啟則會在命令審查過程中停用內建規則",
+    "updateBuiltinRules": "更新內置規則",
     "ruleId": "ID",
     "importRules": "匯入配置",
     "exportRules": "匯出配置",

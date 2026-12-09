@@ -249,6 +249,10 @@ export interface BashGuardSecurity {
   rule?: string
   title?: string
   description?: string
+  /** 自定义规则命中的匹配表达式（正则/精确/前缀/后缀） */
+  pattern?: string
+  /** 匹配方式：regex、exact、prefix、suffix */
+  match?: string
 }
 
 /** 工具结果的信息内容 */

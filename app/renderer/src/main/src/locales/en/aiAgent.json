@@ -795,6 +795,7 @@
       "deny": "Blocked",
       "ask": "Security confirmation",
       "rule": "Matched rule",
+      "pattern": "Pattern",
       "description": "Description",
       "reason": "Reason",
       "executionLog": "Execution log"
@@ -1254,6 +1255,7 @@
     "tableTitle": "Command execution security rules",
     "disableBuiltinRules": "Disable built-in rules",
     "disableBuiltinRulesTip": "When enabled, built-in rules are disabled during command review.",
+    "updateBuiltinRules": "Update built-in rules",
     "ruleId": "ID",
     "importRules": "Import config",
     "exportRules": "Export config",

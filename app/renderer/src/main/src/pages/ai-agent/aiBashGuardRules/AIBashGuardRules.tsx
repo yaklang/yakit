@@ -20,9 +20,11 @@ import {
   TrashOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import { XSolid } from '@yakit-libs/yakit-ui-icons/solid'
+import { RefreshIcon } from '@yakit-libs/yakit-ui-icons/oldicon'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import useAIGlobalConfig from '@/pages/ai-re-act/hooks/useAIGlobalConfig'
 import { RegexTester } from '@/pages/mitm/MITMRule/RegexTester'
+import { IRifyApplySyntaxFlowRuleUpdate } from '@/pages/mitm/MITMServerHijacking/MITMPluginLocalList'
 import { handleOpenFileSystemDialog } from '@/utils/fileSystemDialog'
 import { yakitNotify } from '@/utils/notification'
 import { yakitCache, yakitDialog, yakitFileSystem } from '@/services/electronBridge'
@@ -47,6 +49,7 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
   const [savingGlobalConfig, setSavingGlobalConfig] = useState(false)
   const [ruleModalVisible, setRuleModalVisible] = useState(false)
   const [regexVisible, setRegexVisible] = useState(false)
+  const [ruleUpdateVisible, setRuleUpdateVisible] = useState(false)
   const [editingUid, setEditingUid] = useState<string>()
   const [operation, setOperation] = useState<'rule' | 'save' | 'import'>()
   const busyRef = useRef(false)
@@ -359,6 +362,14 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
                 size="middle"
               />
             </label>
+            <YakitButton
+              type="text"
+              icon={<RefreshIcon />}
+              disabled={loading || loadError || busy}
+              onClick={() => !busyRef.current && setRuleUpdateVisible(true)}
+            >
+              {t('AIBashGuardRules.updateBuiltinRules')}
+            </YakitButton>
             <Divider type="vertical" className={mitmStyles['heard-right-operation_divider']} />
           </div>
           <YakitButton
@@ -513,6 +524,10 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
           rule={form.getFieldValue('pattern') || ''}
         />
       </YakitModal>
+
+      {ruleUpdateVisible && (
+        <IRifyApplySyntaxFlowRuleUpdate visible={ruleUpdateVisible} setVisible={setRuleUpdateVisible} />
+      )}
     </div>
   )
 })

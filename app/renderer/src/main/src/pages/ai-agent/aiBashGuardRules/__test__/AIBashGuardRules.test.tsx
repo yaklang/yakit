@@ -96,6 +96,10 @@ vi.mock('@/components/yakitUI/YakitInput/YakitInput', () => ({
   ),
 }))
 vi.mock('@/pages/mitm/MITMRule/RegexTester', () => ({ RegexTester: () => null }))
+vi.mock('@/pages/mitm/MITMServerHijacking/MITMPluginLocalList', () => ({
+  IRifyApplySyntaxFlowRuleUpdate: ({ visible }: { visible: boolean }) =>
+    visible ? <div data-testid="rule-update-hint" /> : null,
+}))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/utils/fileSystemDialog', () => ({ handleOpenFileSystemDialog: vi.fn() }))
 vi.mock('@/services/electronBridge', async (importOriginal) => ({
@@ -172,6 +176,15 @@ describe('AIBashGuardRules built-in rules switch', () => {
     await waitFor(() => {
       expect(mocks.save).toHaveBeenCalledWith({ DisableBuiltinSyntaxFlowRules: true })
     })
+  })
+
+  it('opens the built-in rules update progress hint', async () => {
+    renderRules()
+
+    await screen.findByText('AIBashGuardRules.empty')
+    expect(screen.queryByTestId('rule-update-hint')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'AIBashGuardRules.updateBuiltinRules' }))
+    expect(await screen.findByTestId('rule-update-hint')).toBeInTheDocument()
   })
 })
 
