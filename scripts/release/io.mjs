@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { createReadStream, createWriteStream } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -24,11 +24,20 @@ export function run(command, args, { capture = false, ...options } = {}) {
   })
 }
 
+// Windows system bsdtar crashes (0xC0000005) on non-ASCII filenames; prefer Git's GNU tar when available.
+function tarCommand() {
+  if (process.platform === 'win32') {
+    const gitTar = 'C:\\Program Files\\Git\\usr\\bin\\tar.exe'
+    if (existsSync(gitTar)) return gitTar
+  }
+  return 'tar'
+}
+
 // A tar envelope retains macOS framework symlinks and executable permissions.
 // Gzip level 1 keeps the critical path short; Actions must not compress it again.
 export async function archive(directory, destination) {
   await mkdir(path.dirname(destination), { recursive: true })
-  const child = spawn('tar', ['-cf', '-', '-C', directory, '.'], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const child = spawn(tarCommand(), ['-cf', '-', '-C', directory, '.'], { stdio: ['ignore', 'pipe', 'inherit'] })
   const completed = new Promise((resolve, reject) => {
     child.once('error', reject)
     child.once('exit', (code) => (code === 0 ? resolve() : reject(new Error(`tar failed (${code})`))))
@@ -44,7 +53,7 @@ export async function archive(directory, destination) {
 
 export async function extract(file, directory) {
   await mkdir(directory, { recursive: true })
-  await run('tar', ['-xzf', file, '-C', directory])
+  await run(tarCommand(), ['-xzf', file, '-C', directory])
 }
 
 export async function download(url, destination, { optional = false } = {}) {

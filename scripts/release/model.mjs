@@ -18,7 +18,7 @@ export const products = {
   yakitEE: { name: 'EnpriTrace', oss: 'vip' },
   irify: { name: 'IRify', oss: 'irify' },
   irifyEE: { name: 'IRifyEnpriTrace', oss: 'svip' },
-  memfit: { name: 'Memfit AI', artifact: 'MemfitAI', oss: 'memfit' },
+  memfit: { name: '渗透测试智能体', artifact: 'MemfitAI', oss: 'memfit' },
 }
 
 export const platforms = [
