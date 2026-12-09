@@ -799,9 +799,9 @@ module.exports = (win, getClient) => {
     return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative)
   }
 
-  /** 已存在的父目录或目标本身如果是链到根目录外的符号链接，拒绝删除。根目录尚未创建时没有图片可删。 */
-  const realImagePath = async (root, logicalPath) => {
-    if (!logicalPath) return
+  /** 实际目录必须属于这个来源。指向共享根目录、其他来源或根目录外时拒绝删除。根目录尚未创建时没有图片可删。 */
+  const realImagePath = async (root, logicalPath, sourceKey) => {
+    if (!logicalPath || !isImagePathSegment(sourceKey)) return
     const base = path.resolve(root)
     let realBase = base
     try {
@@ -817,11 +817,14 @@ module.exports = (win, getClient) => {
       existing = parent
     }
     const realExisting = await fs.promises.realpath(existing)
-    if (!pathStaysInside(realBase, realExisting) && path.resolve(realExisting) !== path.resolve(realBase)) return
     const suffix = path.relative(existing, logicalPath)
     if (suffix.startsWith('..') || path.isAbsolute(suffix)) return
     const realTarget = path.resolve(realExisting, suffix)
-    if (suffix && !pathStaysInside(realBase, realTarget)) return
+    const realRoot = path.resolve(realBase)
+    const expectedSource = path.resolve(realBase, sourceKey)
+    const resolvedTarget = path.resolve(realTarget)
+    if (resolvedTarget === realRoot) return
+    if (resolvedTarget !== expectedSource && !pathStaysInside(expectedSource, resolvedTarget)) return
     return logicalPath
   }
 
@@ -855,10 +858,10 @@ module.exports = (win, getClient) => {
         event.sender.send(`delete-ai-image-finish-${token}`)
         throw new Error(errorMsg)
       }
-      const realStore = await realImagePath(imageRoot, storeDir)
+      const realStore = await realImagePath(imageRoot, storeDir, chatDataStoreKey)
       const realTargets = explicitDirectoryClear
         ? []
-        : await Promise.all(targets.map((target) => realImagePath(imageRoot, target)))
+        : await Promise.all(targets.map((target) => realImagePath(imageRoot, target, chatDataStoreKey)))
       if (!realStore || realTargets.some((target) => !target)) {
         errorMsg = '会话图片目录不合法'
         event.sender.send(`delete-ai-image-err-${token}`, { targetPath: '', error: errorMsg })

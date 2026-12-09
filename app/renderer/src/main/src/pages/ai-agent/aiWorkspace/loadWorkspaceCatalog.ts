@@ -65,18 +65,24 @@ export const publishWorkspaceCatalog = async (items: WorkspaceItem[]) => {
     return
   }
   const liveBefore = live?.id
-  const preferred = (await getRemoteValue(RemoteAIAgentGV.AIAgentSelectedWorkSpace).catch(() => '')) || undefined
+  let preferred: string | undefined
+  let preferenceOk = true
+  try {
+    preferred = (await getRemoteValue(RemoteAIAgentGV.AIAgentSelectedWorkSpace)) || undefined
+  } catch {
+    preferenceOk = false
+  }
   if (applyPendingWorkspaceAlignment() && refreshLiveWorkspace(items)) return
   const chosen = workspaceChosenDuringRead(liveBefore)
   if (chosen && items.some((item) => item.id === chosen.id)) {
     refreshLiveWorkspace(items)
     return
   }
-  const saved = items.find((item) => item.id === preferred)
+  const saved = preferenceOk ? items.find((item) => item.id === preferred) : undefined
   const next = saved ?? items.find((item) => isDefaultWorkspaceName(item.name))
   if (!next) return
   setCurrentWorkspace(next)
-  if (!saved) setRemoteValue(RemoteAIAgentGV.AIAgentSelectedWorkSpace, next.id)
+  if (preferenceOk && !saved) setRemoteValue(RemoteAIAgentGV.AIAgentSelectedWorkSpace, next.id)
 }
 
 /** Memfit 侧栏不挂载时，聊天页仍要先有当前空间目录，@ 文件树才能显示。 */

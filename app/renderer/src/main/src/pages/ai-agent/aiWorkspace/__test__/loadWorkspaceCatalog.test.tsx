@@ -65,6 +65,13 @@ describe('useEnsureWorkspaceCatalog', () => {
     expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/b'] })
   })
 
+  it('偏好读取失败时显示默认空间但不写回保存值', async () => {
+    kv.getRemoteValue.mockRejectedValue(new Error('kv down'))
+    renderHook(() => useEnsureWorkspaceCatalog())
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '1', name: 'default' }))
+    expect(kv.setRemoteValue).not.toHaveBeenCalled()
+  })
+
   it('没有保存值时选中默认空间并记下来', async () => {
     renderHook(() => useEnsureWorkspaceCatalog())
     await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '1', name: 'default', directories: ['/a'] }))

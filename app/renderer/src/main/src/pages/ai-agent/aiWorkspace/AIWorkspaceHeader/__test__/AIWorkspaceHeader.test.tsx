@@ -207,6 +207,80 @@ describe('AIWorkspaceHeader', () => {
     expect(mocks.setRemoteValue).not.toHaveBeenCalledWith('ai-agent-selected-workspace', '1')
   })
 
+  it('过期的首次名单不会把刚创建的空间切回默认空间', async () => {
+    let resolveFirst: (value: unknown) => void = () => {}
+    mocks.queryAIWorkSpace.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve
+        }),
+    )
+    mocks.getRemoteValue.mockResolvedValue('')
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'AIWorkspace.addWorkspace' }))
+    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+      target: { value: '新空间' },
+    })
+    await selectFolders(['/c'])
+    mocks.queryAIWorkSpace.mockResolvedValue({
+      Total: 2,
+      Data: [
+        { Id: 1, Name: 'default', Directories: ['/a'] },
+        { Id: 9, Name: '新空间', Directories: ['/c'] },
+      ],
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '9' }))
+    resolveFirst({
+      Total: 1,
+      Data: [{ Id: 1, Name: 'default', Directories: ['/a'] }],
+    })
+    await waitFor(() => expect(getWorkspaceNames()['9']).toBe('新空间'))
+    expect(getCurrentWorkspace()).toMatchObject({ id: '9' })
+    expect(mocks.setRemoteValue).toHaveBeenLastCalledWith('ai-agent-selected-workspace', '9')
+  })
+
+  it('偏好读取失败时不把默认空间写回，再次加载仍能恢复保存值', async () => {
+    mocks.getRemoteValue.mockRejectedValueOnce(new Error('kv down'))
+    mocks.queryAIWorkSpace.mockResolvedValue({
+      Total: 2,
+      Data: [
+        { Id: 1, Name: 'default', Directories: ['/a'] },
+        { Id: 9, Name: '新空间', Directories: ['/c'] },
+      ],
+    })
+    render(<AIWorkspaceHeader />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'AIWorkspace.defaultName' })).toBeInTheDocument())
+    expect(getCurrentWorkspace()).toMatchObject({ id: '1' })
+    expect(mocks.setRemoteValue).not.toHaveBeenCalled()
+    mocks.getRemoteValue.mockResolvedValue('9')
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.defaultName' }))
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '9' }))
+    expect(mocks.setRemoteValue).not.toHaveBeenCalledWith('ai-agent-selected-workspace', '1')
+  })
+
+  it('读失败后打开其他空间会话，再打开菜单仍保持该空间', async () => {
+    mocks.getRemoteValue.mockRejectedValue(new Error('kv down'))
+    mocks.queryAIWorkSpace.mockResolvedValue({
+      Total: 2,
+      Data: [
+        { Id: 1, Name: 'default', Directories: ['/a'] },
+        { Id: 2, Name: 'Yak 联调开发', Directories: ['/b'] },
+      ],
+    })
+    render(<AIWorkspaceHeader />)
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '1' }))
+    alignCurrentWorkspace(2)
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Yak 联调开发' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Yak 联调开发' }))
+    await waitFor(() => expect(mocks.queryAIWorkSpace.mock.calls.length).toBeGreaterThanOrEqual(2))
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/b'] })
+    expect(screen.getByRole('button', { name: 'Yak 联调开发' })).toBeInTheDocument()
+    expect(mocks.setRemoteValue).not.toHaveBeenCalledWith('ai-agent-selected-workspace', '1')
+  })
+
   it('读取未返回时手动选择空间，再次打开菜单仍保留该选择', async () => {
     let resolvePreferred: (value: string) => void = () => {}
     mocks.getRemoteValue.mockReturnValue(

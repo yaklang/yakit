@@ -124,6 +124,23 @@ it('rejects a store directory whose real path leaves the image root', async () =
   expect(rm).not.toHaveBeenCalled()
 })
 
+it('does not clear the shared root or another source when this source points there', async () => {
+  const root = path.resolve('/test-images')
+  const store = path.resolve(root, 'ai')
+  const sibling = path.resolve(root, 'other')
+  realpath.mockImplementation(async (target) => (target === store ? sibling : target))
+  await expect(
+    handlers.get('delete-ai-image')(event, { sessionID: [], chatDataStoreKey: 'ai' }, 'token'),
+  ).rejects.toThrow('会话图片目录不合法')
+  expect(rm).not.toHaveBeenCalled()
+
+  realpath.mockImplementation(async (target) => (target === store ? root : target))
+  await expect(
+    handlers.get('delete-ai-image')(event, { sessionID: [], chatDataStoreKey: 'ai' }, 'token'),
+  ).rejects.toThrow('会话图片目录不合法')
+  expect(rm).not.toHaveBeenCalled()
+})
+
 it('completes without deleting when the image root does not exist', async () => {
   const root = path.resolve('/test-images')
   existsSync.mockImplementation((target) => {

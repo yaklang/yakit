@@ -78,10 +78,13 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   const [selectedId, setSelectedId] = useState<string>()
   const selectedIdRef = useRef<string | undefined>(undefined)
   const restoredRef = useRef(false)
-  const preferenceRestoreRef = useRef<Promise<string | undefined>>()
+  const preferenceFallbackIdRef = useRef<string>()
+  const loadGenerationRef = useRef(0)
+  const preferenceRestoreRef = useRef<Promise<{ ok: true; value?: string } | { ok: false }>>()
   const selected = workspaces.find((item) => item.id === selectedId)
 
   const rememberSelection = useMemoizedFn((item?: WorkspaceItem) => {
+    preferenceFallbackIdRef.current = undefined
     const changed = selectedIdRef.current !== item?.id
     selectedIdRef.current = item?.id
     setSelectedId(item?.id)
@@ -90,19 +93,31 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
     if (changed && item) onSelect?.(item)
   })
 
-  const syncSelection = useMemoizedFn(async (items: WorkspaceItem[]) => {
+  const syncSelection = useMemoizedFn(async (items: WorkspaceItem[], generation: number) => {
+    const currentLoad = () => generation === loadGenerationRef.current
     const liveBefore = getCurrentWorkspace()?.id
     let preferred = selectedIdRef.current
+    let preferenceOk = true
     if (!restoredRef.current) {
       if (!preferenceRestoreRef.current) {
         preferenceRestoreRef.current = getRemoteValue(WORKSPACE_KEY)
-          .catch(() => '')
-          .then((value) => value || undefined)
+          .then((value) => ({ ok: true as const, value: value || undefined }))
+          .catch(() => ({ ok: false as const }))
       }
-      preferred = await preferenceRestoreRef.current
-      restoredRef.current = true
+      const read = await preferenceRestoreRef.current
+      if (!currentLoad()) return
+      if (!read.ok) {
+        preferenceRestoreRef.current = undefined
+        preferenceOk = false
+      } else {
+        preferenceFallbackIdRef.current = undefined
+        preferred = read.value
+        restoredRef.current = true
+      }
     }
+    if (!currentLoad()) return
     if (applyPendingWorkspaceAlignment()) {
+      preferenceFallbackIdRef.current = undefined
       const aligned = getCurrentWorkspace()
       const alignedItem = aligned && items.find((item) => item.id === aligned.id)
       if (alignedItem) {
@@ -111,6 +126,15 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
         setCurrentWorkspace(alignedItem)
         return
       }
+    }
+    if (!preferenceOk && !selectedIdRef.current && !workspaceChosenDuringRead(liveBefore)) {
+      const fallback = items.find((item) => isDefaultWorkspaceName(item.name))
+      if (fallback) {
+        preferenceFallbackIdRef.current = fallback.id
+        setSelectedId(fallback.id)
+        setCurrentWorkspace(fallback)
+      }
+      return
     }
     const chosen = workspaceChosenDuringRead(liveBefore)
     const keepId = selectedIdRef.current || chosen?.id
@@ -121,7 +145,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
       setCurrentWorkspace(kept)
       return
     }
-    const current = items.find((item) => item.id === preferred)
+    const current = preferenceOk ? items.find((item) => item.id === preferred) : undefined
     const next = current ?? items.find((item) => isDefaultWorkspaceName(item.name))
     if (!next) {
       selectedIdRef.current = undefined
@@ -133,22 +157,24 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
     selectedIdRef.current = next.id
     setSelectedId(next.id)
     setCurrentWorkspace(next)
-    if (!current) setRemoteValue(WORKSPACE_KEY, next.id)
+    if (preferenceOk && !current) setRemoteValue(WORKSPACE_KEY, next.id)
     if (changed) onSelect?.(next)
   })
 
   const loadWorkspaces = useMemoizedFn(async () => {
+    const generation = ++loadGenerationRef.current
     try {
       const items = await queryWorkspaceItems()
+      if (generation !== loadGenerationRef.current) return workspacesRef.current
       setWorkspaceNames(items)
       workspacesRef.current = items
       setWorkspaces(items)
-      await syncSelection(items)
-      return items
+      await syncSelection(items, generation)
+      return generation === loadGenerationRef.current ? items : workspacesRef.current
     } catch {
       return workspacesRef.current
     } finally {
-      setLoaded(true)
+      if (generation === loadGenerationRef.current) setLoaded(true)
     }
   })
 
@@ -160,6 +186,8 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
     return subscribeCurrentWorkspace(() => {
       const current = getCurrentWorkspace()
       if (!current) return
+      if (current.id === preferenceFallbackIdRef.current) return
+      preferenceFallbackIdRef.current = undefined
       selectedIdRef.current = current.id
       setSelectedId(current.id)
       setWorkspaces((prev) =>
