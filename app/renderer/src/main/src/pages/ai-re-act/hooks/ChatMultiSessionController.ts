@@ -1408,10 +1408,10 @@ export class ChatMultiSessionController {
     // 清理本次启动参数，避免修改调用方保留的重试入参。
     const { Params: startConfig, ...startEvent } = cloneDeep(params)
     const startSessionParams = omitLegacyAIContextLimits(startConfig ?? {})
+    const requestedWorkspace = Object.prototype.hasOwnProperty.call(startSessionParams, 'WorkSpaceId')
     const requestedWorkSpaceId = Number(startSessionParams.WorkSpaceId)
     const currentWorkSpaceId = Number(getCurrentWorkspace()?.id)
-    const workSpaceId =
-      Number.isInteger(requestedWorkSpaceId) && requestedWorkSpaceId > 0 ? requestedWorkSpaceId : currentWorkSpaceId
+    const workSpaceId = requestedWorkspace ? requestedWorkSpaceId : currentWorkSpaceId
     const bindWorkspace =
       kind === 'new' &&
       isAIAgentWorkspaceSource(startSessionParams.Source) &&

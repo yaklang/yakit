@@ -794,6 +794,37 @@ module.exports = (win, getClient) => {
     return target
   }
 
+  const pathStaysInside = (root, target) => {
+    const relative = path.relative(root, target)
+    return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative)
+  }
+
+  /** 已存在的父目录或目标本身如果是链到根目录外的符号链接，拒绝删除。根目录尚未创建时没有图片可删。 */
+  const realImagePath = async (root, logicalPath) => {
+    if (!logicalPath) return
+    const base = path.resolve(root)
+    let realBase = base
+    try {
+      realBase = await fs.promises.realpath(base)
+    } catch (error) {
+      if (error?.code === 'ENOENT') return logicalPath
+      throw error
+    }
+    let existing = logicalPath
+    while (!fs.existsSync(existing)) {
+      const parent = path.dirname(existing)
+      if (parent === existing) return logicalPath
+      existing = parent
+    }
+    const realExisting = await fs.promises.realpath(existing)
+    if (!pathStaysInside(realBase, realExisting) && path.resolve(realExisting) !== path.resolve(realBase)) return
+    const suffix = path.relative(existing, logicalPath)
+    if (suffix.startsWith('..') || path.isAbsolute(suffix)) return
+    const realTarget = path.resolve(realExisting, suffix)
+    if (suffix && !pathStaysInside(realBase, realTarget)) return
+    return logicalPath
+  }
+
   ipcMain.handle('delete-ai-image', async (event, params, token) => {
     try {
       const { sessionID = [], chatDataStoreKey = '' } = params
@@ -813,11 +844,22 @@ module.exports = (win, getClient) => {
         event.sender.send(`delete-ai-image-finish-${token}`)
         throw new Error(errorMsg)
       }
-      const sessionIDs = sessionID.filter(Boolean)
+      const explicitDirectoryClear = sessionID.length === 0
+      const sessionIDs = explicitDirectoryClear ? [] : sessionID
       const imageRoot = getAiImageTemp()
       const targets = sessionIDs.map((id) => containedImagePath(imageRoot, [chatDataStoreKey, id]))
       const storeDir = containedImagePath(imageRoot, [chatDataStoreKey])
-      if (targets.some((target) => !target) || !storeDir) {
+      if ((!explicitDirectoryClear && targets.some((target) => !target)) || !storeDir) {
+        errorMsg = '会话图片目录不合法'
+        event.sender.send(`delete-ai-image-err-${token}`, { targetPath: '', error: errorMsg })
+        event.sender.send(`delete-ai-image-finish-${token}`)
+        throw new Error(errorMsg)
+      }
+      const realStore = await realImagePath(imageRoot, storeDir)
+      const realTargets = explicitDirectoryClear
+        ? []
+        : await Promise.all(targets.map((target) => realImagePath(imageRoot, target)))
+      if (!realStore || realTargets.some((target) => !target)) {
         errorMsg = '会话图片目录不合法'
         event.sender.send(`delete-ai-image-err-${token}`, { targetPath: '', error: errorMsg })
         event.sender.send(`delete-ai-image-finish-${token}`)

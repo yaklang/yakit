@@ -214,6 +214,16 @@ describe('submission identity', () => {
     })
   })
 
+  it('首次没有工作空间时成功回调保持未绑定', () => {
+    mocks.workspace = undefined
+    const { result } = renderHook(() => useStartAIChat())
+    act(() => result.current({ qs: 'hello', target: { kind: 'new', sessionId: 'client-session' } }))
+    expect(mocks.onStart.mock.calls[0][0].params.Params.WorkSpaceId).toBe(0)
+    mocks.workspace = { id: '22' }
+    mocks.onStart.mock.calls[0][0].onLinkSuccess('client-session', true)
+    expect(mocks.setActiveChat).toHaveBeenCalledWith(expect.objectContaining({ WorkSpaceId: 0 }))
+  })
+
   it('成功回调沿用首次提交的工作空间，不读切换后的当前空间', () => {
     const { result } = renderHook(() => useStartAIChat())
     act(() => result.current({ qs: 'hello', target: { kind: 'new', sessionId: 'client-session' } }))

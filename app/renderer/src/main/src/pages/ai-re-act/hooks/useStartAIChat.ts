@@ -52,8 +52,8 @@ export function useStartAIChat({
     request.PreferSessionCachedConfig = !isNew
     if (isNew) request.Attach = false
     const workSpaceId = Number(getCurrentWorkspace()?.id)
-    if (isNew && isAIAgentWorkspaceSource(source) && Number.isInteger(workSpaceId) && workSpaceId > 0) {
-      request.WorkSpaceId = workSpaceId
+    if (isNew && isAIAgentWorkspaceSource(source)) {
+      request.WorkSpaceId = Number.isInteger(workSpaceId) && workSpaceId > 0 ? workSpaceId : 0
     }
     if (!isNew && activeChat?.SessionID === sessionID) rememberSessionWorkSpaces([activeChat])
     const { attachedResourceInfo } = getAIReActRequestParams(value)

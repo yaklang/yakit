@@ -78,6 +78,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   const [selectedId, setSelectedId] = useState<string>()
   const selectedIdRef = useRef<string | undefined>(undefined)
   const restoredRef = useRef(false)
+  const preferenceRestoreRef = useRef<Promise<string | undefined>>()
   const selected = workspaces.find((item) => item.id === selectedId)
 
   const rememberSelection = useMemoizedFn((item?: WorkspaceItem) => {
@@ -90,12 +91,16 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   })
 
   const syncSelection = useMemoizedFn(async (items: WorkspaceItem[]) => {
-    let preferred = selectedIdRef.current
     const liveBefore = getCurrentWorkspace()?.id
-    const selectedBefore = selectedIdRef.current
+    let preferred = selectedIdRef.current
     if (!restoredRef.current) {
+      if (!preferenceRestoreRef.current) {
+        preferenceRestoreRef.current = getRemoteValue(WORKSPACE_KEY)
+          .catch(() => '')
+          .then((value) => value || undefined)
+      }
+      preferred = await preferenceRestoreRef.current
       restoredRef.current = true
-      preferred = (await getRemoteValue(WORKSPACE_KEY).catch(() => '')) || undefined
     }
     if (applyPendingWorkspaceAlignment()) {
       const aligned = getCurrentWorkspace()
@@ -107,9 +112,8 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
         return
       }
     }
-    const selectedChanged = selectedIdRef.current && selectedIdRef.current !== selectedBefore
     const chosen = workspaceChosenDuringRead(liveBefore)
-    const keepId = selectedChanged ? selectedIdRef.current : chosen?.id
+    const keepId = selectedIdRef.current || chosen?.id
     const kept = keepId ? items.find((item) => item.id === keepId) : undefined
     if (kept) {
       selectedIdRef.current = kept.id

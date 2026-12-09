@@ -181,6 +181,54 @@ describe('AIWorkspaceHeader', () => {
     expect(getWorkspaceNames()['2']).toBe('Yak 联调开发')
   })
 
+  it('偏好尚未返回时只打开菜单，不会改成默认空间', async () => {
+    let resolvePreferred: (value: string) => void = () => {}
+    mocks.getRemoteValue.mockReturnValue(
+      new Promise((resolve) => {
+        resolvePreferred = resolve
+      }),
+    )
+    mocks.queryAIWorkSpace.mockResolvedValue({
+      Pagination: { Page: 1, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
+      Total: 2,
+      Data: [
+        { Id: 1, Name: 'default', Directories: ['/a'] },
+        { Id: 2, Name: 'Yak 联调开发', Directories: ['/b'] },
+      ],
+    })
+    render(<AIWorkspaceHeader />)
+    await waitFor(() => expect(getWorkspaceNames()['2']).toBe('Yak 联调开发'))
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    resolvePreferred('2')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Yak 联调开发' })).toBeInTheDocument())
+    expect(mocks.queryAIWorkSpace).toHaveBeenCalledTimes(2)
+    expect(mocks.getRemoteValue).toHaveBeenCalledTimes(1)
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2' })
+    expect(mocks.setRemoteValue).not.toHaveBeenCalledWith('ai-agent-selected-workspace', '1')
+  })
+
+  it('读取未返回时手动选择空间，再次打开菜单仍保留该选择', async () => {
+    let resolvePreferred: (value: string) => void = () => {}
+    mocks.getRemoteValue.mockReturnValue(
+      new Promise((resolve) => {
+        resolvePreferred = resolve
+      }),
+    )
+    const onSelect = vi.fn()
+    render(<AIWorkspaceHeader onSelect={onSelect} />)
+    await waitFor(() => expect(getWorkspaceNames()['1']).toBe('红队演练 · redhaze'))
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    fireEvent.keyDown(await screen.findByRole('option', { name: /红队演练 · redhaze/ }), { key: 'Enter' })
+    expect(getCurrentWorkspace()).toMatchObject({ id: '1' })
+    fireEvent.click(screen.getByRole('button', { name: '红队演练 · redhaze' }))
+    await waitFor(() => expect(mocks.queryAIWorkSpace.mock.calls.length).toBeGreaterThanOrEqual(2))
+    resolvePreferred('2')
+    await waitFor(() => expect(screen.getByRole('button', { name: '红队演练 · redhaze' })).toBeInTheDocument())
+    expect(getCurrentWorkspace()).toMatchObject({ id: '1' })
+    expect(onSelect).toHaveBeenCalledTimes(1)
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: '1' }))
+  })
+
   it('名单已到仍在等偏好时，打开会话后不再切回保存的空间', async () => {
     let resolvePreferred: (value: string) => void = () => {}
     mocks.getRemoteValue.mockReturnValue(
