@@ -795,7 +795,6 @@
       "deny": "已被拦截",
       "ask": "安全确认",
       "rule": "触发规则",
-      "pattern": "匹配表达式",
       "description": "描述",
       "reason": "原因",
       "executionLog": "执行日志"

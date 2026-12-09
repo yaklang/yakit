@@ -795,7 +795,6 @@
       "deny": "已被攔截",
       "ask": "安全確認",
       "rule": "觸發規則",
-      "pattern": "匹配表達式",
       "description": "描述",
       "reason": "原因",
       "executionLog": "執行日誌"

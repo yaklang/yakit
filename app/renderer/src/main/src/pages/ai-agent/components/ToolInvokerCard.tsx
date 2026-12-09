@@ -527,16 +527,10 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
     const output = [summary, outputText || executionResult?.combined_output || executionResult?.stdout]
       .filter(Boolean)
       .join('\n')
-    const ruleLabel = security.title || security.rule
-    const pattern = security.pattern?.trim()
-    const patternLabel =
-      pattern && pattern !== ruleLabel
-        ? `${t('ToolInvokerCard.bashGuard.pattern')}${security.match ? ` (${security.match})` : ''}: ${pattern}`
-        : ''
+    const ruleLabel = security.name
     const descriptionLabel = security.action === 'deny' ? 'reason' : 'description'
     return [
       ruleLabel && `${t('ToolInvokerCard.bashGuard.rule')}: ${ruleLabel}`,
-      patternLabel,
       security.description && `${t(`ToolInvokerCard.bashGuard.${descriptionLabel}`)}: ${security.description}`,
       output && `\n${t('ToolInvokerCard.bashGuard.executionLog')}\n${output}`,
     ]

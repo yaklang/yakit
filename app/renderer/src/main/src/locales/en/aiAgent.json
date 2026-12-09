@@ -795,7 +795,6 @@
       "deny": "Blocked",
       "ask": "Security confirmation",
       "rule": "Matched rule",
-      "pattern": "Pattern",
       "description": "Description",
       "reason": "Reason",
       "executionLog": "Execution log"

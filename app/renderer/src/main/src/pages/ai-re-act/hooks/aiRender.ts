@@ -246,13 +246,9 @@ export interface AIToolCallResultOutput extends AIStreamOutput {
 /** bash 安全规则命中信息；仅 bash 工具返回 */
 export interface BashGuardSecurity {
   action: 'warn' | 'deny' | 'ask'
-  rule?: string
-  title?: string
+  /** 统一规则名：内置规则取标题，自定义规则取命中的正则/表达式 */
+  name?: string
   description?: string
-  /** 自定义规则命中的匹配表达式（正则/精确/前缀/后缀） */
-  pattern?: string
-  /** 匹配方式：regex、exact、prefix、suffix */
-  match?: string
 }
 
 /** 工具结果的信息内容 */
