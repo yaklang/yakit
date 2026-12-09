@@ -98,8 +98,20 @@ vi.mock('@/components/yakitUI/YakitInput/YakitInput', () => ({
 vi.mock('@/pages/mitm/MITMRule/RegexTester', () => ({ RegexTester: () => null }))
 vi.mock('../AIBashGuardRules.module.scss', () => ({ default: new Proxy({}, { get: (_target, key) => String(key) }) }))
 vi.mock('@/pages/mitm/MITMServerHijacking/MITMPluginLocalList', () => ({
-  IRifyApplySyntaxFlowRuleUpdate: ({ visible, wrapperClassName }: { visible: boolean; wrapperClassName?: string }) =>
-    visible ? <div data-testid="rule-update-hint" data-wrapper-class={wrapperClassName} /> : null,
+  IRifyApplySyntaxFlowRuleUpdate: ({
+    visible,
+    title,
+    wrapperClassName,
+  }: {
+    visible: boolean
+    title?: string
+    wrapperClassName?: string
+  }) =>
+    visible ? (
+      <div data-testid="rule-update-hint" data-wrapper-class={wrapperClassName}>
+        {title}
+      </div>
+    ) : null,
 }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/utils/fileSystemDialog', () => ({ handleOpenFileSystemDialog: vi.fn() }))
@@ -187,6 +199,7 @@ describe('AIBashGuardRules built-in rules switch', () => {
     fireEvent.click(screen.getByRole('button', { name: 'AIBashGuardRules.updateBuiltinRules' }))
     const hint = await screen.findByTestId('rule-update-hint')
     expect(hint.getAttribute('data-wrapper-class')).toBeTruthy()
+    expect(hint).toHaveTextContent('AIBashGuardRules.rulesUpdating')
   })
 })
 

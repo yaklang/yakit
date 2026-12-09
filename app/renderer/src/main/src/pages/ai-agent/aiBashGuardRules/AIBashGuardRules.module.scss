@@ -8,10 +8,18 @@
 
   .drawer-header {
     align-items: center;
+    gap: 8px;
     height: 40px;
     min-height: 40px;
     border-bottom: 1px solid var(--Colors-Use-Neutral-Border);
     background: var(--Colors-Use-Neutral-Bg-Hover);
+  }
+
+  .drawer-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
   }
 
   .table.table {
@@ -35,6 +43,59 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+.execution-guide {
+  width: min(560px, calc(100vw - 48px));
+  font-size: 13px;
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  th,
+  td {
+    padding: 8px;
+    border: 1px solid var(--Colors-Use-Neutral-Border);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  thead {
+    background: var(--Colors-Use-Neutral-Bg-Hover);
+
+    th:first-child {
+      width: 19%;
+    }
+  }
+
+  small,
+  p {
+    color: var(--Colors-Use-Neutral-Text-3-Secondary);
+    font-size: 12px;
+  }
+
+  p {
+    margin: 8px 0 0;
+  }
+
+  .deny {
+    background: var(--Colors-Use-Error-Bg);
+  }
+
+  .ask {
+    background: var(--Colors-Use-Main-Bg);
+  }
+
+  .warn {
+    background: var(--Colors-Use-Warning-Bg);
+  }
+
+  .allow {
+    background: var(--Colors-Use-Success-Bg);
   }
 }
 

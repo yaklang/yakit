@@ -72,7 +72,7 @@
       flex-shrink: 0;
       justify-content: flex-end;
       align-items: center;
-      overflow: hidden;
+      overflow: var(--chat-card-title-more-overflow, hidden);
     }
   }
 

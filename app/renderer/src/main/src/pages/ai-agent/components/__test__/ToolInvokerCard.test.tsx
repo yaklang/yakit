@@ -76,13 +76,11 @@ vi.mock('../ToolInvokerCard.module.scss', () => ({
   default: {
     'tool-loading-status-icon': 'tool-loading-status-icon',
     'tool-invoker-card-extra': 'tool-invoker-card-extra',
-    'tool-invoker-card-title-extra': 'tool-invoker-card-title-extra',
     'bash-guard-tag': 'bash-guard-tag',
-    'bash-guard-tag-ask': 'bash-guard-tag-ask',
     'bash-guard-card': 'bash-guard-card',
+    'bash-guard-card-ask': 'bash-guard-card-ask',
     'bash-guard-card-warn': 'bash-guard-card-warn',
     'bash-guard-card-deny': 'bash-guard-card-deny',
-    'bash-guard-alert': 'bash-guard-alert',
     'output-content': 'output-content',
   },
 }))
@@ -245,10 +243,10 @@ describe('ToolInvokerCard Bash 安全规则命中', () => {
   }
 
   it.each([
-    ['deny', 'ToolInvokerCard.bashGuard.deny', 'ToolInvokerCard.bashGuard.reason'],
-    ['warn', 'ToolInvokerCard.bashGuard.warn', 'ToolInvokerCard.bashGuard.description'],
-    ['ask', 'ToolInvokerCard.bashGuard.ask', 'ToolInvokerCard.bashGuard.description'],
-  ])('%s 命中时展示标签与规则详情', (action, tagKey, descriptionKey) => {
+    ['deny', 'serious', 'ToolInvokerCard.bashGuard.reason'],
+    ['warn', 'warning', 'ToolInvokerCard.bashGuard.description'],
+    ['ask', 'blue', 'ToolInvokerCard.bashGuard.description'],
+  ])('%s 命中时在右侧展示胶囊标签与规则详情', (action, color, descriptionKey) => {
     const { container } = render(
       <ToolInvokerCard
         itemData={createBashItem({ action, name: '规则标题', description: '规则说明' })}
@@ -258,18 +256,13 @@ describe('ToolInvokerCard Bash 安全规则命中', () => {
     )
 
     const tag = screen.getByTestId('bash-guard-tag')
-    expect(tag).toHaveTextContent(tagKey)
-    if (action === 'ask') {
-      expect(tag).toHaveClass('bash-guard-tag-ask')
-      expect(tag.closest('.tool-invoker-card-title-extra')).not.toBeNull()
-    } else {
-      expect(tag).toHaveClass('bash-guard-alert')
-      expect(tag).toHaveAttribute('data-color', action === 'warn' ? 'warning' : 'serious')
-      expect(tag).toHaveAttribute('data-rounded', 'true')
-      expect(tag.closest(`[class*="bash-guard-card-${action}"]`)).not.toBeNull()
-      expect(tag.closest('.tool-invoker-card-extra')).not.toBeNull()
-      expect(tag.querySelector('svg')).not.toBeNull()
-    }
+    expect(tag).toHaveTextContent(`ToolInvokerCard.bashGuard.${action}`)
+    expect(tag).toHaveClass('bash-guard-tag')
+    expect(tag).toHaveAttribute('data-color', color)
+    expect(tag).toHaveAttribute('data-rounded', 'true')
+    expect(tag.closest('.tool-invoker-card-extra')).not.toBeNull()
+    expect(tag.querySelector('.yakit-icon[aria-hidden="true"] > svg')).not.toBeNull()
+    expect(tag.closest(`.bash-guard-card.bash-guard-card-${action}`)).not.toBeNull()
 
     fireEvent.click(screen.getByText('bash'))
     const text = container.textContent || ''
@@ -286,16 +279,14 @@ describe('ToolInvokerCard Bash 安全规则命中', () => {
     const { container } = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
 
     expect(screen.queryByTestId('bash-guard-tag')).not.toBeInTheDocument()
-    expect(container.querySelector('.bash-guard-card-warn, .bash-guard-card-deny')).toBeNull()
+    expect(container.querySelector('.bash-guard-card')).toBeNull()
   })
 
-  it('安全规则结果从顶部展示，普通工具结果仍自动滚动到底部', () => {
+  it.each(['ask', 'warn', 'deny'])('%s 结果从顶部展示，普通工具结果仍自动滚动到底部', (action) => {
     const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300)
     const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(140)
     try {
-      const guarded = render(
-        <ToolInvokerCard itemData={createBashItem({ action: 'deny' })} renderNum={1} fileList={[]} />,
-      )
+      const guarded = render(<ToolInvokerCard itemData={createBashItem({ action })} renderNum={1} fileList={[]} />)
       fireEvent.click(screen.getByText('bash'))
       expect(guarded.container.querySelector('.output-content')?.scrollTop).toBe(0)
       guarded.unmount()

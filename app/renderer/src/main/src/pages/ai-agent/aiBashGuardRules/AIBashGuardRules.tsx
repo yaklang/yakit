@@ -7,6 +7,7 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
+import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { YakitSwitch } from '@/components/yakitUI/YakitSwitch/YakitSwitch'
 import {
@@ -36,6 +37,68 @@ type AIBashGuardRuleFields = Pick<AIBashGuardRuleRow, 'name' | 'pattern' | 'acti
 
 interface AIBashGuardRulesProps {
   onClose: () => void
+}
+
+const executionGuideRows = [
+  { verdict: 'executionDeny', cells: ['executionDeny', 'executionDeny', 'executionDeny'], tone: 'deny' },
+  { verdict: 'actionAsk', cells: ['executionAskYolo', 'executionAskAI', 'executionAskManual'], tone: 'ask' },
+  { verdict: 'actionWarn', cells: ['executionWarn', 'executionWarn', 'executionWarn'], tone: 'warn' },
+  { verdict: 'executionAllow', cells: ['executionRun', 'executionRun', 'executionRun'], tone: 'allow' },
+] as const
+
+const AIBashGuardExecutionGuide = () => {
+  const { t } = useI18nNamespaces(['aiAgent'])
+  const [open, setOpen] = useState(false)
+  const label = t('AIBashGuardRules.executionGuide')
+
+  return (
+    <YakitPopover
+      trigger="click"
+      placement="bottomLeft"
+      open={open}
+      onOpenChange={setOpen}
+      destroyOnHidden
+      content={
+        <div className={styles['execution-guide']}>
+          <table aria-label={label}>
+            <thead>
+              <tr>
+                <th scope="col">{t('AIBashGuardRules.executionVerdict')}</th>
+                <th scope="col">{t('AIReviewRuleOptions.yoloLabel')}</th>
+                <th scope="col">{t('AIReviewRuleOptions.aiLabel')}</th>
+                <th scope="col">{t('AIReviewRuleOptions.manualLabel')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {executionGuideRows.map(({ verdict, cells, tone }) => (
+                <tr key={verdict} className={styles[tone]}>
+                  <th scope="row">{t(`AIBashGuardRules.${verdict}`)}</th>
+                  {cells.map((cell, index) => (
+                    <td key={index}>{t(`AIBashGuardRules.${cell}`)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      }
+    >
+      <YakitButton
+        type="text"
+        size="small"
+        icon={<QuestionMarkCircleOutlined size={14} />}
+        aria-expanded={open}
+        onKeyDown={(event) => {
+          if (open && event.key === 'Escape') {
+            event.stopPropagation()
+            setOpen(false)
+          }
+        }}
+      >
+        {label}
+      </YakitButton>
+    </YakitPopover>
+  )
 }
 
 export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ onClose }) => {
@@ -347,8 +410,19 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
   return (
     <div className={styles['ai-bash-guard-rules']}>
       <div className={`${mitmStyles.header} ${styles['drawer-header']}`}>
-        <div className={mitmStyles['heard-title']}>{t('AIBashGuardRules.tableTitle')}</div>
+        <div className={styles['drawer-title']}>
+          <div className={mitmStyles['heard-title']}>{t('AIBashGuardRules.tableTitle')}</div>
+          <AIBashGuardExecutionGuide />
+        </div>
         <div className={mitmStyles['heard-right-operation']}>
+          <YakitButton
+            type="text"
+            icon={<RefreshIcon />}
+            disabled={loading || loadError || busy}
+            onClick={() => !busyRef.current && setRuleUpdateVisible(true)}
+          >
+            {t('AIBashGuardRules.updateBuiltinRules')}
+          </YakitButton>
           <div className={mitmStyles['heard-right-operation-disableTrafficGuard']}>
             <label>
               {t('AIBashGuardRules.disableBuiltinRules')}
@@ -362,15 +436,6 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
                 size="middle"
               />
             </label>
-            <YakitButton
-              type="text"
-              icon={<RefreshIcon />}
-              disabled={loading || loadError || busy}
-              onClick={() => !busyRef.current && setRuleUpdateVisible(true)}
-            >
-              {t('AIBashGuardRules.updateBuiltinRules')}
-            </YakitButton>
-            <Divider type="vertical" className={mitmStyles['heard-right-operation_divider']} />
           </div>
           <YakitButton
             type="text"
@@ -527,6 +592,7 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
 
       {ruleUpdateVisible && (
         <IRifyApplySyntaxFlowRuleUpdate
+          title={t('AIBashGuardRules.rulesUpdating')}
           visible={ruleUpdateVisible}
           setVisible={setRuleUpdateVisible}
           wrapperClassName={styles['rule-update-hint']}

@@ -27,6 +27,7 @@ import {
   DocumentDuplicateOutlined,
   ExclamationOutlined,
   RefreshOutlined,
+  ShieldCheckOutlined,
   Wrench2Outlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 
@@ -80,6 +81,12 @@ interface BashGuardExecutionResult {
   combined_output?: string
   stdout?: string
 }
+
+const bashGuardTags = {
+  ask: { color: 'blue', Icon: ShieldCheckOutlined },
+  warn: { color: 'warning', Icon: ExclamationOutlined },
+  deny: { color: 'serious', Icon: BanOutlined },
+} as const
 
 const getBashGuardSecurity = (executionResult: BashGuardExecutionResult | undefined): BashGuardSecurity | undefined => {
   // 结构化结果被规范化成文本后，security 会提升到顶层；两种形状都要兼容。
@@ -448,7 +455,8 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
   const security = useCreation(() => {
     return data.toolName === 'bash' ? getBashGuardSecurity(executionResult) : undefined
   }, [data.toolName, data?.tool?.executionResult, renderNum])
-  const guardAlert = security?.action === 'warn' || security?.action === 'deny' ? security.action : undefined
+  const guardAction = security?.action
+  const guardTag = guardAction && bashGuardTags[guardAction]
 
   const params = useCreation(() => {
     return data?.callToolId
@@ -558,26 +566,17 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
   return (
     <ChatCard
       className={
-        guardAlert ? classNames(styles['bash-guard-card'], styles[`bash-guard-card-${guardAlert}`]) : undefined
+        guardAction ? classNames(styles['bash-guard-card'], styles[`bash-guard-card-${guardAction}`]) : undefined
       }
       titleText={nodeLabel || data.toolName}
       titleIcon={<Wrench2Outlined color="currentColor" />}
       onClickTitle={expandToggle}
       titleMore={
         <div className={styles['tool-invoker-card-extra']}>
-          {guardAlert && (
-            <YakitTag
-              size="small"
-              color={guardAlert === 'warn' ? 'warning' : 'serious'}
-              fullRadius
-              className={styles['bash-guard-alert']}
-            >
-              {guardAlert === 'warn' ? (
-                <ExclamationOutlined size={12} color="currentColor" />
-              ) : (
-                <BanOutlined size={12} color="currentColor" />
-              )}
-              {t(`ToolInvokerCard.bashGuard.${guardAlert}`)}
+          {guardTag && (
+            <YakitTag size="small" color={guardTag.color} fullRadius className={styles['bash-guard-tag']}>
+              <guardTag.Icon size={12} color="currentColor" aria-hidden="true" />
+              {t(`ToolInvokerCard.bashGuard.${guardAction}`)}
             </YakitTag>
           )}
           {!!riskFlowDataCount && (
@@ -604,7 +603,7 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
             <Tooltip title={t('ToolInvokerCard.refreshCodeBlockData')}>
               <YakitButton
                 size="small"
-                type={guardAlert ? 'text2' : 'secondary2'}
+                type={guardAction ? 'text2' : 'secondary2'}
                 className={styles['header-icon-btn']}
                 icon={<RefreshOutlined color="currentColor" />}
                 onClick={(e) => {
@@ -618,7 +617,7 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
           <Tooltip title={expand ? '收起' : '展开'}>
             <YakitButton
               size="small"
-              type={guardAlert ? 'text2' : 'secondary2'}
+              type={guardAction ? 'text2' : 'secondary2'}
               icon={
                 expand ? (
                   <ChevronsDownUpOutlined color="currentColor" />
@@ -636,22 +635,11 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
         </div>
       }
       titleExtra={
-        reason || (security && !guardAlert) ? (
+        reason ? (
           <div className={styles['tool-invoker-card-title-extra']}>
-            {reason && (
-              <span className={styles['tool-invoker-card-reason']} title={reason}>
-                {reason}
-              </span>
-            )}
-            {security && !guardAlert && (
-              <YakitTag
-                size="small"
-                border={false}
-                className={classNames(styles['bash-guard-tag'], styles[`bash-guard-tag-${security.action}`])}
-              >
-                {t(`ToolInvokerCard.bashGuard.${security.action}`)}
-              </YakitTag>
-            )}
+            <span className={styles['tool-invoker-card-reason']} title={reason}>
+              {reason}
+            </span>
           </div>
         ) : null
       }
@@ -691,7 +679,7 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
         <ToolStatusCard status={'neutral'}>
           <YakitSpin spinning={loading}>
             <ToolParamsLine params={data?.tool?.reviewParams} />
-            <ToolTerminalOutput content={terminalContent} autoScrollBottom={!guardAlert} />
+            <ToolTerminalOutput content={terminalContent} autoScrollBottom={!guardAction} />
           </YakitSpin>
         </ToolStatusCard>
       )}
