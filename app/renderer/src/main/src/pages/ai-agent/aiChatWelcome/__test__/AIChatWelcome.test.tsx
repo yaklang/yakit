@@ -174,7 +174,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const WELCOME_TITLE = 'Memfit AI Agent'
+const WELCOME_TITLE = '渗透测试智能体'
 
 describe('AIChatWelcome 输入框转发', () => {
   it('欢迎页开启场景能力入口', () => {

@@ -170,7 +170,7 @@ FunctionEnd
                     ${StrStr} $0 $EXEFILE "MemfitAI"
                     ${If} $0 != ""
                         StrCpy $INSTALL_PATH_REG_KEY_NAME "MemfitAI_InstallPath"
-                        StrCpy $EXE_NAME "Memfit AI"
+                        StrCpy $EXE_NAME "渗透测试智能体"
                         StrCpy $ENV_VAR_NAME "MEMFITAI_HOME"  ; MemfitAI版本专用环境变量
                     ${EndIf}
                 ${EndIf}
@@ -210,9 +210,9 @@ FunctionEnd
                     StrCpy $EXE_NAME "IRify"
                     StrCpy $ENV_VAR_NAME "IRIFY_HOME"
                 ${Else}
-                    ${If} ${FileExists} `$INSTDIR\Memfit AI.exe` ; memfit
+                    ${If} ${FileExists} `$INSTDIR\渗透测试智能体.exe` ; memfit
                         StrCpy $INSTALL_PATH_REG_KEY_NAME "MemfitAI_InstallPath"
-                        StrCpy $EXE_NAME "Memfit AI"
+                        StrCpy $EXE_NAME "渗透测试智能体"
                         StrCpy $ENV_VAR_NAME "MEMFITAI_HOME"
                     ${EndIf}
                 ${EndIf}

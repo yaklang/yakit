@@ -56,6 +56,7 @@ module.exports = {
           IRify: fetchLatestYakitIRifyVersion,
           'IRify-EnpriTrace': fetchLatestYakitIRifyEEVersion,
           'Memfit AI': fetchLatestYakitMemfitVersion,
+          '渗透测试智能体': fetchLatestYakitMemfitVersion,
         }
         const fetchPromise = versionFetchers[releaseEditionName]
           ? versionFetchers[releaseEditionName]

@@ -78,7 +78,7 @@ describe('getStartupReleaseEditionName', () => {
     ['yakitSE', 'EnpriTraceAgent'],
     ['irify', 'IRify'],
     ['irifyEE', 'IRify-EnpriTrace'],
-    ['memfit', 'Memfit AI'],
+    ['memfit', '渗透测试智能体'],
     ['breachtrace', 'Yakit'],
   ] as const)('maps %s to %s', (edition, expected) => {
     vi.stubEnv('YAKIT_EDITION', edition)

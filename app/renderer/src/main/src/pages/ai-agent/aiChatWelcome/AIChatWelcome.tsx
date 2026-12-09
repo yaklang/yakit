@@ -18,7 +18,7 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { BookOpenOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
 
-const WELCOME_TITLE = 'Memfit AI Agent'
+const WELCOME_TITLE = '渗透测试智能体'
 const GUIDE_SCENES = [
   { key: 'pentest', labelKey: 'AIChatWelcome.scenePentestTitle' },
   { key: 'traffic', labelKey: 'AIChatWelcome.sceneTrafficTitle' },
