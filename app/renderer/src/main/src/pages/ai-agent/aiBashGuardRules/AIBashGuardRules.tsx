@@ -526,7 +526,11 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
       </YakitModal>
 
       {ruleUpdateVisible && (
-        <IRifyApplySyntaxFlowRuleUpdate visible={ruleUpdateVisible} setVisible={setRuleUpdateVisible} />
+        <IRifyApplySyntaxFlowRuleUpdate
+          visible={ruleUpdateVisible}
+          setVisible={setRuleUpdateVisible}
+          wrapperClassName={styles['rule-update-hint']}
+        />
       )}
     </div>
   )

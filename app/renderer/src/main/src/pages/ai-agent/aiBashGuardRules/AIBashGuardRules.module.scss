@@ -37,3 +37,8 @@
     white-space: nowrap;
   }
 }
+
+/* 更新内置规则进度提示需盖在命令式抽屉（z-index 2000）之上 */
+.rule-update-hint {
+  z-index: 3000 !important;
+}

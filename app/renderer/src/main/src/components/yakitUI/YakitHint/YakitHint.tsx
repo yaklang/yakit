@@ -9,7 +9,7 @@ import classNames from 'classnames'
 import styles from './YakitHint.module.scss'
 
 export const YakitHint: React.FC<YakitHintProps> = memo((props) => {
-  const { mask = true, maskColor, childModal = [], getContainer, visible, ...rest } = props
+  const { mask = true, maskColor, childModal = [], getContainer, visible, wrapperClassName, ...rest } = props
 
   const container = useMemo(() => {
     if (!getContainer) return document.body
@@ -48,6 +48,7 @@ export const YakitHint: React.FC<YakitHintProps> = memo((props) => {
     <div
       style={{ backgroundColor: mask && maskColor ? maskColor : '' }}
       className={classNames(
+        wrapperClassName,
         visible ? styles['yakit-hint-wrapper'] : styles['yakit-hint-hidden-wrapper'],
         'yakit-hint-progress-wrapper',
         {

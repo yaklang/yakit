@@ -10,6 +10,8 @@ export interface YakitHintProps extends YakitHintModalTypes {
   childModal?: ChildModalProps[]
   /** 指定弹窗挂载的节点，默认为body节点 */
   getContainer?: HTMLElement
+  /** 弹窗最外层容器样式类，用于调整层级等 */
+  wrapperClassName?: string
 }
 
 interface ChildModalProps {
