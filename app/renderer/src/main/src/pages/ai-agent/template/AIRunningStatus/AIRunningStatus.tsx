@@ -151,10 +151,10 @@ const RunningStatusButton = ({
     <>
       <span className={styles.dot} aria-hidden="true" />
       {timing && <span className={styles.label}>{t('AIRunningStatus.state')}</span>}
-      {roundLabel && <span>{roundLabel}</span>}
+      {roundLabel && <span className={styles.round}>{roundLabel}</span>}
       {(used !== undefined || timing?.panel) && (
         <span className={timing && roundLabel ? styles.time : undefined}>
-          {roundLabel && '· '}
+          {roundLabel && <span className={styles.round}>· </span>}
           {badgeElapsed}
         </span>
       )}
@@ -162,7 +162,12 @@ const RunningStatusButton = ({
   )
   if (!timing?.panel) {
     return (
-      <span role="status" data-ai-running-status className={classNames(styles.roundBadge, className)}>
+      <span
+        role="status"
+        aria-label={label}
+        data-ai-running-status
+        className={classNames(styles.roundBadge, className)}
+      >
         {content}
       </span>
     )

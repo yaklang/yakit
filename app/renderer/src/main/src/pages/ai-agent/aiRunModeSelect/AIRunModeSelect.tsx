@@ -41,70 +41,70 @@ const AIRunModeSelect: React.FC<AIRunModeSelectProps> = (props) => {
   })
 
   return (
-    <div className={styles['run-mode-trigger']} data-goal-kind={goal.kind ?? undefined}>
-      <YakitPopover
-        content={<>{open && <AIRunModeMenu key={sessionId} ref={submitDraft} />}</>}
-        fresh
-        trigger="click"
-        placement="topLeft"
-        arrow={false}
-        open={open}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) {
-            submitDraft.current?.()
-            submitDraft.current = null
-          }
-          setOpen(nextOpen)
-        }}
-        destroyOnHidden
-        classNames={{ root: styles['mode-popover'] }}
+    <YakitPopover
+      content={<>{open && <AIRunModeMenu key={sessionId} ref={submitDraft} />}</>}
+      fresh
+      trigger="click"
+      placement="topLeft"
+      arrow={false}
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
+          submitDraft.current?.()
+          submitDraft.current = null
+        }
+        setOpen(nextOpen)
+      }}
+      destroyOnHidden
+      classNames={{ root: styles['mode-popover'] }}
+    >
+      <YakitButton
+        type="outline2"
+        className={classNames(styles['run-mode-select'], { [styles['run-mode-select-active']]: hasModes })}
+        data-goal-kind={goal.kind ?? undefined}
+        isActive={hasModes}
+        title={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
       >
-        <YakitButton
-          type="outline2"
-          className={classNames(styles['run-mode-select'], { [styles['run-mode-select-active']]: hasModes })}
-          isActive={hasModes}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-        >
-          <span className={styles['mode-icons']} aria-hidden="true">
-            {hasModes ? (
-              selectedModes.map(({ key, icon }) => {
-                const Icon = key === 'plan' ? ListTodoOutlined : icon
-                return <Icon key={key} size={16} color="currentColor" />
-              })
+        <span className={styles['mode-icons']} aria-hidden="true">
+          {hasModes ? (
+            selectedModes.map(({ key, icon }) => {
+              const Icon = key === 'plan' ? ListTodoOutlined : icon
+              return <Icon key={key} size={16} color="currentColor" />
+            })
+          ) : (
+            <AtomOutlined size={16} color="currentColor" />
+          )}
+        </span>
+        <span className={classNames(styles['mode-label'], modeCount > 1 && styles['mode-count-full'])}>{label}</span>
+        {modeCount > 1 && (
+          <span className={styles['mode-count-short']}>
+            {t('AIRunModeSelect.modeCountShort', { count: modeCount })}
+          </span>
+        )}
+        {detail && (
+          <span className={styles['mode-goal-detail']}>
+            <span aria-hidden="true">·</span>
+            {goal.acceptanceText ? (
+              <Tooltip title={<span className={styles['criteria-tooltip']}>{goal.acceptanceText}</span>}>
+                <span className={styles['mode-detail']}>{goal.acceptanceText}</span>
+              </Tooltip>
             ) : (
-              <AtomOutlined size={16} color="currentColor" />
+              <span className={styles['mode-detail']}>{detail}</span>
             )}
           </span>
-          <span className={classNames(styles['mode-label'], modeCount > 1 && styles['mode-count-full'])}>{label}</span>
-          {modeCount > 1 && (
-            <span className={styles['mode-count-short']}>
-              {t('AIRunModeSelect.modeCountShort', { count: modeCount })}
-            </span>
-          )}
-          {detail && (
-            <span className={styles['mode-goal-detail']}>
-              <span aria-hidden="true">·</span>
-              {goal.acceptanceText ? (
-                <Tooltip title={<span className={styles['criteria-tooltip']}>{goal.acceptanceText}</span>}>
-                  <span className={styles['mode-detail']}>{goal.acceptanceText}</span>
-                </Tooltip>
-              ) : (
-                <span className={styles['mode-detail']}>{detail}</span>
-              )}
-            </span>
-          )}
-          <span className={styles['mode-chevron']} aria-hidden="true">
-            <ChevronDownOutlined
-              size={16}
-              svgProps={{ style: { color: 'var(--Colors-Use-Neutral-Text-3-Secondary)' } }}
-            />
-          </span>
-        </YakitButton>
-      </YakitPopover>
-    </div>
+        )}
+        <span className={styles['mode-chevron']} aria-hidden="true">
+          <ChevronDownOutlined
+            size={16}
+            svgProps={{ style: { color: 'var(--Colors-Use-Neutral-Text-3-Secondary)' } }}
+          />
+        </span>
+      </YakitButton>
+    </YakitPopover>
   )
 }
 
