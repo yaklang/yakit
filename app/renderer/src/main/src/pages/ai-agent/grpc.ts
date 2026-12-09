@@ -440,6 +440,42 @@ export const grpcUpdateAISessionTitle: APIFunc<{ SessionID: string; Title: strin
 }
 
 // #region AI Workspace
+type GrpcLong = number | string | undefined | null
+
+const grpcLong = (value: GrpcLong) => {
+  if (value == null || value === '') return 0
+  const numeric = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(numeric) ? numeric : 0
+}
+
+const optionalGrpcLong = (value: GrpcLong) => (value == null || value === '' ? undefined : grpcLong(value))
+
+const normalizeAIWorkSpace = (
+  workspace: Omit<AIWorkSpace, 'Id' | 'CreatedAt' | 'UpdatedAt'> & {
+    Id: GrpcLong
+    CreatedAt?: GrpcLong
+    UpdatedAt?: GrpcLong
+  },
+): AIWorkSpace => ({
+  ...workspace,
+  Id: grpcLong(workspace.Id),
+  Directories: workspace.Directories ?? [],
+  CreatedAt: optionalGrpcLong(workspace.CreatedAt),
+  UpdatedAt: optionalGrpcLong(workspace.UpdatedAt),
+})
+
+const normalizeAIWorkSpaceQuery = (response: QueryAIWorkSpaceResponse): QueryAIWorkSpaceResponse => ({
+  ...response,
+  Total: grpcLong(response?.Total),
+  Data: (response?.Data ?? []).map(normalizeAIWorkSpace),
+})
+
+const normalizeAIWorkSpaceOperate = (message: AIWorkSpaceOperateMessage): AIWorkSpaceOperateMessage => ({
+  ...message,
+  EffectRows: grpcLong(message?.EffectRows),
+  CreateID: grpcLong(message?.CreateID),
+})
+
 /** @name 创建 AI 工作区。Id 会被忽略，成功后读取 CreateID。 */
 export const grpcCreateAIWorkSpace: APIFunc<Pick<AIWorkSpace, 'Name' | 'Directories'>, AIWorkSpaceOperateMessage> = (
   param,
@@ -448,7 +484,7 @@ export const grpcCreateAIWorkSpace: APIFunc<Pick<AIWorkSpace, 'Name' | 'Director
   return new Promise((resolve, reject) => {
     ipcRenderer
       .invoke('CreateAIWorkSpace', param)
-      .then(resolve)
+      .then((message) => resolve(normalizeAIWorkSpaceOperate(message)))
       .catch((e) => {
         if (!hiddenError) yakitNotify('error', '创建 AI 工作区失败:' + e)
         reject(e)
@@ -464,7 +500,7 @@ export const grpcUpdateAIWorkSpace: APIFunc<
   return new Promise((resolve, reject) => {
     ipcRenderer
       .invoke('UpdateAIWorkSpace', param)
-      .then(resolve)
+      .then((message) => resolve(normalizeAIWorkSpaceOperate(message)))
       .catch((e) => {
         if (!hiddenError) yakitNotify('error', '更新 AI 工作区失败:' + e)
         reject(e)
@@ -525,7 +561,7 @@ export const grpcDeleteAIWorkSpace: APIFunc<AIWorkSpaceFilter, AIWorkSpaceOperat
   return new Promise((resolve, reject) => {
     ipcRenderer
       .invoke('DeleteAIWorkSpace', { Filter: { Id: param.Id } })
-      .then(resolve)
+      .then((message) => resolve(normalizeAIWorkSpaceOperate(message)))
       .catch((e) => {
         if (!hiddenError) yakitNotify('error', '删除 AI 工作区失败:' + e)
         reject(e)
@@ -541,7 +577,7 @@ export const grpcQueryAIWorkSpace: APIFunc<QueryAIWorkSpaceRequest, QueryAIWorkS
   return new Promise((resolve, reject) => {
     ipcRenderer
       .invoke('QueryAIWorkSpace', param)
-      .then(resolve)
+      .then((response) => resolve(normalizeAIWorkSpaceQuery(response)))
       .catch((e) => {
         if (!hiddenError) yakitNotify('error', '查询 AI 工作区失败:' + e)
         reject(e)

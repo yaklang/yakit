@@ -137,6 +137,8 @@ const HistoryChatList: FC<{
   getPopupContainer?: () => HTMLElement
   overlayClassName?: string
   embedded?: boolean
+  /** 与外部列表共用滚动容器，不再单独出滚动条 */
+  scrollParent?: HTMLElement | null
   /** 全部会话按工作空间分组；默认仍按时间分组 */
   groupBy?: 'time' | 'workspace'
   workspaceNames?: Record<string, string>
@@ -153,6 +155,7 @@ const HistoryChatList: FC<{
   getPopupContainer,
   overlayClassName,
   embedded,
+  scrollParent,
   groupBy = 'time',
   workspaceNames,
   currentWorkspaceId,
@@ -391,15 +394,17 @@ const HistoryChatList: FC<{
   })
 
   return (
-    <YakitSpin spinning={closeLoading}>
+    <YakitSpin spinning={closeLoading} wrapperClassName={scrollParent ? styles['shared-scroll-spin'] : undefined}>
       <div
         className={classNames(styles['history-chat-list-virtual'], {
           [styles['history-chat-list-embedded']]: embedded,
+          [styles['history-chat-list-shared-scroll']]: !!scrollParent,
         })}
       >
         <Virtuoso
           className={styles['history-virtual-list']}
-          style={{ height: '100%', width: '100%' }}
+          style={scrollParent ? { width: '100%' } : { height: '100%', width: '100%' }}
+          customScrollParent={scrollParent || undefined}
           data={historyRows}
           scrollerRef={setScrollerRef}
           computeItemKey={(_index, row) => row.key}

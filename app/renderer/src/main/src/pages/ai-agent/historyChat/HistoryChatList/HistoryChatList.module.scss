@@ -25,6 +25,23 @@
     flex: 1;
     min-height: 0;
   }
+  &.history-chat-list-shared-scroll {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+    .history-virtual-list {
+      flex: none;
+      min-height: auto;
+    }
+  }
+}
+
+.shared-scroll-spin:global(.yakit-spin) {
+  height: auto;
+  :global(.ant-spin-container) {
+    height: auto;
+    flex-grow: 0;
+  }
 }
 
 .history-chat-list,

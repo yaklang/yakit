@@ -2,7 +2,7 @@ import '../../ai-re-act/hooks/__test__/setupElectron'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ipcRendererMock, resetIpcMocks } from '../../ai-re-act/hooks/__test__/setupElectron'
 import { yakitNotify } from '@/utils/notification'
-import { grpcDeleteAIWorkSpace, grpcQueryAISession } from '../grpc'
+import { grpcCreateAIWorkSpace, grpcDeleteAIWorkSpace, grpcQueryAISession, grpcQueryAIWorkSpace } from '../grpc'
 
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('../../ai-re-act/hooks/utils', () => ({ genBaseAIChatData: vi.fn(), isToolExecStream: vi.fn() }))
@@ -36,6 +36,26 @@ describe('grpcQueryAISession WorkSpaceId', () => {
 
     expect(ipcRendererMock.invoke).toHaveBeenCalledWith('QueryAISession', expect.any(Object))
     expect(result.Data[0].WorkSpaceId).toBe(expected)
+  })
+})
+
+describe('grpc AI 工作空间长整型', () => {
+  it('查询和创建把字符串 Id、Total、CreateID 还原为数字', async () => {
+    ipcRendererMock.invoke.mockResolvedValueOnce({
+      Total: '2',
+      Data: [{ Id: '7', Name: 'default', Directories: ['/a'], CreatedAt: '1', UpdatedAt: '2' }],
+      Pagination: { Page: 1, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
+    })
+    const queried = await grpcQueryAIWorkSpace({
+      Pagination: { Page: 1, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
+    })
+    expect(queried.Total).toBe(2)
+    expect(queried.Data[0]).toMatchObject({ Id: 7, CreatedAt: 1, UpdatedAt: 2 })
+
+    ipcRendererMock.invoke.mockResolvedValueOnce({ EffectRows: '1', CreateID: '9', TableName: '', Operation: '' })
+    const created = await grpcCreateAIWorkSpace({ Name: 'default', Directories: [] })
+    expect(created.CreateID).toBe(9)
+    expect(created.EffectRows).toBe(1)
   })
 })
 

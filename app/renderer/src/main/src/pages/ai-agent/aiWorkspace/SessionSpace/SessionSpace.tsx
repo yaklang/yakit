@@ -73,6 +73,7 @@ const SessionSpace: FC = () => {
     setSourceFilter((current) => (current === next ? 'local' : next))
   })
   const [statusFilter, setStatusFilter] = useState<SessionStatusFilterValue>('all')
+  const [listElement, setListElement] = useState<HTMLDivElement | null>(null)
   const [search, setSearch] = useState('')
   const searchDebounce = useDebounce(search, { wait: 500 })
 
@@ -253,7 +254,7 @@ const SessionSpace: FC = () => {
         idleCount={idleSessions.length}
         onChange={setStatusFilter}
       />
-      <div className={styles['list']}>
+      <div className={styles['list']} ref={setListElement}>
         {listEmpty ? (
           <div className={styles.empty}>
             <YakitEmpty title={t('SessionSpace.noContent')}>
@@ -293,6 +294,7 @@ const SessionSpace: FC = () => {
                   loadHistoryData={dispatcher.loadHistoryData}
                   getSessions={dispatcher.getSessions}
                   embedded
+                  scrollParent={listElement}
                   openChatInNewTab={shouldOpenChatInNewTab}
                   groupBy={sourceFilter === 'local' && scope === 'all' ? 'workspace' : 'time'}
                   workspaceNames={workspaceNames}

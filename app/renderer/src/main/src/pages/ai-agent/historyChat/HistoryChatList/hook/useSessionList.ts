@@ -38,6 +38,8 @@ const useSessionList = (aiSource: AISource[], platform: string[] = []) => {
   const [_, setPagination, getPagination] = useGetSetState(cloneDeep(initialHistoryPagination))
   const [sessions, setSessions, getSessions] = useGetSetState<AISession[]>([])
   const historyLoadingRef = useRef(false)
+  const requestSeqRef = useRef(0)
+  const refreshPendingRef = useRef(false)
 
   const refreshSession = useMemoizedFn(async (sessionId: string) => {
     // 本来就在第一个，不需要重复请求
@@ -60,6 +62,10 @@ const useSessionList = (aiSource: AISource[], platform: string[] = []) => {
 
   const loadHistoryData = useMemoizedFn(async (isRefresh?: boolean): Promise<number> => {
     if (historyLoadingRef.current) {
+      if (isRefresh) {
+        refreshPendingRef.current = true
+        requestSeqRef.current += 1
+      }
       return getPagination().total || 0
     }
 
@@ -72,7 +78,10 @@ const useSessionList = (aiSource: AISource[], platform: string[] = []) => {
       }
     }
 
+    const mySeq = ++requestSeqRef.current
     historyLoadingRef.current = true
+    let result = currentPagination.total || 0
+    let pendingRefresh = false
     try {
       const { Data, Total } = await grpcQueryAISession({
         Pagination: {
@@ -84,23 +93,33 @@ const useSessionList = (aiSource: AISource[], platform: string[] = []) => {
           Platform: platform,
         },
       })
-      if (isRefresh) {
-        setSessions(Data)
-        setPagination({ ...initialHistoryPagination, Page: 2, total: Total })
+      if (mySeq !== requestSeqRef.current) {
+        result = getPagination().total || 0
       } else {
-        setSessions((prev) => mergeUniqueChats(prev, Data))
-        setPagination({
-          ...currentPagination,
-          Page: currentPagination.Page + 1,
-          total: Total,
-        })
+        if (isRefresh) {
+          setSessions(Data)
+          setPagination({ ...initialHistoryPagination, Page: 2, total: Total })
+        } else {
+          setSessions((prev) => mergeUniqueChats(prev, Data))
+          setPagination({
+            ...currentPagination,
+            Page: currentPagination.Page + 1,
+            total: Total,
+          })
+        }
+        result = Total
       }
-      return Total
     } catch {
-      return currentPagination.total || 0
+      result = currentPagination.total || 0
     } finally {
-      historyLoadingRef.current = false
+      if (mySeq === requestSeqRef.current) historyLoadingRef.current = false
+      if (refreshPendingRef.current) {
+        refreshPendingRef.current = false
+        historyLoadingRef.current = false
+        pendingRefresh = true
+      }
     }
+    return pendingRefresh ? loadHistoryData(true) : result
   })
 
   const resetPagination = useMemoizedFn(() => {

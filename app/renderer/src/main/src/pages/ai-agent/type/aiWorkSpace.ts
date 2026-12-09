@@ -2,7 +2,7 @@ import type { PaginationSchema } from '@/pages/invoker/schema'
 
 /**
  * AI 工作区。Directories 为绝对路径，删除工作区不会删除磁盘文件。
- * 主进程 grpc 把 int64 按字符串解码（longs: String），Id / CreatedAt / UpdatedAt，以及查询 Total、写结果 CreateID，运行时可能是字符串。调用处用 String() / Number() 转换，这里仍按数字语义标注。
+ * 主进程 grpc 把 int64 按字符串解码。查询和写操作在 grpc 适配层转回 number 后再返回。
  */
 export interface AIWorkSpace {
   Id: number

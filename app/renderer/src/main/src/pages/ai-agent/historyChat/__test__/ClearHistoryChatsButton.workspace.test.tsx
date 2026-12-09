@@ -174,6 +174,17 @@ describe('本空间清空', () => {
     })
   })
 
+  it('第一次删除失败时不补删未绑定会话', async () => {
+    mocks.sessions = [session('bound', 8), session('legacy', 0)]
+    mocks.remove.mockRejectedValueOnce(new Error('load failed'))
+    renderButton({ includeUnboundWorkspace: true, workspaceNames: { '8': 'default' } })
+    await confirmClearAll()
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('error', 'HistoryChat.clearFailed'))
+    expect(mocks.deleteSession).not.toHaveBeenCalled()
+    expect(mocks.deleteLocal).not.toHaveBeenCalled()
+    expect(mocks.clearImage).not.toHaveBeenCalled()
+  })
+
   it('未绑定会话远端删除失败时不清理它的本地缓存和图片', async () => {
     mocks.sessions = [session('bound', 8), session('legacy', 0)]
     mocks.deleteSession.mockRejectedValueOnce(new Error('remote failed'))
