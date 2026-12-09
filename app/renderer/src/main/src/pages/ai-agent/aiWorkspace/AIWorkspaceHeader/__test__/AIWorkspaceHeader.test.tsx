@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   notify: vi.fn(),
   closeDeletedSessionTabs: vi.fn(),
   deleteSessions: vi.fn().mockResolvedValue(undefined),
+  listWorkspaceSessionIds: vi.fn(async (_workSpaceId: number) => [] as string[]),
+  clearImage: vi.fn(),
   workspaceSessionIds: { 'session-a': 1, 'session-b': 2 } as Record<string, number>,
   activeCounts: {} as Record<string, number>,
   openChatInNewTab: false as boolean | undefined,
@@ -39,6 +41,9 @@ vi.mock('../../../historyChat/utils', () => ({
 }))
 vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
   globalSessionEngine: { deleteSessions: (...args: unknown[]) => mocks.deleteSessions(...args) },
+}))
+vi.mock('../../../components/aiMilkdownInput/aiCustomFile/hooks/useDeleteAIImageByNode', () => ({
+  handleClearAIImage: (...args: unknown[]) => mocks.clearImage(...args),
 }))
 vi.mock('../../../sessionWorkSpaceIndex', () => ({
   sessionWorkSpaceIndex: { getState: () => ({ ids: mocks.workspaceSessionIds }) },
@@ -75,6 +80,7 @@ vi.mock('@/pages/ai-agent/grpc', () => ({
   grpcCreateAIWorkSpace: (...args: unknown[]) => mocks.createAIWorkSpace(...args),
   grpcUpdateAIWorkSpace: (...args: unknown[]) => mocks.updateAIWorkSpace(...args),
   grpcDeleteAIWorkSpace: (...args: unknown[]) => mocks.deleteAIWorkSpace(...args),
+  grpcListWorkspaceSessionIds: (workSpaceId: number) => mocks.listWorkspaceSessionIds(workSpaceId),
   grpcWorkspaceHasRunningSession: (workSpaceId: number) => mocks.workspaceHasRunningSession(workSpaceId),
 }))
 vi.mock('../../../useContext/useStore', () => ({
@@ -105,6 +111,7 @@ beforeEach(() => {
   mocks.openChatInNewTab = false
   mocks.activeCounts = {}
   mocks.workspaceHasRunningSession.mockResolvedValue(false)
+  mocks.listWorkspaceSessionIds.mockResolvedValue([])
   mocks.workspaceSessionIds = { 'session-a': 1, 'session-b': 2 }
   mocks.deleteSessions.mockResolvedValue(undefined)
   mocks.getRemoteValue.mockResolvedValue('')
@@ -365,6 +372,61 @@ describe('AIWorkspaceHeader', () => {
     expect(emit).toHaveBeenCalledWith('sessionData', JSON.stringify({ type: 'refresh' }))
     expect(mocks.deleteSessions).toHaveBeenCalledWith({ sessionIds: ['session-a'], source: [] })
     expect(mocks.closeDeletedSessionTabs).toHaveBeenCalledWith({ Filter: { WorkSpaceId: [1] } })
+  })
+
+  it('删除前先取回关联会话，成功后按这些 ID 清理图片', async () => {
+    const order: string[] = []
+    mocks.listWorkspaceSessionIds.mockImplementation(async () => {
+      order.push('query')
+      return ['remote-session']
+    })
+    mocks.deleteAIWorkSpace.mockImplementation(async () => {
+      order.push('delete')
+      return { EffectRows: 1, CreateID: 0 }
+    })
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    const option = await screen.findByRole('option', { name: /红队演练/ })
+    fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.deleteWorkspace' }))
+    const confirm = mocks.confirm.mock.calls[0][0] as { onOk: () => void }
+    confirm.onOk()
+    await waitFor(() => expect(mocks.clearImage).toHaveBeenCalled())
+    expect(order).toEqual(['query', 'delete'])
+    expect(mocks.clearImage).toHaveBeenCalledWith({
+      chatDataStoreKey: 'aiChatDataStore',
+      sessionID: ['remote-session', 'session-a'],
+    })
+    expect(mocks.deleteSessions).toHaveBeenCalledWith({
+      sessionIds: ['remote-session', 'session-a'],
+      source: [],
+    })
+  })
+
+  it('没有关联会话时不清理图片目录', async () => {
+    mocks.workspaceSessionIds = {}
+    mocks.listWorkspaceSessionIds.mockResolvedValue([])
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    const option = await screen.findByRole('option', { name: /红队演练/ })
+    fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.deleteWorkspace' }))
+    const confirm = mocks.confirm.mock.calls[0][0] as { onOk: () => void }
+    confirm.onOk()
+    await waitFor(() => expect(mocks.deleteAIWorkSpace).toHaveBeenCalledWith({ Id: [1] }))
+    expect(mocks.clearImage).not.toHaveBeenCalled()
+    expect(mocks.deleteSessions).not.toHaveBeenCalled()
+  })
+
+  it('关联会话查询失败时不删除工作空间', async () => {
+    mocks.listWorkspaceSessionIds.mockRejectedValueOnce(new Error('offline'))
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
+    const option = await screen.findByRole('option', { name: /红队演练/ })
+    fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.deleteWorkspace' }))
+    const confirm = mocks.confirm.mock.calls[0][0] as { onOk: () => void }
+    confirm.onOk()
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('error', 'AIWorkspace.deleteSessionListFailed'))
+    expect(mocks.deleteAIWorkSpace).not.toHaveBeenCalled()
+    expect(mocks.clearImage).not.toHaveBeenCalled()
   })
 
   it('无绑定会话时删除工作空间不清理会话引擎', async () => {

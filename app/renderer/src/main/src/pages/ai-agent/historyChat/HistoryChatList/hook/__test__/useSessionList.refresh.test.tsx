@@ -46,4 +46,21 @@ describe('useSessionList 刷新', () => {
     expect(query.mock.calls[1][0]).toMatchObject({ Filter: { Source: ['im'] } })
     expect(result.current[0].sessions.map((item) => item.SessionID)).not.toContain('old')
   })
+
+  it('查询成功前历史列表未就绪，空结果也算就绪，刷新失败保持未就绪', async () => {
+    query.mockResolvedValueOnce({ Data: [], Total: 0 })
+    const { result } = renderHook(() => useSessionList(['ai']))
+    expect(result.current[0].historyListReady).toBe(false)
+
+    await act(async () => {
+      await result.current[1].loadHistoryData(true)
+    })
+    expect(result.current[0].historyListReady).toBe(true)
+
+    query.mockRejectedValueOnce(new Error('query failed'))
+    await act(async () => {
+      await result.current[1].loadHistoryData(true)
+    })
+    expect(result.current[0].historyListReady).toBe(false)
+  })
 })

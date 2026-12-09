@@ -59,7 +59,7 @@ const SessionSpace: FC = () => {
     [sourceFilter],
   )
   const queryPlatform = useMemo(() => getHistorySourceQueryPlatform(sourceFilter), [sourceFilter])
-  const [{ sessions }, dispatcher] = useSessionList(querySources, queryPlatform)
+  const [{ sessions, historyListReady }, dispatcher] = useSessionList(querySources, queryPlatform)
   const currentWorkspace = useCurrentWorkspace()
   const workspaceId = currentWorkspace?.id
   const workspaceNames = useWorkspaceNames()
@@ -246,6 +246,7 @@ const SessionSpace: FC = () => {
         onNewChat={handleNewChat}
         sourceFilter={sourceFilter}
         onSourceFilter={handleSourceFilter}
+        historyListReady={historyListReady}
       />
       <SessionStatusFilter
         value={statusFilter}

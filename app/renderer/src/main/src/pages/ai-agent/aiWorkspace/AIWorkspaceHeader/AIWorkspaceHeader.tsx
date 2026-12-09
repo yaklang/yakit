@@ -14,13 +14,17 @@ import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { onNewChat } from '../../historyChat/HistoryChat'
 import { closeDeletedSessionTabs } from '../../historyChat/utils'
+import { handleClearAIImage } from '../../components/aiMilkdownInput/aiCustomFile/hooks/useDeleteAIImageByNode'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
+import { AISourceEnum } from '@/pages/ai-re-act/hooks/grpcApi'
+import { getImageStoreKeyByAISource } from '@/pages/ai-re-act/hooks/useGetChatDataStoreKey'
 import { sessionWorkSpaceIndex } from '../../sessionWorkSpaceIndex'
 import useAIAgentStore from '../../useContext/useStore'
 import { SideSettingButton } from '../../aiChatWelcome/AIChatWelcomeSideSetting'
 import {
   grpcCreateAIWorkSpace,
   grpcDeleteAIWorkSpace,
+  grpcListWorkspaceSessionIds,
   grpcUpdateAIWorkSpace,
   grpcWorkspaceHasRunningSession,
 } from '@/pages/ai-agent/grpc'
@@ -218,29 +222,40 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
             const index = workspaces.findIndex((workspace) => workspace.id === item.id)
             const remaining = workspaces.filter((workspace) => workspace.id !== item.id)
             const next = selectedIdRef.current === item.id ? (remaining[index] ?? remaining[index - 1]) : undefined
-            return grpcDeleteAIWorkSpace({ Id: [workspaceId] })
-              .then(() => {
-                if (editing?.id === item.id) setEditing(undefined)
-                if (next) rememberSelection(next)
-                else if (selectedIdRef.current === item.id) {
-                  selectedIdRef.current = undefined
-                  setSelectedId(undefined)
-                  setCurrentWorkspace(undefined)
-                }
-                loadWorkspaces()
-                emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
-                const sessionIds = Object.entries(sessionWorkSpaceIndex.getState().ids)
+            return grpcListWorkspaceSessionIds(workspaceId)
+              .then((remoteSessionIds) => {
+                const localSessionIds = Object.entries(sessionWorkSpaceIndex.getState().ids)
                   .filter(([, id]) => Number(id) === workspaceId)
                   .map(([sessionId]) => sessionId)
-                if (sessionIds.length) {
-                  void globalSessionEngine.deleteSessions({ sessionIds, source: [] }).catch((error) => {
-                    yakitNotify('error', t('AIWorkspace.updateFailed', { error: String(error) }))
+                const sessionIds = [...new Set([...remoteSessionIds, ...localSessionIds])]
+                return grpcDeleteAIWorkSpace({ Id: [workspaceId] })
+                  .then(() => {
+                    if (editing?.id === item.id) setEditing(undefined)
+                    if (next) rememberSelection(next)
+                    else if (selectedIdRef.current === item.id) {
+                      selectedIdRef.current = undefined
+                      setSelectedId(undefined)
+                      setCurrentWorkspace(undefined)
+                    }
+                    loadWorkspaces()
+                    emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
+                    if (sessionIds.length) {
+                      handleClearAIImage({
+                        chatDataStoreKey: getImageStoreKeyByAISource(AISourceEnum.aiAgent),
+                        sessionID: sessionIds,
+                      })
+                      void globalSessionEngine.deleteSessions({ sessionIds, source: [] }).catch((error) => {
+                        yakitNotify('error', t('AIWorkspace.updateFailed', { error: String(error) }))
+                      })
+                    }
+                    closeDeletedSessionTabs({ Filter: { WorkSpaceId: [workspaceId] } })
                   })
-                }
-                closeDeletedSessionTabs({ Filter: { WorkSpaceId: [workspaceId] } })
+                  .catch(() => {
+                    // 失败提示由 grpc 层弹出，这里只关掉确认框
+                  })
               })
-              .catch(() => {
-                // 失败提示由 grpc 层弹出，这里只关掉确认框
+              .catch((error) => {
+                yakitNotify('error', t('AIWorkspace.deleteSessionListFailed', { error: String(error) }))
               })
               .finally(() => {
                 modal.destroy()

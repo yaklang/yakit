@@ -448,6 +448,22 @@ const grpcLong = (value: GrpcLong) => {
   return Number.isFinite(numeric) ? numeric : 0
 }
 
+/** 工作区 Id 必须能无损放进 number。超出安全整数时拒绝，避免两个空间撞成同一个 Id。 */
+const grpcWorkspaceId = (value: GrpcLong) => {
+  if (typeof value === 'string' && /^-?\d+$/.test(value)) {
+    const numeric = Number(value)
+    if (!Number.isSafeInteger(numeric) || String(numeric) !== value) {
+      throw new Error(`AI 工作区 Id 超出安全整数范围: ${value}`)
+    }
+    return numeric
+  }
+  const numeric = grpcLong(value)
+  if (typeof value === 'number' && Number.isFinite(value) && !Number.isSafeInteger(value)) {
+    throw new Error(`AI 工作区 Id 超出安全整数范围: ${value}`)
+  }
+  return numeric
+}
+
 const optionalGrpcLong = (value: GrpcLong) => (value == null || value === '' ? undefined : grpcLong(value))
 
 const normalizeAIWorkSpace = (
@@ -458,7 +474,7 @@ const normalizeAIWorkSpace = (
   },
 ): AIWorkSpace => ({
   ...workspace,
-  Id: grpcLong(workspace.Id),
+  Id: grpcWorkspaceId(workspace.Id),
   Directories: workspace.Directories ?? [],
   CreatedAt: optionalGrpcLong(workspace.CreatedAt),
   UpdatedAt: optionalGrpcLong(workspace.UpdatedAt),
@@ -473,7 +489,7 @@ const normalizeAIWorkSpaceQuery = (response: QueryAIWorkSpaceResponse): QueryAIW
 const normalizeAIWorkSpaceOperate = (message: AIWorkSpaceOperateMessage): AIWorkSpaceOperateMessage => ({
   ...message,
   EffectRows: grpcLong(message?.EffectRows),
-  CreateID: grpcLong(message?.CreateID),
+  CreateID: grpcWorkspaceId(message?.CreateID),
 })
 
 /** @name 创建 AI 工作区。Id 会被忽略，成功后读取 CreateID。 */
@@ -532,6 +548,33 @@ export const grpcWorkspaceHasRunningSession = async (workSpaceId: number) => {
     page += 1
   }
   return false
+}
+
+/** 删除前分页取出该工作空间的全部会话 ID。查询失败时抛出，调用方不得继续删除。 */
+export const grpcListWorkspaceSessionIds = async (workSpaceId: number) => {
+  const ids: string[] = []
+  let page = 1
+  let total = Number.POSITIVE_INFINITY
+  let seen = 0
+  while (seen < total) {
+    const response = await grpcQueryAISession(
+      {
+        Pagination: { Page: page, Limit: WORKSPACE_RUNNING_PAGE_SIZE, OrderBy: 'id', Order: 'asc' },
+        Filter: { WorkSpaceId: [workSpaceId] },
+      },
+      true,
+    )
+    const data = response.Data ?? []
+    for (const session of data) {
+      if (session.SessionID) ids.push(session.SessionID)
+    }
+    const reported = Number(response.Total)
+    if (Number.isFinite(reported) && reported >= 0) total = reported
+    seen += data.length
+    if (data.length < WORKSPACE_RUNNING_PAGE_SIZE || seen >= total) break
+    page += 1
+  }
+  return [...new Set(ids)]
 }
 
 /** @name 删除 AI 工作区。必须指定 Id；绑定到该工作区的会话默认一并删除。运行中的会话会阻止删除。 */

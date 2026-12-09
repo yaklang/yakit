@@ -2,7 +2,13 @@ import '../../ai-re-act/hooks/__test__/setupElectron'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ipcRendererMock, resetIpcMocks } from '../../ai-re-act/hooks/__test__/setupElectron'
 import { yakitNotify } from '@/utils/notification'
-import { grpcCreateAIWorkSpace, grpcDeleteAIWorkSpace, grpcQueryAISession, grpcQueryAIWorkSpace } from '../grpc'
+import {
+  grpcCreateAIWorkSpace,
+  grpcDeleteAIWorkSpace,
+  grpcListWorkspaceSessionIds,
+  grpcQueryAISession,
+  grpcQueryAIWorkSpace,
+} from '../grpc'
 
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('../../ai-re-act/hooks/utils', () => ({ genBaseAIChatData: vi.fn(), isToolExecStream: vi.fn() }))
@@ -57,6 +63,19 @@ describe('grpc AI 工作空间长整型', () => {
     expect(created.CreateID).toBe(9)
     expect(created.EffectRows).toBe(1)
   })
+
+  it('拒绝无法无损表示的工作区 Id', async () => {
+    ipcRendererMock.invoke.mockResolvedValueOnce({
+      Total: '1',
+      Data: [{ Id: '9007199254740993', Name: 'wide', Directories: [] }],
+      Pagination: { Page: 1, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
+    })
+    await expect(
+      grpcQueryAIWorkSpace({
+        Pagination: { Page: 1, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
+      }),
+    ).rejects.toThrow('9007199254740993')
+  })
 })
 
 describe('grpcDeleteAIWorkSpace 运行中保护', () => {
@@ -100,5 +119,24 @@ describe('grpcDeleteAIWorkSpace 运行中保护', () => {
     await expect(grpcDeleteAIWorkSpace({ Id: [1] })).rejects.toThrow('offline')
     expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('DeleteAIWorkSpace', expect.anything())
     expect(yakitNotify).toHaveBeenCalledWith('error', expect.stringContaining('offline'))
+  })
+})
+
+describe('grpcListWorkspaceSessionIds', () => {
+  it('分页列出会话 ID 时按 Total 翻页并去重', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, index) => ({ SessionID: `session-${index}` }))
+    ipcRendererMock.invoke.mockImplementation(async (channel: string, request: { Pagination?: { Page: number } }) => {
+      if (channel === 'QueryAISession' && request.Pagination?.Page === 1) {
+        return sessionPage(firstPage, 102)
+      }
+      if (channel === 'QueryAISession') {
+        return sessionPage([{ SessionID: 'session-0' }, { SessionID: 'session-100' }], 102)
+      }
+      throw new Error(channel)
+    })
+    const ids = await grpcListWorkspaceSessionIds(1)
+    expect(ids).toHaveLength(101)
+    expect(ids).toEqual([...firstPage.map((item) => item.SessionID), 'session-100'])
+    expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(2)
   })
 })

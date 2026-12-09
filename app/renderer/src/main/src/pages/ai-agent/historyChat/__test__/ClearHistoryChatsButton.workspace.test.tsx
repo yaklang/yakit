@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ClearHistoryChatsButton from '../ClearHistoryChatsButton'
 import type { AISession } from '../../type/aiChat'
+import type { AISource } from '@/pages/ai-re-act/hooks/grpcApi'
 import emiter from '@/utils/eventBus/eventBus'
 import { ReActChatEventEnum } from '../../defaultConstant'
 
@@ -174,6 +175,42 @@ describe('本空间清空', () => {
     })
   })
 
+  it('补删未绑定会话沿用确认时的来源，不改用中途切换后的来源', async () => {
+    let releaseFirst: () => void = () => {}
+    mocks.remove.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseFirst = resolve
+        }),
+    )
+    mocks.sessions = [session('bound', 8), session('legacy', 0)]
+    const aiSource: AISource[] = ['ai', 'im', '']
+    const view = renderButton({
+      aiSource,
+      includeUnboundWorkspace: true,
+      workspaceNames: { '8': 'default' },
+    })
+    await confirmClearAll()
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalled())
+    view.rerender(
+      <ClearHistoryChatsButton
+        sessions={mocks.sessions}
+        visibleSessions={mocks.sessions}
+        aiSource={aiSource}
+        dispatcher={{ setSessions: mocks.setSessions, resetPagination: vi.fn() }}
+        historySourceFilter="feishu"
+        enableHistorySourceFilter
+        workSpaceId={8}
+        includeUnboundWorkspace
+        workspaceNames={{ '8': 'default' }}
+      />,
+    )
+    releaseFirst()
+    await waitFor(() => expect(mocks.deleteSession).toHaveBeenCalled())
+    expect(mocks.deleteSession).toHaveBeenCalledWith({ Filter: { SessionID: ['legacy'], Source: ['ai', ''] } }, true)
+    expect(mocks.clearImage).toHaveBeenCalledWith({ chatDataStoreKey: 'aiChatDataStore', sessionID: ['legacy'] })
+  })
+
   it('第一次删除失败时不补删未绑定会话', async () => {
     mocks.sessions = [session('bound', 8), session('legacy', 0)]
     mocks.remove.mockRejectedValueOnce(new Error('load failed'))
@@ -194,6 +231,28 @@ describe('本空间清空', () => {
     expect(mocks.remove.mock.calls[0][0].handleClearAIImageParams.sessionID).toEqual(['bound'])
     expect(mocks.deleteLocal).not.toHaveBeenCalled()
     expect(mocks.clearImage).not.toHaveBeenCalled()
+  })
+
+  it('默认空间历史列表未就绪时不提交清空', async () => {
+    mocks.sessions = []
+    renderButton({
+      aiSource: ['ai', 'im', ''],
+      includeUnboundWorkspace: true,
+      historyListReady: false,
+      workspaceNames: { '8': 'default' },
+      clearTarget: 'workspace',
+    })
+    const button = screen.getByRole('button', { name: 'HistoryChat.clearChats' })
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+    const clearAll = screen.queryByText('HistoryChat.clearAll')
+    if (clearAll) {
+      fireEvent.click(clearAll)
+      const ok = screen.queryByRole('button', { name: 'YakitButton.ok' })
+      if (ok) fireEvent.click(ok)
+    }
+    expect(mocks.remove).not.toHaveBeenCalled()
+    expect(mocks.deleteSession).not.toHaveBeenCalled()
   })
 
   it('本空间缺少有效 id 时不提交 DeleteAll', async () => {

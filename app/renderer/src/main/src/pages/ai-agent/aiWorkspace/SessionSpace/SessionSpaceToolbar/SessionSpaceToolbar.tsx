@@ -41,6 +41,7 @@ export interface SessionSpaceToolbarProps {
   onNewChat: () => void
   sourceFilter: HistorySourceFilter
   onSourceFilter: (filter: HistorySourceFilter) => void
+  historyListReady?: boolean
 }
 
 const SessionSpaceToolbar: FC<SessionSpaceToolbarProps> = ({
@@ -55,6 +56,7 @@ const SessionSpaceToolbar: FC<SessionSpaceToolbarProps> = ({
   onNewChat,
   sourceFilter,
   onSourceFilter,
+  historyListReady = true,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const [searchOpen, setSearchOpen] = useState(false)
@@ -125,6 +127,7 @@ const SessionSpaceToolbar: FC<SessionSpaceToolbarProps> = ({
     clearTarget,
     workSpaceId,
     includeUnboundWorkspace,
+    historyListReady,
     preciseSessionImages: true,
     workspaceNames,
     onSearchReset,

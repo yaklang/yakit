@@ -181,7 +181,7 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
       updateActiveChat((current) => {
         const next = session(current)
         if (!next) return current
-        if (isChatSession(next)) alignCurrentWorkspace(next.WorkSpaceId)
+        if (isChatSession(next) && next.SessionID !== current?.SessionID) alignCurrentWorkspace(next.WorkSpaceId)
         return next
       })
       return

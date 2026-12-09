@@ -90,6 +90,8 @@ export interface ClearHistoryChatsButtonProps {
   workSpaceId?: number
   /** 默认空间把未绑定会话算进本空间，删除时用 SessionID 补删 */
   includeUnboundWorkspace?: boolean
+  /** 当前来源历史已成功查完。默认空间补删未绑定会话依赖这份列表 */
+  historyListReady?: boolean
   workspaceNames?: Record<string, string>
   /** 新入口：只有明确全量清理才传空图片 ID；平台筛选传该平台的会话 ID */
   preciseSessionImages?: boolean
@@ -110,6 +112,7 @@ export const useClearHistoryChats = ({
   clearTarget,
   workSpaceId,
   includeUnboundWorkspace = false,
+  historyListReady = true,
   workspaceNames,
   preciseSessionImages = false,
 }: ClearHistoryChatsButtonProps) => {
@@ -127,6 +130,7 @@ export const useClearHistoryChats = ({
       : undefined
   const scopedWorkSpaceId = clearTarget === 'all' ? undefined : validWorkSpaceId
   const workspaceClearBlocked = workspaceClear && scopedWorkSpaceId == null
+  const historyListBlocked = includeUnboundWorkspace && !historyListReady
   const inScopedWorkspace = (workSpaceIdValue: number | string | null | undefined) =>
     scopedWorkSpaceId != null &&
     sessionBelongsToWorkspace(workSpaceIdValue, scopedWorkSpaceId, {
@@ -156,9 +160,9 @@ export const useClearHistoryChats = ({
     return sources.flatMap((source) => globalSessionEngine.getSessionIdsBySourceAndRoute(source, route))
   })
 
-  const removeUnboundSessions = useMemoizedFn(async (ids: string[], imageStoreKey: string) => {
+  const removeUnboundSessions = useMemoizedFn(async (ids: string[], imageStoreKey: string, sources: AISource[]) => {
     if (ids.length === 0) return
-    const unboundFilter: DeleteAISessionRequest = { Filter: { SessionID: ids, Source: historyQuerySources } }
+    const unboundFilter: DeleteAISessionRequest = { Filter: { SessionID: ids, Source: sources } }
     await grpcDeleteAISession(unboundFilter, true)
     await closeDeletedSessionTabs(unboundFilter)
     await globalSessionEngine.deleteSessions({ sessionIds: ids, source: [] })
@@ -169,6 +173,10 @@ export const useClearHistoryChats = ({
     if (clearLoading) return
     if (workspaceClearBlocked) {
       yakitNotify('warning', t('HistoryChat.workspaceNotReady'))
+      return
+    }
+    if (historyListBlocked) {
+      yakitNotify('warning', t('HistoryChat.historyListNotReady'))
       return
     }
     const sources = isGlobalAIAgentHistory ? aiSource : historyQuerySources
@@ -253,7 +261,7 @@ export const useClearHistoryChats = ({
             ? scopedSessionIds
             : Array.from(new Set([...visibleSessions.map((item) => item.SessionID), ...getRouteSessionIds(sources)])),
       })
-      await removeUnboundSessions(unboundSessionIds, chatDataStoreKey)
+      await removeUnboundSessions(unboundSessionIds, chatDataStoreKey, historyQuerySources)
       const activeInScope =
         !!activeChat &&
         (!!filter.DeleteAll ||
@@ -286,6 +294,10 @@ export const useClearHistoryChats = ({
     if (clearLoading) return
     if (workspaceClearBlocked) {
       yakitNotify('warning', t('HistoryChat.workspaceNotReady'))
+      return
+    }
+    if (historyListBlocked) {
+      yakitNotify('warning', t('HistoryChat.historyListNotReady'))
       return
     }
 
@@ -333,7 +345,7 @@ export const useClearHistoryChats = ({
         deleteSessionsParams: { sessionIds: boundDayIds, source: [] },
         scheduleSessionIds: sessionIds,
       })
-      await removeUnboundSessions(unboundDayIds, imageStoreKey)
+      await removeUnboundSessions(unboundDayIds, imageStoreKey, historyQuerySources)
       const kept = (item: AISession) =>
         (scopedWorkSpaceId != null && !sessionInScopedWorkspace(item)) || getChatTimestamp(item) > beforeTimestamp
       const nextChats = sessions.filter(kept)
@@ -358,7 +370,7 @@ export const useClearHistoryChats = ({
     }
   })
 
-  const disabled = clearLoading || (!isGlobalAIAgentHistory && visibleSessions.length === 0)
+  const disabled = clearLoading || historyListBlocked || (!isGlobalAIAgentHistory && visibleSessions.length === 0)
 
   const menuData: YakitMenuItemType[] = useMemo(
     () => [

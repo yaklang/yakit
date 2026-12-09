@@ -12,6 +12,7 @@ import { persistAIAgentChatSetting, serializeAIAgentChatSetting } from '../utils
 import { AIAgentSettingDefault, createWelcomeChat } from '../defaultConstant'
 import cloneDeep from 'lodash/cloneDeep'
 import { AIAgent } from '../AIAgent'
+import { getCurrentWorkspace, setCurrentWorkspace, setWorkspaceNames } from '../aiWorkspace/currentWorkspace'
 import type { AISession, QueryAISessionResponse } from '../type/aiChat'
 import { grpcQueryAISession } from '../grpc'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
@@ -1169,6 +1170,20 @@ describe('AIAgent 配置广播', () => {
     expect(setting.ReviewPolicy).toBe(AIAgentSettingDefault.ReviewPolicy)
     expect(setting.AIReviewRiskControlScore).toBe(AIAgentSettingDefault.AIReviewRiskControlScore)
     expect(setRemoteValueMock).not.toHaveBeenCalled()
+  })
+
+  it('热更新当前会话配置不改用户刚选的工作空间', async () => {
+    setWorkspaceNames([
+      { id: '1', name: 'space-a', directories: ['/a'] },
+      { id: '2', name: 'space-b', directories: ['/b'] },
+    ])
+    setCurrentWorkspace({ id: '2', name: 'space-b', directories: ['/b'] })
+    const session = { SessionID: 'history', Title: 'running', WorkSpaceId: 1 } as AISession
+    querySessionMock.mockResolvedValueOnce(sessionResponse([session]))
+    render(<AIAgent pageId="test" initialSession={session} />)
+    await waitFor(() => expect(querySessionMock).toHaveBeenCalledOnce())
+    fireEvent.click(screen.getByText('change-token-limit'))
+    expect(getCurrentWorkspace()?.id).toBe('2')
   })
 
   it('欢迎页读取全局缓存且不查询会话', async () => {

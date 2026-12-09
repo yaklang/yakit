@@ -4,10 +4,11 @@ import type { AISource } from '@/pages/ai-re-act/hooks/grpcApi'
 import useGetSetState from '@/pages/pluginHub/hooks/useGetSetState'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { cloneDeep } from 'lodash'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 
 interface SessionListState {
   sessions: AISession[]
+  historyListReady: boolean
 }
 
 export interface SessionListDispatcher {
@@ -37,6 +38,7 @@ const mergeUniqueChats = (prev: AISession[], next: AISession[]) => {
 const useSessionList = (aiSource: AISource[], platform: string[] = []) => {
   const [_, setPagination, getPagination] = useGetSetState(cloneDeep(initialHistoryPagination))
   const [sessions, setSessions, getSessions] = useGetSetState<AISession[]>([])
+  const [historyListReady, setHistoryListReady] = useState(false)
   const historyLoadingRef = useRef(false)
   const requestSeqRef = useRef(0)
   const refreshPendingRef = useRef(false)
@@ -65,9 +67,12 @@ const useSessionList = (aiSource: AISource[], platform: string[] = []) => {
       if (isRefresh) {
         refreshPendingRef.current = true
         requestSeqRef.current += 1
+        setHistoryListReady(false)
       }
       return getPagination().total || 0
     }
+
+    if (isRefresh) setHistoryListReady(false)
 
     const currentPagination = isRefresh ? { ...initialHistoryPagination } : getPagination()
 
@@ -107,6 +112,7 @@ const useSessionList = (aiSource: AISource[], platform: string[] = []) => {
             total: Total,
           })
         }
+        setHistoryListReady(true)
         result = Total
       }
     } catch {
@@ -129,8 +135,9 @@ const useSessionList = (aiSource: AISource[], platform: string[] = []) => {
   const state: SessionListState = useCreation(() => {
     return {
       sessions,
+      historyListReady,
     }
-  }, [sessions])
+  }, [sessions, historyListReady])
 
   const dispatcher: SessionListDispatcher = useCreation(() => {
     return {
