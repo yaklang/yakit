@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { createRequire } from 'node:module'
 import { EventEmitter } from 'node:events'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -11,11 +12,13 @@ let handlers
 let streams
 let discard
 let event
+let rm
 
 beforeEach(() => {
   handlers = new Map()
   streams = []
   discard = vi.fn().mockResolvedValue(undefined)
+  rm = vi.fn().mockResolvedValue(undefined)
   event = { sender: { send: vi.fn() } }
   const dependencies = {
     electron: { ipcMain: { handle: (name, callback) => handlers.set(name, callback) } },
@@ -24,6 +27,7 @@ beforeEach(() => {
     './utils/aiImageDraft': { discardAIImageDraft: discard },
     fs: {
       existsSync: () => true,
+      promises: { rm, readdir: async () => [] },
       createWriteStream: () => {
         const stream = new EventEmitter()
         // 用背压暂停真实 handler 的写入，测试明确控制 finish/error 时机。
@@ -82,4 +86,23 @@ it('write failure still allows cleanup and later writes', async () => {
   await retry
   await handlers.get('discard-ai-image-draft')(event, params)
   expect(discard).toHaveBeenCalledTimes(2)
+})
+
+it('rejects a session id that leaves the image directory before deleting', async () => {
+  await expect(
+    handlers.get('delete-ai-image')(event, { sessionID: ['../escape', 'kept'], chatDataStoreKey: 'ai' }, 'token'),
+  ).rejects.toThrow('会话图片目录不合法')
+  expect(rm).not.toHaveBeenCalled()
+  expect(event.sender.send).toHaveBeenCalledWith('delete-ai-image-err-token', {
+    targetPath: '',
+    error: '会话图片目录不合法',
+  })
+})
+
+it('deletes only the resolved session directory', async () => {
+  await handlers.get('delete-ai-image')(event, { sessionID: ['session-a'], chatDataStoreKey: 'ai' }, 'token')
+  expect(rm).toHaveBeenCalledExactlyOnceWith(path.resolve('/test-images', 'ai', 'session-a'), {
+    recursive: true,
+    force: true,
+  })
 })

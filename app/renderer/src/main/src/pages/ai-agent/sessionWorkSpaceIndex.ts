@@ -4,7 +4,18 @@ import { createStore } from 'zustand/vanilla'
 export const sessionWorkSpaceIndex = createStore(() => ({ ids: {} as Record<string, number> }))
 
 export const normalizeSessionWorkSpaceId = (value: number | string | null | undefined) => {
+  if (value == null || value === '' || value === 0 || value === '0') return 0
+  if (typeof value === 'string' && /^-?\d+$/.test(value)) {
+    const numeric = Number(value)
+    if (!Number.isSafeInteger(numeric) || String(numeric) !== value) {
+      throw new Error(`AI 工作区 Id 超出安全整数范围: ${value}`)
+    }
+    return numeric > 0 ? numeric : 0
+  }
   const id = Number(value)
+  if (typeof value === 'number' && Number.isFinite(value) && !Number.isSafeInteger(value)) {
+    throw new Error(`AI 工作区 Id 超出安全整数范围: ${value}`)
+  }
   return Number.isInteger(id) && id > 0 ? id : 0
 }
 

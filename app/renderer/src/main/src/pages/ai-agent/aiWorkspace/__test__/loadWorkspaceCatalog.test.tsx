@@ -48,6 +48,23 @@ describe('useEnsureWorkspaceCatalog', () => {
     expect(queryAIWorkSpace).toHaveBeenCalled()
   })
 
+  it('目录已发布仍在等偏好时，打开会话后不再切回保存的空间', async () => {
+    let resolvePreferred: (value: string) => void = () => {}
+    kv.getRemoteValue.mockReturnValue(
+      new Promise((resolve) => {
+        resolvePreferred = resolve
+      }),
+    )
+    renderHook(() => useEnsureWorkspaceCatalog())
+    await waitFor(() => expect(getWorkspaceNames()).toEqual({ '1': 'default', '2': 'space-b' }))
+    expect(getCurrentWorkspace()).toBeUndefined()
+    alignCurrentWorkspace(2)
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/b'] })
+    resolvePreferred('1')
+    await waitFor(() => expect(kv.getRemoteValue).toHaveBeenCalled())
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/b'] })
+  })
+
   it('没有保存值时选中默认空间并记下来', async () => {
     renderHook(() => useEnsureWorkspaceCatalog())
     await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '1', name: 'default', directories: ['/a'] }))

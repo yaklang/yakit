@@ -3,7 +3,7 @@ import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { grpcQueryAIWorkSpace } from '@/pages/ai-agent/grpc'
 import type { AIWorkSpace } from '@/pages/ai-agent/type/aiWorkSpace'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
-import { applyPendingWorkspaceAlignment } from './alignCurrentWorkspace'
+import { applyPendingWorkspaceAlignment, workspaceChosenDuringRead } from './alignCurrentWorkspace'
 import { getCurrentWorkspace, setCurrentWorkspace, setWorkspaceNames } from './currentWorkspace'
 import { isDefaultWorkspaceName } from './defaultWorkspace'
 import type { WorkspaceItem } from './AIWorkspaceHeader/type'
@@ -64,8 +64,14 @@ export const publishWorkspaceCatalog = async (items: WorkspaceItem[]) => {
     refreshLiveWorkspace(items)
     return
   }
+  const liveBefore = live?.id
   const preferred = (await getRemoteValue(RemoteAIAgentGV.AIAgentSelectedWorkSpace).catch(() => '')) || undefined
   if (applyPendingWorkspaceAlignment() && refreshLiveWorkspace(items)) return
+  const chosen = workspaceChosenDuringRead(liveBefore)
+  if (chosen && items.some((item) => item.id === chosen.id)) {
+    refreshLiveWorkspace(items)
+    return
+  }
   const saved = items.find((item) => item.id === preferred)
   const next = saved ?? items.find((item) => isDefaultWorkspaceName(item.name))
   if (!next) return

@@ -1407,8 +1407,11 @@ export class ChatMultiSessionController {
     }
     // 清理本次启动参数，避免修改调用方保留的重试入参。
     const { Params: startConfig, ...startEvent } = cloneDeep(params)
-    const workSpaceId = Number(getCurrentWorkspace()?.id)
     const startSessionParams = omitLegacyAIContextLimits(startConfig ?? {})
+    const requestedWorkSpaceId = Number(startSessionParams.WorkSpaceId)
+    const currentWorkSpaceId = Number(getCurrentWorkspace()?.id)
+    const workSpaceId =
+      Number.isInteger(requestedWorkSpaceId) && requestedWorkSpaceId > 0 ? requestedWorkSpaceId : currentWorkSpaceId
     const bindWorkspace =
       kind === 'new' &&
       isAIAgentWorkspaceSource(startSessionParams.Source) &&
@@ -1421,7 +1424,7 @@ export class ChatMultiSessionController {
       Params: {
         ...startSessionParams,
         TimelineSessionID: sessionId,
-        // 只在 AI Agent 本地新建时绑定当前工作空间；重连沿用会话已有绑定。
+        // 只在 AI Agent 本地新建时绑定工作空间：优先首次提交已写入的 ID，重连沿用会话已有绑定。
         ...(bindWorkspace ? { WorkSpaceId: workSpaceId } : {}),
       },
     }

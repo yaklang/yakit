@@ -26,3 +26,10 @@ export const applyPendingWorkspaceAlignment = () => {
   setRemoteValue(RemoteAIAgentGV.AIAgentSelectedWorkSpace, target.id)
   return true
 }
+
+/** 读取偏好期间用户已打开会话或手动切换时，返回这份新选择。 */
+export const workspaceChosenDuringRead = (previousId?: string) => {
+  const live = getCurrentWorkspace()
+  if (!live || live.id === previousId) return undefined
+  return live
+}

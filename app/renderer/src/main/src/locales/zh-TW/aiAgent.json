@@ -540,6 +540,7 @@
     "deleteBlockedByRunning": "該工作空間有正在執行的會話，無法刪除",
     "deleteCheckFailed": "無法確認該工作空間是否有正在執行的會話：{{error}}",
     "deleteSessionListFailed": "無法取得該工作空間的會話，已取消刪除：{{error}}",
+    "imageClearFailed": "工作空間已刪除，部分會話圖片未能清理：{{error}}",
     "addFolder": "新增資料夾",
     "addFolderHint": "可以一次新增多個。只是把資料夾掛到這個工作空間，不會移動或複製檔案。",
     "addFile": "新增檔案",

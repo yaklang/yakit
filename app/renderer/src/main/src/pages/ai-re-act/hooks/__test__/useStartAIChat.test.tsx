@@ -38,6 +38,7 @@ beforeEach(() => {
   mocks.onStart.mockReturnValue('stream-token')
   mocks.prepare.mockImplementation((value) => ({ attachedResourceInfo: value.attachedResourceInfo }))
   mocks.activeChat = undefined
+  mocks.workspace = { id: '11' }
   mocks.setting = { Source: 'ai', TimelineSessionID: 'stale-setting' }
 })
 afterEach(cleanup)
@@ -211,6 +212,16 @@ describe('submission identity', () => {
       viewKey: 'transport',
       question: 'first question',
     })
+  })
+
+  it('成功回调沿用首次提交的工作空间，不读切换后的当前空间', () => {
+    const { result } = renderHook(() => useStartAIChat())
+    act(() => result.current({ qs: 'hello', target: { kind: 'new', sessionId: 'client-session' } }))
+    mocks.workspace = { id: '22' }
+    mocks.onStart.mock.calls[0][0].onLinkSuccess('client-session', true)
+    expect(mocks.setActiveChat).toHaveBeenCalledWith(expect.objectContaining({ WorkSpaceId: 11 }))
+    const message = JSON.parse(mocks.emit.mock.calls[0][1])
+    expect(message.payload.WorkSpaceId).toBe(11)
   })
 
   it('activates a foreground session after binding', () => {

@@ -776,6 +776,24 @@ module.exports = (win, getClient) => {
     })
   })
 
+  const isImagePathSegment = (value) =>
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value !== '.' &&
+    value !== '..' &&
+    !/[/\\]/.test(value) &&
+    !value.includes('\0')
+
+  /** 每个分量都必须是单层目录名，最终路径必须落在图片根目录里面。 */
+  const containedImagePath = (root, segments) => {
+    if (!segments.every(isImagePathSegment)) return
+    const base = path.resolve(root)
+    const target = path.resolve(base, ...segments)
+    const relative = path.relative(base, target)
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return
+    return target
+  }
+
   ipcMain.handle('delete-ai-image', async (event, params, token) => {
     try {
       const { sessionID = [], chatDataStoreKey = '' } = params
@@ -796,11 +814,20 @@ module.exports = (win, getClient) => {
         throw new Error(errorMsg)
       }
       const sessionIDs = sessionID.filter(Boolean)
+      const imageRoot = getAiImageTemp()
+      const targets = sessionIDs.map((id) => containedImagePath(imageRoot, [chatDataStoreKey, id]))
+      const storeDir = containedImagePath(imageRoot, [chatDataStoreKey])
+      if (targets.some((target) => !target) || !storeDir) {
+        errorMsg = '会话图片目录不合法'
+        event.sender.send(`delete-ai-image-err-${token}`, { targetPath: '', error: errorMsg })
+        event.sender.send(`delete-ai-image-finish-${token}`)
+        throw new Error(errorMsg)
+      }
       const totalSize = sessionIDs.length
 
       if (totalSize === 0) {
         if (chatDataStoreKey) {
-          const targetPath = path.join(getAiImageTemp(), chatDataStoreKey)
+          const targetPath = storeDir
           if (fs.existsSync(targetPath)) {
             // 先读取目录下的内容，以此计算进度
             const files = await fs.promises.readdir(targetPath)
@@ -839,11 +866,8 @@ module.exports = (win, getClient) => {
       let deletedCount = 0
 
       for (let i = 0; i < totalSize; i++) {
-        const id = sessionIDs[i]
-        if (id) {
-          // 强制转为 String 防止外部意外传入数字导致 path.join 崩溃
-          const targetPath = path.join(getAiImageTemp(), chatDataStoreKey, String(id))
-
+        const targetPath = targets[i]
+        if (targetPath) {
           if (fs.existsSync(targetPath)) {
             try {
               // 使用异步的 rm 替代 unlink，支持删除整个文件夹，且确保顺序执行以计算进度

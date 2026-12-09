@@ -43,6 +43,18 @@ describe('grpcQueryAISession WorkSpaceId', () => {
     expect(ipcRendererMock.invoke).toHaveBeenCalledWith('QueryAISession', expect.any(Object))
     expect(result.Data[0].WorkSpaceId).toBe(expected)
   })
+
+  it('拒绝无法无损表示的会话工作区 Id', async () => {
+    ipcRendererMock.invoke.mockResolvedValueOnce({
+      Data: [{ SessionID: 'session', WorkSpaceId: '9007199254740993' }],
+      Total: 1,
+    })
+    await expect(
+      grpcQueryAISession({
+        Pagination: { Page: 1, Limit: 1, OrderBy: 'created_at', Order: 'desc' },
+      }),
+    ).rejects.toThrow('9007199254740993')
+  })
 })
 
 describe('grpc AI 工作空间长整型', () => {

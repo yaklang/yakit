@@ -540,6 +540,7 @@
     "deleteBlockedByRunning": "This workspace has a running session and cannot be deleted",
     "deleteCheckFailed": "Could not check whether this workspace has a running session: {{error}}",
     "deleteSessionListFailed": "Could not list sessions in this workspace, so deletion was cancelled: {{error}}",
+    "imageClearFailed": "The workspace was deleted, but some session images could not be removed: {{error}}",
     "addFolder": "Add folder",
     "addFolderHint": "You can add multiple folders at once. This only attaches folders to the workspace; files are not moved or copied.",
     "addFile": "Add file",

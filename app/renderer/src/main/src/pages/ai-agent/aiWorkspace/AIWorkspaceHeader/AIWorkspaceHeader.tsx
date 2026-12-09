@@ -18,7 +18,6 @@ import { handleClearAIImage } from '../../components/aiMilkdownInput/aiCustomFil
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import { AISourceEnum } from '@/pages/ai-re-act/hooks/grpcApi'
 import { getImageStoreKeyByAISource } from '@/pages/ai-re-act/hooks/useGetChatDataStoreKey'
-import { sessionWorkSpaceIndex } from '../../sessionWorkSpaceIndex'
 import useAIAgentStore from '../../useContext/useStore'
 import { SideSettingButton } from '../../aiChatWelcome/AIChatWelcomeSideSetting'
 import {
@@ -34,7 +33,7 @@ import { yakitNotify } from '@/utils/notification'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
 import CreateWorkspaceModal, { type CreateWorkspaceValue } from './CreateWorkspaceModal/CreateWorkspaceModal'
-import { applyPendingWorkspaceAlignment } from '../alignCurrentWorkspace'
+import { applyPendingWorkspaceAlignment, workspaceChosenDuringRead } from '../alignCurrentWorkspace'
 import { queryWorkspaceItems } from '../loadWorkspaceCatalog'
 import { useActiveSessionCountByWorkspace } from '../SessionSpace/sessionActivity'
 import WorkspaceSelectPanel from './WorkspaceSelectPanel/WorkspaceSelectPanel'
@@ -92,6 +91,8 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
 
   const syncSelection = useMemoizedFn(async (items: WorkspaceItem[]) => {
     let preferred = selectedIdRef.current
+    const liveBefore = getCurrentWorkspace()?.id
+    const selectedBefore = selectedIdRef.current
     if (!restoredRef.current) {
       restoredRef.current = true
       preferred = (await getRemoteValue(WORKSPACE_KEY).catch(() => '')) || undefined
@@ -105,6 +106,16 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
         setCurrentWorkspace(alignedItem)
         return
       }
+    }
+    const selectedChanged = selectedIdRef.current && selectedIdRef.current !== selectedBefore
+    const chosen = workspaceChosenDuringRead(liveBefore)
+    const keepId = selectedChanged ? selectedIdRef.current : chosen?.id
+    const kept = keepId ? items.find((item) => item.id === keepId) : undefined
+    if (kept) {
+      selectedIdRef.current = kept.id
+      setSelectedId(kept.id)
+      setCurrentWorkspace(kept)
+      return
     }
     const current = items.find((item) => item.id === preferred)
     const next = current ?? items.find((item) => isDefaultWorkspaceName(item.name))
@@ -224,10 +235,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
             const next = selectedIdRef.current === item.id ? (remaining[index] ?? remaining[index - 1]) : undefined
             return grpcListWorkspaceSessionIds(workspaceId)
               .then((remoteSessionIds) => {
-                const localSessionIds = Object.entries(sessionWorkSpaceIndex.getState().ids)
-                  .filter(([, id]) => Number(id) === workspaceId)
-                  .map(([sessionId]) => sessionId)
-                const sessionIds = [...new Set([...remoteSessionIds, ...localSessionIds])]
+                const sessionIds = [...new Set(remoteSessionIds)]
                 return grpcDeleteAIWorkSpace({ Id: [workspaceId] })
                   .then(() => {
                     if (editing?.id === item.id) setEditing(undefined)
@@ -240,10 +248,17 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
                     loadWorkspaces()
                     emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
                     if (sessionIds.length) {
-                      handleClearAIImage({
-                        chatDataStoreKey: getImageStoreKeyByAISource(AISourceEnum.aiAgent),
-                        sessionID: sessionIds,
-                      })
+                      handleClearAIImage(
+                        {
+                          chatDataStoreKey: getImageStoreKeyByAISource(AISourceEnum.aiAgent),
+                          sessionID: sessionIds,
+                        },
+                        {
+                          onError: (error) => {
+                            yakitNotify('error', t('AIWorkspace.imageClearFailed', { error: error || '' }))
+                          },
+                        },
+                      )
                       void globalSessionEngine.deleteSessions({ sessionIds, source: [] }).catch((error) => {
                         yakitNotify('error', t('AIWorkspace.updateFailed', { error: String(error) }))
                       })

@@ -830,6 +830,21 @@ describe('frontend allocated session identity', () => {
     expect(started.Params).not.toHaveProperty('WorkSpaceId')
   })
 
+  it('重试新建会话沿用请求里已有的工作空间 ID', async () => {
+    workspaceMocks.getCurrentWorkspace.mockReturnValue({ id: '22' })
+    const token = controller.handleStartSession({
+      kind: 'new',
+      sessionId: 'retry-session',
+      route: YakitRoute.AI_Agent,
+      pageId: 'page',
+      params: { IsStart: true, Params: { Source: 'ai', UserQuery: 'retry', WorkSpaceId: 11 } },
+    }) as string
+    await tick()
+    const started = ipcRendererMock.invoke.mock.calls.find(([method]) => method === 'start-ai-re-act')![2]
+    expect(started.Params.WorkSpaceId).toBe(11)
+    controller.cancelPendingConnection(token)
+  })
+
   it.each(['end', 'cancel'] as const)('persists queued IPC messages before %s completes', async (action) => {
     const token = await start()
     await emit(token, 'pong', 'client-session')

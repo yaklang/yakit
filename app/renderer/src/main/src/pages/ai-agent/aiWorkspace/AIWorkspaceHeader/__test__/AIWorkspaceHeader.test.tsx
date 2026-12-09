@@ -181,6 +181,24 @@ describe('AIWorkspaceHeader', () => {
     expect(getWorkspaceNames()['2']).toBe('Yak 联调开发')
   })
 
+  it('名单已到仍在等偏好时，打开会话后不再切回保存的空间', async () => {
+    let resolvePreferred: (value: string) => void = () => {}
+    mocks.getRemoteValue.mockReturnValue(
+      new Promise((resolve) => {
+        resolvePreferred = resolve
+      }),
+    )
+    render(<AIWorkspaceHeader />)
+    await waitFor(() => expect(getWorkspaceNames()['2']).toBe('Yak 联调开发'))
+    expect(getCurrentWorkspace()).toBeUndefined()
+    alignCurrentWorkspace(2)
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2' })
+    resolvePreferred('1')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Yak 联调开发' })).toBeInTheDocument())
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/a', '/b', '/c'] })
+    expect(screen.queryByRole('button', { name: '红队演练 · redhaze' })).not.toBeInTheDocument()
+  })
+
   it('点击选择器打开工作空间下拉并可切换、新建', async () => {
     const onSelect = vi.fn()
     const onCreateWorkspace = vi.fn()
@@ -370,7 +388,7 @@ describe('AIWorkspaceHeader', () => {
     confirm.onOk()
     await waitFor(() => expect(mocks.deleteAIWorkSpace).toHaveBeenCalledWith({ Id: [1] }))
     expect(emit).toHaveBeenCalledWith('sessionData', JSON.stringify({ type: 'refresh' }))
-    expect(mocks.deleteSessions).toHaveBeenCalledWith({ sessionIds: ['session-a'], source: [] })
+    expect(mocks.deleteSessions).not.toHaveBeenCalled()
     expect(mocks.closeDeletedSessionTabs).toHaveBeenCalledWith({ Filter: { WorkSpaceId: [1] } })
   })
 
@@ -392,14 +410,21 @@ describe('AIWorkspaceHeader', () => {
     confirm.onOk()
     await waitFor(() => expect(mocks.clearImage).toHaveBeenCalled())
     expect(order).toEqual(['query', 'delete'])
-    expect(mocks.clearImage).toHaveBeenCalledWith({
-      chatDataStoreKey: 'aiChatDataStore',
-      sessionID: ['remote-session', 'session-a'],
-    })
+    expect(mocks.clearImage).toHaveBeenCalledWith(
+      {
+        chatDataStoreKey: 'aiChatDataStore',
+        sessionID: ['remote-session'],
+      },
+      expect.objectContaining({ onError: expect.any(Function) }),
+    )
+    expect(mocks.clearImage.mock.calls[0][0].sessionID).not.toContain('session-a')
     expect(mocks.deleteSessions).toHaveBeenCalledWith({
-      sessionIds: ['remote-session', 'session-a'],
+      sessionIds: ['remote-session'],
       source: [],
     })
+    const onError = mocks.clearImage.mock.calls[0][1].onError as (error?: string) => void
+    onError('disk full')
+    expect(mocks.notify).toHaveBeenCalledWith('error', 'AIWorkspace.imageClearFailed')
   })
 
   it('没有关联会话时不清理图片目录', async () => {
@@ -443,6 +468,7 @@ describe('AIWorkspaceHeader', () => {
   })
 
   it('清理绑定会话失败时提示错误', async () => {
+    mocks.listWorkspaceSessionIds.mockResolvedValue(['session-a'])
     mocks.deleteSessions.mockRejectedValueOnce(new Error('idb failed'))
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' }))
