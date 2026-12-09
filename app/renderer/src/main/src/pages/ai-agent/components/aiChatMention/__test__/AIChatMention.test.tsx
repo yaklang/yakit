@@ -248,6 +248,23 @@ describe('AIChatMention', () => {
     expect(await screen.findByRole('tree', { name: '/workspace/code' })).toBeInTheDocument()
   })
 
+  it('知识库会话的文件系统不展示当前工作空间目录', () => {
+    workspaceDirectories.mockReturnValue([{ path: '/workspace/code', isFolder: true }])
+    const sidebarContext = {
+      source: 'knowledgeBase',
+    } as NonNullable<ContextType<typeof HistoryAIReActChatContext>>
+    render(
+      <HistoryAIReActChatContext.Provider value={sidebarContext}>
+        <AIChatMention onSelect={vi.fn()} />
+      </HistoryAIReActChatContext.Provider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'AIMentionTabs.fileSystem' }))
+    expect(screen.queryByRole('tree', { name: '/workspace/code' })).not.toBeInTheDocument()
+    expect(screen.queryByText('AIMentionTabs.loadedFiles')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^YakitButton.openFile/ })).toBeInTheDocument()
+  })
+
   it('updates tool labels in recent results and the tool catalog when the language changes', async () => {
     const tool = {
       ID: 1,

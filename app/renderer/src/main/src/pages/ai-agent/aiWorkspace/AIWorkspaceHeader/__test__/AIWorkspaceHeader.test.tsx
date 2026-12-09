@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import AIWorkspaceHeader from '../AIWorkspaceHeader'
-import { getCurrentWorkspace, getWorkspaceNames, setCurrentWorkspace } from '../../currentWorkspace'
+import { alignCurrentWorkspace } from '../../alignCurrentWorkspace'
+import { getCurrentWorkspace, getWorkspaceNames, setCurrentWorkspace, setWorkspaceNames } from '../../currentWorkspace'
 import emiter from '@/utils/eventBus/eventBus'
 
 const mocks = vi.hoisted(() => ({
@@ -107,6 +108,8 @@ beforeEach(() => {
   mocks.workspaceSessionIds = { 'session-a': 1, 'session-b': 2 }
   mocks.deleteSessions.mockResolvedValue(undefined)
   mocks.getRemoteValue.mockResolvedValue('')
+  setWorkspaceNames([])
+  alignCurrentWorkspace(undefined)
   setCurrentWorkspace(undefined)
   mocks.queryAIWorkSpace.mockResolvedValue({
     Pagination: { Page: 1, Limit: 100, OrderBy: 'created_at', Order: 'desc' },
@@ -145,6 +148,30 @@ describe('AIWorkspaceHeader', () => {
   it('有名称时展示当前工作空间', () => {
     render(<AIWorkspaceHeader name="Yak 联调开发" />)
     expect(screen.getByRole('button', { name: 'Yak 联调开发' })).toBeInTheDocument()
+  })
+
+  it('名单未到时 alignCurrentWorkspace(2)，首次加载后选中空间 2', async () => {
+    let resolveQuery: (value: unknown) => void = () => {}
+    mocks.queryAIWorkSpace.mockReturnValue(
+      new Promise((resolve) => {
+        resolveQuery = resolve
+      }),
+    )
+    render(<AIWorkspaceHeader />)
+    alignCurrentWorkspace(2)
+    expect(getWorkspaceNames()).toEqual({})
+    expect(getCurrentWorkspace()).toBeUndefined()
+
+    resolveQuery({
+      Total: 2,
+      Data: [
+        { Id: 1, Name: '红队演练 · redhaze', Directories: ['/a', '/b'] },
+        { Id: 2, Name: 'Yak 联调开发', Directories: ['/a', '/b', '/c'] },
+      ],
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Yak 联调开发' })).toBeInTheDocument())
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/a', '/b', '/c'] })
+    expect(getWorkspaceNames()['2']).toBe('Yak 联调开发')
   })
 
   it('点击选择器打开工作空间下拉并可切换、新建', async () => {

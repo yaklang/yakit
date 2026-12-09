@@ -277,23 +277,27 @@ describe('FileTreeSearchView', () => {
     expect(getRequestYakURLParams(invoke.mock.calls)).toHaveLength(1)
   })
 
-  it('空页提交搜索后，新会话的文件延迟到达时只重搜已提交的关键词', async () => {
-    openedPaths.splice(0)
+  it('全部范围在会话产物延迟到达时不会搜索空间外文件', async () => {
+    openedPaths.splice(0, openedPaths.length, { path: 'workspace-b', isFolder: true })
     pages.setState({ currentPageTabRouteKey: 'plugin-store' })
     const { grpcFolders } = secondStore.getState()
     secondStore.setState({ grpcFolders: [] })
     try {
       render(<FileTreeSearchView />)
       searchByEnter('Report')
-      await screen.findByTestId('file-tree-search-view-result-total')
+      await waitFor(() =>
+        expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual(['workspace-b']),
+      )
       fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Draft' } })
+      invoke.mockClear()
       act(() => pages.setState({ currentPageTabRouteKey: 'ai-agent-second' }))
-      expect(getRequestYakURLParams(invoke.mock.calls)).toHaveLength(0)
       act(() => secondStore.setState({ grpcFolders }))
-      await screen.findByTestId('file-tree-search-result-item')
+      await act(async () => {})
       const requests = getRequestYakURLParams(invoke.mock.calls)
-      expect(requests.map((request) => request?.Url?.Path)).toEqual(['second/report.md'])
-      expect(requests[0]?.Url?.Query).toContainEqual({ Key: 'keyword', Value: 'Report' })
+      expect(requests.map((request) => request?.Url?.Path)).not.toContain('second/report.md')
+      for (const request of requests) {
+        expect(request?.Url?.Query).toContainEqual({ Key: 'keyword', Value: 'Report' })
+      }
       expect(screen.getByRole('searchbox')).toHaveValue('Draft')
     } finally {
       secondStore.setState({ grpcFolders })
@@ -328,42 +332,20 @@ describe('FileTreeSearchView', () => {
     expect(getRequestYakURLParams(invoke.mock.calls)).toHaveLength(0)
   })
 
-  it('公共侧栏搜索当前页签的文件，切换会话后自动搜索新会话', async () => {
-    openedPaths.splice(0)
+  it('全部搜索只使用当前工作空间目录，切换会话不会带上另一个会话的产物', async () => {
+    openedPaths.splice(0, openedPaths.length, { path: 'workspace-b', isFolder: true })
     render(<FileTreeSearchView />)
     searchByEnter('Report')
     await waitFor(() =>
-      expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual(['ai-output']),
+      expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual(['workspace-b']),
     )
-    await screen.findByTestId('file-tree-search-result-item')
     invoke.mockClear()
-    setSearchResponse({
-      Resources: [
-        {
-          Path: 'second/report.md',
-          ResourceName: 'report.md',
-          Extra: [
-            {
-              Key: 'search_result',
-              Value: JSON.stringify({
-                match_count: 1,
-                results: [
-                  { line: 1, text: 'Report from second session', matches: [{ start_column: 1, end_column: 7 }] },
-                ],
-              }),
-            },
-          ],
-        },
-      ],
-    })
     act(() => pages.setState({ currentPageTabRouteKey: 'ai-agent-second' }))
-    await waitFor(() =>
-      expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual([
-        'second/report.md',
-      ]),
+    await act(async () => {})
+    expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).not.toContain(
+      'second/report.md',
     )
-    await screen.findByText('from second session', { exact: false })
-    expect(screen.queryByText('demo.txt')).not.toBeInTheDocument()
+    expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).not.toContain('ai-output')
   })
 
   it('基础 AI 页签的子页切换更新当前打开文件的搜索路径', async () => {
@@ -483,10 +465,11 @@ describe('FileTreeSearchView', () => {
     fireEvent.click(screen.getByTestId('file-tree-search-result-toggle'))
     expect(screen.getAllByTestId('file-tree-search-result-line').length).toBeGreaterThan(0)
 
-    // 范围=全部时，AI 文件夹与用户文件夹根路径各发起一次 op=search
+    // 范围=全部时只搜当前工作空间根路径
     await waitFor(() => {
       const paramsList = getRequestYakURLParams(invoke.mock.calls)
-      expect(paramsList).toHaveLength(2)
+      expect(paramsList).toHaveLength(1)
+      expect(paramsList[0]?.Url?.Path).toBe('opened-file.txt')
       expect(paramsList[0]).toEqual(
         expect.objectContaining({
           Method: 'GET',
@@ -592,7 +575,7 @@ describe('FileTreeSearchView', () => {
   it('有结果后工具栏切范围自动按新范围重搜', async () => {
     render(<FileTreeSearchView />)
     searchByEnter('hello')
-    await waitFor(() => expect(getRequestYakURLParams(invoke.mock.calls)).toHaveLength(2))
+    await waitFor(() => expect(getRequestYakURLParams(invoke.mock.calls)).toHaveLength(1))
     await waitFor(() => expect(screen.getAllByTestId('file-tree-search-result-item')).toHaveLength(1))
 
     const callsAfterFirst = getRequestYakURLParams(invoke.mock.calls).length
@@ -623,7 +606,8 @@ describe('FileTreeSearchView', () => {
         },
       ],
     })
-    render(<FileTreeSearchView />)
+    const { rerender } = render(<FileTreeSearchView active={false} />)
+    rerender(<FileTreeSearchView active scopePreset={FileTreeSearchScope.AiFolder} />)
     searchByEnter('hello')
     expect(await screen.findByText('closed.md')).toBeInTheDocument()
     expect(getRequestYakURLParams(invoke.mock.calls).map((request) => request?.Url?.Path)).toEqual([root])
@@ -766,14 +750,13 @@ describe('FileTreeSearchView', () => {
     await waitFor(() => {
       expect(screen.getByTestId('file-tree-search-scope')).toHaveAttribute('title', 'FileTreeSearch.all')
       const paramsList = getRequestYakURLParams(invoke.mock.calls)
-      expect(paramsList.length).toBe(callsBefore + 2)
-      expect(paramsList.slice(-2).map((params) => params?.Url?.Path)).toEqual(
-        expect.arrayContaining(['ai-output', 'opened-file.txt']),
-      )
+      expect(paramsList.length).toBe(callsBefore + 1)
+      expect(paramsList.at(-1)?.Url?.Path).toBe('opened-file.txt')
     })
   })
 
   it('同一文件在多个根路径重复命中时只展示一次', async () => {
+    openedPaths.splice(0, openedPaths.length, { path: 'root-a', isFolder: true }, { path: 'root-b', isFolder: true })
     render(<FileTreeSearchView />)
 
     searchByEnter('hello')

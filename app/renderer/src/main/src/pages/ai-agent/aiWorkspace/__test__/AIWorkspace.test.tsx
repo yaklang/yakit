@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { createStore } from 'zustand/vanilla'
 import { describe, expect, it, vi } from 'vitest'
 import AIWorkspace from '../AIWorkspace'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
+
+const { preview } = vi.hoisted(() => ({ preview: vi.fn() }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
@@ -34,14 +37,22 @@ vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSys
     title,
     onTitleSearch,
     addedFilePaths,
+    setSelected,
   }: {
     title: string
     onTitleSearch?: () => void
     addedFilePaths?: string[]
+    setSelected?: (node: { parent: null; name: string; path: string; isFolder: boolean; icon: string }) => void
   }) => (
     <div>
       {title}
       <div data-testid="added-files">{(addedFilePaths ?? []).join(',')}</div>
+      <button
+        type="button"
+        onClick={() => setSelected?.({ parent: null, name: 'a.ts', path: '/tmp/a.ts', isFolder: false, icon: '' })}
+      >
+        open-file
+      </button>
       {onTitleSearch && (
         <button type="button" onClick={onTitleSearch}>
           title-search
@@ -81,7 +92,23 @@ vi.mock('@/pages/ai-re-act/hooks/useCurrentDataBySession', () => ({
   useCurrentStore: () => ({}),
   useCurrentRawData: () => ({ draftMaterials: { files: [] } }),
 }))
-vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: () => 'session-1' }))
+const emptyRenderStore = createStore(() => ({ draftMaterialsUpdate: 0, grpcFolders: [] as { path: string }[] }))
+vi.mock('../../hooks/useSidebarSession', () => ({
+  useSidebarSession: () => {
+    const sessionId = 'session-1'
+    const sessionStore = globalSessionEngine.sessionStores.getState().get(sessionId)
+    return {
+      currentTab: { routeKey: 'ai-agent', pageId: 'ai-agent', sessionId },
+      pageId: 'ai-agent',
+      sessionId,
+      sessionStore,
+      renderStore: sessionStore?.renderStore ?? emptyRenderStore,
+    }
+  },
+}))
+vi.mock('../../aiChatWelcome/FileTreeList/sidebarFilePreview', () => ({
+  openSidebarFilePreview: (...args: unknown[]) => preview(...args),
+}))
 vi.mock('zustand', async (importOriginal) => {
   // zustand 导出庞大且此处整体 spread，模块类型无法用 import type 描述，显式豁免。
   // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -125,6 +152,12 @@ describe('AIWorkspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.close' }))
     expect(screen.getByTestId('ai-workspace-view-track')).toHaveAttribute('data-show-second', 'false')
     expect(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' })).toBeInTheDocument()
+  })
+
+  it('点击文件走侧栏预览入口', () => {
+    render(<AIWorkspace />)
+    fireEvent.click(screen.getByRole('button', { name: 'open-file' }))
+    expect(preview).toHaveBeenCalledWith('/tmp/a.ts')
   })
 
   it('draftMaterialsUpdate 变化后刷新已添加文件', () => {

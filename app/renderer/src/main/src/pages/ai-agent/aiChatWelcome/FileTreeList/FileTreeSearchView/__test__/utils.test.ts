@@ -117,12 +117,13 @@ describe('resolveSearchPaths', () => {
     mockMergePathArray.mockResolvedValue([{ path: session, isFolder: true }])
   })
 
-  it('All：合并后的 AI 根 + 用户路径', async () => {
+  it('All 只使用当前空间根路径，不合并会话产物', async () => {
+    mockMergePathArray.mockClear()
     await expect(resolveSearchPaths(FileTreeSearchScope.All, grpcFolders, customFolder)).resolves.toEqual([
-      { path: session },
       { path: 'opened.txt' },
       { path: 'ai-output' },
     ])
+    expect(mockMergePathArray).not.toHaveBeenCalled()
   })
 
   it('AiFolder 仅合并后的 AI 根', async () => {

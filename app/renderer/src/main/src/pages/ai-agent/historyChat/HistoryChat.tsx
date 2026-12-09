@@ -32,6 +32,8 @@ import {
 } from './source'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { syncAIAgentPageInfo } from '../utils/syncAIAgentPageInfo'
+import { isChatSession } from '../utils/isChatSession'
+import { alignCurrentWorkspace } from '../aiWorkspace/alignCurrentWorkspace'
 import { mergeAISessionUpdate } from './mergeAISessionUpdate'
 
 const HISTORY_SOURCE_FILTER_OPTIONS: {
@@ -58,6 +60,7 @@ interface SessionDataPayload {
 
 /** 向对话框组件进行事件触发的通信；AI Agent 一级页新开 Tab */
 export const openAIAgentChatTab = (session?: AISession) => {
+  if (isChatSession(session)) alignCurrentWorkspace(session.WorkSpaceId)
   emiter.emit(
     'openPage',
     JSON.stringify({

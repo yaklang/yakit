@@ -9,6 +9,7 @@ import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitD
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { HistoryAIReActChatContext } from '@/components/historyAIReActChat/context'
 import useCurrentSessionId from '@/pages/ai-re-act/hooks/useCurrentSessionId'
+import { AISourceEnum } from '@/pages/ai-re-act/hooks/grpcApi'
 import { AIMentionTabs, AIMentionTabsEnum } from '../../defaultConstant'
 import { RESOURCE_FILTER_OPTIONS } from '../../resourceFilter'
 import type { ResourceFilterValue } from '../../resourceFilter'
@@ -78,7 +79,9 @@ export const AIChatMention: FC<AIChatMentionProps> = ({
   )
   const currentRecentResult = !recentLoading && recentResult?.sessionId === sessionId ? recentResult : undefined
   const recent = currentRecentResult?.resources
-  const openedPaths = useWorkspaceDirectories()
+  const workspaceDirectories = useWorkspaceDirectories()
+  // 知识库会话不归属工作空间，@ 文件列表只保留本地打开。
+  const openedPaths = sidebarChat?.source === AISourceEnum.knowledgeBase ? [] : workspaceDirectories
   const { instances } = useBrowserInstances(
     visible && availableTabs.some(({ value }) => value === AIMentionTabsEnum.Browser),
   )

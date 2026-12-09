@@ -1,0 +1,57 @@
+import { renderHook, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { RemoteAIAgentGV } from '@/enums/aiAgent'
+import { alignCurrentWorkspace } from '../alignCurrentWorkspace'
+import { getCurrentWorkspace, getWorkspaceNames, setCurrentWorkspace, setWorkspaceNames } from '../currentWorkspace'
+import { useEnsureWorkspaceCatalog } from '../loadWorkspaceCatalog'
+
+const kv = vi.hoisted(() => ({
+  getRemoteValue: vi.fn(async (_key: string) => ''),
+  setRemoteValue: vi.fn(),
+}))
+const queryAIWorkSpace = vi.hoisted(() => vi.fn())
+
+vi.mock('@/utils/kv', () => ({
+  getRemoteValue: (key: string) => kv.getRemoteValue(key),
+  setRemoteValue: (key: string, value: string) => kv.setRemoteValue(key, value),
+}))
+vi.mock('@/pages/ai-agent/grpc', () => ({
+  grpcQueryAIWorkSpace: (...args: unknown[]) => queryAIWorkSpace(...args),
+}))
+
+const catalogResponse = {
+  Total: 2,
+  Data: [
+    { Id: 1, Name: 'default', Directories: ['/a'] },
+    { Id: 2, Name: 'space-b', Directories: ['/b'] },
+  ],
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  setWorkspaceNames([])
+  setCurrentWorkspace(undefined)
+  alignCurrentWorkspace(undefined)
+  setCurrentWorkspace(undefined)
+  kv.getRemoteValue.mockResolvedValue('')
+  queryAIWorkSpace.mockResolvedValue(catalogResponse)
+})
+
+describe('useEnsureWorkspaceCatalog', () => {
+  it('没有当前空间时恢复上次保存的工作空间', async () => {
+    kv.getRemoteValue.mockResolvedValue('2')
+    renderHook(() => useEnsureWorkspaceCatalog())
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/b'] }))
+    expect(getWorkspaceNames()).toEqual({ '1': 'default', '2': 'space-b' })
+    expect(kv.getRemoteValue).toHaveBeenCalledWith(RemoteAIAgentGV.AIAgentSelectedWorkSpace)
+    expect(kv.setRemoteValue).not.toHaveBeenCalled()
+    expect(queryAIWorkSpace).toHaveBeenCalled()
+  })
+
+  it('没有保存值时选中默认空间并记下来', async () => {
+    renderHook(() => useEnsureWorkspaceCatalog())
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '1', name: 'default', directories: ['/a'] }))
+    expect(getWorkspaceNames()).toEqual({ '1': 'default', '2': 'space-b' })
+    expect(kv.setRemoteValue).toHaveBeenCalledWith(RemoteAIAgentGV.AIAgentSelectedWorkSpace, '1')
+  })
+})

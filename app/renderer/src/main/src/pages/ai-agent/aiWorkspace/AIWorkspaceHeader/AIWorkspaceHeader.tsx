@@ -21,7 +21,6 @@ import { SideSettingButton } from '../../aiChatWelcome/AIChatWelcomeSideSetting'
 import {
   grpcCreateAIWorkSpace,
   grpcDeleteAIWorkSpace,
-  grpcQueryAIWorkSpace,
   grpcUpdateAIWorkSpace,
   grpcWorkspaceHasRunningSession,
 } from '@/pages/ai-agent/grpc'
@@ -30,8 +29,9 @@ import emiter from '@/utils/eventBus/eventBus'
 import { yakitNotify } from '@/utils/notification'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
-import type { AIWorkSpace } from '@/pages/ai-agent/type/aiWorkSpace'
 import CreateWorkspaceModal, { type CreateWorkspaceValue } from './CreateWorkspaceModal/CreateWorkspaceModal'
+import { applyPendingWorkspaceAlignment } from '../alignCurrentWorkspace'
+import { queryWorkspaceItems } from '../loadWorkspaceCatalog'
 import { useActiveSessionCountByWorkspace } from '../SessionSpace/sessionActivity'
 import WorkspaceSelectPanel from './WorkspaceSelectPanel/WorkspaceSelectPanel'
 import type { WorkspaceItem } from './type'
@@ -52,17 +52,6 @@ export interface AIWorkspaceHeaderProps {
 }
 
 const WORKSPACE_KEY = RemoteAIAgentGV.AIAgentSelectedWorkSpace
-const WORKSPACE_PAGE_SIZE = 100
-
-const toWorkspaceItem = (workspace: AIWorkSpace): WorkspaceItem => {
-  const directories = workspace.Directories ?? []
-  return {
-    id: String(workspace.Id),
-    name: workspace.Name,
-    directories,
-    folderCount: directories.length,
-  }
-}
 
 const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreateWorkspace }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
@@ -103,6 +92,16 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
       restoredRef.current = true
       preferred = (await getRemoteValue(WORKSPACE_KEY).catch(() => '')) || undefined
     }
+    if (applyPendingWorkspaceAlignment()) {
+      const aligned = getCurrentWorkspace()
+      const alignedItem = aligned && items.find((item) => item.id === aligned.id)
+      if (alignedItem) {
+        selectedIdRef.current = alignedItem.id
+        setSelectedId(alignedItem.id)
+        setCurrentWorkspace(alignedItem)
+        return
+      }
+    }
     const current = items.find((item) => item.id === preferred)
     const next = current ?? items.find((item) => isDefaultWorkspaceName(item.name))
     if (!next) {
@@ -121,27 +120,8 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
 
   const loadWorkspaces = useMemoizedFn(async () => {
     try {
-      const items: WorkspaceItem[] = []
-      const seen = new Set<string>()
-      let page = 1
-      let total = Number.POSITIVE_INFINITY
-      while (items.length < total) {
-        const response = await grpcQueryAIWorkSpace({
-          Pagination: { Page: page, Limit: WORKSPACE_PAGE_SIZE, OrderBy: 'created_at', Order: 'desc' },
-        })
-        const batch = (response.Data ?? []).map(toWorkspaceItem)
-        let added = 0
-        for (const item of batch) {
-          if (seen.has(item.id)) continue
-          seen.add(item.id)
-          items.push(item)
-          added += 1
-        }
-        const reported = Number(response.Total)
-        if (Number.isFinite(reported) && reported >= 0) total = reported
-        if (added === 0 || batch.length < WORKSPACE_PAGE_SIZE || items.length >= total) break
-        page += 1
-      }
+      const items = await queryWorkspaceItems()
+      setWorkspaceNames(items)
       workspacesRef.current = items
       setWorkspaces(items)
       await syncSelection(items)

@@ -80,15 +80,9 @@ export const getScopePaths = (
     return [{ path: userScopePath.trim() }]
   }
 
-  // CurrentOpen 已在上方 return；此处仅剩 All / AiFolder / UserFolder
-  const list =
-    scope === FileTreeSearchScope.AiFolder
-      ? aiRoots
-      : scope === FileTreeSearchScope.UserFolder
-        ? customFolder
-        : [...aiRoots, ...customFolder]
-
-  return dedupePaths(list)
+  // 全部和用户文件夹都只搜当前工作空间的根。当前聊天可能还属于上一个空间，不能并入它的产物目录。
+  if (scope === FileTreeSearchScope.AiFolder) return dedupePaths(aiRoots)
+  return dedupePaths(customFolder)
 }
 
 /** 提交搜索时合并 AI 产物的父子目录，避免重复扫描。 */
@@ -98,10 +92,7 @@ export const resolveSearchPaths = async (
   customFolder: { path: string }[],
   options: ResolveSearchPathsOptions = {},
 ): Promise<{ path: string }[]> => {
-  const aiRoots =
-    scope === FileTreeSearchScope.All || scope === FileTreeSearchScope.AiFolder
-      ? await resolveAiArtifactSearchRoots(grpcFolders)
-      : []
+  const aiRoots = scope === FileTreeSearchScope.AiFolder ? await resolveAiArtifactSearchRoots(grpcFolders) : []
   return getScopePaths(scope, aiRoots, customFolder, options)
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FC } from 'react'
 import { useDebounce, useMemoizedFn, useUpdateEffect } from 'ahooks'
 import useGetChatDataStoreKey, { AI_AGENT_HISTORY_AI_SOURCES } from '@/pages/ai-re-act/hooks/useGetChatDataStoreKey'
-import useCurrentSessionId from '@/pages/ai-re-act/hooks/useCurrentSessionId'
+import { useSidebarSession } from '../../hooks/useSidebarSession'
 import emiter from '@/utils/eventBus/eventBus'
 import { JSONParseLog } from '@/utils/tool'
 import { grpcUpdateAISessionTitle } from '../../grpc'
@@ -28,16 +28,8 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { MessageCirclePlusOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import { RemoteAIAgentGV } from '@/enums/aiAgent'
-import { setRemoteValue } from '@/utils/kv'
-import {
-  getCurrentWorkspace,
-  getWorkspaceCatalog,
-  getWorkspaceNames,
-  setCurrentWorkspace,
-  useCurrentWorkspace,
-  useWorkspaceNames,
-} from '../currentWorkspace'
+import { useCurrentWorkspace, useWorkspaceNames } from '../currentWorkspace'
+import { alignCurrentWorkspace } from '../alignCurrentWorkspace'
 import { isDefaultWorkspaceName, resolveWorkspaceGroupKey } from '../defaultWorkspace'
 import { useSessionItemKinds } from './sessionActivity'
 import SessionSpaceItem from './SessionSpaceItem/SessionSpaceItem'
@@ -58,7 +50,7 @@ const SessionSpace: FC = () => {
   // 工作区侧栏在聊天页 Provider 外，context 默认没有 openChatInNewTab，必须新开 Tab
   const shouldOpenChatInNewTab = openChatInNewTab ?? true
   const { setActiveChat, setSetting } = useAIAgentDispatcher()
-  const activeSessionId = useCurrentSessionId()
+  const { sessionId: activeSessionId } = useSidebarSession()
   const chatDataStoreKey = useGetChatDataStoreKey()
   const [editingSession, setEditingSession] = useState<AISession>()
   const [sourceFilter, setSourceFilter] = useState<HistorySourceFilter>('local')
@@ -215,12 +207,7 @@ const SessionSpace: FC = () => {
     }
   })
   const alignWorkspace = useMemoizedFn((item: Pick<SessionSpaceView, 'WorkSpaceId'>) => {
-    const key = resolveWorkspaceGroupKey(item.WorkSpaceId, getWorkspaceNames())
-    if (key === 'default' || key === getCurrentWorkspace()?.id) return
-    const target = getWorkspaceCatalog().find((workspace) => workspace.id === key)
-    if (!target) return
-    setCurrentWorkspace(target)
-    setRemoteValue(RemoteAIAgentGV.AIAgentSelectedWorkSpace, target.id)
+    alignCurrentWorkspace(item.WorkSpaceId)
   })
   const handleOpenSession = useMemoizedFn((item: SessionSpaceView) => {
     alignWorkspace(item)
