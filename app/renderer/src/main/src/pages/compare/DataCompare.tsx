@@ -222,7 +222,7 @@ export const CodeComparison: React.FC<CodeComparisonProps> = React.forwardRef((p
         changeLineConversion()
       },
     }),
-    [leftCode, rightCode, noWrap],
+    [leftCode, rightCode, noWrap, fontSize],
   )
 
   //监听theme设置monaco主题
