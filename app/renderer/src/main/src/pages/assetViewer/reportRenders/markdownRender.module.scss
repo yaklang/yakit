@@ -1,3 +1,17 @@
+:global(.stream-markdown) .file-path {
+  display: inline;
+  color: var(--Colors-Use-Blue-Primary);
+  font: inherit;
+  overflow-wrap: anywhere;
+  text-align: inherit;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
 .safe-markdown {
   color: var(--Colors-Use-Neutral-Text-1-Title);
   background-color: transparent;
