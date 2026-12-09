@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   globalPlanPrompt: '',
   globalCommandSecurityDisabled: false,
   globalBuiltinDisabled: false,
+  configSavePending: false,
   setAIGlobalConfig: vi.fn(),
   sessionId: 'session-id',
   setSetting: vi.fn(),
@@ -76,7 +77,7 @@ vi.mock('@/pages/ai-agent/useContext/useAIModelContext', () => {
 })
 vi.mock('@/pages/ai-agent/grpc', () => ({ grpcGetAIModelContext: vi.fn() }))
 vi.mock('@/store/aiGlobalConfig', () => ({
-  useAIGlobalConfigStore: Object.assign(() => undefined, {
+  useAIGlobalConfigStore: Object.assign((select: (state: { configSavePending: boolean }) => unknown) => select(mocks), {
     getState: () => ({ persistedAiGlobalConfig: { IntelligentModels: [] }, configSavePending: false }),
   }),
 }))
@@ -217,6 +218,7 @@ describe('AIInputSettingPopover', () => {
     mocks.globalPlanPrompt = ''
     mocks.globalCommandSecurityDisabled = false
     mocks.globalBuiltinDisabled = false
+    mocks.configSavePending = false
     mocks.setAIGlobalConfig.mockReset().mockResolvedValue(undefined)
     mocks.sessionId = 'session-id'
     mocks.setSetting.mockReset()
@@ -729,6 +731,55 @@ describe('AIInputSettingPopover', () => {
     expect(mocks.emit).not.toHaveBeenCalled()
   })
 
+  it.each([false, true])('热更新已发送而全局保存失败时恢复原会话（切换会话：%s）', async (switched) => {
+    const original = { DisableCommandSecurityRules: false, DisableBuiltinSyntaxFlowRules: true }
+    Object.assign(mocks.setting, original)
+    mocks.activeChat = { SessionID: 'session-id', StartParams: original }
+    mocks.setSetting.mockImplementation((update) => {
+      mocks.setting = update(mocks.setting)
+    })
+    sessionStore.setState({ execute: true, currentChatStatus: { status: 'processing' } })
+    let rejectSave!: (error: Error) => void
+    mocks.setAIGlobalConfig.mockReturnValueOnce(new Promise((_resolve, reject) => (rejectSave = reject)))
+    const view = render(<AIInputSettingPopover />)
+    const switchName = 'AIReActTaskChatContent.enableCommandSecurityRules'
+
+    fireEvent.click(screen.getByText('打开设置'))
+    fireEvent.click(screen.getByRole('switch', { name: switchName }))
+    fireEvent.click(screen.getByText('关闭设置'))
+    expect(mocks.onSend.mock.calls[0][0].params.Params).toEqual({ ...original, DisableCommandSecurityRules: true })
+    expect(mocks.setAIGlobalConfig).toHaveBeenCalledExactlyOnceWith({ DisableCommandSecurityRules: true })
+    expect(mocks.activeChat?.StartParams?.DisableCommandSecurityRules).toBe(true)
+
+    const newSession = { SessionID: 'another-session', StartParams: { DisableCommandSecurityRules: true } }
+    if (switched) {
+      mocks.sessionId = newSession.SessionID
+      mocks.activeChat = newSession
+      Object.assign(mocks.setting, newSession.StartParams)
+      sessionStore = createSessionStore()
+      view.rerender(<AIInputSettingPopover visible={false} />)
+    }
+    await act(async () => rejectSave(new Error('write-failed')))
+
+    expect(mocks.onSend).toHaveBeenCalledTimes(2)
+    expect(mocks.onSend).toHaveBeenLastCalledWith({
+      token: 'session-id',
+      type: 'casual',
+      params: {
+        IsConfigHotpatch: true,
+        HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules,
+        Params: original,
+      },
+    })
+    const expected = switched ? newSession.StartParams : original
+    expect(mocks.activeChat?.StartParams).toEqual(expected)
+    expect(mocks.setting).toMatchObject(expected)
+    expect(mocks.globalCommandSecurityDisabled).toBe(false)
+    expect(yakitNotify).toHaveBeenCalledWith('error', 'AIBashGuardRules.globalSaveFailed')
+    view.rerender(<AIInputSettingPopover visible />)
+    expect(screen.getByRole('switch', { name: switchName })).toHaveProperty('checked', !switched)
+  })
+
   describe('会话跟随全局命令规则开关', () => {
     const hotpatch = (disabled: boolean, builtin = false) => ({
       token: 'session-id',
@@ -777,6 +828,19 @@ describe('AIInputSettingPopover', () => {
       act(() => sessionStore.setState({ currentChatStatus: { status: 'idle' } }))
       expect(mocks.onSend).toHaveBeenCalledExactlyOnceWith(hotpatch(true))
       expect(mocks.setting.DisableCommandSecurityRules).toBe(true)
+    })
+
+    it('空闲会话等全局写入完成后才同步', () => {
+      mocks.configSavePending = true
+      mocks.globalCommandSecurityDisabled = true
+      mocks.setting.DisableCommandSecurityRules = false
+      sessionStore.setState({ execute: true })
+      const view = render(<CommandRulesSyncHost />)
+      expect(mocks.onSend).not.toHaveBeenCalled()
+
+      mocks.configSavePending = false
+      view.rerender(<CommandRulesSyncHost />)
+      expect(mocks.onSend).toHaveBeenCalledExactlyOnceWith(hotpatch(true))
     })
 
     it('未连接的页面只同步页面设置，不发送热更新', () => {

@@ -1,5 +1,5 @@
 import type React from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ColumnsTypeProps } from '@/components/TableVirtualResize/TableVirtualResizeType'
 import { handleOpenFileSystemDialog } from '@/utils/fileSystemDialog'
@@ -15,6 +15,7 @@ import {
   validateRuleRows,
   type AIBashGuardRuleRow,
 } from '../AIBashGuardRules'
+import { openAIBashGuardRulesDrawer } from '../openAIBashGuardRulesDrawer'
 
 const mocks = vi.hoisted(() => ({
   config: { DisableBuiltinSyntaxFlowRules: false, DisableCommandSecurityRules: false },
@@ -136,7 +137,8 @@ Object.defineProperty(window, 'matchMedia', {
   })),
 })
 
-const renderRules = (onClose: () => void = () => undefined) => render(<AIBashGuardRules onClose={onClose} />)
+const renderRules = (onClose: () => void = () => undefined) =>
+  render(<AIBashGuardRules onClose={onClose} busyRef={{ current: false }} />)
 const waitSaveEnabled = () =>
   waitFor(() => expect(screen.getByRole('button', { name: 'YakitButton.save' })).toBeEnabled())
 
@@ -244,6 +246,26 @@ describe('AIBashGuardRules 规则读写与导入导出', () => {
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
     await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'AIBashGuardRules.saveFailed'))
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('规则保存期间右上角、遮罩和 Esc 共用关闭限制', async () => {
+    let finishSave!: () => void
+    mocks.setRemoteKey.mockReturnValueOnce(new Promise<void>((resolve) => (finishSave = resolve)))
+    await act(async () => openAIBashGuardRulesDrawer())
+    await waitSaveEnabled()
+    const dialog = screen.getByRole('dialog')
+    const save = within(dialog).getByRole('button', { name: 'YakitButton.save' })
+    fireEvent.click(save)
+    await waitFor(() => expect(mocks.setRemoteKey).toHaveBeenCalledOnce())
+
+    fireEvent.click(within(dialog).getByTitle('YakitButton.close'))
+    fireEvent.click(document.querySelector('.ant-drawer-mask')!)
+    fireEvent.keyDown(dialog, { key: 'Escape', keyCode: 27 })
+    expect(screen.getByRole('dialog')).toBe(dialog)
+    expect(save).toBeDisabled()
+
+    await act(async () => finishSave())
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
   })
 
   it('读取规则失败时提示并禁用保存入口', async () => {
@@ -508,6 +530,39 @@ describe('AIBashGuardRules 规则解析与校验', () => {
           JSON.stringify([{ ...stored[0], pattern: 'shutdown' }]),
         ),
       )
+    })
+
+    it('已存的无效正则可以逐条修复，编辑时仍检查重复', async () => {
+      const rules = ['[', 'a{1001}', 'hello'].map((pattern) => ({ ...stored[0], match: 'regex', pattern }))
+      mocks.getRemoteKey.mockResolvedValue(JSON.stringify(rules))
+      renderRules()
+      await waitSaveEnabled()
+
+      const edit = (id: number) => {
+        fireEvent.click(screen.getByTestId(`operations-${id}`).querySelectorAll('svg')[1]!)
+        const modal = within(screen.getByTestId('rule-modal'))
+        return (value: string) => {
+          fireEvent.change(modal.getByPlaceholderText('RuleContent.use_right_tool_generate_regex'), {
+            target: { value },
+          })
+          fireEvent.click(modal.getByRole('button', { name: 'YakitButton.save' }))
+        }
+      }
+      const editFirst = edit(1)
+      editFirst('hello')
+      await screen.findByText('AIBashGuardRules.errorPatternDuplicate')
+      editFirst('first')
+      await waitFor(() => expect(screen.queryByTestId('rule-modal')).not.toBeInTheDocument())
+      expect(screen.getByTestId('row-1')).toHaveTextContent('first')
+
+      fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
+      await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'AIBashGuardRules.errorFixRows'))
+      expect(mocks.setRemoteKey).not.toHaveBeenCalled()
+
+      edit(2)('second')
+      await waitFor(() => expect(screen.queryByTestId('rule-modal')).not.toBeInTheDocument())
+      fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
+      await waitFor(() => expect(mocks.setRemoteKey).toHaveBeenCalledOnce())
     })
 
     it('删除规则后保存移除该规则', async () => {

@@ -42,6 +42,7 @@ import { AIAgentSettingDefault } from '@/pages/ai-agent/defaultConstant'
 import { isChatSession } from '@/pages/ai-agent/utils/isChatSession'
 import { yakitNotify } from '@/utils/notification'
 import { openAIBashGuardRulesDrawer } from '@/pages/ai-agent/aiBashGuardRules/openAIBashGuardRulesDrawer'
+import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
 
 const AIReActTaskChat: React.FC<AIReActTaskChatProps> = React.memo((props) => {
   const { setShowFreeChat, setTimeLine, onTaskTabsChange } = props
@@ -149,53 +150,54 @@ export const useCommandRulesSync = (autoSync = false) => {
   const sessionLoading = useStore(store, (state) => state.initLoading || state.grpcLoadMoreLoading)
   const { setting, activeChat } = useAIAgentStore()
   const [aiGlobalConfigData] = useAIGlobalConfig()
+  const configSavePending = useAIGlobalConfigStore((state) => state.configSavePending)
   const globalRulesDisabled = !!aiGlobalConfigData.aiGlobalConfig.DisableCommandSecurityRules
   const globalBuiltinDisabled = !!aiGlobalConfigData.aiGlobalConfig.DisableBuiltinSyntaxFlowRules
 
   const onHotConfigChange = useMemoizedFn(
-    (hotpatchType: AIInputEventHotPatchTypeEnum, params: AIInputEvent['Params']) => {
-      if (!store.getState().execute) return true
-      if (!sessionId) return false
+    (
+      hotpatchType: AIInputEventHotPatchTypeEnum,
+      params: AIInputEvent['Params'],
+      target?: { sessionId: string; store: typeof store },
+    ) => {
+      if (!(target?.store ?? store).getState().execute) return true
+      const token = target?.sessionId ?? sessionId
+      if (!token) return false
       const info: AIInputEvent = {
         IsConfigHotpatch: true,
         HotpatchType: hotpatchType,
         Params: params,
       }
       // 发送被拒绝时保留会话原配置，避免恢复时与后端缓存不一致。
-      if (!onSend({ token: sessionId, type: 'casual', params: info })) return false
-      if (activeChat?.SessionID) {
-        const currentSessionId = activeChat.SessionID
-        setActiveChat((current) =>
-          current?.SessionID === currentSessionId
-            ? { ...current, StartParams: { ...current.StartParams, ...params } }
-            : current,
-        )
-        emiter.emit(
-          'sessionData',
-          JSON.stringify({
-            type: 'updateSession',
-            sessionId: activeChat.SessionID,
-            updates: {
-              StartParams: params,
-            },
-          }),
-        )
-      }
+      if (!onSend({ token, type: 'casual', params: info })) return false
+      const currentSessionId = target?.sessionId ?? activeChat?.SessionID
+      if (!currentSessionId) return true
+      setActiveChat((current) =>
+        current && current.SessionID === currentSessionId
+          ? { ...current, StartParams: { ...current.StartParams, ...params } }
+          : current,
+      )
+      emiter.emit(
+        'sessionData',
+        JSON.stringify({ type: 'updateSession', sessionId: currentSessionId, updates: { StartParams: params } }),
+      )
       return true
     },
   )
 
   const sessionNotReady = execute && (sessionLoading || !sessionId || !!activeChat?.isDraftSession)
-  const commandRulesDisabled = !aiGlobalConfigData.aiGlobalConfigRef.current || sessionNotReady
-  const syncCommandRules = useMemoizedFn((disabled: boolean) => {
-    const next = { DisableCommandSecurityRules: disabled, DisableBuiltinSyntaxFlowRules: globalBuiltinDisabled }
-    if (!onHotConfigChange(AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules, next)) {
-      yakitNotify('error', t('AIBashGuardRules.sessionSyncFailed'))
-      return false
-    }
-    setSetting?.((value) => ({ ...value, ...next }))
-    return true
-  })
+  const commandRulesDisabled = !aiGlobalConfigData.aiGlobalConfigRef.current || sessionNotReady || configSavePending
+  const syncCommandRules = useMemoizedFn(
+    (disabled: boolean, builtinDisabled = globalBuiltinDisabled, target = { sessionId, store }) => {
+      const next = { DisableCommandSecurityRules: disabled, DisableBuiltinSyntaxFlowRules: builtinDisabled }
+      if (!onHotConfigChange(AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules, next, target)) {
+        yakitNotify('error', t('AIBashGuardRules.sessionSyncFailed'))
+        return false
+      }
+      if (target.sessionId === sessionId) setSetting?.((value) => ({ ...value, ...next }))
+      return true
+    },
+  )
 
   useEffect(() => {
     if (!autoSync || commandRulesDisabled || taskRunning) return
@@ -300,11 +302,14 @@ export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React
     }
     if (draft.enabled === enableCommandSecurityRules) return
     const disabled = !draft.enabled
-    if (!syncCommandRules(disabled)) {
+    const builtinDisabled = setting.DisableBuiltinSyntaxFlowRules ?? !!aiGlobalConfig.DisableBuiltinSyntaxFlowRules
+    const target = { sessionId, store }
+    if (!syncCommandRules(disabled, builtinDisabled, target)) {
       form.setFieldValue('EnableCommandSecurityRules', enableCommandSecurityRules)
       return
     }
     aiGlobalConfigEvent.setAIGlobalConfig({ DisableCommandSecurityRules: disabled }).catch((error) => {
+      syncCommandRules(!enableCommandSecurityRules, builtinDisabled, target)
       yakitNotify('error', t('AIBashGuardRules.globalSaveFailed', { error: `${error}` }))
     })
   })

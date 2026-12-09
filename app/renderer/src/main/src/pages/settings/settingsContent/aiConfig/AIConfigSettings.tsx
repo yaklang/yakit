@@ -108,7 +108,8 @@ export const AIConfigSettings: React.FC = () => {
       yakitNotify('error', t('AIChatSetting.saveFailed', { error: String(error) }))
     }
   })
-  const resetGlobal = () => saveGlobal({ ModelRequestsPerMinute: 0, RetryForever: false, NetworkDebug: false })
+  const resetGlobal = (patch?: Parameters<typeof saveGlobal>[0]) =>
+    saveGlobal({ ModelRequestsPerMinute: 0, RetryForever: false, NetworkDebug: false, ...patch })
   const saveRPM = () => {
     if (modelRPM === null) {
       setModelRPM(Number(globalConfig?.ModelRequestsPerMinute || 0))
@@ -205,7 +206,7 @@ export const AIConfigSettings: React.FC = () => {
           onClick={() => {
             if (!readyRef.current || globalWriteDisabled) return
             apply()
-            resetGlobal()
+            resetGlobal({ DisableCommandSecurityRules: false })
           }}
         >
           {t('YakitButton.reset')}
@@ -218,7 +219,12 @@ export const AIConfigSettings: React.FC = () => {
           <YakitButton
             type="text2"
             icon={<RefreshOutlined color="currentColor" />}
-            onClick={() => apply(permissionReset)}
+            disabled={!ready || globalWriteDisabled}
+            onClick={() => {
+              if (!readyRef.current || globalWriteDisabled) return
+              apply(permissionReset)
+              saveGlobal({ DisableCommandSecurityRules: false })
+            }}
           />
         </div>
         <div className={styles['list-panel']}>

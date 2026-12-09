@@ -11,6 +11,7 @@ import zhTW from '@/locales/zh-TW/aiAgent.json'
 import ToolInvokerCard from '../ToolInvokerCard'
 
 const store = createStore(() => ({ uiExpandMap: {} as Record<string, boolean> }))
+const language = vi.hoisted(() => ({ current: 'zh' }))
 const onSend = vi.fn()
 const streaming = {
   stream: {
@@ -84,11 +85,14 @@ vi.mock('../ToolInvokerCard.module.scss', () => ({
     'output-content': 'output-content',
   },
 }))
-vi.mock('@/i18n/useI18nNamespaces', () => ({
-  useI18nNamespaces: () => ({
-    i18n: { language: 'zh' },
-    t: (key: string) =>
-      ({
+vi.mock('@/i18n/useI18nNamespaces', () => {
+  const t = (key: string) => {
+    if (language.current === 'en' && key.startsWith('ToolInvokerCard.bashGuard.')) {
+      const label = key.split('.').at(-1) as keyof typeof en.ToolInvokerCard.bashGuard
+      return en.ToolInvokerCard.bashGuard[label] || key
+    }
+    return (
+      {
         'ToolInvokerCard.executing': zh.ToolInvokerCard.executing,
         'ToolInvokerCard.paramsGenerating': zh.ToolInvokerCard.paramsGenerating,
         'ToolInvokerCard.skipConfirm': '确认跳过？',
@@ -96,9 +100,11 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
         'YakitButton.collapse': '收起',
         'YakitButton.ok': '确定',
         'YakitButton.cancel': '取消',
-      })[key] || key,
-  }),
-}))
+      }[key] || key
+    )
+  }
+  return { useI18nNamespaces: () => ({ i18n: { language: language.current }, i18nRefresh: language.current, t }) }
+})
 
 const createItem = (type: ChatToolResult['data']['type'] = 'stream'): ChatToolResult => ({
   id: 'tool-1',
@@ -119,6 +125,7 @@ const createItem = (type: ChatToolResult['data']['type'] = 'stream'): ChatToolRe
 const fileList: AIYakExecFileRecord[] = [{ id: 'file-1', level: 'file', data: '', timestamp: 1, order: 1 }]
 
 beforeEach(() => {
+  language.current = 'zh'
   store.setState({ uiExpandMap: {} })
   onSend.mockClear()
   streaming.stream.data.content = '第一段工具输出'
@@ -270,6 +277,21 @@ describe('ToolInvokerCard Bash 安全规则命中', () => {
     expect(text).toContain(`${descriptionKey}: 规则说明`)
     expect(text).toContain('ToolInvokerCard.bashGuard.executionLog')
     expect(text).toContain('合并输出')
+  })
+
+  it('完成的 Bash 卡片在切换语言后刷新已展开的规则详情', () => {
+    const item = createBashItem({ action: 'deny', name: '规则标题', description: '规则说明' })
+    const view = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+    fireEvent.click(screen.getByText('bash'))
+    expect(view.container).toHaveTextContent('ToolInvokerCard.bashGuard.rule: 规则标题')
+
+    language.current = 'en'
+    view.rerender(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+
+    const labels = en.ToolInvokerCard.bashGuard
+    expect(view.container).toHaveTextContent(`${labels.rule}: 规则标题`)
+    expect(view.container).toHaveTextContent(`${labels.reason}: 规则说明`)
+    expect(view.container).toHaveTextContent(labels.executionLog)
   })
 
   it('未命中安全规则时不展示标签', () => {

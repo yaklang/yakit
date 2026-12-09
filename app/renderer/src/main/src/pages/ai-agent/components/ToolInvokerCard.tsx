@@ -391,7 +391,7 @@ const ToolStdoutCard: React.FC<ToolStdoutCardProps> = memo((props) => {
 /**tool result status:error/success/cancel */
 const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
   const { renderNum, fileList, itemData } = props
-  const { t, i18n } = useI18nNamespaces(['aiAgent'])
+  const { t, i18n, i18nRefresh } = useI18nNamespaces(['aiAgent'])
   const { activeChat } = useAIAgentStore()
 
   const [loading, setLoading] = useState<boolean>(false)
@@ -545,7 +545,7 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
       .filter(Boolean)
       .join('\n')
       .trimStart()
-  }, [security, summary, outputText, data.tool.executionResult, renderNum, t])
+  }, [security, summary, outputText, data.tool.executionResult, renderNum, t, i18nRefresh])
 
   const browserHTTPResult = useCreation(() => {
     return data.toolName === 'browser.http.test' ? parseBrowserHTTPTestResult(data.tool.executionResult) : undefined

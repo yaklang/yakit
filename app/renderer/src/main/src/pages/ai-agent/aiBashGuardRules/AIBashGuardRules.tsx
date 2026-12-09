@@ -1,6 +1,6 @@
 import { Divider, Form, Tooltip } from 'antd'
 import { useLatest, useMemoizedFn } from 'ahooks'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { TableVirtualResize } from '@/components/TableVirtualResize/TableVirtualResize'
 import type { ColumnsTypeProps } from '@/components/TableVirtualResize/TableVirtualResizeType'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
@@ -37,6 +37,7 @@ type AIBashGuardRuleFields = Pick<AIBashGuardRuleRow, 'name' | 'pattern' | 'acti
 
 interface AIBashGuardRulesProps {
   onClose: () => void
+  busyRef: React.MutableRefObject<boolean>
 }
 
 const executionGuideRows = [
@@ -101,7 +102,7 @@ const AIBashGuardExecutionGuide = () => {
   )
 }
 
-export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ onClose }) => {
+export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ onClose, busyRef }) => {
   const { t, i18nRefresh } = useI18nNamespaces(['aiAgent', 'mitm', 'yakitUi'])
   const [globalState, globalEvents] = useAIGlobalConfig({ isShowLoading: false })
   const [form] = Form.useForm<AIBashGuardRuleFields>()
@@ -115,7 +116,6 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
   const [ruleUpdateVisible, setRuleUpdateVisible] = useState(false)
   const [editingUid, setEditingUid] = useState<string>()
   const [operation, setOperation] = useState<'rule' | 'save' | 'import'>()
-  const busyRef = useRef(false)
   const busy = !!operation
 
   const startOperation = (name: 'rule' | 'save' | 'import') => {
@@ -208,10 +208,9 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
         return
       }
       const currentRow = rows.find((row) => row.uid === editingUid)
-      const nextRows = currentRow
-        ? rows.map((row) => (row.uid === editingUid ? { ...row, ...values } : row))
-        : [...rows, createRuleRow({ ...values, id: getNextRuleId(rows) })]
-      const validationError = (await validateRuleRows(nextRows))[0]
+      const nextRow = currentRow ? { ...currentRow, ...values } : createRuleRow({ ...values, id: getNextRuleId(rows) })
+      const nextRows = currentRow ? rows.map((row) => (row.uid === editingUid ? nextRow : row)) : [...rows, nextRow]
+      const [validationError] = await validateRuleRows(nextRows, nextRow.uid)
       if (validationError) {
         form.setFields([{ name: 'pattern', errors: [errorMessage(validationError)] }])
         return
@@ -471,11 +470,7 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
           >
             {t('YakitButton.save')}
           </YakitButton>
-          <div
-            onClick={() => !busyRef.current && onClose()}
-            className={mitmStyles['icon-remove']}
-            title={t('YakitButton.close')}
-          >
+          <div onClick={onClose} className={mitmStyles['icon-remove']} title={t('YakitButton.close')}>
             <XSolid size={12} />
           </div>
         </div>
@@ -725,8 +720,14 @@ const REGEX_VALIDATION_SCRIPT = `handle = func(input) {
   return string(json.Marshal(result)~)
 }`
 
-export const validateRuleRows = async (rows: AIBashGuardRuleRow[]): Promise<AIBashGuardRuleValidationError[]> => {
-  const regexRows = rows.filter((row) => row.match === 'regex' && row.pattern.trim())
+const rulePatternKey = (row: AIBashGuardRuleRow) => `${row.match}\u0000${row.pattern.trim()}`
+
+export const validateRuleRows = async (
+  rows: AIBashGuardRuleRow[],
+  uid?: string,
+): Promise<AIBashGuardRuleValidationError[]> => {
+  const rowsToValidate = uid === undefined ? rows : rows.filter((row) => row.uid === uid)
+  const regexRows = rowsToValidate.filter((row) => row.match === 'regex' && row.pattern.trim())
   let syntaxErrors: string[] = []
   if (regexRows.length) {
     let timeout: ReturnType<typeof setTimeout>
@@ -752,9 +753,9 @@ export const validateRuleRows = async (rows: AIBashGuardRuleRow[]): Promise<AIBa
     syntaxErrors = result
   }
   const errors: AIBashGuardRuleValidationError[] = []
-  const seen = new Set<string>()
+  const seen = new Set(uid === undefined ? [] : rows.filter((row) => row.uid !== uid).map(rulePatternKey))
   let regexIndex = 0
-  rows.forEach((row) => {
+  rowsToValidate.forEach((row) => {
     const pattern = row.pattern.trim()
     if (!pattern) {
       errors.push({ code: 'patternRequired', uid: row.uid })
@@ -767,7 +768,7 @@ export const validateRuleRows = async (rows: AIBashGuardRuleRow[]): Promise<AIBa
         return
       }
     }
-    const duplicateKey = `${row.match}\u0000${pattern}`
+    const duplicateKey = rulePatternKey(row)
     if (seen.has(duplicateKey)) {
       errors.push({ code: 'patternDuplicate', uid: row.uid, pattern })
       return

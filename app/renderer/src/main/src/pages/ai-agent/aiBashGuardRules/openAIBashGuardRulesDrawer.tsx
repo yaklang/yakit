@@ -10,13 +10,18 @@ export const openAIBashGuardRulesDrawer = () => {
   const t = i18n.getFixedT(null, 'aiAgent')
   void Promise.all([import('./AIBashGuardRules'), import('@/components/yakitUI/YakitDrawer/YakitDrawer')])
     .then(([{ AIBashGuardRules }, { showYakitDrawer }]) => {
+      const busyRef = { current: false }
+      const onClose = () => {
+        if (!busyRef.current) drawer.destroy()
+      }
       const drawer = showYakitDrawer({
         title: null,
         closable: false,
         placement: 'bottom',
         height: '75%',
         bodyStyle: { padding: 0 },
-        content: <AIBashGuardRules onClose={() => drawer.destroy()} />,
+        onClose,
+        content: <AIBashGuardRules onClose={onClose} busyRef={busyRef} />,
       })
     })
     .catch((error) => {
