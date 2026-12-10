@@ -27,8 +27,9 @@ Var /Global ENV_VAR_NAME
 
 ; 版本身份必须在打包期定死，以下 define 由 electron-builder 根据 packageScript/electron-builder.config.js
 ; 组装后以 -D 传给 makensis（installer 与 uninstaller 共用同一份）：
-;   APP_ID       ← appId
-;   PRODUCT_NAME ← productName（产物 exe 名也是它）
+;   APP_ID           ← appId
+;   PRODUCT_NAME     ← productName（显示名）
+;   PRODUCT_FILENAME ← productFilename（实际 exe 名，等于 executableName 或净化后的 productName）
 ; 不要改用运行时 $EXEFILE 猜版本：安装包一旦被改名（例如 "Memfit AI-xxx.exe" 少了空格、下载站重命名成中文
 ; 或自定义文件名），猜测就会失败并静默回落到 Yakit，于是读到 HKCU\Software\Yakit\InstallPath，
 ; 在已装过 Yakit 的机器上回填 Yakit 的安装目录，安装时还会覆盖 Yakit 的注册表项与环境变量。
@@ -51,16 +52,14 @@ Var /Global ENV_VAR_NAME
     !define EDITION_REG_KEY_NAME "InstallPath"
     !define EDITION_ENV_VAR_NAME "YAKIT_HOME"
 !else
-    ; 未按 appId 登记的版本：默认按 Yakit 身份处理。客户定制改名版本要像上面那样显式登记一条，
-    ; 否则会和同机的 Yakit 共用 InstallPath 与 YAKIT_HOME（安装时会覆盖对方的注册表项与环境变量）。
-    !warning "yakit_build.nsh: 未登记的 APP_ID=${APP_ID}，已按 Yakit 身份处理；客户定制版本请在 !if 链里显式登记注册表项与环境变量"
-    !define EDITION_REG_KEY_NAME "InstallPath"
-    !define EDITION_ENV_VAR_NAME "YAKIT_HOME"
+    ; 未按 appId 登记的版本直接中止打包：沿用 Yakit 身份会让定制包读写同机 Yakit 的 InstallPath 与
+    ; YAKIT_HOME（安装时回填并改写、卸载时删除），所以客户定制版本必须像上面那样显式登记一条。
+    !error "yakit_build.nsh: 未登记的 APP_ID=${APP_ID}，请在本文件的 !if 链里显式登记注册表项与环境变量后再打包"
 !endif
 
-; 可执行文件名始终等于产品名：打包未使用 executableName 覆盖，产物 exe 就是 ${PRODUCT_NAME}.exe，
-; 客户改名后无需再单独维护这个值
-!define EDITION_EXE_NAME "${PRODUCT_NAME}"
+; 可执行文件名取打包器的实际产物名：PRODUCT_FILENAME 等于 executableName（未配置时为净化后的 productName），
+; 客户改显示名但用 executableName 保留原 exe 名时，用 PRODUCT_NAME 会拼错
+!define EDITION_EXE_NAME "${PRODUCT_FILENAME}"
 
 
 Function DirectoryPageShow
