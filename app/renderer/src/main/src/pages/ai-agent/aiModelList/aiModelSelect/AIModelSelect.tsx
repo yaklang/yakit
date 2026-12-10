@@ -13,7 +13,7 @@ import {
   sortMemfitNameFirst,
 } from '../utils'
 import styles from './AIModelSelect.module.scss'
-import { ModelImageInputStatus } from '../ModelImageInputStatus'
+import { ModelImageInputStatus, shouldShowModelImageStatus } from '../ModelImageInputStatus'
 import classNames from 'classnames'
 import { AIOnlineModelIconMap, defaultAIGlobalConfig } from '../../defaultConstant'
 import { AIModelFreeTag, OutlineAtomIconByStatus, setAIModal } from '../AIModelList'
@@ -507,13 +507,14 @@ const AIModelEditContentItem: React.FC<AIModelEditContentItemProps> = React.memo
         {options.map((option, index) => {
           const labelId = `${listId}-model-${index}`
           const statusId = `${listId}-image-input-${index}`
+          const showImageStatus = shouldShowModelImageStatus(option.model)
           return (
             <div
               key={option.value}
               className={styles['edit-content-options-item']}
               role="option"
               aria-labelledby={labelId}
-              aria-describedby={statusId}
+              aria-describedby={showImageStatus ? statusId : undefined}
               aria-selected={value === option.value}
               onClick={() => onSelect(option.value)}
             >

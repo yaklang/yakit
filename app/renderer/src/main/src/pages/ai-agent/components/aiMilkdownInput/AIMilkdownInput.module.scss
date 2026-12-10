@@ -16,21 +16,6 @@
   }
 }
 
-// 只读的消息渲染与工具结果卡片的缩略图保持一致的展示比例
-.ai-milkdown-input-readonly {
-  :global {
-    milkdown-image-block > .image-wrapper img {
-      width: 144px;
-      height: 88px !important;
-      min-height: 0;
-      border: 1px solid var(--Colors-Use-Neutral-Border);
-      border-radius: 6px;
-      background: var(--Colors-Use-Neutral-Bg);
-      object-fit: contain;
-    }
-  }
-}
-
 .placeholder {
   position: absolute;
   inset-inline: 0;

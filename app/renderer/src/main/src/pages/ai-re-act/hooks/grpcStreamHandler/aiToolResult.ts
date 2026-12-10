@@ -2,7 +2,7 @@ import type { AIMessageHandler, AIMessageHandlerParams } from '../type'
 import type { AIAgentGrpcApi } from '../grpcApi'
 import { Uint8ArrayToString } from '@/utils/str'
 import { genBaseAIChatData, generateTaskNodeDataID } from '../utils'
-import { AIChatQSDataTypeEnum, type AIChatQSData, type AIToolResult } from '../aiRender'
+import { AIChatQSDataTypeEnum, type AIChatQSData, type AIToolImageReference, type AIToolResult } from '../aiRender'
 import cloneDeep from 'lodash/cloneDeep'
 import { DefaultAIToolResult, DefaultToolResultSummary } from '../defaultConstant'
 import { persistToolResultIfTerminal, upsertSessionContent } from '../persist/contentPersistHelper'
@@ -49,46 +49,57 @@ const ensureToolResultContent = async (
   return item
 }
 
-export const handleToolImageRegistration = async (
-  requestInfo: AIMessageHandlerParams,
-  event: {
-    scope?: unknown
-    observation?: {
-      id?: unknown
-      image?: { source?: { tool_call_id?: unknown; original_name?: unknown; original_image_id?: unknown } }
-    }
-  },
-) => {
-  const { scope, observation } = event
-  const resourceId = observation?.id
-  const source = observation?.image?.source
-  const callToolId = source?.tool_call_id
-  if (
-    typeof scope !== 'string' ||
-    !scope ||
-    typeof resourceId !== 'string' ||
-    !resourceId ||
-    typeof callToolId !== 'string' ||
-    !callToolId ||
-    source?.original_image_id
-  )
-    return
+const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && !!value
 
+type ToolImageRegistration = {
+  callToolId: string
+  scope: string
+  resourceId: string
+  imageId?: string
+  originalName?: string
+  /** registered 事件携带真实的图片作用域与资源 ID，可覆盖 attached 的内容 ID */
+  authoritative?: boolean
+}
+
+const registerToolImage = async (requestInfo: AIMessageHandlerParams, registration: ToolImageRegistration) => {
+  const { callToolId, scope, resourceId, imageId, originalName } = registration
   const toolResult = await ensureToolResultContent(requestInfo, callToolId)
   const { lifecycle, pendingToolImages } = requestInfo.meta
   if (!lifecycle.current) return
-  const images = (toolResult ? toolResult.data.tool.images : pendingToolImages.get(callToolId)) ?? []
-  if (images.some((image) => image.scope === scope && image.resourceId === resourceId)) return
 
-  const registered = [
-    ...images,
-    {
-      sessionId: requestInfo.sessionId,
-      scope,
-      resourceId,
-      originalName: typeof source?.original_name === 'string' ? source.original_name : undefined,
-    },
-  ]
+  const images = (toolResult ? toolResult.data.tool.images : pendingToolImages.get(callToolId)) ?? []
+  /** attached 事件只有内容 ID，用它作为资源 ID 的条目可被 registered 事件升级 */
+  const isContentOnlyReference = (image: AIToolImageReference) => !!image.imageId && image.resourceId === image.imageId
+  const existing = images.find((image) => {
+    if (image.scope === scope && image.resourceId === resourceId) return true
+    if (!imageId) return false
+    if (registration.authoritative) return isContentOnlyReference(image) && image.imageId === imageId
+    // attached 批次可能晚于 registered 事件到达；同一内容 ID 视为同一张图
+    return image.imageId === imageId || image.resourceId === imageId
+  })
+  if (existing) {
+    // attached 事件只有图片内容 ID；registered 事件到达后补全权威的作用域与资源 ID
+    if (registration.authoritative && (existing.resourceId !== resourceId || existing.scope !== scope)) {
+      existing.resourceId = resourceId
+      existing.scope = scope
+      if (imageId) existing.imageId = imageId
+      if (!existing.originalName && originalName) existing.originalName = originalName
+      if (toolResult) {
+        if (toolResult.data.type !== 'create') ensureToolResultOnUI(requestInfo, toolResult)
+        persistToolResultIfTerminal(requestInfo.sessionId, toolResult, lifecycle)
+      }
+    }
+    return
+  }
+
+  const nextImage: AIToolImageReference = {
+    sessionId: requestInfo.sessionId,
+    scope,
+    resourceId,
+    originalName,
+  }
+  if (imageId) nextImage.imageId = imageId
+  const registered = [...images, nextImage]
   if (!toolResult) {
     // Older sessions replay image registrations as standalone events, before the tool block.
     pendingToolImages.set(callToolId, registered)
@@ -98,6 +109,62 @@ export const handleToolImageRegistration = async (
   toolResult.data.tool.images = registered
   if (toolResult.data.type !== 'create') ensureToolResultOnUI(requestInfo, toolResult)
   persistToolResultIfTerminal(requestInfo.sessionId, toolResult, lifecycle)
+}
+
+/** 兼容旧引擎的逐图注册事件；PR #5661 起事件级 CallToolID 也会携带工具调用 ID */
+export const handleToolImageRegistration = async (
+  requestInfo: AIMessageHandlerParams,
+  event: {
+    scope?: unknown
+    observation?: {
+      id?: unknown
+      image?: {
+        id?: unknown
+        source?: { tool_call_id?: unknown; original_name?: unknown; original_image_id?: unknown }
+      }
+    }
+  },
+) => {
+  const { scope, observation } = event
+  const resourceId = observation?.id
+  const source = observation?.image?.source
+  const callToolId = isNonEmptyString(source?.tool_call_id) ? source.tool_call_id : requestInfo.res.CallToolID
+  if (!isNonEmptyString(scope) || !isNonEmptyString(resourceId) || !isNonEmptyString(callToolId)) return
+  if (source?.original_image_id) return
+
+  await registerToolImage(requestInfo, {
+    callToolId,
+    scope,
+    resourceId,
+    imageId: isNonEmptyString(observation?.image?.id) ? observation.image.id : undefined,
+    originalName: isNonEmptyString(source?.original_name) ? source.original_name : undefined,
+    authoritative: true,
+  })
+}
+
+/** 引擎 main 的批量事件：一次给出某个 Timeline 项的全部图片，逐图按 source.tool_call_id 归属工具调用 */
+export const handleToolImageAttachments = async (
+  requestInfo: AIMessageHandlerParams,
+  event: {
+    images?: Array<{
+      image_id?: unknown
+      source?: { tool_call_id?: unknown; original_name?: unknown; original_image_id?: unknown }
+    }>
+  },
+) => {
+  const images = Array.isArray(event?.images) ? event.images : []
+  for (const image of images) {
+    const imageId = image?.image_id
+    const source = image?.source
+    if (!isNonEmptyString(imageId) || source?.original_image_id || !isNonEmptyString(source?.tool_call_id)) continue
+    await registerToolImage(requestInfo, {
+      callToolId: source.tool_call_id,
+      scope: requestInfo.sessionId,
+      resourceId: imageId,
+      imageId,
+      originalName: isNonEmptyString(source?.original_name) ? source.original_name : undefined,
+    })
+  }
 }
 
 const handleToolCallStart: AIMessageHandler = (requestInfo) => {

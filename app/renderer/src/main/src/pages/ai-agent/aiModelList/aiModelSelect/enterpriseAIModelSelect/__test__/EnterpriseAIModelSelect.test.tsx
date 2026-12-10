@@ -716,6 +716,71 @@ describe('EnterpriseAIModelSelect', () => {
     expect(optionIcon(editor, 'vision')).not.toBeInTheDocument()
   })
 
+  it('does not restore a capability cleared by the authoritative config', async () => {
+    mocks.refresh.mockImplementation(() => {
+      useAIGlobalConfigStore.getState().setAIGlobalConfig({
+        ...defaultAIGlobalConfig,
+        IntelligentModels: [
+          {
+            ModelName: 'standard',
+            ProviderId: 'standard',
+            ExtraParams: [],
+            Provider: { Type: 'test-provider' },
+            SupportsImageInput: true,
+            SupportsImageToolCalling: false,
+          },
+        ],
+      })
+      return Promise.resolve()
+    })
+    mocks.names.mockResolvedValue({ ModelName: ['standard', 'vision'] })
+
+    render(<EnterpriseAIModelSelect />)
+    fireEvent.click(await screen.findByRole('button', { name: '打开选择' }))
+    const dropdown = screen.getByRole('region', { name: '模型列表' })
+    const optionIcon = (scope: HTMLElement, name: string) =>
+      within(within(scope).getByText(name).parentElement!).queryByRole('img', { name: /ModelVision.readImage/ })
+
+    fireEvent.mouseEnter(getEditButtons(dropdown)[0])
+    let editor = await screen.findByRole('region', { name: 'AIModelSelect.selectModel' })
+    expect(await within(editor).findByText('standard')).toBeVisible()
+    fireEvent.click(within(editor).getByText('vision'))
+    editor = await screen.findByRole('region', { name: 'AIModelSelect.selectModel' })
+    await waitFor(() => expect(optionIcon(editor, 'standard')).toBeInTheDocument())
+
+    // 权威配置把 standard 的能力从已支持改为未探测，草稿内的旧缓存必须失效
+    act(() => {
+      useAIGlobalConfigStore.getState().setAIGlobalConfig({
+        ...defaultAIGlobalConfig,
+        IntelligentModels: [
+          {
+            ModelName: 'standard',
+            ProviderId: 'standard',
+            ExtraParams: [],
+            Provider: { Type: 'test-provider' },
+          },
+        ],
+      })
+    })
+    editor = await screen.findByRole('region', { name: 'AIModelSelect.selectModel' })
+    await waitFor(() => expect(optionIcon(editor, 'standard')).not.toBeInTheDocument())
+
+    fireEvent.click(within(editor).getByText('standard'))
+    // 等待模型列表刷新结束，否则思考档位按钮仍处于禁用状态
+    await waitFor(() =>
+      expect(within(dropdown).getByRole('button', { name: 'YakitButton.refresh' })).not.toHaveClass('ant-btn-loading'),
+    )
+    // 制造一个与权威配置不同的改动，确保关闭时真的进入保存流程
+    fireEvent.click(within(dropdown).getByRole('button', { name: 'ConfigNetworkPage.effortHigh' }))
+    fireEvent.click(screen.getByRole('button', { name: '关闭选择' }))
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce())
+    const saved = mocks.save.mock.calls[0][0].IntelligentModels[0]
+    expect(saved.ModelName).toBe('standard')
+    expect(saved.Provider.ReasoningEffort).toBe('high')
+    expect(saved).not.toHaveProperty('SupportsImageInput')
+    expect(saved).not.toHaveProperty('SupportsImageToolCalling')
+  })
+
   it.each([500, 700])('宽度变为 %s 时，即使未打开编辑浮层也关闭列表并保存模型选择', async (width) => {
     let resizeInput: (width: number) => void = () => {}
     vi.stubGlobal(

@@ -11,7 +11,7 @@ import {
 import { convertNodeIdToVerbose } from '../defaultConstant'
 import cloneDeep from 'lodash/cloneDeep'
 import { persistIndependentItem } from '../persist/contentPersistHelper'
-import { handleToolImageRegistration } from './aiToolResult'
+import { handleToolImageAttachments, handleToolImageRegistration } from './aiToolResult'
 
 const handleThought: AIMessageHandler = (requestInfo) => {
   const { res, chatType, store, rawData, meta } = requestInfo
@@ -49,6 +49,7 @@ const handleImageContext: AIMessageHandler = (requestInfo) => {
   const { res, chatType, store, rawData, meta, sessionId } = requestInfo
   const data = JSON.parse(Uint8ArrayToString(res.Content) || '{}')
   if (data?.state === 'registered') return handleToolImageRegistration(requestInfo, data)
+  if (data?.state === 'attached') return handleToolImageAttachments(requestInfo, data)
   if (data?.state !== 'read' || !['native', 'vision'].includes(data.route) || typeof data.model !== 'string') return
   const model = data.model.trim()
   if (!model) return

@@ -16,6 +16,18 @@
     object-position: center;
     cursor: zoom-in;
   }
+  .image-preview-trigger {
+    display: inline-flex;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    cursor: zoom-in;
+    &:focus-visible {
+      outline: 2px solid var(--Colors-Use-Main-Primary);
+      outline-offset: 2px;
+    }
+  }
   .progress {
     position: absolute;
     top: 0;
@@ -30,9 +42,6 @@
 
 .ai-custom-file-selected {
   background-color: var(--Colors-Use-Main-Focus);
-  img {
-    opacity: 0.6;
-  }
 }
 
 .ai-custom-file-update {
@@ -45,6 +54,8 @@
   min-height: 0;
   max-height: none;
   padding: 0;
+  // 相邻图片之间留出间隙
+  margin-right: 4px;
 
   img {
     width: 144px;

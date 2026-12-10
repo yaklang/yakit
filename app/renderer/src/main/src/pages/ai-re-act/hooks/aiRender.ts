@@ -255,6 +255,8 @@ export interface AIToolImageReference {
   sessionId: string
   scope: string
   resourceId: string
+  /** 图片内容 ID；registered 与 attached 事件可能使用不同的资源 ID，用于去重 */
+  imageId?: string
   originalName?: string
 }
 

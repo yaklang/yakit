@@ -110,7 +110,13 @@ describe('aiSingleItem handlers', () => {
     await register('obs-first', 'first.png')
     await register('obs-first', 'first.png')
     expect(tool.data.tool.images).toEqual([
-      { sessionId: req.sessionId, scope: 'child-scope', resourceId: 'obs-first', originalName: 'first.png' },
+      {
+        sessionId: req.sessionId,
+        scope: 'child-scope',
+        resourceId: 'obs-first',
+        imageId: 'same-content',
+        originalName: 'first.png',
+      },
     ])
     expect(otherTool.data.tool.images).toBeUndefined()
 
@@ -208,6 +214,116 @@ describe('aiSingleItem handlers', () => {
     })
     expect(req.meta.pendingToolImages.size).toBe(0)
     expect(upsertSessionContent).toHaveBeenLastCalledWith(req.sessionId, 'read-1', tool, req.meta.lifecycle)
+  })
+
+  it('stores an attached image batch on its tool result, keeps read markers and persists after completion', async () => {
+    const req = makeHandlerRequest({
+      res: makeGrpcJsonRes('tool_call_start', { call_tool_id: 'read-1', tool: { name: 'read_image' } }),
+    })
+    aiToolResultDataHandlers.tool_call_start(req)
+    vi.mocked(persistToolResultIfTerminal).mockClear()
+    vi.mocked(upsertSessionContent).mockClear()
+    const tool = req.rawData.contents.get('read-1')
+    if (tool?.type !== AIChatQSDataTypeEnum.TOOL_RESULT) throw new Error('missing tool fixture')
+
+    await aiSingleItemDataHandlers.image_context({
+      ...req,
+      res: makeGrpcJsonRes('structured', {
+        state: 'attached',
+        timeline_item_id: 42,
+        history_id: 'history-1',
+        images: [
+          {
+            image_id: 'content-first',
+            mime_type: 'image/png',
+            source: { tool_call_id: 'read-1', original_name: 'first.png' },
+          },
+          {
+            image_id: 'content-second',
+            mime_type: 'image/png',
+            source: { tool_call_id: 'read-1', original_name: 'second.png' },
+          },
+          // 缺少工具归属或由原图派生的图片不能落到卡片上
+          { image_id: 'content-orphan', source: { original_name: 'orphan.png' } },
+          { image_id: 'content-derived', source: { tool_call_id: 'read-1', original_image_id: 'content-first' } },
+        ],
+      }),
+    })
+
+    expect(tool.data.tool.images).toEqual([
+      {
+        sessionId: req.sessionId,
+        scope: req.sessionId,
+        resourceId: 'content-first',
+        imageId: 'content-first',
+        originalName: 'first.png',
+      },
+      {
+        sessionId: req.sessionId,
+        scope: req.sessionId,
+        resourceId: 'content-second',
+        imageId: 'content-second',
+        originalName: 'second.png',
+      },
+    ])
+    expect(persistToolResultIfTerminal).toHaveBeenLastCalledWith(req.sessionId, tool, req.meta.lifecycle)
+
+    // 模型读取标识仍按原有路径生成独立卡片
+    aiSingleItemDataHandlers.image_context({
+      ...req,
+      res: makeGrpcJsonRes('structured', { state: 'read', route: 'native', model: 'vision-model', image_count: 2 }),
+    })
+    const read = [...req.rawData.contents.values()].find((item) => item.type === AIChatQSDataTypeEnum.IMAGE_MODEL_READ)
+    expect(read).toMatchObject({ data: { route: 'native', model: 'vision-model', imageCount: 2 } })
+
+    await aiToolResultDataHandlers.tool_call_done({
+      ...req,
+      res: makeGrpcJsonRes('tool_call_done', { call_tool_id: 'read-1' }),
+    })
+    expect(upsertSessionContent).toHaveBeenLastCalledWith(req.sessionId, 'read-1', tool, req.meta.lifecycle)
+  })
+
+  it('uses the event CallToolID for legacy registrations and dedupes the attached batch', async () => {
+    const req = makeHandlerRequest({
+      res: makeGrpcJsonRes('tool_call_start', { call_tool_id: 'read-1', tool: { name: 'read_image' } }),
+    })
+    aiToolResultDataHandlers.tool_call_start(req)
+    const tool = req.rawData.contents.get('read-1')
+    if (tool?.type !== AIChatQSDataTypeEnum.TOOL_RESULT) throw new Error('missing tool fixture')
+
+    await aiSingleItemDataHandlers.image_context({
+      ...req,
+      res: makeGrpcJsonRes(
+        'structured',
+        {
+          state: 'registered',
+          scope: 'child-scope',
+          observation: { id: 'obs-first', image: { id: 'content-first', source: { original_name: 'first.png' } } },
+        },
+        { CallToolID: 'read-1' },
+      ),
+    })
+    expect(tool.data.tool.images).toEqual([
+      {
+        sessionId: req.sessionId,
+        scope: 'child-scope',
+        resourceId: 'obs-first',
+        imageId: 'content-first',
+        originalName: 'first.png',
+      },
+    ])
+
+    await aiSingleItemDataHandlers.image_context({
+      ...req,
+      res: makeGrpcJsonRes('structured', {
+        state: 'attached',
+        images: [
+          { image_id: 'content-first', source: { tool_call_id: 'read-1', original_name: 'first.png' } },
+          { image_id: 'content-second', source: { tool_call_id: 'read-1', original_name: 'second.png' } },
+        ],
+      }),
+    })
+    expect(tool.data.tool.images?.map((image) => image.resourceId)).toEqual(['obs-first', 'content-second'])
   })
 
   it('D5: result inserts when not after_stream', () => {

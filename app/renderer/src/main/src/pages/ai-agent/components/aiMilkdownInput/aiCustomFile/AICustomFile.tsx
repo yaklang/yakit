@@ -20,7 +20,8 @@ export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
 
   const [showSrc, setShowSrc] = useState<string>('')
   const [progress, setProgress] = useState<number>(0)
-  const [previewVisible, setPreviewVisible] = useState<boolean>(false)
+  const [previewImages, setPreviewImages] = useState<Array<{ src: string; alt: string }>>([])
+  const [previewIndex, setPreviewIndex] = useState<number>()
 
   const tokenRef = useRef<string>(randomString(8))
   const attrs = useCreation(() => {
@@ -97,6 +98,23 @@ export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
   }, [progress])
   const imageSrc = showSrc ? (showSrc.startsWith('blob:') ? showSrc : toAtomFileUrl(showSrc)) : ''
   const imageAlt = attrs.alt || t('AIMilkdownInput.previewImage')
+  /** 收集同一文档里的全部图片，预览时可左右切换 */
+  const openPreview = useMemoizedFn(() => {
+    const images: Array<{ src: string; alt: string }> = []
+    view.state.doc.descendants((child) => {
+      if (child.type !== node.type) return
+      const src = child.attrs.src
+      if (!src) return
+      images.push({
+        src: src.startsWith('blob:') ? src : toAtomFileUrl(src),
+        alt: child.attrs.alt || t('AIMilkdownInput.previewImage'),
+      })
+    })
+    if (!images.length) return
+    const index = images.findIndex((image) => image.src === imageSrc)
+    setPreviewImages(images)
+    setPreviewIndex(index >= 0 ? index : 0)
+  })
 
   return (
     <div
@@ -109,15 +127,22 @@ export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
       contentEditable={false}
     >
       {isUpdate && <Progress type="circle" percent={progress} className={styles['progress']} width={30} />}
-      {imageSrc && <img src={imageSrc} alt={imageAlt} onClick={() => setPreviewVisible(true)} />}
       {imageSrc && (
+        <button type="button" className={styles['image-preview-trigger']} aria-label={imageAlt} onClick={openPreview}>
+          <img src={imageSrc} alt={imageAlt} />
+        </button>
+      )}
+      {previewIndex !== undefined && (
         <div style={{ display: 'none' }}>
-          <Image
-            src={imageSrc}
+          <Image.PreviewGroup
+            items={previewImages}
             preview={{
-              visible: previewVisible,
-              src: imageSrc,
-              onVisibleChange: (visible) => setPreviewVisible(visible),
+              visible: true,
+              current: previewIndex,
+              onChange: (current) => setPreviewIndex(current),
+              onVisibleChange: (visible) => {
+                if (!visible) setPreviewIndex(undefined)
+              },
             }}
           />
         </div>

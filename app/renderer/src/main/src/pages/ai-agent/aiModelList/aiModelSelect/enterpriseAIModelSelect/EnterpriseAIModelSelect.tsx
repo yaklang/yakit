@@ -171,6 +171,14 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
     if (!hasImageCapability(model)) return
     imageCapabilitiesRef.current.set(getImageCapabilityKey(model.Provider, model.ModelName), pickImageCapability(model))
   })
+  const syncImageCapability = useMemoizedFn((model: AIModelConfig) => {
+    // 全局配置是权威来源：能力被清除时同步删除旧缓存，避免切回后写回已清除的能力
+    if (!hasImageCapability(model)) {
+      imageCapabilitiesRef.current.delete(getImageCapabilityKey(model.Provider, model.ModelName))
+      return
+    }
+    rememberImageCapability(model)
+  })
   const submittedSavesRef = useRef<ModelDraftSave[]>([])
   const pendingEditsRef = useRef<
     Array<
@@ -187,7 +195,7 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
 
   useEffect(() => {
     // 只在最新配置上重放尚未提交的操作，避免旧草稿带回已回滚的字段。
-    for (const key of modelConfigKeys) aiGlobalConfig[key].forEach(rememberImageCapability)
+    for (const key of modelConfigKeys) aiGlobalConfig[key].forEach(syncImageCapability)
     const next = cloneDeep(aiGlobalConfig)
     const resolved = new Map<ModelDraftTarget, AIModelConfig>()
     const ownSave = submittedSavesRef.current.findLast((save) => isEqual(save.config, aiGlobalConfig))
