@@ -528,7 +528,6 @@
     "namePlaceholder": "輸入名稱，或新增資料夾後自動命名",
     "nameRequired": "請輸入名稱",
     "nameDuplicated": "名稱已存在",
-    "nameReserved": "default 為保留名稱，請使用其他名稱（不區分大小寫）",
     "nameMaxLength": "名稱最多 100 個字元",
     "directory": "資料夾",
     "primary": "主要",

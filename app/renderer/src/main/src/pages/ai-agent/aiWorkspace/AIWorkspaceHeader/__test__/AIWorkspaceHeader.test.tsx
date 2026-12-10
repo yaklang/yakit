@@ -591,24 +591,18 @@ describe('AIWorkspaceHeader', () => {
     expect(mocks.updateAIWorkSpace).not.toHaveBeenCalled()
   })
 
-  it.each(['default', 'Default', ' DEFAULT '])('创建工作空间拒绝保留名称 %s，改名后可以提交', async (name) => {
+  it.each(['default', 'Default', ' DEFAULT '])('允许创建普通工作空间 %s', async (name) => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
     fireEvent.click(await screen.findByRole('button', { name: 'AIWorkspace.addWorkspace' }))
-    const input = await screen.findByRole('textbox', { name: 'AIWorkspace.name' })
-    fireEvent.change(input, { target: { value: name } })
+    fireEvent.change(await screen.findByRole('textbox', { name: 'AIWorkspace.name' }), {
+      target: { value: name },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
-    expect(await screen.findByText('AIWorkspace.nameReserved')).toBeInTheDocument()
-    expect(mocks.createAIWorkSpace).not.toHaveBeenCalled()
-
-    fireEvent.change(input, { target: { value: ' default-project ' } })
-    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
-    await waitFor(() =>
-      expect(mocks.createAIWorkSpace).toHaveBeenCalledWith({ Name: 'default-project', Directories: [] }),
-    )
+    await waitFor(() => expect(mocks.createAIWorkSpace).toHaveBeenCalledWith({ Name: name.trim(), Directories: [] }))
   })
 
-  it.each(['default', 'Default', ' DEFAULT '])('重命名工作空间拒绝保留名称 %s', async (name) => {
+  it.each(['default', 'Default', ' DEFAULT '])('允许将工作空间重命名为 %s', async (name) => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
     const option = await screen.findByRole('option', { name: /红队演练/ })
@@ -617,8 +611,9 @@ describe('AIWorkspaceHeader', () => {
       target: { value: name },
     })
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
-    expect(await screen.findByText('AIWorkspace.nameReserved')).toBeInTheDocument()
-    expect(mocks.updateAIWorkSpace).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(mocks.updateAIWorkSpace).toHaveBeenCalledWith(expect.objectContaining({ Name: name.trim() })),
+    )
   })
 
   it('新建和编辑名称最长 100 个字符', async () => {

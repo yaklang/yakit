@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const autoApproveYTrayPairings = vi.fn((_snapshot?: unknown) =>
   Promise.resolve({ snapshot: { pending: [] }, errors: {} }),
 )
+const refreshWorkspaceCatalog = vi.fn(async () => {})
+vi.mock('@/pages/ai-agent/aiWorkspace/loadWorkspaceCatalog', () => ({
+  refreshWorkspaceCatalog: () => refreshWorkspaceCatalog(),
+}))
 const onData = vi.fn()
 const cancel = vi.fn()
 const duplexWrite = vi.fn()
@@ -105,4 +109,15 @@ describe('duplex managed browser auto-approve', () => {
       emiter.off('onBrowserExtensionChanged', onChanged)
     },
   )
+})
+
+it('duplex 工作区变更在没有 AI stream 时仍刷新目录与会话归属', async () => {
+  let handler: (data: { MessageType: string; Data: Uint8Array }) => void = () => {}
+  onData.mockImplementation((_token, listener) => {
+    handler = listener
+    return () => {}
+  })
+  startupDuplexConn()
+  handler({ MessageType: 'ai_workspace', Data: new TextEncoder().encode('{"action":"changed"}') })
+  await vi.waitFor(() => expect(refreshWorkspaceCatalog).toHaveBeenCalledTimes(1))
 })

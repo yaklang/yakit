@@ -69,10 +69,6 @@ const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
       setError(t('AIWorkspace.nameMaxLength'))
       return
     }
-    if (effectiveName.toLowerCase() === 'default') {
-      setError(t('AIWorkspace.nameReserved'))
-      return
-    }
     if (names.some((item) => item !== workspace?.name && item === effectiveName)) {
       setError(t('AIWorkspace.nameDuplicated'))
       return

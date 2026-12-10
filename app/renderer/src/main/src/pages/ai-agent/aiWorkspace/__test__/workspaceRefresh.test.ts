@@ -3,11 +3,13 @@ import {
   beginWorkspaceCatalogLoad,
   publishWorkspaceCatalog,
   refreshSessionWorkspace,
+  refreshWorkspaceCatalog,
   resetWorkspaceCatalogLoadState,
 } from '../loadWorkspaceCatalog'
 import { alignCurrentWorkspace } from '../alignCurrentWorkspace'
 import { getCurrentWorkspace, setCurrentWorkspace, setWorkspaceNames } from '../currentWorkspace'
 import emiter from '@/utils/eventBus/eventBus'
+import { sessionWorkSpaceIndex } from '../../sessionWorkSpaceIndex'
 
 const mocks = vi.hoisted(() => ({
   activeId: 'active',
@@ -24,6 +26,7 @@ vi.mock('../../hooks/useSidebarSession', () => ({ selectSidebarTab: () => ({ ses
 beforeEach(() => {
   vi.clearAllMocks()
   resetWorkspaceCatalogLoadState()
+  sessionWorkSpaceIndex.setState({ ids: {} })
   mocks.activeId = 'active'
   setWorkspaceNames([])
   alignCurrentWorkspace(0)
@@ -97,5 +100,57 @@ describe('workspace change invalidation', () => {
     resolveCatalog({ Total: 1, Data: [{ Id: 2, Name: 'project', Directories: ['/old'] }] })
     await refresh
     expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/new'] })
+  })
+})
+
+describe('duplex workspace invalidation', () => {
+  it('没有当前聊天也刷新目录并通知会话列表重查', async () => {
+    mocks.activeId = ''
+    const update = vi.fn()
+    emiter.on('sessionData', update)
+    try {
+      await refreshWorkspaceCatalog()
+      expect(mocks.queryWorkspace).toHaveBeenCalledTimes(1)
+      expect(mocks.querySession).not.toHaveBeenCalled()
+      expect(update).toHaveBeenCalledWith(JSON.stringify({ type: 'refresh' }))
+    } finally {
+      emiter.off('sessionData', update)
+    }
+  })
+
+  it('有当前聊天时同步持久化绑定', async () => {
+    await refreshWorkspaceCatalog()
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/z', '/a'] })
+  })
+
+  it('目录变化不将用户选择的其他工作区切回当前聊天的旧绑定', async () => {
+    sessionWorkSpaceIndex.setState({ ids: { active: 2 } })
+    setCurrentWorkspace({ id: '3', name: 'chosen', directories: ['/chosen'] })
+    mocks.queryWorkspace.mockResolvedValue({
+      Total: 2,
+      Data: [
+        { Id: 2, Name: 'project', Directories: ['/updated'] },
+        { Id: 3, Name: 'chosen', Directories: ['/chosen'] },
+      ],
+    })
+    await refreshWorkspaceCatalog()
+    expect(getCurrentWorkspace()).toMatchObject({ id: '3', directories: ['/chosen'] })
+  })
+
+  it('查询中的新通知保留最后一次刷新，最终目录不会丢失', async () => {
+    let resolveFirst: (value: unknown) => void = () => {}
+    mocks.queryWorkspace.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveFirst = resolve
+      }),
+    )
+    const first = refreshWorkspaceCatalog()
+    const second = refreshWorkspaceCatalog()
+    expect(second).toBe(first)
+    mocks.queryWorkspace.mockResolvedValue({ Total: 1, Data: [{ Id: 2, Name: 'project', Directories: ['/latest'] }] })
+    resolveFirst({ Total: 1, Data: [{ Id: 2, Name: 'project', Directories: ['/old'] }] })
+    await second
+    expect(mocks.queryWorkspace).toHaveBeenCalledTimes(2)
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/latest'] })
   })
 })

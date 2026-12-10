@@ -76,19 +76,27 @@ describe('工作区弹窗目录交互', () => {
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ name: 'app', directories: ['/app', '/assets'] }))
   })
 
-  it.each([
-    ['/work/DEFAULT', [], 'AIWorkspace.nameReserved'],
-    ['/work/ DEFAULT ', [], 'AIWorkspace.nameReserved'],
-    ['/work/taken', ['taken'], 'AIWorkspace.nameDuplicated'],
-  ])('自动生成的名称也校验保留名与重名：%s', async (path, names, message) => {
-    open({ names })
+  it.each([['/work/taken', ['taken'], 'AIWorkspace.nameDuplicated']])(
+    '自动生成的名称也校验重名：%s',
+    async (path, names, message) => {
+      open({ names })
+      await choose(path)
+      fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
+      expect(await screen.findByText(message)).toBeInTheDocument()
+      expect(mocks.save).not.toHaveBeenCalled()
+      fireEvent.change(nameInput(), { target: { value: ' My project ' } })
+      fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ name: 'My project', directories: [path] }))
+    },
+  )
+
+  it.each(['/work/default', '/work/ DEFAULT '])('自动命名允许 default 文件夹：%s', async (path) => {
+    open()
     await choose(path)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
-    expect(await screen.findByText(message)).toBeInTheDocument()
-    expect(mocks.save).not.toHaveBeenCalled()
-    fireEvent.change(nameInput(), { target: { value: ' My project ' } })
-    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
-    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ name: 'My project', directories: [path] }))
+    await waitFor(() =>
+      expect(mocks.save).toHaveBeenCalledWith({ name: path.split('/').pop()?.trim(), directories: [path] }),
+    )
   })
 
   it('没有目录时名称必填，填写后允许创建空目录工作区', async () => {

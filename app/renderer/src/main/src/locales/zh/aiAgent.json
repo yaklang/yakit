@@ -528,7 +528,6 @@
     "namePlaceholder": "输入名称，或添加文件夹后自动命名",
     "nameRequired": "请输入名称",
     "nameDuplicated": "名称已存在",
-    "nameReserved": "default 为保留名称，请使用其他名称（不区分大小写）",
     "nameMaxLength": "名称最多 100 个字符",
     "directory": "文件夹",
     "primary": "主要",

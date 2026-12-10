@@ -528,7 +528,6 @@
     "namePlaceholder": "Enter a name, or add folders to name it automatically",
     "nameRequired": "Please enter a name",
     "nameDuplicated": "Name already exists",
-    "nameReserved": "default is a reserved name (case-insensitive). Please choose another name.",
     "nameMaxLength": "Name can be at most 100 characters",
     "directory": "Folder",
     "primary": "Primary",

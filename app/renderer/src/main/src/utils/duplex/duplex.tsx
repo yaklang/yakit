@@ -235,6 +235,12 @@ export const startupDuplexConn = () => {
         case 'ai_memory':
           emiter.emit('onRefreshQueryAIMemoryEntity', JSON.stringify(obj))
           break
+        // 工作区变更统一通过 duplex 刷新，无需当前聊天的 AI stream。
+        case 'ai_workspace':
+          void import('@/pages/ai-agent/aiWorkspace/loadWorkspaceCatalog')
+            .then(({ refreshWorkspaceCatalog }) => refreshWorkspaceCatalog())
+            .catch(() => undefined)
+          break
         // 后端定时任务独立创建 AI 会话并持久化后的通知（payload: {sessionId, isRunning}）
         case 'ai_session':
           emiter.emit('onServerPushAISession', JSON.stringify(obj))

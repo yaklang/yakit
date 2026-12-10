@@ -14,6 +14,7 @@ import {
 import { getCurrentWorkspace, setCurrentWorkspace, setWorkspaceNames } from './currentWorkspace'
 import { UNBOUND_WORKSPACE } from './defaultWorkspace'
 import type { WorkspaceItem } from './AIWorkspaceHeader/type'
+import { normalizeSessionWorkSpaceId, sessionWorkSpaceIndex } from '../sessionWorkSpaceIndex'
 
 const WORKSPACE_PAGE_SIZE = 100
 
@@ -145,6 +146,7 @@ export const refreshSessionWorkspace = (sessionId: string): Promise<void> => {
   const task = (async () => {
     while (pendingWorkspaceRefreshes.delete(sessionId)) {
       const seq = beginWorkspaceCatalogLoad()
+      const previousWorkspaceId = sessionWorkSpaceIndex.getState().ids[sessionId]
       const [items, response] = await Promise.all([
         queryWorkspaceItems(),
         grpcQueryAISession(
@@ -158,7 +160,12 @@ export const refreshSessionWorkspace = (sessionId: string): Promise<void> => {
         noteWorkspaceCatalogPublished(seq)
       }
       if (session) {
-        if (selectSidebarTab(usePageInfo.getState()).sessionId === sessionId) alignCurrentWorkspace(session.WorkSpaceId)
+        if (
+          selectSidebarTab(usePageInfo.getState()).sessionId === sessionId &&
+          previousWorkspaceId !== normalizeSessionWorkSpaceId(session.WorkSpaceId)
+        ) {
+          alignCurrentWorkspace(session.WorkSpaceId)
+        }
         emiter.emit('sessionData', JSON.stringify({ type: 'updateSession', sessionId, updates: session }))
       }
       await publishWorkspaceCatalog(items, seq)
@@ -166,4 +173,29 @@ export const refreshSessionWorkspace = (sessionId: string): Promise<void> => {
   })().finally(() => workspaceRefreshes.delete(sessionId))
   workspaceRefreshes.set(sessionId, task)
   return task
+}
+
+// Duplex invalidates the catalog even when no AI stream or chat page is mounted.
+// Keep a trailing refresh if another write lands while an RPC is in flight.
+let workspaceCatalogRefresh: Promise<void> | undefined
+let workspaceCatalogRefreshPending = false
+export const refreshWorkspaceCatalog = (): Promise<void> => {
+  workspaceCatalogRefreshPending = true
+  if (workspaceCatalogRefresh) return workspaceCatalogRefresh
+  workspaceCatalogRefresh = (async () => {
+    while (workspaceCatalogRefreshPending) {
+      workspaceCatalogRefreshPending = false
+      const sessionId = selectSidebarTab(usePageInfo.getState()).sessionId
+      if (sessionId) {
+        await refreshSessionWorkspace(sessionId)
+      } else {
+        const seq = beginWorkspaceCatalogLoad()
+        await publishWorkspaceCatalog(await queryWorkspaceItems(), seq)
+      }
+      emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
+    }
+  })().finally(() => {
+    workspaceCatalogRefresh = undefined
+  })
+  return workspaceCatalogRefresh
 }
