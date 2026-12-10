@@ -28,67 +28,37 @@ import type { API } from '@/services/swagger/resposeType'
 import { isCommunityEdition } from '@/utils/envfile'
 import { CeUserTokenQuota } from '@/components/CeUserMenu/CeUserTokenQuota'
 import { AIAgentTabListEnum, AITabsEnum, SwitchAIAgentTabEventEnum } from '@/pages/ai-agent/defaultConstant'
+import { countPinnedFiles } from '@/pages/ai-agent/components/aiFileSystemList/countPinnedFiles'
 import { useBrowserInstances } from '@/pages/ai-agent/browserInstances/browserInstanceStore'
 import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
 import useAIAgentDispatcher from '@/pages/ai-agent/useContext/useDispatcher'
 import { useCasualTaskTab } from '@/pages/ai-agent/aiChatContent/hooks/useCasualTaskTab'
 import { randomString } from '@/utils/randomUtil'
 import {
-  BugOutlined,
   ChevronDoubleDownOutlined,
   ChevronDoubleUpOutlined,
-  ChromeOutlined,
-  CogOutlined,
-  DocumentTextOutlined,
-  ExportOutlined,
-  FlowOutlined,
-  CodepenOutlined,
-  FlagOutlined,
-  ScrollTextOutlined,
-  SmViewGridAddOutlined,
-  TerminalOutlined,
-  TimelineOutlined,
   UserCircleOutlined,
   XOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
-import { Tooltip } from 'antd'
 import styles from './AIRightPanel.module.scss'
-import type { AIRightPanelMenuKey, AIRightPanelPaneKey, AIRightPanelProps, AIRightPanelRiskCounts } from './type'
+import AIContextMenuList, {
+  MAIN_MENUS,
+  MORE_MENUS,
+  SMALL_OUTPUT_MENUS,
+  MenuItem,
+} from './AIContextMenuList/AIContextMenuList'
+import { AIContextCollapse } from './AIContextCollapse/AIContextCollapse'
+import type { AIRightPanelMenuKey, AIRightPanelPaneKey, AIRightPanelProps } from './type'
 import { AI_RIGHT_PANEL_INPUT_MAX_WIDTH, AI_RIGHT_PANEL_NORMAL_SLOT_WIDTH } from './type'
-import { getRiskTagEntries, mapSessionRiskLevelCount } from './riskLevelCount'
+import { AIContextOutput } from './AIContextOutput/AIContextOutput'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import AIMainModelTokens from '@/pages/ai-agent/aiChatContent/AIContextToken/AIMainModelTokens'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitSegmented } from '@/components/yakitUI/YakitSegmented/YakitSegmented'
+import { Flex } from 'antd'
 
-/** 菜单项定义：key 为唯一标识（React key 用），labelKey 为 i18n 文案 key，icon 为入口图标 */
-interface MenuItemDef {
-  key: AIRightPanelMenuKey
-  labelKey: string
-  icon: React.ReactNode
-  total?: number
-}
-
-/** 主菜单：数据卡片下方常驻展示的功能入口（正常态与小屏态共用，小屏态仅渲染图标） */
-const MAIN_MENUS: MenuItemDef[] = [
-  { key: 'task-board', labelKey: 'AIRightPanel.taskBoard', icon: <ScrollTextOutlined /> },
-  { key: 'workspace', labelKey: 'AIRightPanel.workspace', icon: <CodepenOutlined /> },
-  { key: 'load-skills', labelKey: 'AIRightPanel.loadSkills', icon: <SmViewGridAddOutlined /> },
-  { key: 'timeline', labelKey: 'AIRightPanel.timeline', icon: <TimelineOutlined /> },
-  { key: 'browser', labelKey: 'AIRightPanel.browserInstances', icon: <ChromeOutlined /> },
-  { key: 'traffic', labelKey: 'AIRightPanel.traffic', icon: <FlowOutlined /> },
-  { key: 'risk', labelKey: 'AIRightPanel.risk', icon: <BugOutlined /> },
-  { key: 'background-tasks', labelKey: 'AIRightPanel.backgroundTasks', icon: <TerminalOutlined /> },
-  { key: 'task-list', labelKey: 'AIRightPanel.taskList', icon: <FlagOutlined /> },
-]
-
-/** 小屏「更多」：时间线 + 标题栏三个入口（查看日志 / 导出日志 / 设置） */
-const MORE_MENUS: MenuItemDef[] = [
-  { key: 'ai-settings', labelKey: 'AIRightPanel.aiSettings', icon: <CogOutlined /> },
-  { key: 'timeline', labelKey: 'AIRightPanel.timeline', icon: <TimelineOutlined /> },
-  { key: 'export-log', labelKey: 'AIRightPanel.exportLog', icon: <ExportOutlined /> },
-  { key: 'view-log', labelKey: 'AIRightPanel.viewLog', icon: <DocumentTextOutlined /> },
-]
+/** 产物树会经 FileTreeSystem 拉到编辑器 / lottie，按需加载以免拖垮 AIRightPanel 依赖图 */
+const AIFilesPane = React.lazy(() => import('./AIFilesPane/AIFilesPane').then((m) => ({ default: m.AIFilesPane })))
 
 /** 执行时长、工具调用统计等数据缺失时的占位符 */
 const PLACEHOLDER = '—'
@@ -150,6 +120,7 @@ const DataCards: React.FC<{ executionData?: AIAgentGrpcApi.SessionSnapshot['exec
     const isLogin = !!userInfo.isLogin
     const store = useCurrentStore()
     const currentRound = useStore(store, (state) => state.sessionSnapshot?.current_round)
+    const waitingReview = useStore(store, (state) => !!state.currentReviewDetail?.token)
     const execute = useStore(store, (state) => state.execute)
     const pendingReply = useStore(store, (state) => state.pendingReply)
     const chatStatus = useStore(store, (state) => state.currentChatStatus?.status)
@@ -238,6 +209,11 @@ const DataCards: React.FC<{ executionData?: AIAgentGrpcApi.SessionSnapshot['exec
 
     const sessionId = useCurrentSessionId()
     const questionID = useStore(store, (state) => state.currentChatStatus.questionID)
+    const runtimeStatus = waitingReview
+      ? 'review'
+      : isSessionSnapshotClockActive({ execute, pendingReply, chatStatus })
+        ? 'running'
+        : undefined
     const executionDuration = useSessionSnapshotExecutionDuration(
       executionData,
       {
@@ -249,167 +225,75 @@ const DataCards: React.FC<{ executionData?: AIAgentGrpcApi.SessionSnapshot['exec
     )
 
     return (
-      <div className={styles['data-cards']}>
-        <div className={styles['data-cards-row']}>
-          <div className={classNames(styles['data-card'], styles['data-card-metric'], styles['data-card-round'])}>
-            <div className={styles['data-card-accent']} />
-            <div className={styles['data-card-row']}>
-              <span className={styles['data-card-label']}>{t('AIRightPanel.currentRound')}</span>
-              <span className={styles['data-card-value']}>{currentRound ?? PLACEHOLDER}</span>
-            </div>
-          </div>
-          <div className={classNames(styles['data-card'], styles['data-card-metric'], styles['data-card-step'])}>
-            <div className={styles['data-card-accent']} />
-            <div className={styles['data-card-row']}>
-              <span className={styles['data-card-label']}>{t('AIRightPanel.step')}</span>
-              <span className={styles['data-card-value']}>{executionData?.execution_rounds ?? 0}</span>
-            </div>
-          </div>
-          <div className={classNames(styles['data-card'], styles['data-card-metric'], styles['data-card-duration'])}>
-            <div className={styles['data-card-accent']} />
-            <div className={styles['data-card-row']}>
-              <span className={styles['data-card-label']}>{t('AIRightPanel.runtime')}</span>
-              <span className={styles['data-card-value']}>{executionDuration ?? PLACEHOLDER}</span>
-            </div>
-          </div>
-          <div className={classNames(styles['data-card'], styles['data-card-metric'], styles['data-card-tool'])}>
-            <div className={styles['data-card-accent']} />
-            <div className={styles['data-card-row']}>
-              <span className={styles['data-card-label']}>{t('AIRightPanel.toolCallCount')}</span>
-              <span className={styles['data-card-value']}>{executionData?.tool_call_total || 0}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className={styles['main-model-token']}>
-          <AIMainModelTokens className={styles['main-model-token-content']} />
-          {/* CE 专属额度/登录入口；非社区版不展示，与拉取逻辑一致 */}
-          {isCommunityEdition() ? (
-            isLogin ? (
-              apiKeys ? (
-                <CeUserTokenQuota
-                  apiKeys={apiKeys}
-                  className={styles['main-model-token-quota']}
-                  onClick={onOpenStatisticsClick}
-                  onRecharge={onRechargeClick}
-                />
-              ) : null
-            ) : (
-              <div className={styles['main-model-token-login']}>
-                <YakitButton
-                  type="text"
-                  icon={<UserCircleOutlined />}
-                  aria-label={t('AIRightPanel.loginToViewBalance')}
-                  onClick={onLoginClick}
-                >
-                  {t('AIRightPanel.loginToViewBalance')}
-                </YakitButton>
-              </div>
-            )
-          ) : null}
-        </div>
-      </div>
-    )
-  },
-)
-
-interface MenuItemProps {
-  icon: React.ReactNode
-  label: string
-  small?: boolean
-  secondary?: boolean
-  suffix?: React.ReactNode
-  smallBadge?: number
-  smallBadgeRisk?: boolean
-  onClick?: () => void
-}
-
-const MenuItem: React.FC<MenuItemProps> = React.memo(
-  ({ icon, label, small, secondary, suffix, smallBadge, smallBadgeRisk, onClick }) => {
-    const [tooltipOpen, setTooltipOpen] = useState(false)
-    const tooltipDismissedRef = useRef(false)
-
-    const handleMouseEnter = useMemoizedFn(() => {
-      setTooltipOpen(!!small && !tooltipDismissedRef.current)
-    })
-    const handleMouseLeave = useMemoizedFn(() => {
-      tooltipDismissedRef.current = false
-      setTooltipOpen(false)
-    })
-
-    const onItemClick = useMemoizedFn(() => {
-      // 点击可能让大屏切为小屏；鼠标移出前不因新入口的悬停事件重新显示提示。
-      tooltipDismissedRef.current = true
-      setTooltipOpen(false)
-      if (onClick) {
-        onClick()
-      }
-    })
-
-    // 菜单容器和交互行为在两种尺寸下相同，具体内容由大小屏分支分别生成。
-    const renderMenuContainer = (children: React.ReactNode, className?: string) => (
-      <div
-        className={classNames(styles['menu-item'], className)}
-        aria-label={label}
-        onClick={onItemClick}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-      >
-        {children}
-      </div>
-    )
-
-    // 正常态使用独立的文案和右侧 suffix，不渲染小屏专用结构。
-    const renderNormalContent = () =>
-      renderMenuContainer(
-        <>
-          <div className={styles['menu-item-base']}>
-            <span className={classNames(styles['menu-item-icon'], secondary && styles['menu-item-icon-secondary'])}>
-              {icon}
-            </span>
-            <span className={classNames(styles['menu-item-label'], secondary && styles['menu-item-label-secondary'])}>
-              {label}
-            </span>
-          </div>
-          {suffix}
-        </>,
-      )
-
-    // 小屏态只保留图标和可选角标，不渲染正常态文案或 suffix。
-    const renderSmallContent = () =>
-      renderMenuContainer(
-        <div className={styles['menu-item-base']}>
-          <span
-            className={classNames(
-              styles['menu-item-icon'],
-              styles['menu-item-icon-small'],
-              secondary && styles['menu-item-icon-secondary'],
-            )}
-          >
-            {icon}
-            {smallBadge && (
-              <span
-                className={classNames(
-                  styles['count-badge'],
-                  smallBadgeRisk && styles['count-badge-risk'],
-                  smallBadge > 99 && styles['count-badge-overflow'],
-                )}
-                aria-label={`${label} ${smallBadge}`}
-              >
-                {Math.min(smallBadge, 99)}
+      <AIContextCollapse title={t('AIRightPanel.runtimeData')}>
+        <Flex vertical gap={4}>
+          <Flex vertical className={styles['runtime-summary']}>
+            <Flex align="center" justify="space-between" gap={8} className={styles['runtime-summary-head']}>
+              <span className={styles['runtime-summary-title']}>
+                {runtimeStatus ? (
+                  <span
+                    className={classNames(
+                      styles['runtime-summary-dot'],
+                      styles[`runtime-summary-dot-${runtimeStatus}`],
+                    )}
+                  />
+                ) : null}
+                {t('AIRightPanel.totalDuration')}
               </span>
-            )}
-          </span>
-        </div>,
-        styles['menu-item-small'],
-      )
-
-    return small ? (
-      <Tooltip key={label} title={label} placement="left" open={tooltipOpen}>
-        {renderSmallContent()}
-      </Tooltip>
-    ) : (
-      renderNormalContent()
+              <Flex align="center" gap={8} className={styles['runtime-summary-aside']}>
+                <span className={styles['runtime-summary-duration']}>{executionDuration ?? PLACEHOLDER}</span>
+                {runtimeStatus ? (
+                  <YakitTag
+                    size="small"
+                    color={runtimeStatus === 'review' ? 'yellow' : 'green'}
+                    fullRadius
+                    className={styles['runtime-summary-tag']}
+                  >
+                    {t(runtimeStatus === 'review' ? 'AIRightPanel.waitingReview' : 'AIRightPanel.runtimeRunning')}
+                  </YakitTag>
+                ) : null}
+              </Flex>
+            </Flex>
+            <Flex gap={8}>
+              <div className={styles['runtime-metric']}>
+                <span className={styles['runtime-metric-label']}>{t('AIRightPanel.currentRound')}</span>
+                <span className={styles['runtime-metric-value']}>{currentRound ?? PLACEHOLDER}</span>
+              </div>
+              <div className={styles['runtime-metric']}>
+                <span className={styles['runtime-metric-label']}>{t('AIRightPanel.roundSteps')}</span>
+                <span className={styles['runtime-metric-value']}>{executionData?.execution_rounds ?? 0}</span>
+              </div>
+            </Flex>
+          </Flex>
+          <div className={styles['main-model-token']}>
+            <AIMainModelTokens className={styles['main-model-token-content']} />
+            {/* CE 专属额度/登录入口；非社区版不展示，与拉取逻辑一致 */}
+            {isCommunityEdition() ? (
+              isLogin ? (
+                apiKeys ? (
+                  <CeUserTokenQuota
+                    apiKeys={apiKeys}
+                    className={styles['main-model-token-quota']}
+                    onClick={onOpenStatisticsClick}
+                    onRecharge={onRechargeClick}
+                  />
+                ) : null
+              ) : (
+                <div className={styles['main-model-token-login']}>
+                  <YakitButton
+                    type="text"
+                    icon={<UserCircleOutlined />}
+                    aria-label={t('AIRightPanel.loginToViewBalance')}
+                    onClick={onLoginClick}
+                  >
+                    {t('AIRightPanel.loginToViewBalance')}
+                  </YakitButton>
+                </div>
+              )
+            ) : null}
+          </div>
+        </Flex>
+      </AIContextCollapse>
     )
   },
 )
@@ -466,63 +350,6 @@ const usePanelShared = (props: AIRightPanelProps) => {
     closePane,
     openPane,
   }
-}
-
-/** 主菜单区容器：panel-top + menu-group，两种模式共用；dataCards 为菜单上方的数据卡片区 */
-const MenuList: React.FC<{
-  menus: MenuItemDef[]
-  small: boolean
-  dataCards?: React.ReactNode
-  riskCounts?: AIRightPanelRiskCounts
-  onMenuClick: (key: AIRightPanelMenuKey) => void
-}> = ({ menus, small, dataCards, riskCounts, onMenuClick }) => {
-  const { t } = useI18nNamespaces(['aiAgent'])
-  const renderMenuSuffix = ({ key, total }: MenuItemDef) => {
-    if (key !== 'risk' && total) {
-      return (
-        <YakitTag fullRadius color="white" border={false}>
-          {total}
-        </YakitTag>
-      )
-    }
-    if (key === 'risk' && riskCounts) {
-      const entries = getRiskTagEntries(riskCounts)
-      if (!entries.length) return null
-      return (
-        <span className={styles['risk-tag']}>
-          {entries.map((entry, index) => (
-            <React.Fragment key={entry.field}>
-              {index > 0 && <span className={styles['risk-tag-separator']}>｜</span>}
-              <span className={classNames(styles['risk-tag-value'], styles[`risk-tag-value-${entry.field}`])}>
-                {entry.value}
-              </span>
-            </React.Fragment>
-          ))}
-        </span>
-      )
-    }
-    return null
-  }
-
-  return (
-    <div className={classNames(styles['panel-top'], { [styles['panel-top-small']]: small })}>
-      <div className={styles['menu-group']}>
-        {dataCards}
-        {menus.map((item) => (
-          <MenuItem
-            key={item.key}
-            icon={item.icon}
-            label={t(item.labelKey)}
-            small={small}
-            suffix={renderMenuSuffix(item)}
-            smallBadge={small && (item.total ?? 0) > 0 ? item.total : undefined}
-            smallBadgeRisk={item.key === 'risk'}
-            onClick={() => onMenuClick(item.key)}
-          />
-        ))}
-      </div>
-    </div>
-  )
 }
 
 /** 内容面板浮层：按打开的面板渲染标题与内容 */
@@ -584,6 +411,8 @@ const PaneSlot: React.FC<{
             </YakitTag>
           </div>
         )
+      case 'ai-files':
+        return t('AIRightPanel.aiFiles')
       default:
         return ''
     }
@@ -599,6 +428,12 @@ const PaneSlot: React.FC<{
         return <TimelineCard />
       case 'load-skills':
         return <AISkillLoadingPane loadState={skillLoadState} onTotalChange={setSkillTotal} />
+      case 'ai-files':
+        return (
+          <React.Suspense fallback={null}>
+            <AIFilesPane />
+          </React.Suspense>
+        )
       default:
         return null
     }
@@ -642,6 +477,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
   const taskData = useCurrentTaskData(questionID)
   const sessionExecution = useStore(store, (state) => state.sessionSnapshot?.execution)
   const executionData = taskData?.execution ?? sessionExecution
+  const outputExecution = sessionExecution ?? taskData?.execution
   const { instances: browserInstances } = useBrowserInstances()
   const browserOnlineCount = useMemo(
     () => browserInstances.filter((instance) => instance.online).length,
@@ -650,13 +486,6 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
   const { total: asyncTaskTotal, running: runningTaskCount } = useRunningAsyncTaskCount()
   const sessionId = useCurrentSessionId()
   const initLoading = useStore(store, (state) => state.initLoading)
-  const levelCount = executionData?.risk_level_count
-  // 快照映射见 riskLevelCount.mapSessionRiskLevelCount；首页全量别名归并见 useWelcomePanelStats。
-  const riskCounts = useCreation<AIRightPanelRiskCounts | undefined>(() => {
-    if (!levelCount) return undefined
-    return mapSessionRiskLevelCount(levelCount)
-  }, [levelCount])
-  const riskTotal = levelCount?.total ?? Object.values(riskCounts ?? {}).reduce((total, count) => total + count, 0)
   const { t } = useI18nNamespaces(['aiAgent'])
   const [moreOpen, setMoreOpen] = useState(false)
   const headerActions = useAIContextHeaderActions()
@@ -688,48 +517,43 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
     sendSync(AIInputEventSyncTypeEnum.SYNC_TYPE_PLAN_EXEC_TASKS)
   }, [onSend, sessionId, initLoading])
 
-  const trafficCount = executionData?.http_flow_count ?? 0
-  const hasRisk = riskTotal > 0 || (!!riskCounts && getRiskTagEntries(riskCounts).length > 0)
   const backgroundTaskCount = rawData.asyncExecution?.executions?.length ?? 0
   const planHistoryCount = useStore(store, (state) => state.planHistoryCount ?? 0)
   const showTaskList = asyncTaskTotal > 0 || planHistoryCount > 0
+  const grpcFolders = useStore(store, (state) => state.grpcFolders)
+  const trafficCount = outputExecution?.http_flow_count ?? 0
+  const riskTotal = outputExecution?.risk_level_count?.total ?? 0
+  const aiFileCount = countPinnedFiles(grpcFolders)
   const mainMenus = useCreation(() => {
     // 无 questionID 或非 ai-agent 来源时不展示「任务详情」入口
     const showTaskBoard = !!currentChatStatusQuestionID && getSetting().Source === AISourceEnum.aiAgent
-    return MAIN_MENUS.filter((item) => {
+    const menus = MAIN_MENUS.filter((item) => {
       if (!showTaskBoard && item.key === 'task-board') return false
       // 小屏时间线收进「更多」，与查看日志 / 导出日志 / 设置一起
       if (item.key === 'timeline') return !panel.isSmall
-      // 浏览器实例、流量、漏洞、后台任务、异步任务没有数据时不占菜单位
+      // 浏览器实例、后台任务、异步任务没有数据时不占菜单位
       if (item.key === 'browser') return browserOnlineCount > 0
-      if (item.key === 'traffic') return trafficCount > 0
-      if (item.key === 'risk') return hasRisk
       if (item.key === 'background-tasks') return backgroundTaskCount > 0
       if (item.key === 'task-list') return showTaskList
       return true
     })
-  }, [
-    currentChatStatusQuestionID,
-    browserOnlineCount,
-    trafficCount,
-    hasRisk,
-    backgroundTaskCount,
-    showTaskList,
-    panel.isSmall,
-  ])
+    return panel.isSmall ? [...menus, ...SMALL_OUTPUT_MENUS] : menus
+  }, [currentChatStatusQuestionID, browserOnlineCount, backgroundTaskCount, showTaskList, panel.isSmall])
   const totals: Partial<Record<AIRightPanelMenuKey, number | undefined>> = {
     browser: browserOnlineCount,
-    traffic: trafficCount,
     'background-tasks': backgroundTaskCount,
     'task-list': runningTaskCount,
+    traffic: trafficCount,
     risk: riskTotal,
+    'ai-files': aiFileCount,
   }
   const menus = mainMenus.map((item) => ({ ...item, total: totals[item.key] }))
 
   /**
    * 菜单点击：后台任务、任务列表、加载技能、时间线打开右侧内容面板；
-   * 任务详情、流量、漏洞切换工作区 tab；工作空间、浏览器已展开则收起否则打开左侧对应页。
+   * 任务详情同步工作区 tab；工作空间、浏览器已展开则收起否则打开左侧对应页。
    * 查看日志、导出日志、设置：正常态在顶部 AIContextHeader，小屏在「更多」。
+   * 小屏流量 / 漏洞打开工作区页签，AI 文件打开右侧面板。
    */
   const handleMenuClick = useMemoizedFn((key: AIRightPanelMenuKey) => {
     switch (key) {
@@ -748,12 +572,6 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
       case 'browser':
         emitToggleAIAgentTab(AIAgentTabListEnum.Browser)
         break
-      case 'traffic':
-        emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.HTTP }))
-        break
-      case 'risk':
-        emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.Risk }))
-        break
       case 'ai-settings':
         onOpenSettings()
         break
@@ -762,6 +580,15 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
         break
       case 'view-log':
         onOpenLogWindow()
+        break
+      case 'traffic':
+        emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.HTTP }))
+        break
+      case 'risk':
+        emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.Risk }))
+        break
+      case 'ai-files':
+        panel.openPane('ai-files')
         break
       default:
         break
@@ -786,11 +613,17 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
       })}
     >
       {!panel.isSmall && <AIContextHeader actions={headerActions} />}
-      <MenuList
+      <AIContextMenuList
         menus={menus}
         small={panel.isSmall}
-        dataCards={!panel.isSmall ? <DataCards executionData={executionData} /> : undefined}
-        riskCounts={riskCounts}
+        dataCards={
+          !panel.isSmall ? (
+            <>
+              <DataCards executionData={executionData} />
+              <AIContextOutput executionData={outputExecution} onOpenAIFiles={() => panel.openPane('ai-files')} />
+            </>
+          ) : undefined
+        }
         onMenuClick={handleMenuClick}
       />
       {panel.isSmall && (

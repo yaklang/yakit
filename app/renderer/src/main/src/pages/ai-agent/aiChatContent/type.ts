@@ -29,6 +29,8 @@ export interface AIAgentTabPayload {
   value?: string
   showSelectedHttpFlows?: boolean
   showSelectedRisks?: boolean
+  /** 漏洞预览点进某条时，打开全部列表并选中该条 */
+  focusRiskId?: string
   /** File_Preview：打开时定位并高亮的命中区间 */
   highlights?: AIAgentFilePreviewHighlight[]
 }

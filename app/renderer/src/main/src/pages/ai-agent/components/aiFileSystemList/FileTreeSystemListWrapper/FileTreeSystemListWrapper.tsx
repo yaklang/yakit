@@ -10,6 +10,7 @@ import styles from './FileTreeSystemListWrapper.module.scss'
 import FileTreeSystemList from '../FileTreeSystemList/FileTreeSystemList'
 import { ChevronDownOutlined, FolderAddOutlined, SearchOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
+import { countPinnedFiles } from '../countPinnedFiles'
 import { mergePathArray } from '../utils'
 import { addToCurrentWorkspace } from '../../../aiWorkspace/workspaceSelection'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
@@ -45,12 +46,7 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   const showRootCount = variant === 'sidebar' && !!isOpen
   const fileCount = useCreation(() => {
     if (!showFileCount) return undefined
-
-    let count = 0
-    for (const item of path) {
-      if (item.isFolder === false) count += 1
-    }
-    return count
+    return countPinnedFiles(path)
   }, [showFileCount, path])
   const rootCount = useCreation(() => {
     if (!showRootCount) return undefined

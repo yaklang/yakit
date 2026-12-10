@@ -36,3 +36,19 @@ export const getSessionRiskTagEntries = (levelCount?: SessionRiskLevelCount | nu
   if (!levelCount) return []
   return getRiskTagEntries(mapSessionRiskLevelCount(levelCount))
 }
+
+const RISK_SEVERITY_LEVEL: Record<string, keyof AIRightPanelRiskCounts> = {
+  fatal: 'serious',
+  critical: 'serious',
+  panic: 'serious',
+  high: 'high',
+  middle: 'medium',
+  warn: 'medium',
+  warning: 'medium',
+  medium: 'medium',
+  low: 'low',
+}
+
+/** 将 QueryRisks 的 Severity 归并到右侧五档等级；未知值归入信息 */
+export const mapRiskSeverityToLevel = (severity?: string): keyof AIRightPanelRiskCounts =>
+  RISK_SEVERITY_LEVEL[severity?.toLowerCase() ?? ''] ?? 'info'

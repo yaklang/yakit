@@ -890,11 +890,23 @@
     "collapse": "Collapse",
     "more": "More",
     "running": "Running",
+    "runtimeData": "Runtime Data",
+    "totalDuration": "Total Duration",
+    "roundSteps": "Steps This Round",
+    "waitingReview": "Waiting for Review",
+    "runtimeRunning": "Running",
     "loginToViewBalance": "Login to view balance",
     "currentRound": "Current round",
-    "step": "Step",
-    "runtime": "Runtime",
-    "toolCallCount": "Tool Call Count"
+    "sessionOutput": "This Output",
+    "foundRisks": "Found: {{count}}",
+    "trafficStats": "Traffic Stats",
+    "total": "Total",
+    "aiFiles": "AI Files",
+    "riskLevelSerious": "Critical",
+    "riskLevelHigh": "High",
+    "riskLevelMedium": "Medium",
+    "riskLevelLow": "Low",
+    "riskLevelInfo": "Info"
   },
   "AIContextHeader": {
     "title": "Current Context"

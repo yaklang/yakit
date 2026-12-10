@@ -372,7 +372,7 @@ export const YakitRiskTable: React.FC<YakitRiskTableProps> = React.memo((props) 
   const [type, setType] = useState<'all' | 'unread'>('all')
   const [allCheck, setAllCheck] = useState<boolean>(false)
   const [localSelectList, setSelectList] = useState<Risk[]>([])
-  const { aiRiskSelection } = props
+  const { aiRiskSelection, focusRiskId, onFocusRiskIdConsumed } = props
   const aiSelectedIds = useMemo(() => new Set(aiRiskSelection?.ids), [aiRiskSelection?.ids])
   const selectList = aiRiskSelection
     ? response.Data.filter((risk) => aiSelectedIds.has(String(risk.Id)))
@@ -1598,6 +1598,17 @@ export const YakitRiskTable: React.FC<YakitRiskTableProps> = React.memo((props) 
       emiter.emit('onRefRisksRead', JSON.stringify({ Id: val.Id }))
     }
   })
+  useEffect(() => {
+    if (focusRiskId == null || focusRiskId === '') return
+    const row = tableData.find((item) => String(item.Id) === String(focusRiskId))
+    if (!row) return
+    if (String(getCurrentSelectItem()?.Id) !== String(row.Id)) {
+      onSetCurrentRow(row)
+    }
+    const index = tableData.findIndex((item) => String(item.Id) === String(row.Id))
+    if (index !== -1) setScrollToIndex(index)
+    onFocusRiskIdConsumed?.()
+  }, [focusRiskId, tableData, onFocusRiskIdConsumed])
   const onAllRead = useMemoizedFn(() => {
     apiNewRiskRead({ Filter: { ...query, Ids: [] } }).then(() => {
       onRefRiskList()

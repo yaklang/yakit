@@ -31,6 +31,8 @@ export interface AIChatWorkspaceTab {
   taskId?: string
   taskGoal?: string
   runtimeId?: string
+  /** 打开漏洞页签后选中该条；表格消费后清空，避免粘性聚焦 */
+  focusRiskId?: string
 }
 
 export interface AIChatWorkspaceTabsProps {

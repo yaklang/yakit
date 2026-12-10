@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, waitForElementToBeRemoved } from '@testing-library/react'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { YakitRoute } from '@/enums/yakitRoute'
 import emiter from '@/utils/eventBus/eventBus'
 import { AIContextHeader, useAIContextHeaderActions } from '../AIContextHeader'
@@ -65,6 +65,19 @@ vi.mock('@/pages/ai-agent/components/ExportAILogsModal/ExportAILogsModal', () =>
     ) : null,
 }))
 
+beforeAll(() => {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: vi.fn().mockImplementation(() => ({
+      matches: false,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  })
+})
+
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.activeChat = { Id: '1', SessionID: 'session-1' }
@@ -75,6 +88,21 @@ describe('AIContextHeader', () => {
   it('小屏不渲染标题栏', () => {
     const { container } = render(<HeaderHost small />)
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it('三个入口悬停展示 Tooltip', async () => {
+    render(<HeaderHost />)
+    const hoverTooltip = async (label: string) => {
+      if (screen.queryByRole('tooltip')) {
+        await waitForElementToBeRemoved(() => screen.queryByRole('tooltip'))
+      }
+      fireEvent.mouseEnter(screen.getByRole('button', { name: label }))
+      await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent(label))
+      fireEvent.mouseLeave(screen.getByRole('button', { name: label }))
+    }
+    await hoverTooltip('AIRightPanel.viewLog')
+    await hoverTooltip('AIRightPanel.exportLog')
+    await hoverTooltip('AIRightPanel.aiSettings')
   })
 
   it('三个入口分别打开日志、导出和设置', () => {

@@ -501,8 +501,8 @@ describe('公共右侧面板', () => {
     })
     render(<Layout />)
     await screen.findByText('欢迎页')
-    // 欢迎态右侧面板不再渲染流量入口（已迁到 WelcomeTipsCards），也不订阅任务快照
-    expect(screen.queryByLabelText('AIRightPanel.traffic')).not.toBeInTheDocument()
+    // 欢迎态不渲染本次产出（含流量统计卡），也不订阅任务快照
+    expect(screen.queryByText('AIRightPanel.trafficStats')).not.toBeInTheDocument()
     vi.useFakeTimers()
     act(() => vi.advanceTimersByTime(3000))
     expect(subscriptions).toBe(0)
@@ -514,7 +514,7 @@ describe('公共右侧面板', () => {
     })
     expect(subscriptions).toBeGreaterThan(0)
     expect(readTask).toHaveBeenCalled()
-    expect(screen.getByLabelText('AIRightPanel.traffic')).toHaveTextContent('7')
+    expect(screen.getByText('AIRightPanel.trafficStats').parentElement?.parentElement).toHaveTextContent('7')
     const chatReads = readTask.mock.calls.length
     act(() => vi.advanceTimersByTime(3000))
     expect(readTask.mock.calls.length).toBe(chatReads)
@@ -524,7 +524,7 @@ describe('公共右侧面板', () => {
 
     await act(async () => agentStore.setState({ activeChat: undefined }))
     expect(subscriptions).toBe(0)
-    expect(screen.queryByLabelText('AIRightPanel.traffic')).not.toBeInTheDocument()
+    expect(screen.queryByText('AIRightPanel.trafficStats')).not.toBeInTheDocument()
     const welcomeReads = readTask.mock.calls.length
     act(() => taskStore.setState((state) => ({ ...state, taskDetailsUpdate: (state.taskDetailsUpdate ?? 0) + 1 })))
     act(() => vi.advanceTimersByTime(3000))

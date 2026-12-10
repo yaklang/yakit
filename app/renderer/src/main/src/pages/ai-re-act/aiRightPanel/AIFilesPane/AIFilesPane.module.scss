@@ -1,0 +1,13 @@
+.pane {
+  min-height: 0;
+  margin: 0 -12px;
+
+  :global {
+    .ant-tree,
+    .ant-tree .ant-tree-list,
+    .ant-tree .ant-tree-treenode,
+    .ant-tree .ant-tree-node-content-wrapper {
+      background: transparent;
+    }
+  }
+}

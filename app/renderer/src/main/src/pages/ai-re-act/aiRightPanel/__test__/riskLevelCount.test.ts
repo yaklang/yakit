@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   getRiskTagEntries,
   getSessionRiskTagEntries,
+  mapRiskSeverityToLevel,
   mapSessionRiskLevelCount,
   RISK_TAG_ORDER,
 } from '../riskLevelCount'
@@ -60,5 +61,14 @@ describe('riskLevelCount', () => {
       { field: 'serious', value: 2 },
       { field: 'low', value: 1 },
     ])
+  })
+
+  it('mapRiskSeverityToLevel：与漏洞表等级别名一致', () => {
+    expect(mapRiskSeverityToLevel('critical')).toBe('serious')
+    expect(mapRiskSeverityToLevel('HIGH')).toBe('high')
+    expect(mapRiskSeverityToLevel('middle')).toBe('medium')
+    expect(mapRiskSeverityToLevel('low')).toBe('low')
+    expect(mapRiskSeverityToLevel('info')).toBe('info')
+    expect(mapRiskSeverityToLevel('unknown')).toBe('info')
   })
 })

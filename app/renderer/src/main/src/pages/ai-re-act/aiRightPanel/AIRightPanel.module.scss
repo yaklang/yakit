@@ -28,10 +28,9 @@
   width: 301px;
   min-height: 0;
   max-height: 100%;
-  padding: 8px 12px;
   overflow-y: auto;
   overflow-x: hidden;
-  background: var(--Colors-Use-Neutral-Bg);
+  background: var(--Colors-Use-Basic-Background);
   @include themeify.color-mix-border(1px, solid, var(--Colors-Use-Neutral-Disable), 50%);
   border-radius: 12px;
   box-shadow: 0 4px 8px 0 var(--Colors-Use-Basic-Shadow);
@@ -274,130 +273,126 @@
 }
 
 // 数据卡片区
-.data-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 4px 0 8px;
-}
-
-.data-cards-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  width: 100%;
-}
-
-.data-card {
-  position: relative;
-  display: flex;
-  overflow: hidden;
+.runtime-summary {
+  border-radius: 8px;
+  border: 1px solid var(--Colors-Use-Neutral-Border);
   background: var(--Colors-Use-Basic-Background);
-  // 左缘由 2px 色条充当，因此移除左侧边框
-  border: 1px solid var(--Colors-Use-Neutral-Bg-Hover);
-  border-left: none;
-  border-radius: 4px;
-  box-sizing: border-box;
+  padding: 8px;
 }
 
-.data-card-metric {
+.runtime-summary-head {
   min-width: 0;
-
-  .data-card-row {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 2px;
-    padding: 8px 10px;
-  }
-
-  .data-card-value {
-    order: -1;
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 22px;
-  }
-
-  .data-card-label {
-    font-size: 12px;
-    line-height: 16px;
-  }
+  padding: 4px 8px;
 }
 
-.data-card-round {
-  background: var(--Colors-Use-Blue-Bg);
-  border-color: var(--Colors-Use-Blue-Bg-Hover);
-
-  .data-card-accent {
-    background: var(--Colors-Use-Blue-Border);
-  }
+.runtime-summary-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--Colors-Use-Neutral-Text-1-Title);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.5px;
 }
 
-.data-card-step {
-  background: var(--Colors-Use-Magenta-Bg);
-  border-color: var(--Colors-Use-Magenta-Bg-Hover);
-
-  .data-card-accent {
-    background: var(--Colors-Use-Magenta-Border);
-  }
-
-  .data-card-value {
-    color: var(--Colors-Use-Neutral-Text-1-Title);
-  }
-
-  .data-card-label {
-    color: var(--Colors-Use-Neutral-Text-3-Secondary);
-  }
-}
-
-// 运行时间：浅橙底 + 橙色色条/文案
-.data-card-duration {
-  background: var(--Colors-Use-Warning-Bg-Hover);
-  border-color: var(--Colors-Use-Warning-Focus);
-
-  .data-card-accent {
-    background: var(--Colors-Use-Warning-Border);
-  }
-}
-
-// 工具调用数：浅绿底 + 绿色色条/文案
-.data-card-tool {
-  background: var(--Colors-Use-Green-Bg);
-  border-color: var(--Colors-Use-Green-Bg-Hover);
-
-  .data-card-accent {
-    background: var(--Colors-Use-Green-Border);
-  }
-  .data-card-value {
-    color: var(--Colors-Use-Success-Primary);
-  }
-}
-
-.data-card-accent {
+.runtime-summary-dot {
   flex: none;
-  width: 2px;
-  background: var(--yakit-colors-Lake-blue-50);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--Colors-Use-Warning-Primary);
+
+  &-running {
+    position: relative;
+    background: transparent;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 16px;
+      height: 16px;
+      border: 1.5px solid var(--Colors-Use-Success-Border);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      box-sizing: border-box;
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--Colors-Use-Success-Primary);
+      transform: translate(-50%, -50%);
+      transform-origin: center;
+      animation: runtime-status-grow 1.2s ease-in-out infinite alternate;
+    }
+  }
+
+  &-review {
+    background: var(--Colors-Use-Warning-Primary);
+  }
 }
 
-.data-card-row {
+@keyframes runtime-status-grow {
+  from {
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+
+  to {
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.runtime-summary-aside {
+  flex: none;
+}
+
+.runtime-summary-duration {
+  color: var(--Colors-Use-Neutral-Text-4-Help-text);
+  font-family: var(--Typeface-Font-Roboto, Roboto);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 26px;
+}
+
+.runtime-summary-tag {
+  margin: 0;
+}
+
+.runtime-metric {
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 12px;
+  min-width: 0;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--Colors-Use-Neutral-Bg);
 }
 
-.data-card-label {
+.runtime-metric-label {
+  color: var(--Colors-Use-Neutral-Text-2-Primary);
   font-size: 12px;
+  font-weight: 400;
   line-height: 16px;
-  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  letter-spacing: 0.5px;
 }
 
-.data-card-value {
+.runtime-metric-value {
+  color: var(--Colors-Use-Neutral-Text-1-Title);
+  font-family: var(--Typeface-Font-Roboto, Roboto);
   font-size: 14px;
   font-weight: 500;
   line-height: 20px;
-  color: var(--Colors-Use-Neutral-Text-1-Title);
+  letter-spacing: 0.1px;
 }
 
 // 主模型 Tokens 卡：复用 AITokens 样式，在右侧面板占满一行
@@ -405,7 +400,7 @@
   width: 100%;
   min-width: 0;
   background-color: var(--Colors-Use-Basic-Background);
-  border: 1px solid var(--Colors-Use-Neutral-Bg-Hover);
+  border: 1px solid var(--Colors-Use-Neutral-Border);
   border-radius: 12px;
   &-content {
     border-color: transparent;

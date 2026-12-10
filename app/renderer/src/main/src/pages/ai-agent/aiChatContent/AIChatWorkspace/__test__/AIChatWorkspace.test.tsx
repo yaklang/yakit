@@ -555,6 +555,19 @@ describe('AIChatWorkspace 菜单切换', () => {
     fireEvent.click(screen.getByRole('radio', { name: baseLabel }))
     expect(riskCallbacks.at(-1)?.aiRiskSelection).toMatchObject({ ids: ['21', '22'], selectedOnly: false })
   })
+
+  it('漏洞预览带 focusRiskId 时仍查全部并选中该条', () => {
+    rawData.riskRunTimeIDs = ['risk-runtime']
+    render(<AIChatWorkspace setFilePreviewData={vi.fn()} />)
+    act(() => emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.Risk, focusRiskId: '85' })))
+    expect(riskCallbacks.at(-1)?.runTimeIDs).toEqual(['risk-runtime'])
+    expect(riskCallbacks.at(-1)?.focusRiskId).toBe('85')
+    act(() => riskCallbacks.at(-1)?.onFocusRiskIdConsumed?.())
+    expect(riskCallbacks.at(-1)?.focusRiskId).toBeUndefined()
+    act(() => emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.Risk, focusRiskId: '85' })))
+    expect(riskCallbacks.at(-1)?.runTimeIDs).toEqual(['risk-runtime'])
+    expect(riskCallbacks.at(-1)?.focusRiskId).toBe('85')
+  })
   it.each([{ runtimeIds: [] }, { runtimeIds: ['stale-runtime'] }])(
     '欢迎页流量使用 History 模式、空 runtimeId 和空来源（$runtimeIds）',
     ({ runtimeIds }) => {
@@ -733,19 +746,21 @@ describe('AIChatWorkspace 菜单切换', () => {
     expect(screen.getByTestId('task-detail')).toHaveTextContent('task-1')
     expect(onTabsChange).toHaveBeenLastCalledWith(1)
 
-    fireEvent.click(screen.getByLabelText('AIRightPanel.traffic'))
+    if (small) return
+
+    fireEvent.click(screen.getByText('AIRightPanel.trafficStats'))
     expect(screen.getByText(AITabs.http.label)).toBeInTheDocument()
     expect(screen.queryByTestId('task-detail')).not.toBeInTheDocument()
     expect(screen.getByText('暂无数据')).toBeInTheDocument()
     expect(onTabsChange).toHaveBeenLastCalledWith(2)
 
-    fireEvent.click(screen.getByLabelText('AIRightPanel.risk'))
+    fireEvent.click(screen.getByText('AIRightPanel.foundRisks'))
     expect(screen.getByText(AITabs.risk.label)).toBeInTheDocument()
     expect(screen.getByText('暂无数据')).toBeInTheDocument()
     expect(onTabsChange).toHaveBeenLastCalledWith(3)
 
     // 已有 tab 可以重复激活，原来的任务详情也仍可切回。
-    fireEvent.click(screen.getByLabelText('AIRightPanel.traffic'))
+    fireEvent.click(screen.getByText('AIRightPanel.trafficStats'))
     expect(screen.getAllByText(AITabs.http.label)).toHaveLength(1)
     expect(onTabsChange).toHaveBeenLastCalledWith(3)
     fireEvent.click(screen.getByText('当前任务'))
