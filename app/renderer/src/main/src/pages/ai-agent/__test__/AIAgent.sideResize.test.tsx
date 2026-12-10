@@ -430,15 +430,15 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     notifyContentWidth(799)
     expect(screen.getByLabelText('side-floating')).toHaveTextContent('true')
     expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
-    expect(screen.getByLabelText('first-min-size')).toHaveTextContent('24')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('40px')
+    expect(screen.getByLabelText('first-min-size')).toHaveTextContent('40')
     expect(screen.getByLabelText('separator-size')).toHaveTextContent('0')
 
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
     act(() => vi.advanceTimersByTime(200))
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
-    expect(screen.getByLabelText('first-min-size')).toHaveTextContent('24')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('40px')
+    expect(screen.getByLabelText('first-min-size')).toHaveTextContent('40')
     expect(screen.getByLabelText('separator-size')).toHaveTextContent('0')
     expect(screen.getByText('chat')).toBe(content)
     expect(setRemoteValueMock).not.toHaveBeenCalled()
@@ -469,7 +469,7 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     notifyContentWidth(1200)
     expect(screen.getByLabelText('side-floating')).toHaveTextContent('false')
     expect(screen.getByLabelText('side-show')).toHaveTextContent(String(!expanded))
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent(expanded ? '24px' : '360px')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent(expanded ? '40px' : '360px')
     expect(setRemoteValueMock).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: expanded ? '展开侧栏' : '收起侧栏' }))
@@ -477,8 +477,8 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
   })
 
   it.each([
-    { width: 1256, floating: true, ratio: '24px' },
-    { width: 1257, floating: false, ratio: '480px' },
+    { width: 1240, floating: true, ratio: '40px' },
+    { width: 1241, floating: false, ratio: '480px' },
   ])('侧栏拖到 480px 后再次展开，按右侧可用宽度 $width 决定是否悬浮', async ({ width, floating, ratio }) => {
     await act(async () => {
       render(<MemfitWorkspace>工具页面</MemfitWorkspace>)
@@ -545,7 +545,7 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
     fireEvent.click(screen.getByRole('button', { name: '右侧内容' }))
     expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('40px')
     expect(setRemoteValueMock).not.toHaveBeenCalled()
   })
 
@@ -567,7 +567,7 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
     act(() => vi.advanceTimersByTime(200))
     expect(screen.getByLabelText('side-show')).toHaveTextContent('false')
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('40px')
 
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
     act(() => vi.advanceTimersByTime(200))
@@ -614,14 +614,14 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
 
     // 浮层仅占用标签栏宽度，恢复分栏后沿用拖拽宽度。
     notifyWidth(1200)
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('40px')
 
     fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
     act(() => vi.advanceTimersByTime(200))
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('40px')
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
     act(() => vi.advanceTimersByTime(200))
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('40px')
 
     notifyWidth(1400)
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
@@ -637,9 +637,9 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     // 固定侧栏 480px、分隔线 1px、主内容 800px，分栏至少需要 1281px。
     notifyWidth(1280)
     expect(screen.getByLabelText('side-floating')).toHaveTextContent('true')
-    notifyContentWidth(1256)
+    notifyContentWidth(1240)
     notifyWidth(1281)
-    notifyContentWidth(1257)
+    notifyContentWidth(1241)
     expect(screen.getByLabelText('first-ratio')).toHaveTextContent('480px')
     expect(setRemoteValueMock).not.toHaveBeenCalled()
   })
@@ -662,14 +662,14 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     notifyWidth(1100)
     expect(screen.getByLabelText('side-floating')).toHaveTextContent('true')
     expect(screen.getByLabelText('side-show')).toHaveTextContent(String(visible))
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
-    notifyContentWidth(1076)
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('40px')
+    notifyContentWidth(1060)
     expect(screen.getByLabelText('side-show')).toHaveTextContent(String(visible))
     notifyWidth(1400)
-    notifyContentWidth(1376)
+    notifyContentWidth(1360)
     expect(screen.getByLabelText('side-floating')).toHaveTextContent('false')
     expect(screen.getByLabelText('side-show')).toHaveTextContent(String(visible))
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent(visible ? '360px' : '24px')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent(visible ? '360px' : '40px')
     expect(setRemoteValueMock).not.toHaveBeenCalled()
   })
 
@@ -688,7 +688,7 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     const firstMin = Number(screen.getByLabelText('first-min-size').textContent)
     const secondMin = Number(screen.getByLabelText('second-min-size').textContent)
     const separator = Number(screen.getByLabelText('separator-size').textContent)
-    expect(firstMin).toBe(24)
+    expect(firstMin).toBe(40)
     expect(secondMin).toBe(680)
     expect(firstMin + secondMin + separator).toBeLessThanOrEqual(width)
   })
@@ -707,13 +707,13 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
     act(() => vi.advanceTimersByTime(200))
-    expect(screen.getByLabelText('first-min-size')).toHaveTextContent('24')
+    expect(screen.getByLabelText('first-min-size')).toHaveTextContent('40')
     expect(screen.getByLabelText('second-min-size')).toHaveTextContent('680')
     expect(screen.getByLabelText('separator-size')).toHaveTextContent('0')
 
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
     act(() => vi.advanceTimersByTime(200))
-    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('24px')
+    expect(screen.getByLabelText('first-ratio')).toHaveTextContent('40px')
     expect(screen.getByLabelText('second-min-size')).toHaveTextContent('680')
 
     notifyWidth(1400)

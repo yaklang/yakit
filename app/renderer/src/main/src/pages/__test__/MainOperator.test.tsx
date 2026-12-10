@@ -220,7 +220,7 @@ describe('MainOperator 远程控制轮询', () => {
     }
   })
 
-  it('Memfit 仅在侧栏收起时显示右边框，切换侧栏时保留主内容实例', async () => {
+  it('Memfit 展开和收起侧栏时由标签栏绘制边框，并保留主内容实例', async () => {
     edition.current = 'memfit'
     await act(async () => {
       render(<Main />)
@@ -229,18 +229,17 @@ describe('MainOperator 远程控制轮询', () => {
     expect(screen.queryByText('工作空间')).not.toBeInTheDocument()
     const collapse = screen.getByRole('button', { name: '收起侧栏' })
     const sidePanel = collapse.parentElement!
-    const collapsedBorder = '1px solid var(--Colors-Use-Neutral-Border)'
     expect(sidePanel.style.borderRight).toBe('')
     fireEvent.click(collapse)
     act(() => vi.advanceTimersByTime(200))
-    expect(sidePanel.style.borderRight).toBe(collapsedBorder)
+    expect(sidePanel.style.borderRight).toBe('')
     fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
     act(() => vi.advanceTimersByTime(200))
     expect(sidePanel.style.borderRight).toBe('')
     fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }))
     act(() => vi.advanceTimersByTime(200))
     expect(screen.getByRole('button', { name: '展开侧栏' })).toBeVisible()
-    expect(sidePanel.style.borderRight).toBe(collapsedBorder)
+    expect(sidePanel.style.borderRight).toBe('')
     expect(screen.getByTestId('main-content')).toBe(content)
   })
 

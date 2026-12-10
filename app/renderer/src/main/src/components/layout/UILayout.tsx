@@ -1722,6 +1722,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
     })
   })
   const dropClassName = { [styles['header-title-drop']]: drop }
+  const showHeaderDivider = isMenuVisible || showProjectManage
 
   const headerNavigation = !isEnpriTraceAgent() ? (
     <div className={styles['header-navigation-wrapper']}>
@@ -1780,14 +1781,8 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
             {system === 'Darwin' ? (
               <div
                 className={classNames(styles['header-body'], styles['mac-header-body'])}
-                style={{ borderBottomWidth: isMenuVisible ? undefined : 0 }}
+                style={{ borderBottomWidth: showHeaderDivider ? undefined : 0 }}
               >
-                {/* 遮住底部边框线 */}
-                <div
-                  style={{ left: yakitMode === 'soft' ? 76 : -45 }}
-                  className={styles['header-border-yakit-mask']}
-                ></div>
-
                 <div className={classNames(styles['yakit-header-title'], dropClassName)} onDoubleClick={maxScreen}>
                   {getAppTitleName}-{`${EngineModeVerbose(engineMode || 'local', dynamicStatus)}`}
                 </div>
@@ -1859,13 +1854,8 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
             ) : (
               <div
                 className={classNames(styles['header-body'], styles['win-header-body'])}
-                style={{ borderBottomWidth: isMenuVisible ? undefined : 0 }}
+                style={{ borderBottomWidth: showHeaderDivider ? undefined : 0 }}
               >
-                <div
-                  style={{ left: yakitMode === 'soft' ? 44 : -45 }}
-                  className={styles['header-border-yakit-mask']}
-                ></div>
-
                 <div className={classNames(styles['yakit-header-title'], dropClassName)} onDoubleClick={maxScreen}>
                   <>
                     {getAppTitleName}-{`${EngineModeVerbose(engineMode || 'local', dynamicStatus)}`}
@@ -1876,24 +1866,22 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
                   {engineLink && (
                     <>
                       {!showProjectManage && <GlobalState isEngineLink={engineLink} system={system} mcp={mcp} />}
-                      <div>
-                        <FuncDomain
-                          isEngineLink={engineLink}
-                          isReverse={true}
-                          engineMode={engineMode || 'remote'}
-                          isRemoteMode={isRemoteEngine}
-                          onEngineModeChange={handleOperations}
-                          runDynamicControlRemote={runControlRemote}
-                          typeCallback={handleOperations}
-                          showProjectManage={showProjectManage}
-                          system={system}
-                          isJudgeLicense={isJudgeLicense}
-                          onDevToolRefresh={onDevToolRefresh}
-                          onOpenConsole={onOpenConsole}
-                          consoleType={consoleType}
-                          homeIcon={headerNavigation}
-                        />
-                      </div>
+                      <FuncDomain
+                        isEngineLink={engineLink}
+                        isReverse={true}
+                        engineMode={engineMode || 'remote'}
+                        isRemoteMode={isRemoteEngine}
+                        onEngineModeChange={handleOperations}
+                        runDynamicControlRemote={runControlRemote}
+                        typeCallback={handleOperations}
+                        showProjectManage={showProjectManage}
+                        system={system}
+                        isJudgeLicense={isJudgeLicense}
+                        onDevToolRefresh={onDevToolRefresh}
+                        onOpenConsole={onOpenConsole}
+                        consoleType={consoleType}
+                        homeIcon={headerNavigation}
+                      />
                     </>
                   )}
 

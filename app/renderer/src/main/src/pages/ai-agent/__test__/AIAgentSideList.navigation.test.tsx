@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VirtuosoMockContext } from 'react-virtuoso'
@@ -13,9 +12,6 @@ const sessionStores = createStore(() => new Map())
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key, i18nRefresh: 0 }),
-}))
-vi.mock('@/components/yakitSideTab/YakitSideTab', () => ({
-  YakitSideTab: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }))
 vi.mock('@/utils/monacoSpec/yakEditor', () => ({}))
 vi.mock('lottie-web', () => ({}))

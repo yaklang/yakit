@@ -15,7 +15,7 @@ import { useSideHiddenMode } from '../ai-agent/store/sideHiddenModeStore'
 // 分栏时主内容区（secondNode）至少保留 800px；不足时侧栏改为浮层展示。
 const minDockedContentWidth = 800
 const minDockedWorkspaceWidth = 1230
-const tabBarWidth = 24
+const tabBarWidth = 40
 
 const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
   const { t } = useI18nNamespaces(['yakitUi'])
@@ -33,7 +33,7 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
   const panelsRef = useRef<HTMLDivElement>(null)
   const panelWidth = useListenWidth(panelsRef)
   const secondNodeContentRef = useRef<HTMLDivElement>(null)
-  // 展开分栏时主内容减少的宽度，等于侧栏宽度加上 1px 分隔线，再减去已占用的 24px 标签栏。
+  // 展开分栏时主内容减少的宽度，等于侧栏宽度加上 1px 分隔线，再减去已占用的 40px 标签栏。
   const sidebarSpace = sideWidth + 1 - tabBarWidth
   const sideMinWidth = show ? 260 : tabBarWidth
   const contentMin = show ? minDockedContentWidth : 680
@@ -117,7 +117,6 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
         secondMinSize={contentMinWidth}
         firstNodeStyle={{
           padding: 0,
-          borderRight: !show && !floating ? '1px solid var(--Colors-Use-Neutral-Border)' : undefined,
           ...(floating && { overflow: 'visible', position: 'relative', zIndex: 2 }),
         }}
         secondNodeStyle={{ padding: 0 }}

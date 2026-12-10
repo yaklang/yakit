@@ -313,6 +313,7 @@ vi.mock('../uiLayout.module.scss', () => ({
   default: {
     'mac-header-body': 'mac-header-body',
     'header-body': 'header-body',
+    'header-left': 'header-left',
     'header-navigation-wrapper': 'header-navigation-wrapper',
     'yakit-mode-icon': 'yakit-mode-icon',
     'yakit-mode-icon-reverse': 'yakit-mode-icon-reverse',
@@ -557,13 +558,20 @@ describe('UILayout 标题栏导航图标', () => {
   it.each(['Darwin', 'Windows_NT', 'Linux'])('%s 项目管理界面隐藏 Park，进入项目后恢复', async (system) => {
     headerState.system = system
     headerState.projectManage = true
-    render(
+    vi.mocked(getRemoteValue).mockImplementation(async (key) => (key === CodeGV.MenuVisible ? 'false' : ''))
+    const { container } = render(
       <UILayout>
         <div data-testid="workbench" />
       </UILayout>,
     )
 
     await screen.findByTestId('project-manager')
+    const header = container.querySelector<HTMLElement>('.' + styles['header-body'])!
+    expect(useMenuHeight.getState().isMenuVisible).toBe(false)
+    expect(header.style.borderBottomWidth).toBe('')
+    expect(header.querySelector('[class*="header-border-yakit-mask"]')).toBeNull()
+    const navigation = header.querySelector('.' + styles['header-navigation-wrapper'])
+    expect(navigation?.parentElement).toHaveClass(styles['header-left'])
     expect(screen.getByLabelText('home')).toBeInTheDocument()
     expect(screen.queryByLabelText('park-above')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('UILayout.toggleMenu')).not.toBeInTheDocument()
@@ -571,6 +579,7 @@ describe('UILayout 标题栏导航图标', () => {
     fireEvent.click(screen.getByRole('button', { name: '进入项目' }))
 
     await screen.findByTestId('workbench')
+    expect(header).toHaveStyle({ borderBottomWidth: '0px' })
     expect(screen.getByLabelText('park-above')).toBeInTheDocument()
     expect(screen.getByLabelText('UILayout.toggleMenu')).toBeInTheDocument()
   })
