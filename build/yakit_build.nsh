@@ -1,11 +1,7 @@
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
-!include "StrFunc.nsh"
 !include "MUI2.nsh"
 !include "WinMessages.nsh"
-
-${StrStr} # Supportable for Install Sections and Functions
-${UnStrStr} # Supportable for Uninstall Sections and Functions
 
 ; 广播 WM_SETTINGCHANGE，通知系统（包括已打开的 cmd/explorer/终端）刷新用户环境变量。
 ; 仅写注册表不广播时，新值只对新启动的进程生效，已打开的终端仍使用启动时的旧快照，
@@ -29,6 +25,41 @@ Var /Global DeleteOldEngine
 Var /Global DeleteOldEngineLabel
 Var /Global ENV_VAR_NAME
 
+; 版本身份必须在打包期定死，以下 define 由 electron-builder 根据 packageScript/electron-builder.config.js
+; 组装后以 -D 传给 makensis（installer 与 uninstaller 共用同一份）：
+;   APP_ID           ← appId
+;   PRODUCT_NAME     ← productName（显示名）
+;   PRODUCT_FILENAME ← productFilename（实际 exe 名，等于 executableName 或净化后的 productName）
+; 不要改用运行时 $EXEFILE 猜版本：安装包一旦被改名（例如 "Memfit AI-xxx.exe" 少了空格、下载站重命名成中文
+; 或自定义文件名），猜测就会失败并静默回落到 Yakit，于是读到 HKCU\Software\Yakit\InstallPath，
+; 在已装过 Yakit 的机器上回填 Yakit 的安装目录，安装时还会覆盖 Yakit 的注册表项与环境变量。
+!if "${APP_ID}" S== "io.yaklang.enpritrace"  ; yakitEE
+    !define EDITION_REG_KEY_NAME "EnpriTrace_InstallPath"
+    !define EDITION_ENV_VAR_NAME "ENPRITRACE_HOME"
+!else if "${APP_ID}" S== "io.yaklang.enpritraceagent"  ; yakitSE
+    !define EDITION_REG_KEY_NAME "EnpriTraceAgent_InstallPath"
+    !define EDITION_ENV_VAR_NAME "ENPRITRACEAGENT_HOME"
+!else if "${APP_ID}" S== "io.yaklang.irify"  ; irify
+    !define EDITION_REG_KEY_NAME "IRify_InstallPath"
+    !define EDITION_ENV_VAR_NAME "IRIFY_HOME"
+!else if "${APP_ID}" S== "io.yaklang.irifyee"  ; irifyEE
+    !define EDITION_REG_KEY_NAME "IRifyEnpriTrace_InstallPath"
+    !define EDITION_ENV_VAR_NAME "IRIFYENPRITRACE_HOME"
+!else if "${APP_ID}" S== "io.yaklang.memfit"  ; memfit
+    !define EDITION_REG_KEY_NAME "MemfitAI_InstallPath"
+    !define EDITION_ENV_VAR_NAME "MEMFITAI_HOME"
+!else if "${APP_ID}" S== "io.yaklang.yakit"  ; yakit
+    !define EDITION_REG_KEY_NAME "InstallPath"
+    !define EDITION_ENV_VAR_NAME "YAKIT_HOME"
+!else
+    ; 未按 appId 登记的版本直接中止打包：沿用 Yakit 身份会让定制包读写同机 Yakit 的 InstallPath 与
+    ; YAKIT_HOME（安装时回填并改写、卸载时删除），所以客户定制版本必须像上面那样显式登记一条。
+    !error "yakit_build.nsh: 未登记的 APP_ID=${APP_ID}，请在本文件的 !if 链里显式登记注册表项与环境变量后再打包"
+!endif
+
+; 可执行文件名取打包器的实际产物名：PRODUCT_FILENAME 等于 executableName（未配置时为净化后的 productName），
+; 客户改显示名但用 executableName 保留原 exe 名时，用 PRODUCT_NAME 会拼错
+!define EDITION_EXE_NAME "${PRODUCT_FILENAME}"
 
 
 Function DirectoryPageShow
@@ -139,44 +170,10 @@ FunctionEnd
 !macroend
 
 !macro customInit
-    ; 根据不同版本设置不同的RegKey 社区版/SE/EE
-    StrCpy $INSTALL_PATH_REG_KEY_NAME "InstallPath"
-    StrCpy $EXE_NAME "Yakit"
-    StrCpy $ENV_VAR_NAME "YAKIT_HOME"  ; 默认环境变量名
-    ${StrStr} $0 $EXEFILE "EnpriTraceAgent"
-    ${If} $0 != "" ; se
-        StrCpy $INSTALL_PATH_REG_KEY_NAME "EnpriTraceAgent_InstallPath"
-        StrCpy $EXE_NAME "EnpriTraceAgent"
-        StrCpy $ENV_VAR_NAME "ENPRITRACEAGENT_HOME"  ; SE版本专用环境变量
-    ${Else}
-        ${StrStr} $0 $EXEFILE "IRifyEnpriTrace"
-        ${If} $0 != "" ; irifyee
-            StrCpy $INSTALL_PATH_REG_KEY_NAME "IRifyEnpriTrace_InstallPath"
-            StrCpy $EXE_NAME "IRifyEnpriTrace"
-            StrCpy $ENV_VAR_NAME "IRIFYENPRITRACE_HOME"  ; IRifyEE版本专用环境变量
-        ${Else}
-            ${StrStr} $0 $EXEFILE "EnpriTrace"
-            ${If} $0 != "" ; ee
-                StrCpy $INSTALL_PATH_REG_KEY_NAME "EnpriTrace_InstallPath"
-                StrCpy $EXE_NAME "EnpriTrace"
-                StrCpy $ENV_VAR_NAME "ENPRITRACE_HOME"  ; EE版本专用环境变量
-            ${Else}
-                ${StrStr} $0 $EXEFILE "IRify"
-                ${If} $0 != "" ; irify
-                    StrCpy $INSTALL_PATH_REG_KEY_NAME "IRify_InstallPath"
-                    StrCpy $EXE_NAME "IRify"
-                    StrCpy $ENV_VAR_NAME "IRIFY_HOME"  ; IRify版本专用环境变量
-                ${Else}
-                    ${StrStr} $0 $EXEFILE "MemfitAI"
-                    ${If} $0 != ""
-                        StrCpy $INSTALL_PATH_REG_KEY_NAME "MemfitAI_InstallPath"
-                        StrCpy $EXE_NAME "Memfit AI"
-                        StrCpy $ENV_VAR_NAME "MEMFITAI_HOME"  ; MemfitAI版本专用环境变量
-                    ${EndIf}
-                ${EndIf}
-            ${EndIf}
-        ${EndIf}
-    ${EndIf}
+    ; 各版本使用独立的注册表项/可执行文件名/环境变量，身份由文首 EDITION_* 在打包期确定
+    StrCpy $INSTALL_PATH_REG_KEY_NAME "${EDITION_REG_KEY_NAME}"
+    StrCpy $EXE_NAME "${EDITION_EXE_NAME}"
+    StrCpy $ENV_VAR_NAME "${EDITION_ENV_VAR_NAME}"
 
     ; 设置用户一开始的安装路径
     StrCpy $INSTDIR ""
@@ -186,39 +183,11 @@ FunctionEnd
 !macroend
 
 !macro customUnInit
-    ; 根据不同版本设置不同的RegKey 社区版/SE/EE
-    StrCpy $INSTALL_PATH_REG_KEY_NAME "InstallPath"
-    StrCpy $EXE_NAME "Yakit"
-    StrCpy $ENV_VAR_NAME "YAKIT_HOME"  ; 默认环境变量名
-    ${If} ${FileExists} `$INSTDIR\EnpriTraceAgent.exe` ; se
-        StrCpy $INSTALL_PATH_REG_KEY_NAME "EnpriTraceAgent_InstallPath"
-        StrCpy $EXE_NAME "EnpriTraceAgent"
-        StrCpy $ENV_VAR_NAME "ENPRITRACEAGENT_HOME"
-    ${Else}
-        ${If} ${FileExists} `$INSTDIR\IRifyEnpriTrace.exe` ; irifyee
-            StrCpy $INSTALL_PATH_REG_KEY_NAME "IRifyEnpriTrace_InstallPath"
-            StrCpy $EXE_NAME "IRifyEnpriTrace"
-            StrCpy $ENV_VAR_NAME "IRIFYENPRITRACE_HOME"
-        ${Else}
-            ${If} ${FileExists} `$INSTDIR\EnpriTrace.exe` ; ee
-                StrCpy $INSTALL_PATH_REG_KEY_NAME "EnpriTrace_InstallPath"
-                StrCpy $EXE_NAME "EnpriTrace"
-                StrCpy $ENV_VAR_NAME "ENPRITRACE_HOME"
-            ${Else}
-                ${If} ${FileExists} `$INSTDIR\IRify.exe` ; irify
-                    StrCpy $INSTALL_PATH_REG_KEY_NAME "IRify_InstallPath"
-                    StrCpy $EXE_NAME "IRify"
-                    StrCpy $ENV_VAR_NAME "IRIFY_HOME"
-                ${Else}
-                    ${If} ${FileExists} `$INSTDIR\Memfit AI.exe` ; memfit
-                        StrCpy $INSTALL_PATH_REG_KEY_NAME "MemfitAI_InstallPath"
-                        StrCpy $EXE_NAME "Memfit AI"
-                        StrCpy $ENV_VAR_NAME "MEMFITAI_HOME"
-                    ${EndIf}
-                ${EndIf}
-            ${EndIf}
-        ${EndIf}
-    ${EndIf}
+    ; 身份由文首 EDITION_* 在打包期确定，不再靠 $INSTDIR 下的 exe 猜测：
+    ; 猜错会让卸载程序去删别的版本的注册表项与环境变量
+    StrCpy $INSTALL_PATH_REG_KEY_NAME "${EDITION_REG_KEY_NAME}"
+    StrCpy $EXE_NAME "${EDITION_EXE_NAME}"
+    StrCpy $ENV_VAR_NAME "${EDITION_ENV_VAR_NAME}"
 
     !insertmacro checkInstalled
     !insertmacro checkIsUpdated
