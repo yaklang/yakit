@@ -41,8 +41,12 @@ export const getCanonicalAIGlobalConfig = (hiddenError = false): Promise<AIGloba
     .then(() => (epoch === saveEpoch ? grpcGetAIGlobalConfig(hiddenError) : getCanonicalAIGlobalConfig(hiddenError)))
     .then((config) => {
       if (epoch !== saveEpoch) return getCanonicalAIGlobalConfig(hiddenError)
-      // 启动等待超时后会换一次新的读取。旧请求晚到时不能盖过新结果。
-      if (seq !== canonicalSeq) return config
+      // 启动等待超时后会换一次新的读取。旧请求晚到时不能把旧配置交给刷新等订阅者。
+      if (seq !== canonicalSeq) {
+        if (canonicalRead?.epoch === epoch) return canonicalRead.promise
+        const current = useAIGlobalConfigStore.getState()
+        return current.persistedAiGlobalConfig ?? current.aiGlobalConfig
+      }
       useAIGlobalConfigStore.setState({
         aiGlobalConfig: config,
         persistedAiGlobalConfig: config,

@@ -462,6 +462,54 @@ describe('useAIGlobalConfig', () => {
     expect(useAIGlobalConfigStore.getState().configSavePending).toBe(false)
   })
 
+  it('放弃的回读晚到后，下一次部分保存不会带回旧的安全规则开关', async () => {
+    let resolveOld!: (value: AIGlobalConfig) => void
+    getMock.mockReturnValueOnce(
+      new Promise<AIGlobalConfig>((resolve) => {
+        resolveOld = resolve
+      }),
+    )
+    const confirmed = {
+      ...defaultAIGlobalConfig,
+      DisableCommandSecurityRules: false,
+      DisableBuiltinSyntaxFlowRules: false,
+      DisableFallback: false,
+    }
+    getMock.mockResolvedValueOnce(confirmed)
+    const { result } = renderHook(() => useAIGlobalConfig({ isShowLoading: false }))
+    let oldRead!: Promise<AIGlobalConfig>
+    act(() => {
+      result.current[1].onRefresh(false)
+      oldRead = getCanonicalAIGlobalConfig(true)
+      dropCanonicalRead(oldRead)
+    })
+    await act(async () => {
+      await getCanonicalAIGlobalConfig(true)
+    })
+    expect(useAIGlobalConfigStore.getState().persistedAiGlobalConfig?.DisableCommandSecurityRules).toBe(false)
+
+    await act(async () => {
+      resolveOld({
+        ...defaultAIGlobalConfig,
+        DisableCommandSecurityRules: true,
+        DisableBuiltinSyntaxFlowRules: false,
+        DisableFallback: false,
+      })
+      await oldRead
+    })
+    expect(result.current[0].aiGlobalConfig.DisableCommandSecurityRules).toBe(false)
+    expect(useAIGlobalConfigStore.getState().persistedAiGlobalConfig?.DisableCommandSecurityRules).toBe(false)
+
+    await act(async () => {
+      await result.current[1].setAIGlobalConfig({ DisableFallback: true })
+    })
+    expect(setMock).toHaveBeenCalledTimes(1)
+    expect(setMock.mock.calls[0][0]).toEqual({
+      ...confirmed,
+      DisableFallback: true,
+    })
+  })
+
   it('企业配置刷新保留匹配条目的稳定归属', async () => {
     const model = { ProviderId: '0', Provider: { Type: 'openai' }, ModelName: 'model', ExtraParams: [], IsOnline: true }
     getMock.mockResolvedValue({ ...defaultAIGlobalConfig, IntelligentModels: [{ ...model, ContextOwnerId: 'owner' }] })

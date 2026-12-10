@@ -1,5 +1,7 @@
 import '../../../ai-re-act/hooks/__test__/setupElectron'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+// 真实启动 Hook 的导入链会在加载期探测 canvas。
+vi.mock('lottie-web', () => ({ default: vi.fn() }))
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import cloneDeep from 'lodash/cloneDeep'
 import type { AIChatSubmitParams } from '../type'
@@ -10,7 +12,11 @@ import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionCon
 import { ReActChatEventEnum } from '../../defaultConstant'
 import { onReStart } from '../../utils'
 import { StrictMode } from 'react'
-import { AIAgentSettingDefault } from '../../defaultConstant'
+import { AIAgentSettingDefault, defaultAIGlobalConfig } from '../../defaultConstant'
+import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
+import type { AIGlobalConfig } from '../../aiModelList/utils'
+import type * as StartAIChatModule from '@/pages/ai-re-act/hooks/useStartAIChat'
+import type * as AiAgentUtilsModule from '../../utils'
 import { syncAIAgentPageInfo } from '../../utils/syncAIAgentPageInfo'
 
 const mocks = vi.hoisted(() => ({
@@ -24,6 +30,9 @@ const mocks = vi.hoisted(() => ({
   getSetting: vi.fn(),
   openChatInNewTab: false,
   inViewPort: true,
+  onStart: vi.fn(),
+  useRealStart: false,
+  getAIGlobalConfig: vi.fn(),
 }))
 vi.mock('../../useContext/useStore', () => ({
   default: () => ({
@@ -33,9 +42,15 @@ vi.mock('../../useContext/useStore', () => ({
     pendingChat: { status: 'connecting' },
   }),
 }))
-vi.mock('../../useContext/useDispatcher', () => ({ default: () => ({ ...mocks, onStart: vi.fn() }) }))
+vi.mock('../../useContext/useDispatcher', () => ({ default: () => ({ ...mocks }) }))
 vi.mock('ahooks', async () => ({ ...(await vi.importActual('ahooks')), useInViewport: () => [mocks.inViewPort] }))
-vi.mock('@/pages/ai-re-act/hooks/useStartAIChat', () => ({ useStartAIChat: () => mocks.startChat }))
+vi.mock('@/pages/ai-re-act/hooks/useStartAIChat', async () => {
+  const actual = await vi.importActual<typeof StartAIChatModule>('@/pages/ai-re-act/hooks/useStartAIChat')
+  return {
+    useStartAIChat: (params?: Parameters<typeof actual.useStartAIChat>[0]) =>
+      mocks.useRealStart ? actual.useStartAIChat(params) : mocks.startChat,
+  }
+})
 vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: () => mocks.activeChat?.SessionID || '' }))
 vi.mock('@/pages/ai-re-act/hooks/useCurrentDataBySession', () => {
   return {
@@ -47,11 +62,19 @@ vi.mock('@/utils/kv', () => ({ getRemoteValue: vi.fn().mockResolvedValue('false'
 vi.mock('@/pages/KnowledgeBase/hooks/useMultipleHoldGRPCStream', () => ({ default: () => [[], { tokens: [] }] }))
 vi.mock('@/pages/KnowledgeBase/hooks/useKnowledgeBase', () => ({ useKnowledgeBase: () => ({ clearAll: vi.fn() }) }))
 vi.mock('@/i18n/useI18nNamespaces', () => ({ useI18nNamespaces: () => ({ t: (key: string) => key }) }))
-vi.mock('../../aiModelList/utils', () => ({ isForcedSetAIModal: vi.fn() }))
-vi.mock('../../utils', () => ({
-  onReStart: vi.fn(),
-  createActiveChatSessionId: () => 'client-session',
+vi.mock('../../aiModelList/utils', () => ({
+  isForcedSetAIModal: vi.fn(),
+  grpcGetAIGlobalConfig: (...args: unknown[]) => mocks.getAIGlobalConfig(...args),
+  grpcSetAIGlobalConfig: vi.fn(),
 }))
+vi.mock('../../utils', async () => {
+  const actual = await vi.importActual<typeof AiAgentUtilsModule>('../../utils')
+  return {
+    ...actual,
+    onReStart: vi.fn(),
+    createActiveChatSessionId: () => 'client-session',
+  }
+})
 vi.mock('../../utils/syncAIAgentPageInfo', () => ({ syncAIAgentPageInfo: vi.fn() }))
 vi.mock('../../grpc', () => ({ grpcGetAIForge: vi.fn() }))
 vi.mock('../../aiToolList/utils', () => ({ grpcGetAIToolById: vi.fn() }))
@@ -104,6 +127,9 @@ beforeEach(() => {
   mocks.activeChat = undefined
   mocks.openChatInNewTab = false
   mocks.inViewPort = true
+  mocks.useRealStart = false
+  mocks.onStart.mockReset()
+  mocks.getAIGlobalConfig.mockReset()
   mocks.getSetting.mockReturnValue(AIAgentSettingDefault)
   globalSessionEngine.sessionStores.setState(new Map(), true)
   vi.useFakeTimers()
@@ -352,6 +378,73 @@ describe('welcome submission', () => {
     expect(meta.welcomeDraft).toEqual({ status: 'recovered', draft })
     expect(screen.getByTestId('mode')).toHaveTextContent('welcome')
     expect(screen.getByRole('button', { name: 'retry-draft' })).toBeInTheDocument()
+  })
+
+  it('回读后名额用尽时，真实启动把原草稿放回欢迎页并可再次提交', async () => {
+    mocks.useRealStart = true
+    mocks.openChatInNewTab = true
+    mocks.activeChat = { SessionID: 'welcome-session', isDraftSession: true }
+    mocks.onStart.mockReturnValueOnce(false).mockReturnValue('stream-token')
+    const draft: AIChatInputDraft = {
+      markdown: 'original first question',
+      selectedMaterials: [{ mentionType: 'file', mentionId: 'report.txt', mentionName: 'report.txt' }],
+      hiddenInlineKeys: ['browser:one'],
+      selectedResourceIds: { http: ['7'], risk: ['8'] },
+      focusMode: 'scene',
+      enabledCapabilities: [{ Name: 'review', Type: 'skill' }],
+    }
+    let resolveRead!: (value: AIGlobalConfig) => void
+    mocks.getAIGlobalConfig.mockReturnValue(
+      new Promise<AIGlobalConfig>((resolve) => {
+        resolveRead = resolve
+      }),
+    )
+    useAIGlobalConfigStore.setState({
+      aiGlobalConfig: { ...defaultAIGlobalConfig },
+      persistedAiGlobalConfig: undefined,
+      configSavePending: false,
+    })
+    const { meta } = globalSessionEngine.ensureSession('welcome-session')
+    meta.pendingWelcomeInput = { qs: 'first question' }
+    meta.welcomeDraft = { status: 'pending', draft }
+    try {
+      render(<AIAgentChat />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(mocks.onStart).not.toHaveBeenCalled()
+      expect(meta.pendingWelcomeInput).toBeUndefined()
+      expect(meta.welcomeDraft).toEqual({ status: 'pending', draft })
+
+      const confirmed = {
+        ...defaultAIGlobalConfig,
+        DisableCommandSecurityRules: false,
+        DisableBuiltinSyntaxFlowRules: false,
+      }
+      await act(async () => {
+        resolveRead(confirmed)
+        await Promise.resolve()
+      })
+
+      expect(mocks.onStart).toHaveBeenCalledOnce()
+      expect(meta.welcomeDraft).toEqual({ status: 'recovered', draft })
+      expect(screen.getByTestId('mode')).toHaveTextContent('welcome')
+      expect(screen.getByRole('button', { name: 'retry-draft' })).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'retry-draft' }))
+      expect(mocks.onStart).toHaveBeenCalledTimes(2)
+      expect(mocks.onStart.mock.calls[1][0].params.Params.UserQuery).toBe(draft.markdown)
+      expect(mocks.onStart.mock.calls[1][0].params.FocusModeLoop).toBe(draft.focusMode)
+      expect(meta.welcomeDraft).toBeUndefined()
+      expect(screen.getByTestId('mode')).toHaveTextContent('re-act')
+    } finally {
+      mocks.useRealStart = false
+      useAIGlobalConfigStore.setState({
+        aiGlobalConfig: { ...defaultAIGlobalConfig },
+        persistedAiGlobalConfig: undefined,
+        configSavePending: false,
+      })
+    }
   })
 
   it('欢迎页纯文本首问使用预分配 ID 创建新会话', () => {

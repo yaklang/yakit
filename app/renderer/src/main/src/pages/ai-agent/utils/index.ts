@@ -347,7 +347,8 @@ export const withConfirmedCommandRules = <T>(
   void waitForCommandRulesConfig()
     .then((config) => {
       if (options?.shouldRun && !options.shouldRun()) return
-      run(toGlobalCommandRulesParams(config))
+      // 点击时还有名额，回读后控制器可能再拒绝。调用方此时只拿到 pending，需要拒绝回调恢复草稿。
+      if (run(toGlobalCommandRulesParams(config)) === false) options?.onRejected?.()
     })
     .catch(() => {
       if (options?.shouldRun && !options.shouldRun()) return

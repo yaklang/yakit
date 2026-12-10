@@ -25,7 +25,7 @@ import emiter from '@/utils/eventBus/eventBus'
  * 调用时固定目标和参数，后续异步准备、绑定回调不再根据当前选中会话决定请求归属。
  * 已建联会话的自由输入由调用方的发送逻辑处理，不经过这里。
  * 返回 true 表示已经向引擎发起启动；返回 pending 表示还在等全局配置。
- * 等待失败时调用 onRejected。页面卸载后不再启动，已经发起的绑定不受影响。
+ * 等待失败或延迟派发被拒绝时调用 onRejected。页面卸载后不再启动，已经发起的绑定不受影响。
  */
 export function useStartAIChat({
   startRequest,
