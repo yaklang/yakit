@@ -24,7 +24,7 @@ const fileLink = (path: string, children: Element['children']): Element => ({
 
 // Quoted paths may include spaces. Bare paths need a boundary to avoid matching URL suffixes.
 const quotedPath = /(?=["'“‘](?:[a-zA-Z]:[\\/]|\/(?!\/)))("[^"\r\n]+"|'[^'\r\n]+'|“[^”\r\n]+”|‘[^’\r\n]+’)/
-const barePathStart = /(^|[\s（(【\[：，,。；;“"‘'])([a-zA-Z]:[\\/]|\/(?!\/))/
+const barePathStart = /(^|[\s（(【\[：，,。；;、！？“"‘'])([a-zA-Z]:[\\/]|\/(?!\/))/
 const barePathToken = /(?:(?!,(?:[a-zA-Z]:[\\/]|\/))[^\s<>"'`“”‘’，。；！？、（）【】\[\]()])+|[()（）]/y
 
 // Only balanced parentheses belong to a bare path; an outer closing delimiter stays in the prose.

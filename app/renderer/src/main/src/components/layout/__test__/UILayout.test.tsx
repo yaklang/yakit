@@ -315,6 +315,7 @@ vi.mock('../uiLayout.module.scss', () => ({
     'header-body': 'header-body',
     'header-left': 'header-left',
     'header-navigation-wrapper': 'header-navigation-wrapper',
+    'header-border-yakit-mask': 'header-border-yakit-mask',
     'yakit-mode-icon': 'yakit-mode-icon',
     'yakit-mode-icon-reverse': 'yakit-mode-icon-reverse',
     'park-above-icon-active': 'park-above-icon-active',

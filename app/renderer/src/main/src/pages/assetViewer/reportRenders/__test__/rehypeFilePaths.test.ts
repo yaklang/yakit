@@ -25,6 +25,15 @@ describe('rehypeFilePaths', () => {
     },
   )
 
+  it('splits paths separated by an enumeration comma and keeps the comma', () => {
+    const result = transform([{ type: 'text', value: '/tmp/a.md、/tmp/b.md' }])
+    expect(result).toEqual([
+      expect.objectContaining({ properties: { dataLocalFilePath: '/tmp/a.md' } }),
+      { type: 'text', value: '、' },
+      expect.objectContaining({ properties: { dataLocalFilePath: '/tmp/b.md' } }),
+    ])
+  })
+
   it('splits comma-separated paths and preserves literal commas in quoted paths', () => {
     const paths = ['E:\\workProject\\yakit', '/Users/luoluo/workProject/yakit', '/home/luoluo/workProject/yakit']
     const result = transform([{ type: 'text', value: paths.join(',') }])
