@@ -2421,7 +2421,7 @@ message AIStartParams {
   // 为 true 时只禁用内置 Bash SyntaxFlow 规则，用户自定义规则仍然生效。
   // 未设置时继承 AIGlobalConfig.DisableBuiltinSyntaxFlowRules。
   // Yakit 以全局配置为准，打开历史会话时不会用会话值回填此项。
-  optional bool DisableBuiltinSyntaxFlowRules = 57; TODO: 这里需要修改
+  optional bool DisableBuiltinSyntaxFlowRules = 58;
   // 为 true 时禁用全部命令执行安全规则（内置规则与自定义规则都不生效）。
   // 未设置时继承 AIGlobalConfig.DisableCommandSecurityRules。
   // Yakit 以全局配置为准，打开历史会话时不会用会话值回填此项。
