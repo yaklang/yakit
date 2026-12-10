@@ -11,7 +11,10 @@ import vm from 'node:vm'
 
 const require = createRequire(import.meta.url)
 const requireService = createRequire(path.resolve('app/main/reportExport/service.js'))
-function loadService(assetRequests = []) {
+function loadService(
+  assetRequests = [],
+  assetResponse = { dataUrl: 'data:image/png;base64,AA==', width: 1, height: 1 },
+) {
   const handlers = new Map()
   const sender = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: vi.fn() })
   const electron = {
@@ -28,7 +31,7 @@ function loadService(assetRequests = []) {
         on: vi.fn(),
         executeJavaScript: vi.fn(async (script) => {
           assetRequests.push(JSON.parse(script.slice('window.renderReportAsset('.length, -1)))
-          return { dataUrl: 'data:image/png;base64,AA==', width: 1, height: 1 }
+          return assetResponse
         }),
       }
       loadFile = vi.fn(async () => {})
@@ -73,6 +76,22 @@ function fakeWorker(onStart) {
 }
 
 describe('native Word task lifecycle', () => {
+  // 保留主进程资源边界校验，避免只测试 worker 后误以为任意 URL 都可进入资源回传。
+  it.each([
+    null,
+    { dataUrl: 'https://example.test/image.png', width: 1, height: 1 },
+    { dataUrl: 'data:text/plain;base64,AA==', width: 1, height: 1 },
+    { dataUrl: 'data:image/png;base64,AA==', width: 0, height: 1 },
+  ])('rejects invalid resource responses before returning them to the worker: %j', async (assetResponse) => {
+    const service = loadService([], assetResponse)
+    const renderer = service.createAssetRenderer()
+    try {
+      await expect(renderer.render({ kind: 'image' })).rejects.toThrow('invalid image')
+    } finally {
+      renderer.close()
+    }
+  })
+
   it('passes the initial IPC color snapshot to the resource page while querying the complete report', async () => {
     const requests = []
     const service = loadService(requests)

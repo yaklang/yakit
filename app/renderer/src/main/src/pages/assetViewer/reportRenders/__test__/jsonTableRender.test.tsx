@@ -12,6 +12,7 @@ vi.mock('@/components/TableVirtualResize/TableVirtualResize', () => ({
     return (
       <div
         className={containerClassName}
+        data-table-virtual-scroll="true"
         data-testid="virtual-table"
         data-total-rows={data.length}
         data-scroll-to-index={scrollToIndex}

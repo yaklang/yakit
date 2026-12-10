@@ -360,7 +360,15 @@ const ReportList: React.FC<ReportListProp> = (props) => {
 interface ReportViewerProp {
   reportId?: number
 }
-const ReportViewer: React.FC<ReportViewerProp> = (props) => {
+interface WordExportJob {
+  jobId: string
+  reportId: number
+  cancelRequested: boolean
+  done: Promise<void>
+  finish: () => void
+}
+
+export const ReportViewer: React.FC<ReportViewerProp> = (props) => {
   const { reportId } = props
   const { t } = useI18nNamespaces(['assetViewer', 'yakitUi'])
   const [loading, setLoading] = useState(false)
@@ -390,24 +398,53 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
       return { items: [] as ReportItem[], failed: true }
     }
   }, [report.Id, report.JsonRaw])
-  const wordJobRef = useRef<string | null>(null)
+  const wordJobRef = useRef<WordExportJob | null>(null)
+  const reportIdRef = useRef(reportId || 0)
+  const reportEpochRef = useRef(0)
+  const mountedRef = useRef(true)
+  reportIdRef.current = reportId || 0
   const [wordProgress, setWordProgress] = useState<{ stage: string; completed?: number; total?: number } | null>(null)
   const [downloadLoading, setDownloadLoading] = useState<boolean>(false)
 
+  const cancelWordJob = useMemoizedFn((job = wordJobRef.current) => {
+    if (!job) return Promise.resolve()
+    if (!job.cancelRequested) {
+      job.cancelRequested = true
+      setWordProgress(null)
+      void ipcRenderer.invoke('CancelReportWord', job.jobId).catch(() => {})
+    }
+    return job.done
+  })
+
   useEffect(() => {
+    mountedRef.current = true
     // 只接收当前任务的进度；页面卸载时取消主进程任务，避免后台继续占用 worker。
     const onProgress = (
       _event: unknown,
       progress: { jobId: string; stage: string; completed?: number; total?: number },
     ) => {
-      if (progress.jobId === wordJobRef.current) setWordProgress(progress)
+      const job = wordJobRef.current
+      if (progress.jobId === job?.jobId && job.reportId === reportIdRef.current && !job.cancelRequested) {
+        setWordProgress(progress)
+      }
     }
     ipcRenderer.on('ReportWordProgress', onProgress)
     return () => {
+      mountedRef.current = false
       ipcRenderer.removeListener('ReportWordProgress', onProgress)
-      if (wordJobRef.current) void ipcRenderer.invoke('CancelReportWord', wordJobRef.current)
+      const job = wordJobRef.current
+      if (job && !job.cancelRequested) {
+        job.cancelRequested = true
+        void ipcRenderer.invoke('CancelReportWord', job.jobId).catch(() => {})
+      }
     }
   }, [])
+
+  useEffect(() => {
+    reportEpochRef.current += 1
+    const job = wordJobRef.current
+    if (job && job.reportId !== (reportId || 0)) void cancelWordJob(job)
+  }, [reportId])
 
   useEffect(() => {
     // 报告切换可能发生在异步查询返回前，用 cancelled 防止旧结果覆盖新页面。
@@ -502,13 +539,41 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
 
   const downloadWord = useMemoizedFn(async () => {
     // 正文仍由主进程完整查询；同时传递当前系列色快照，让隐藏导出页与在线图表配色一致。
-    if (wordJobRef.current) return
+    const requestedReportId = report.Id
+    const requestedReportEpoch = reportEpochRef.current
+    if (requestedReportId <= 0 || reportIdRef.current !== requestedReportId) return
+    const previousJob = wordJobRef.current
+    if (previousJob) {
+      if (previousJob.reportId === report.Id && !previousJob.cancelRequested) return
+      // 主进程释放旧任务后再创建新任务，避免切换报告时命中全局导出互斥。
+      await cancelWordJob(previousJob)
+      // 多次点击可能同时等待旧任务；仅首个仍有效的请求可以占用新的任务槽位。
+      if (
+        !mountedRef.current ||
+        wordJobRef.current ||
+        reportEpochRef.current !== requestedReportEpoch ||
+        reportIdRef.current !== requestedReportId ||
+        report.Id !== requestedReportId
+      )
+        return
+    }
     if (!report.JsonRaw || report.JsonRaw === '-') {
       yakitNotify('error', t('ReportViewerPage.emptyReportData'))
       return
     }
     const jobId = crypto.randomUUID()
-    wordJobRef.current = jobId
+    let finishJob = () => {}
+    const done = new Promise<void>((resolve) => {
+      finishJob = resolve
+    })
+    const job: WordExportJob = {
+      jobId,
+      reportId: report.Id,
+      cancelRequested: false,
+      done,
+      finish: finishJob,
+    }
+    wordJobRef.current = job
     setWordProgress({ stage: 'selecting' })
     try {
       const result = await ipcRenderer.invoke('ExportReportWord', {
@@ -526,7 +591,7 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
           cancel: t('ReportViewerPage.wordSaveCancel'),
         },
       })
-      if (result?.ok) {
+      if (result?.ok && wordJobRef.current === job && reportIdRef.current === job.reportId && !job.cancelRequested) {
         yakitNotify('success', t('ReportViewerPage.exportSuccess'))
         if (result.warnings?.length) {
           yakitNotify(
@@ -538,10 +603,15 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
         }
       }
     } catch (error) {
-      yakitNotify('error', t('ReportViewerPage.wordFailed', { error: String(error) }))
+      if (wordJobRef.current === job && reportIdRef.current === job.reportId && !job.cancelRequested) {
+        yakitNotify('error', t('ReportViewerPage.wordFailed', { error: String(error) }))
+      }
     } finally {
-      wordJobRef.current = null
-      setWordProgress(null)
+      if (wordJobRef.current === job) {
+        wordJobRef.current = null
+        setWordProgress(null)
+      }
+      job.finish()
     }
   })
 
@@ -634,7 +704,7 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
                       type="outline1"
                       colors="danger"
                       onClick={() => {
-                        if (wordJobRef.current) void ipcRenderer.invoke('CancelReportWord', wordJobRef.current)
+                        void cancelWordJob()
                       }}
                     >
                       {t('ReportViewerPage.cancelWord')}

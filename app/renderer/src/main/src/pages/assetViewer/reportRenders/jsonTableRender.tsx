@@ -19,10 +19,8 @@ const useVirtualTablePosition = (key: string) => {
   const [scrollTop, setScrollTop] = useReportPreviewState(`${key}-scroll-top`, 0)
   const latestScrollTop = useRef(scrollTop)
   const handleScrollCapture = useCallback((event: React.UIEvent<HTMLDivElement>) => {
-    if (
-      event.target instanceof HTMLElement &&
-      event.target.classList.contains(styles['virtual-table-scroll-container'])
-    ) {
+    // 只记录真实纵向视口的位置，避免样式模块变化或横向子区域滚动干扰恢复。
+    if (event.target instanceof HTMLElement && event.target.dataset.tableVirtualScroll === 'true') {
       latestScrollTop.current = event.target.scrollTop
     }
   }, [])

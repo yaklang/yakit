@@ -13,6 +13,8 @@ const register = () => {
     require: (id) => {
       if (id === 'electron') return { ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) } }
       if (id === './handleStreamWithContext') return { cancelHandler: () => vi.fn() }
+      // 资产模块还会注册 Word 导出；此处仅隔离其初始化，保留风险上传 IPC 的真实处理逻辑。
+      if (id === '../reportExport/service') return { registerWordExport: vi.fn() }
       return {}
     },
   })

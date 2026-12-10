@@ -15,8 +15,19 @@ port.on('message', async ({ data: message }) => {
     pending.delete(message.id)
     if (message.error) request.reject(new Error(message.error))
     else {
-      const { dataUrl, width, height } = message.asset
-      request.resolve({ data: Buffer.from(dataUrl.split(',')[1], 'base64'), width, height })
+      // 坏资源必须拒绝对应请求，不能从消息回调抛出后让文档生成一直等待。
+      try {
+        const { dataUrl, width, height } = message.asset || {}
+        const encoded = typeof dataUrl === 'string' && /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl)
+        if (!encoded || !Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) {
+          throw new Error('Report asset renderer returned an invalid image')
+        }
+        const data = Buffer.from(encoded[1], 'base64')
+        if (!data.length) throw new Error('Report asset renderer returned an invalid image')
+        request.resolve({ data, width, height })
+      } catch (error) {
+        request.reject(error)
+      }
     }
     return
   }
