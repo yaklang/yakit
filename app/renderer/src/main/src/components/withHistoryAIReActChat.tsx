@@ -439,9 +439,12 @@ export const HistoryAIReActChatProvider = memo(function HistoryAIReActChatProvid
 
   /** 切换会话 */
   useUpdateEffect(() => {
-    if (activeChat) {
-      subscribeBridgeEvents(activeChat.SessionID)
-      onReStart({ activeChat, onStart })
+    if (!activeChat) return
+    let valid = true
+    subscribeBridgeEvents(activeChat.SessionID)
+    onReStart({ activeChat, onStart, shouldStart: () => valid })
+    return () => {
+      valid = false
     }
   }, [activeID, subscribeBridgeEvents])
 
@@ -576,10 +579,18 @@ export const HistoryAIReActChatProvider = memo(function HistoryAIReActChatProvid
     }
   }, [setting, activeChat, pendingChat])
 
+  const setSettingForSession = useMemoizedFn(
+    (targetSessionId: string, action: React.SetStateAction<AIAgentSetting>) => {
+      if ((activeChat?.SessionID || '') !== targetSessionId) return
+      setSetting(action)
+    },
+  )
+
   const dispatchers: AIAgentContextDispatcher = useMemo(() => {
     return {
       getSetting: getSetting,
       setSetting: setSetting,
+      setSettingForSession,
       setActiveChat: setActiveChat,
       onStart,
       onSend,

@@ -53,7 +53,7 @@ import InputSummaryRow from './InputSummaryRow/InputSummaryRow'
 import { ChatContentWidthContext } from '../aiAgentChat/AIAgentChatLayout/ChatContentWidthContext'
 import { useStrategySetupTags } from './StrategySetupTags'
 import type { AddMaterialsControls, MaterialShortcut } from './aiAddMaterialsPopover/type'
-import { AIInputSettingPopover } from '@/pages/ai-re-act/aiReActTaskChat/AIReActTaskChat'
+import { AIInputSettingPopover, useCommandRulesSync } from '@/pages/ai-re-act/aiReActTaskChat/AIReActTaskChat'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { yakitNotify } from '@/utils/notification'
 import type { AIMilkdownInputRef } from '../components/aiMilkdownInput/type'
@@ -137,6 +137,8 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
     const defaultValue = initialDraft?.markdown ?? props.defaultValue
     const widthMode = useContext(ChatContentWidthContext)
     const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
+    // 紧凑布局下设置弹窗会被卸载，这里常驻挂载，保证会话始终跟随全局安全规则开关
+    useCommandRulesSync(true)
 
     const sessionId = useCurrentSessionId()
     const { pendingChat } = useAIAgentStore()

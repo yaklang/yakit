@@ -167,6 +167,24 @@
     margin: 0 12px;
     color: var(--Colors-Use-Neutral-Border);
   }
+
+  .bash-guard-tag:global(.ant-tag) {
+    height: 20px;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    // 20px 标签占用原来的 16px 标题行高。
+    margin: -2px 0;
+    color: var(--bash-guard-color);
+    line-height: 14px;
+    white-space: nowrap;
+
+    > :global(.yakit-icon) {
+      display: flex;
+      color: inherit;
+    }
+  }
+
   label {
     cursor: pointer;
   }
@@ -205,6 +223,65 @@
     }
   }
 }
+.tool-invoker-card-title-extra {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.bash-guard-card {
+  --chat-card-title-more-overflow: visible;
+  padding: 8px;
+
+  &.bash-guard-card-ask {
+    --bash-guard-color: var(--Colors-Use-Blue-Primary);
+    background: var(--Colors-Use-Blue-Bg-Hover);
+  }
+
+  &.bash-guard-card-warn {
+    --bash-guard-color: var(--Colors-Use-Warning-Primary);
+    background: var(--Colors-Use-Warning-Bg-Hover);
+  }
+
+  &.bash-guard-card-deny {
+    --bash-guard-color: var(--Colors-Use-Error-Primary);
+    background: var(--Colors-Use-Error-Bg-Hover);
+  }
+
+  .tool-invoker-card-reason {
+    color: var(--bash-guard-color);
+  }
+
+  .tool-invoker-card-extra {
+    gap: 8px;
+  }
+
+  .header-icon-btn:global(.ant-btn-icon-only) svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .terminal-params-line {
+    padding: 2px 6px;
+
+    .params-json {
+      color: var(--yakit-colors-Neutral-60);
+    }
+  }
+
+  .terminal-output-section {
+    padding: 4px 6px;
+
+    .output-content {
+      max-height: 140px;
+      padding: 0;
+      overflow: auto;
+      color: var(--yakit-colors-Neutral-60);
+    }
+  }
+}
+
 .tool-invoker-card-reason {
   min-width: 0;
   max-width: 100%;

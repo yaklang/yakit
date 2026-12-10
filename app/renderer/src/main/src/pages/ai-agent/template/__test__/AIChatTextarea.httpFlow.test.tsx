@@ -396,6 +396,7 @@ vi.mock('@/pages/ai-re-act/aiRightPanel/AISkillLoadingPane/aiSkillList/AISkillDe
 }))
 vi.mock('../../aiToolList/utils', () => ({ grpcGetAIToolList: vi.fn() }))
 vi.mock('@/pages/ai-re-act/aiReActTaskChat/AIReActTaskChat', () => ({
+  useCommandRulesSync: vi.fn(),
   AIInputSettingPopover: ({
     children,
     visible,

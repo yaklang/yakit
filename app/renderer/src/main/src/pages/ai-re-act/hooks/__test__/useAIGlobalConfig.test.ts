@@ -6,7 +6,11 @@ import type { AIGlobalConfig } from '@/pages/ai-agent/aiModelList/utils'
 import type { API } from '@/services/swagger/resposeType'
 import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
 import { yakitNotify } from '@/utils/notification'
-import useAIGlobalConfig, { getCanonicalAIGlobalConfig } from '../useAIGlobalConfig'
+import { withConfirmedCommandRules } from '@/pages/ai-agent/utils'
+import useAIGlobalConfig, { dropCanonicalRead, getCanonicalAIGlobalConfig } from '../useAIGlobalConfig'
+
+vi.mock('lottie-web', () => ({ default: vi.fn() }))
+vi.mock('@/pages/yakRunner/utils', () => ({ isYaklangScriptDeliveryPath: vi.fn() }))
 
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/pages/ai-agent/aiModelList/utils', () => ({
@@ -439,6 +443,160 @@ describe('useAIGlobalConfig', () => {
     expect(first).toBe(second)
     await first
     expect(getMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('放弃的回读晚到时不覆盖已经确认的新结果', async () => {
+    let resolveOld!: (value: AIGlobalConfig) => void
+    getMock.mockReturnValueOnce(
+      new Promise<AIGlobalConfig>((resolve) => {
+        resolveOld = resolve
+      }),
+    )
+    const oldRead = getCanonicalAIGlobalConfig(true)
+    dropCanonicalRead(oldRead)
+    getMock.mockResolvedValueOnce({ ...defaultAIGlobalConfig, DisableFallback: true })
+    await getCanonicalAIGlobalConfig(true)
+    expect(useAIGlobalConfigStore.getState().aiGlobalConfig.DisableFallback).toBe(true)
+
+    resolveOld({ ...defaultAIGlobalConfig, DisableFallback: false })
+    await act(async () => {
+      await oldRead
+    })
+    expect(useAIGlobalConfigStore.getState().aiGlobalConfig.DisableFallback).toBe(true)
+    expect(useAIGlobalConfigStore.getState().configSavePending).toBe(false)
+  })
+
+  it('放弃的回读晚到后，下一次部分保存不会带回旧的安全规则开关', async () => {
+    let resolveOld!: (value: AIGlobalConfig) => void
+    getMock.mockReturnValueOnce(
+      new Promise<AIGlobalConfig>((resolve) => {
+        resolveOld = resolve
+      }),
+    )
+    const confirmed = {
+      ...defaultAIGlobalConfig,
+      DisableCommandSecurityRules: false,
+      DisableBuiltinSyntaxFlowRules: false,
+      DisableFallback: false,
+    }
+    getMock.mockResolvedValueOnce(confirmed)
+    const { result } = renderHook(() => useAIGlobalConfig({ isShowLoading: false }))
+    let oldRead!: Promise<AIGlobalConfig>
+    act(() => {
+      result.current[1].onRefresh(false)
+      oldRead = getCanonicalAIGlobalConfig(true)
+      dropCanonicalRead(oldRead)
+    })
+    await act(async () => {
+      await getCanonicalAIGlobalConfig(true)
+    })
+    expect(useAIGlobalConfigStore.getState().persistedAiGlobalConfig?.DisableCommandSecurityRules).toBe(false)
+
+    await act(async () => {
+      resolveOld({
+        ...defaultAIGlobalConfig,
+        DisableCommandSecurityRules: true,
+        DisableBuiltinSyntaxFlowRules: false,
+        DisableFallback: false,
+      })
+      await oldRead
+    })
+    expect(result.current[0].aiGlobalConfig.DisableCommandSecurityRules).toBe(false)
+    expect(useAIGlobalConfigStore.getState().persistedAiGlobalConfig?.DisableCommandSecurityRules).toBe(false)
+
+    await act(async () => {
+      await result.current[1].setAIGlobalConfig({ DisableFallback: true })
+    })
+    expect(setMock).toHaveBeenCalledTimes(1)
+    expect(setMock.mock.calls[0][0]).toEqual({
+      ...confirmed,
+      DisableFallback: true,
+    })
+  })
+
+  it('启动超时且尚未重试时，下一次启动携带原响应的安全规则开关', async () => {
+    let resolveOld!: (value: AIGlobalConfig) => void
+    getMock.mockReturnValueOnce(
+      new Promise<AIGlobalConfig>((resolve) => {
+        resolveOld = resolve
+      }),
+    )
+    const { result } = renderHook(() => useAIGlobalConfig({ isShowLoading: false }))
+    let oldRead!: Promise<AIGlobalConfig>
+    act(() => {
+      result.current[1].onRefresh(false)
+      oldRead = getCanonicalAIGlobalConfig(true)
+      dropCanonicalRead(oldRead)
+    })
+    await waitFor(() => expect(getMock).toHaveBeenCalledTimes(1))
+
+    const engine = {
+      ...defaultAIGlobalConfig,
+      DisableCommandSecurityRules: true,
+      DisableBuiltinSyntaxFlowRules: false,
+    }
+    await act(async () => {
+      resolveOld(engine)
+      await oldRead
+    })
+    expect(result.current[0].aiGlobalConfig).toMatchObject({
+      DisableCommandSecurityRules: true,
+      DisableBuiltinSyntaxFlowRules: false,
+    })
+    expect(useAIGlobalConfigStore.getState().persistedAiGlobalConfig).toMatchObject({
+      DisableCommandSecurityRules: true,
+      DisableBuiltinSyntaxFlowRules: false,
+    })
+
+    const start = vi.fn()
+    withConfirmedCommandRules(start)
+    expect(start).toHaveBeenCalledExactlyOnceWith({
+      DisableCommandSecurityRules: true,
+      DisableBuiltinSyntaxFlowRules: false,
+    })
+  })
+
+  it('启动超时且尚未重试时，下一次局部保存携带原响应的模型列表', async () => {
+    const oldModel = { ProviderId: '1', Provider: { Type: 'openai' }, ModelName: 'old-model', ExtraParams: [] }
+    const engineModel = { ProviderId: '2', Provider: { Type: 'openai' }, ModelName: 'engine-model', ExtraParams: [] }
+    const stale = { ...defaultAIGlobalConfig, IntelligentModels: [oldModel] }
+    useAIGlobalConfigStore.setState({
+      aiGlobalConfig: stale,
+      persistedAiGlobalConfig: stale,
+      configSavePending: false,
+    })
+    let resolveOld!: (value: AIGlobalConfig) => void
+    getMock.mockReturnValueOnce(
+      new Promise<AIGlobalConfig>((resolve) => {
+        resolveOld = resolve
+      }),
+    )
+    const { result } = renderHook(() => useAIGlobalConfig({ isShowLoading: false }))
+    let oldRead!: Promise<AIGlobalConfig>
+    act(() => {
+      result.current[1].onRefresh(false)
+      oldRead = getCanonicalAIGlobalConfig(true)
+      dropCanonicalRead(oldRead)
+    })
+    await waitFor(() => expect(getMock).toHaveBeenCalledTimes(1))
+
+    const engine = { ...defaultAIGlobalConfig, IntelligentModels: [engineModel] }
+    await act(async () => {
+      resolveOld(engine)
+      await oldRead
+    })
+    await act(async () => {
+      await result.current[1].setAIGlobalConfig({ DisableFallback: true })
+    })
+    expect(setMock).toHaveBeenCalledTimes(1)
+    expect(setMock.mock.calls[0][0].IntelligentModels).toEqual([
+      {
+        ProviderId: '2',
+        Provider: { Type: 'openai' },
+        ModelName: 'engine-model',
+        ExtraParams: [],
+      },
+    ])
   })
 
   it('企业配置刷新保留匹配条目的稳定归属', async () => {

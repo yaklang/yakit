@@ -284,12 +284,29 @@ describe('AIConfigSettings', () => {
     vi.mocked(loadAIAgentChatSetting).mockResolvedValue(
       successLoad({ ReviewPolicy: 'yolo', AIReviewRiskControlScore: 0 }),
     )
-    render(<AIConfigSettings />)
+    const initialConfig = {
+      ...defaultAIGlobalConfig,
+      DisableCommandSecurityRules: true,
+      DisableBuiltinSyntaxFlowRules: true,
+      NetworkDebug: true,
+    }
+    let storedConfig: typeof defaultAIGlobalConfig = initialConfig
+    vi.mocked(grpcGetAIGlobalConfig).mockImplementation(async () => storedConfig)
+    vi.mocked(grpcSetAIGlobalConfig).mockImplementation(async (config) => {
+      storedConfig = config
+      return null
+    })
+    const getSecuritySwitch = () =>
+      screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' })
+    const { unmount } = render(<AIConfigSettings />)
     await waitReady()
+    expect(getSecuritySwitch()).toHaveAttribute('aria-checked', 'false')
     const reset =
       scope === 'all'
         ? screen.getByRole('button', { name: 'YakitButton.reset' })
-        : within(document.querySelector('[data-settings-section="permissions"]') as HTMLElement).getByRole('button')
+        : within(document.querySelector('[data-settings-section="permissions"]') as HTMLElement).getAllByRole(
+            'button',
+          )[0]
     await act(async () => fireEvent.click(reset))
     if (scope === 'all') {
       expect(persistAIAgentChatSetting).toHaveBeenLastCalledWith(undefined)
@@ -298,7 +315,18 @@ describe('AIConfigSettings', () => {
         AIReviewRiskControlScore: AIAgentSettingDefault.AIReviewRiskControlScore,
       })
     }
-    await act(async () => fireEvent.click(reset))
+    expect(grpcSetAIGlobalConfig).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        DisableCommandSecurityRules: false,
+        DisableBuiltinSyntaxFlowRules: true,
+        NetworkDebug: scope === 'permissions',
+      }),
+    )
+    unmount()
+    useAIGlobalConfigStore.setState({ aiGlobalConfig: initialConfig })
+    render(<AIConfigSettings />)
+    await waitReady()
+    expect(getSecuritySwitch()).toHaveAttribute('aria-checked', 'true')
   })
 
   it('首页动画开关使用独立缓存，不写入 AI 配置，重置配置不改变动画偏好', async () => {
@@ -637,6 +665,22 @@ describe('AIConfigSettings', () => {
     expect(persistAIAgentChatSetting).not.toHaveBeenCalled()
   })
 
+  it('命令执行安全规则开关写入全局配置而非会话设置', async () => {
+    render(<AIConfigSettings />)
+    await waitReady()
+    const control = screen.getByRole('switch', { name: 'AIReActTaskChatContent.enableCommandSecurityRules' })
+    expect(control).toHaveAttribute('aria-checked', 'true')
+
+    fireEvent.click(control)
+
+    await waitFor(() =>
+      expect(grpcSetAIGlobalConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ DisableCommandSecurityRules: true }),
+      ),
+    )
+    expect(persistAIAgentChatSetting).not.toHaveBeenCalled()
+  })
+
   it('自动化分区重置会显式关闭三项全局控制', async () => {
     useAIGlobalConfigStore.setState({
       aiGlobalConfig: {
@@ -644,6 +688,8 @@ describe('AIConfigSettings', () => {
         RetryForever: true,
         NetworkDebug: true,
         ModelRequestsPerMinute: 3,
+        DisableCommandSecurityRules: true,
+        DisableBuiltinSyntaxFlowRules: true,
       },
     })
     render(<AIConfigSettings />)
@@ -656,6 +702,8 @@ describe('AIConfigSettings', () => {
           RetryForever: false,
           NetworkDebug: false,
           ModelRequestsPerMinute: 0,
+          DisableCommandSecurityRules: true,
+          DisableBuiltinSyntaxFlowRules: true,
         }),
       ),
     )
@@ -709,6 +757,7 @@ describe('AIConfigSettings', () => {
         RetryForever: false,
         NetworkDebug: false,
         ModelRequestsPerMinute: 0,
+        ...(scope === '页面' ? { DisableCommandSecurityRules: false } : {}),
       }),
     )
   })

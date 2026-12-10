@@ -44,6 +44,12 @@ describe('YakitHintModal', () => {
 })
 
 describe('YakitHint', () => {
+  it('applies wrapperClassName to the outermost portal container', () => {
+    render(<YakitHint visible wrapperClassName="topmost-hint" title="hint" content="project" />)
+
+    expect(screen.getByText('project').closest('.topmost-hint')).not.toBeNull()
+  })
+
   it('updates portal content while the modal stays mounted', () => {
     const firstOk = vi.fn()
     const secondOk = vi.fn()

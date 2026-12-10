@@ -134,9 +134,34 @@ export const AIAgentChat: React.FC<AIAgentChatProps> = memo(({ restoreWelcomeSet
         resetWelcome(true)
         return true
       }
-      if (!startChat({ ...value, target })) return false
-      meta.welcomeDraft = undefined
-      setMode('re-act')
+      const recoverDraft = () => {
+        meta.welcomeDraft = {
+          status: 'recovered',
+          draft: draft ?? {
+            markdown: value.showQS ?? value.qs,
+            selectedMaterials: [],
+            hiddenInlineKeys: [],
+            selectedResourceIds: { http: [], risk: [] },
+            focusMode: value.focusMode,
+            enabledCapabilities: value.enabledCapabilities,
+          },
+        }
+        setMode('welcome')
+      }
+      const outcome = startChat(
+        { ...value, target },
+        () => {
+          meta.welcomeDraft = undefined
+          setMode('re-act')
+        },
+        recoverDraft,
+      )
+      if (outcome === false) return false
+      // 还在等全局配置时保留草稿。确认失败由 recoverDraft 把首问放回欢迎页。
+      if (outcome === true) {
+        meta.welcomeDraft = undefined
+        setMode('re-act')
+      }
       return true
     },
   )
@@ -150,8 +175,7 @@ export const AIAgentChat: React.FC<AIAgentChatProps> = memo(({ restoreWelcomeSet
       if (!input) return
       const draft = meta.welcomeDraft?.status === 'pending' ? meta.welcomeDraft.draft : undefined
       meta.pendingWelcomeInput = undefined
-      meta.welcomeDraft = undefined
-      if (handleStart(input, 'new', true)) return
+      if (handleStart(input, 'new', true, draft)) return
 
       meta.welcomeDraft = {
         status: 'recovered',

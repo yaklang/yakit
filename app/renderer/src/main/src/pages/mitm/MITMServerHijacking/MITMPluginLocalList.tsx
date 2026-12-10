@@ -335,7 +335,9 @@ interface ApplySyntaxFlowRuleUpdateResponse {
 }
 
 export interface IRifyApplySyntaxFlowRuleUpdateProps {
+  title?: string
   wrapClassName?: string
+  wrapperClassName?: string
   getContainer?: HTMLElement
   visible: boolean
   setVisible: (b: boolean) => void
@@ -344,7 +346,7 @@ export interface IRifyApplySyntaxFlowRuleUpdateProps {
  * IRify一键更新规则
  */
 export const IRifyApplySyntaxFlowRuleUpdate: React.FC<IRifyApplySyntaxFlowRuleUpdateProps> = React.memo((props) => {
-  const { visible, setVisible, getContainer, wrapClassName } = props
+  const { title, visible, setVisible, getContainer, wrapClassName, wrapperClassName } = props
   const { t } = useI18nNamespaces(['mitm', 'yakitUi'])
   const taskToken = useMemo(() => randomString(40), [])
   const [percent, setPercent] = useState<number>(0)
@@ -396,7 +398,7 @@ export const IRifyApplySyntaxFlowRuleUpdate: React.FC<IRifyApplySyntaxFlowRuleUp
   return (
     <YakitHint
       visible={visible}
-      title={t('MITMPluginLocalList.rules_updating', { edition: getReleaseEditionName() })}
+      title={title ?? t('MITMPluginLocalList.rules_updating', { edition: getReleaseEditionName() })}
       heardIcon={<CloudDownloadSolid size={32} style={{ color: 'var(--Colors-Use-Warning-Primary)' }} />}
       onCancel={() => {
         StopAllRule()
@@ -407,6 +409,7 @@ export const IRifyApplySyntaxFlowRuleUpdate: React.FC<IRifyApplySyntaxFlowRuleUp
       mask={false}
       getContainer={getContainer}
       wrapClassName={wrapClassName}
+      wrapperClassName={wrapperClassName}
     >
       <Progress
         strokeColor="var(--Colors-Use-Main-Primary)"

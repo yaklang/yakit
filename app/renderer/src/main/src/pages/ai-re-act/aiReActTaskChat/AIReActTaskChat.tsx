@@ -14,11 +14,12 @@ import {
   ArrowsExpandOutlined,
   AdjustmentsOutlined,
   ArrowsCollapseOutlined,
+  CogOutlined,
   RotateCcwOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
-import { AIInputEventHotPatchTypeEnum } from '../hooks/grpcApi'
+import { AIInputEventHotPatchTypeEnum, AITaskStatus } from '../hooks/grpcApi'
 import type { AIInputEvent } from '../hooks/grpcApi'
 import { Form } from 'antd'
 import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
@@ -39,6 +40,9 @@ import useCurrentSessionId from '../hooks/useCurrentSessionId'
 import { useStore } from 'zustand'
 import { AIAgentSettingDefault } from '@/pages/ai-agent/defaultConstant'
 import { isChatSession } from '@/pages/ai-agent/utils/isChatSession'
+import { yakitNotify } from '@/utils/notification'
+import { openAIBashGuardRulesDrawer } from '@/pages/ai-agent/aiBashGuardRules/openAIBashGuardRulesDrawer'
+import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
 
 const AIReActTaskChat: React.FC<AIReActTaskChatProps> = React.memo((props) => {
   const { setShowFreeChat, setTimeLine, onTaskTabsChange } = props
@@ -132,11 +136,102 @@ const AIReActTaskChat: React.FC<AIReActTaskChatProps> = React.memo((props) => {
 
 export default AIReActTaskChat
 
+/**
+ * 命令执行安全规则（总开关与内置规则开关）的会话同步（热更新 + 页面设置）。
+ * autoSync 时让会话跟随全局：任务运行中保持原值，空闲后才同步；因此需要常驻挂载（紧凑布局下弹窗会被卸载）。
+ */
+export const useCommandRulesSync = (autoSync = false) => {
+  const { t } = useI18nNamespaces(['aiAgent'])
+  const { onSend, setSetting, setSettingForSession, setActiveChat } = useAIAgentDispatcher()
+  const sessionId = useCurrentSessionId()
+  const store = useCurrentStore()
+  const execute = useStore(store, (state) => state.execute)
+  const taskRunning = useStore(store, (state) => state.currentChatStatus.status === AITaskStatus.inProgress)
+  const sessionLoading = useStore(store, (state) => state.initLoading || state.grpcLoadMoreLoading)
+  const { setting, activeChat } = useAIAgentStore()
+  const [aiGlobalConfigData] = useAIGlobalConfig()
+  const configSavePending = useAIGlobalConfigStore((state) => state.configSavePending)
+  const globalRulesDisabled = !!aiGlobalConfigData.aiGlobalConfig.DisableCommandSecurityRules
+  const globalBuiltinDisabled = !!aiGlobalConfigData.aiGlobalConfig.DisableBuiltinSyntaxFlowRules
+
+  const onHotConfigChange = useMemoizedFn(
+    (
+      hotpatchType: AIInputEventHotPatchTypeEnum,
+      params: AIInputEvent['Params'],
+      target?: { sessionId: string; store: typeof store },
+    ) => {
+      if (!(target?.store ?? store).getState().execute) return true
+      const token = target?.sessionId ?? sessionId
+      if (!token) return false
+      const info: AIInputEvent = {
+        IsConfigHotpatch: true,
+        HotpatchType: hotpatchType,
+        Params: params,
+      }
+      // 发送被拒绝时保留会话原配置，避免恢复时与后端缓存不一致。
+      if (!onSend({ token, type: 'casual', params: info })) return false
+      const currentSessionId = target?.sessionId ?? activeChat?.SessionID
+      if (!currentSessionId) return true
+      setActiveChat((current) =>
+        current && current.SessionID === currentSessionId
+          ? { ...current, StartParams: { ...current.StartParams, ...params } }
+          : current,
+      )
+      emiter.emit(
+        'sessionData',
+        JSON.stringify({ type: 'updateSession', sessionId: currentSessionId, updates: { StartParams: params } }),
+      )
+      return true
+    },
+  )
+
+  const sessionNotReady = execute && (sessionLoading || !sessionId || !!activeChat?.isDraftSession)
+  const commandRulesDisabled = !aiGlobalConfigData.aiGlobalConfigRef.current || sessionNotReady || configSavePending
+  const syncCommandRules = useMemoizedFn(
+    (disabled: boolean, builtinDisabled = globalBuiltinDisabled, target = { sessionId, store }) => {
+      const next = { DisableCommandSecurityRules: disabled, DisableBuiltinSyntaxFlowRules: builtinDisabled }
+      if (!onHotConfigChange(AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules, next, target)) {
+        yakitNotify('error', t('AIBashGuardRules.sessionSyncFailed'))
+        return false
+      }
+      if (setSettingForSession) {
+        setSettingForSession(target.sessionId, (value) => ({ ...value, ...next }))
+      } else if (target.sessionId === sessionId) {
+        setSetting?.((value) => ({ ...value, ...next }))
+      }
+      return true
+    },
+  )
+
+  useEffect(() => {
+    if (!autoSync || commandRulesDisabled || taskRunning) return
+    const { DisableCommandSecurityRules: current, DisableBuiltinSyntaxFlowRules: currentBuiltin } = setting
+    if (
+      (current === globalRulesDisabled && currentBuiltin === globalBuiltinDisabled) ||
+      (current === undefined && !execute)
+    )
+      return
+    syncCommandRules(globalRulesDisabled)
+  }, [
+    autoSync,
+    commandRulesDisabled,
+    taskRunning,
+    globalRulesDisabled,
+    globalBuiltinDisabled,
+    setting.DisableCommandSecurityRules,
+    setting.DisableBuiltinSyntaxFlowRules,
+    sessionId,
+    execute,
+  ])
+
+  return { onHotConfigChange, syncCommandRules, commandRulesDisabled, globalRulesDisabled }
+}
+
 export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React.memo((props) => {
   const { children } = props
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
 
-  const { onSend, setSetting, setActiveChat } = useAIAgentDispatcher()
+  const { onSend, setSetting } = useAIAgentDispatcher()
 
   const sessionId = useCurrentSessionId()
   const store = useCurrentStore()
@@ -146,17 +241,20 @@ export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React
   const modelContextRef = useRef<AIModelContextSettingsRef | null>(null)
   const [aiGlobalConfigData, aiGlobalConfigEvent] = useAIGlobalConfig()
   const aiGlobalConfig = aiGlobalConfigData.aiGlobalConfig
+  const { onHotConfigChange, syncCommandRules, commandRulesDisabled, globalRulesDisabled } = useCommandRulesSync()
   const globalSingleModelMode = !!aiGlobalConfig.SingleModelMode
   const effectiveSingleModelMode = globalSingleModelMode || !!setting.SingleModelMode
   const singleModelModeLocked = globalSingleModelMode || isChatSession(activeChat) || execute
   const allowUserPrompt = !(setting.DisallowRequireForUserPrompt ?? AIAgentSettingDefault.DisallowRequireForUserPrompt)
-
+  // 同步完成前展示会话实际配置；后端字段是 Disable 语义。这里是总开关，不区分内置/自定义。
+  const enableCommandSecurityRules = !(setting.DisableCommandSecurityRules ?? globalRulesDisabled)
   const [visible, setVisible] = useControllableValue<boolean>(props, {
     defaultValue: false,
     valuePropName: 'visible',
     trigger: 'setVisible',
   })
   const [form] = Form.useForm<AIInputSettingFormProps>()
+  const commandRulesDraft = useRef<{ enabled: boolean; sessionId: string }>()
 
   const modelContextOpened = useRef(false)
   const saveModelContext = useMemoizedFn(() => {
@@ -170,7 +268,10 @@ export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React
 
   useLayoutEffect(() => {
     if (visible) modelContextOpened.current = true
-    else saveModelContext()
+    else {
+      saveModelContext()
+      saveCommandRules()
+    }
   }, [visible])
 
   useEffect(() => {
@@ -179,42 +280,45 @@ export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React
     form.setFieldValue('AllowUserPrompt', allowUserPrompt)
   }, [visible, effectiveSingleModelMode, allowUserPrompt])
 
+  useEffect(() => {
+    if (!visible) return
+    if (commandRulesDraft.current && commandRulesDraft.current.sessionId !== sessionId) {
+      yakitNotify('error', t('AIBashGuardRules.sessionSyncFailed'))
+      commandRulesDraft.current = undefined
+    }
+    if (!commandRulesDraft.current) form.setFieldValue('EnableCommandSecurityRules', enableCommandSecurityRules)
+  }, [visible, enableCommandSecurityRules, sessionId])
+
   // 缓存弹窗打开时的文本域初始值，用于关闭时比较是否修改
   const promptSnapshotRef = useRef<{ AIPresetPrompt: string; AIPlanPrompt: string }>({
     AIPresetPrompt: '',
     AIPlanPrompt: '',
   })
 
-  const onHotConfigChange = useMemoizedFn(
-    (hotpatchType: AIInputEventHotPatchTypeEnum, params: AIInputEvent['Params']) => {
-      if (!store.getState().execute || !sessionId) return
-      const info: AIInputEvent = {
-        IsConfigHotpatch: true,
-        HotpatchType: hotpatchType,
-        Params: params,
-      }
-      // 发送被拒绝时保留会话原配置，避免恢复时与后端缓存不一致。
-      if (!onSend({ token: sessionId, type: 'casual', params: info })) return
-      if (activeChat?.SessionID) {
-        const currentSessionId = activeChat.SessionID
-        setActiveChat((current) =>
-          current?.SessionID === currentSessionId
-            ? { ...current, StartParams: { ...current.StartParams, ...params } }
-            : current,
-        )
-        emiter.emit(
-          'sessionData',
-          JSON.stringify({
-            type: 'updateSession',
-            sessionId: activeChat.SessionID,
-            updates: {
-              StartParams: params,
-            },
-          }),
-        )
-      }
-    },
-  )
+  const saveCommandRules = useMemoizedFn(() => {
+    const draft = commandRulesDraft.current
+    commandRulesDraft.current = undefined
+    if (!draft) return
+    if (draft.sessionId !== sessionId || (commandRulesDisabled && draft.enabled !== enableCommandSecurityRules)) {
+      yakitNotify('error', t('AIBashGuardRules.sessionSyncFailed'))
+      form.setFieldValue('EnableCommandSecurityRules', enableCommandSecurityRules)
+      return
+    }
+    if (draft.enabled === enableCommandSecurityRules) return
+    const disabled = !draft.enabled
+    const builtinDisabled = setting.DisableBuiltinSyntaxFlowRules ?? !!aiGlobalConfig.DisableBuiltinSyntaxFlowRules
+    const target = { sessionId, store }
+    if (!syncCommandRules(disabled, builtinDisabled, target)) {
+      form.setFieldValue('EnableCommandSecurityRules', enableCommandSecurityRules)
+      return
+    }
+    aiGlobalConfigEvent.setAIGlobalConfig({ DisableCommandSecurityRules: disabled }).catch((error) => {
+      syncCommandRules(!enableCommandSecurityRules, builtinDisabled, target)
+      yakitNotify('error', t('AIBashGuardRules.globalSaveFailed', { error: `${error}` }))
+    })
+  })
+
+  useEffect(() => () => saveCommandRules(), [])
 
   const onValuesChange = useMemoizedFn((changedValues: Partial<AIInputSettingFormProps>) => {
     if (has(changedValues, 'AllowUserPrompt')) {
@@ -264,6 +368,12 @@ export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React
         SyncPerceptionTrigger: !!changedValues.SyncPerceptionTrigger,
       }))
     }
+    if (has(changedValues, 'EnableCommandSecurityRules')) {
+      commandRulesDraft.current =
+        changedValues.EnableCommandSecurityRules === undefined
+          ? undefined
+          : { enabled: changedValues.EnableCommandSecurityRules, sessionId }
+    }
   })
 
   // 打开弹窗时记录当前文本域快照，关闭时若有改动才保存
@@ -281,6 +391,7 @@ export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React
       })
     } else {
       saveModelContext()
+      saveCommandRules()
       const values = form.getFieldsValue(['AIPresetPrompt', 'AIPlanPrompt'])
       const presetChanged = (values.AIPresetPrompt ?? '') !== promptSnapshotRef.current.AIPresetPrompt
       const planChanged = (values.AIPlanPrompt ?? '') !== promptSnapshotRef.current.AIPlanPrompt
@@ -350,6 +461,7 @@ export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React
               SingleModelMode: effectiveSingleModelMode,
               SyncPerceptionTrigger: setting.SyncPerceptionTrigger,
               EnablePlan: setting.EnablePlan,
+              EnableCommandSecurityRules: enableCommandSecurityRules,
               AIPresetPrompt: aiGlobalConfig.AIPresetPrompt || '',
               AIPlanPrompt: aiGlobalConfig.AIPlanPrompt || '',
             }}
@@ -425,6 +537,32 @@ export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React
             </div>
             <div className={styles['model-context-settings']}>
               <AIModelContextSettings key={sessionId} ref={bindModelContext} source="settings" open={visible} />
+            </div>
+            <div className={styles['settings-options']}>
+              <div className={styles['command-security-setting']}>
+                <div className={styles['setting-label']}>
+                  <span>{t('AIReActTaskChatContent.enableCommandSecurityRules')}</span>
+                  <span className={styles['setting-description']}>
+                    {t('AIReActTaskChatContent.enableCommandSecurityRulesTip')}
+                  </span>
+                  <YakitButton
+                    type="text"
+                    size="small"
+                    icon={<CogOutlined color="currentColor" />}
+                    className={styles['rule-management-button']}
+                    onClick={openAIBashGuardRulesDrawer}
+                  >
+                    {t('AIReActTaskChatContent.configureCustomSyntaxFlowRules')}
+                  </YakitButton>
+                </div>
+                <Form.Item name="EnableCommandSecurityRules" valuePropName="checked" noStyle>
+                  <YakitSwitch
+                    aria-label={t('AIReActTaskChatContent.enableCommandSecurityRules')}
+                    wrapperClassName={styles['setting-switch']}
+                    disabled={commandRulesDisabled}
+                  />
+                </Form.Item>
+              </div>
             </div>
             <Form.Item
               label={t('AIReActTaskChatContent.globalDirective')}

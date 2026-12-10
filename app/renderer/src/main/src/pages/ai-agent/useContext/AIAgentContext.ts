@@ -31,6 +31,8 @@ export interface AIAgentContextDispatcher extends Omit<
   'pendingChat' | 'detachPendingChat'
 > {
   setSetting: Dispatch<SetStateAction<AIAgentSetting>>
+  /** 按目标 SessionID 更新页面设置；若父级已切换到其他会话则忽略，避免旧会话异步回调污染新会话。 */
+  setSettingForSession?: (sessionId: string, action: SetStateAction<AIAgentSetting>) => void
   getSetting: () => AIAgentSetting
   setActiveChat: Dispatch<SetStateAction<AISession | undefined>>
 }
@@ -47,6 +49,7 @@ export default createContext<AIAgentContextValue>({
   },
   dispatcher: {
     setSetting: () => {},
+    setSettingForSession: () => {},
     getSetting: () => AIAgentSettingDefault,
     setActiveChat: () => {},
 

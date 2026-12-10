@@ -1,10 +1,19 @@
 import './setupElectron'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
+import type * as AIAgentUtils from '@/pages/ai-agent/utils'
 import type { AIHandleStartResProps } from '../../aiReActChat/AIReActChatType'
 import { useStartAIChat } from '../useStartAIChat'
-import { AttachedResourceKeyEnum, AttachedResourceTypeEnum } from '@/pages/ai-agent/defaultConstant'
+import {
+  AttachedResourceKeyEnum,
+  AttachedResourceTypeEnum,
+  defaultAIGlobalConfig,
+} from '@/pages/ai-agent/defaultConstant'
+import { grpcGetAIGlobalConfig, grpcSetAIGlobalConfig, type AIGlobalConfig } from '@/pages/ai-agent/aiModelList/utils'
+import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
+import useAIGlobalConfig from '../useAIGlobalConfig'
+import { yakitNotify } from '@/utils/notification'
 
 const mocks = vi.hoisted(() => ({
   activeChat: undefined as AISession | undefined,
@@ -13,18 +22,29 @@ const mocks = vi.hoisted(() => ({
   setActiveChat: vi.fn(),
   syncAIAgentPageInfo: vi.fn(),
   emit: vi.fn(),
-  setting: { Source: 'ai', TimelineSessionID: 'stale-setting' },
+  setting: { Source: 'ai', TimelineSessionID: 'stale-setting' } as Record<string, unknown>,
   workspace: { id: '11' } as { id: string } | undefined,
 }))
+vi.mock('lottie-web', () => ({ default: vi.fn() }))
+vi.mock('@/pages/yakRunner/utils', () => ({ isYaklangScriptDeliveryPath: vi.fn() }))
 vi.mock('@/pages/ai-agent/useContext/useStore', () => ({ default: () => ({ activeChat: mocks.activeChat }) }))
 vi.mock('@/pages/ai-agent/useContext/useDispatcher', () => ({
   default: () => ({ onStart: mocks.onStart, setActiveChat: mocks.setActiveChat, getSetting: () => mocks.setting }),
 }))
-vi.mock('@/pages/ai-agent/utils', () => ({
-  createActiveChatSessionId: () => 'client-session',
-  formatAIAgentSetting: (setting: unknown) => setting,
-  getAIReActRequestParams: mocks.prepare,
+vi.mock('@/pages/ai-agent/utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof AIAgentUtils>()
+  return {
+    ...actual,
+    createActiveChatSessionId: () => 'client-session',
+    formatAIAgentSetting: (setting: unknown) => setting,
+    getAIReActRequestParams: mocks.prepare,
+  }
+})
+vi.mock('@/pages/ai-agent/aiModelList/utils', () => ({
+  grpcGetAIGlobalConfig: vi.fn(),
+  grpcSetAIGlobalConfig: vi.fn(),
 }))
+vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/utils/eventBus/eventBus', () => ({ default: { emit: mocks.emit } }))
 vi.mock('@/pages/ai-agent/utils/syncAIAgentPageInfo', () => ({
   syncAIAgentPageInfo: mocks.syncAIAgentPageInfo,
@@ -33,8 +53,33 @@ vi.mock('@/pages/ai-agent/aiWorkspace/currentWorkspace', () => ({
   getCurrentWorkspace: () => mocks.workspace,
 }))
 
+const getGlobalConfigMock = vi.mocked(grpcGetAIGlobalConfig)
+const setGlobalConfigMock = vi.mocked(grpcSetAIGlobalConfig)
+
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
+  const confirmed: AIGlobalConfig = {
+    ...defaultAIGlobalConfig,
+    DisableCommandSecurityRules: false,
+    DisableBuiltinSyntaxFlowRules: false,
+  }
+  useAIGlobalConfigStore.setState({
+    aiGlobalConfig: confirmed,
+    persistedAiGlobalConfig: confirmed,
+    configSavePending: false,
+  })
+  getGlobalConfigMock.mockReset().mockResolvedValue(confirmed)
+  setGlobalConfigMock.mockReset().mockResolvedValue(null)
   mocks.onStart.mockReturnValue('stream-token')
   mocks.prepare.mockImplementation((value) => ({ attachedResourceInfo: value.attachedResourceInfo }))
   mocks.activeChat = undefined
@@ -133,6 +178,176 @@ describe('submission identity', () => {
       }
     },
   )
+
+  it.each(['new', 'resume'] as const)('%s start uses the global command security rules, not page defaults', (kind) => {
+    const confirmed: AIGlobalConfig = {
+      ...defaultAIGlobalConfig,
+      DisableCommandSecurityRules: true,
+      DisableBuiltinSyntaxFlowRules: true,
+    }
+    useAIGlobalConfigStore.setState({
+      aiGlobalConfig: confirmed,
+      persistedAiGlobalConfig: confirmed,
+      configSavePending: false,
+    })
+    mocks.setting = { Source: 'ai', DisableCommandSecurityRules: false, DisableBuiltinSyntaxFlowRules: false }
+    const { result } = renderHook(() => useStartAIChat())
+    act(() => result.current({ qs: 'hello', target: { kind, sessionId: 'session' } }))
+    expect(mocks.onStart.mock.calls[0][0].params.Params).toMatchObject({
+      DisableCommandSecurityRules: true,
+      DisableBuiltinSyntaxFlowRules: true,
+    })
+  })
+
+  it.each([true, false])('全局保存期间新建会话等待写入与引擎回读确认（保存成功：%s）', async (succeeded) => {
+    const initial: AIGlobalConfig = {
+      ...defaultAIGlobalConfig,
+      DisableCommandSecurityRules: false,
+      DisableBuiltinSyntaxFlowRules: false,
+    }
+    useAIGlobalConfigStore.setState({
+      aiGlobalConfig: initial,
+      persistedAiGlobalConfig: initial,
+      configSavePending: false,
+    })
+    const pendingSave = deferred<null>()
+    setGlobalConfigMock.mockReturnValueOnce(pendingSave.promise)
+    getGlobalConfigMock.mockResolvedValue({
+      ...initial,
+      DisableCommandSecurityRules: succeeded,
+      DisableBuiltinSyntaxFlowRules: false,
+    })
+
+    const { result: globalHook } = renderHook(() => useAIGlobalConfig({ isShowLoading: false }))
+    let savePromise!: Promise<void>
+    act(() => {
+      savePromise = globalHook.current[1]
+        .setAIGlobalConfig({ DisableCommandSecurityRules: true })
+        .catch(() => undefined)
+    })
+    expect(useAIGlobalConfigStore.getState().aiGlobalConfig.DisableCommandSecurityRules).toBe(true)
+    expect(useAIGlobalConfigStore.getState().configSavePending).toBe(true)
+
+    const { result } = renderHook(() => useStartAIChat())
+    act(() => result.current({ qs: 'hello', target: { kind: 'new', sessionId: 'client-session' } }))
+    expect(mocks.onStart).not.toHaveBeenCalled()
+
+    await act(async () => {
+      if (succeeded) pendingSave.resolve(null)
+      else pendingSave.reject(new Error('save-failed'))
+      await savePromise
+    })
+
+    await waitFor(() => expect(mocks.onStart).toHaveBeenCalledTimes(1))
+    expect(mocks.onStart.mock.calls[0][0].params.Params).toMatchObject({
+      DisableCommandSecurityRules: succeeded,
+      DisableBuiltinSyntaxFlowRules: false,
+    })
+  })
+
+  it('冷启动时剥离页面旧开关并等待全局读取完成后显式写入两个 false', async () => {
+    useAIGlobalConfigStore.setState({ persistedAiGlobalConfig: undefined, configSavePending: false })
+    const pendingRead = deferred<AIGlobalConfig>()
+    getGlobalConfigMock.mockReturnValueOnce(pendingRead.promise)
+    mocks.setting = { Source: 'ai', DisableCommandSecurityRules: true, DisableBuiltinSyntaxFlowRules: true }
+
+    const { result } = renderHook(() => useStartAIChat())
+    act(() => result.current({ qs: 'hello', target: { kind: 'new', sessionId: 'client-session' } }))
+    expect(mocks.onStart).not.toHaveBeenCalled()
+
+    await act(async () => {
+      pendingRead.resolve({
+        ...defaultAIGlobalConfig,
+        DisableCommandSecurityRules: false,
+        DisableBuiltinSyntaxFlowRules: false,
+      })
+    })
+
+    await waitFor(() => expect(mocks.onStart).toHaveBeenCalledTimes(1))
+    expect(mocks.onStart.mock.calls[0][0].params.Params.DisableCommandSecurityRules).toBe(false)
+    expect(mocks.onStart.mock.calls[0][0].params.Params.DisableBuiltinSyntaxFlowRules).toBe(false)
+  })
+
+  it('冷启动全局读取失败时提示重试且不发出启动请求', async () => {
+    useAIGlobalConfigStore.setState({ persistedAiGlobalConfig: undefined, configSavePending: false })
+    getGlobalConfigMock.mockRejectedValueOnce(new Error('load-failed'))
+    const onAccepted = vi.fn()
+    const { result } = renderHook(() => useStartAIChat())
+    act(() => result.current({ qs: 'hello', target: { kind: 'new', sessionId: 'client-session' } }, onAccepted))
+
+    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', expect.any(String)))
+    expect(mocks.onStart).not.toHaveBeenCalled()
+    expect(onAccepted).not.toHaveBeenCalled()
+  })
+
+  it('确认配置超过 8 秒则提示重试，保存标记保持原样，下次启动重新读取', async () => {
+    vi.useFakeTimers()
+    try {
+      useAIGlobalConfigStore.setState({ persistedAiGlobalConfig: undefined, configSavePending: true })
+      getGlobalConfigMock.mockReturnValue(new Promise(() => undefined))
+      const onRejected = vi.fn()
+      const { result } = renderHook(() => useStartAIChat())
+      let outcome: boolean | 'pending' = false
+      act(() => {
+        outcome = result.current(
+          { qs: 'hello', target: { kind: 'new', sessionId: 'client-session' } },
+          undefined,
+          onRejected,
+        )
+      })
+      expect(outcome).toBe('pending')
+      expect(mocks.onStart).not.toHaveBeenCalled()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(8000)
+      })
+      expect(yakitNotify).toHaveBeenCalledWith('error', expect.any(String))
+      expect(onRejected).toHaveBeenCalledOnce()
+      expect(mocks.onStart).not.toHaveBeenCalled()
+      expect(useAIGlobalConfigStore.getState().configSavePending).toBe(true)
+
+      getGlobalConfigMock.mockResolvedValue({
+        ...defaultAIGlobalConfig,
+        DisableCommandSecurityRules: false,
+        DisableBuiltinSyntaxFlowRules: false,
+      })
+      act(() => {
+        result.current({ qs: 'again', target: { kind: 'new', sessionId: 'client-session' } })
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(getGlobalConfigMock).toHaveBeenCalledTimes(2)
+      expect(mocks.onStart).toHaveBeenCalledOnce()
+      expect(mocks.onStart.mock.calls[0][0].params.Params.UserQuery).toBe('again')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('等待全局配置时卸载则不再启动', async () => {
+    useAIGlobalConfigStore.setState({ persistedAiGlobalConfig: undefined, configSavePending: false })
+    const pendingRead = deferred<AIGlobalConfig>()
+    getGlobalConfigMock.mockReturnValueOnce(pendingRead.promise)
+    const onRejected = vi.fn()
+    const { result, unmount } = renderHook(() => useStartAIChat())
+    act(() => {
+      expect(
+        result.current({ qs: 'hello', target: { kind: 'new', sessionId: 'client-session' } }, undefined, onRejected),
+      ).toBe('pending')
+    })
+    unmount()
+    await act(async () => {
+      pendingRead.resolve({
+        ...defaultAIGlobalConfig,
+        DisableCommandSecurityRules: false,
+        DisableBuiltinSyntaxFlowRules: false,
+      })
+    })
+    expect(mocks.onStart).not.toHaveBeenCalled()
+    expect(onRejected).not.toHaveBeenCalled()
+    expect(yakitNotify).not.toHaveBeenCalled()
+  })
 
   it('falls back to the captured target when business preparation rejects after switching history', async () => {
     let reject!: (error: Error) => void

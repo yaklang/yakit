@@ -1,0 +1,105 @@
+.ai-bash-guard-rules {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--Colors-Use-Basic-Background);
+  gap: 12px;
+
+  .drawer-header {
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    min-height: 40px;
+    border-bottom: 1px solid var(--Colors-Use-Neutral-Border);
+    background: var(--Colors-Use-Neutral-Bg-Hover);
+  }
+
+  .drawer-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .table.table {
+    width: 100%;
+    height: 100%;
+    overflow-x: hidden;
+  }
+
+  .empty {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    color: var(--Colors-Use-Neutral-Text-4-Help-text);
+    font-size: 12px;
+    text-align: center;
+    transform: translate(-50%, -50%);
+  }
+
+  .description-cell {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.execution-guide {
+  width: min(560px, calc(100vw - 48px));
+  font-size: 13px;
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  th,
+  td {
+    padding: 8px;
+    border: 1px solid var(--Colors-Use-Neutral-Border);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  thead {
+    background: var(--Colors-Use-Neutral-Bg-Hover);
+
+    th:first-child {
+      width: 19%;
+    }
+  }
+
+  small,
+  p {
+    color: var(--Colors-Use-Neutral-Text-3-Secondary);
+    font-size: 12px;
+  }
+
+  p {
+    margin: 8px 0 0;
+  }
+
+  .deny {
+    background: var(--Colors-Use-Error-Bg);
+  }
+
+  .ask {
+    background: var(--Colors-Use-Main-Bg);
+  }
+
+  .warn {
+    background: var(--Colors-Use-Warning-Bg);
+  }
+
+  .allow {
+    background: var(--Colors-Use-Success-Bg);
+  }
+}
+
+/* 更新内置规则进度提示需盖在命令式抽屉（z-index 2000）之上 */
+.rule-update-hint {
+  z-index: 3000 !important;
+}

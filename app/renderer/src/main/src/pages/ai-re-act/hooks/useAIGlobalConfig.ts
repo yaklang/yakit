@@ -22,16 +22,33 @@ let saveQueue: Promise<unknown> = Promise.resolve()
 let saveEpoch = 0
 /** 本批保存开始前的配置，成功写入后推进到最后一次已写入的快照。 */
 let saveRollbackConfig: AIGlobalConfig | undefined
-let canonicalRead: { epoch: number; promise: Promise<AIGlobalConfig> } | undefined
+let canonicalRead: { epoch: number; seq: number; promise: Promise<AIGlobalConfig> } | undefined
+let canonicalSeq = 0
+
+/**
+ * 这次聊天不再等待当前回读，下次点击会重新向引擎读取。
+ * 回读结果仍然有效，直到出现更新的读取或写入。不改保存中的标记。
+ */
+export const dropCanonicalRead = (promise: Promise<AIGlobalConfig>) => {
+  if (canonicalRead?.promise !== promise) return
+  canonicalRead = undefined
+}
 
 /** 等待配置保存完成，读取引擎确认的主模型。 */
 export const getCanonicalAIGlobalConfig = (hiddenError = false): Promise<AIGlobalConfig> => {
   const epoch = saveEpoch
   if (canonicalRead?.epoch === epoch) return canonicalRead.promise
+  const seq = ++canonicalSeq
   const promise = saveQueue
     .then(() => (epoch === saveEpoch ? grpcGetAIGlobalConfig(hiddenError) : getCanonicalAIGlobalConfig(hiddenError)))
     .then((config) => {
       if (epoch !== saveEpoch) return getCanonicalAIGlobalConfig(hiddenError)
+      // 更新的读取已经替换这次结果。旧响应不能盖过新结果。
+      if (seq !== canonicalSeq) {
+        if (canonicalRead?.epoch === epoch) return canonicalRead.promise
+        const current = useAIGlobalConfigStore.getState()
+        return current.persistedAiGlobalConfig ?? current.aiGlobalConfig
+      }
       useAIGlobalConfigStore.setState({
         aiGlobalConfig: config,
         persistedAiGlobalConfig: config,
@@ -42,7 +59,7 @@ export const getCanonicalAIGlobalConfig = (hiddenError = false): Promise<AIGloba
     .finally(() => {
       if (canonicalRead?.promise === promise) canonicalRead = undefined
     })
-  canonicalRead = { epoch, promise }
+  canonicalRead = { epoch, seq, promise }
   return promise
 }
 
@@ -190,7 +207,18 @@ function useAIGlobalConfig(params) {
     if (epoch !== saveEpoch) return
     try {
       const config = await getCanonicalAIGlobalConfig(true)
-      applyFetchedConfig(config, epoch)
+      if (epoch !== saveEpoch) return
+      // 回读若已被更新的读取替换，沿用 store 里的新快照，避免晚到的旧值盖回去。
+      const current = useAIGlobalConfigStore.getState()
+      const confirmed = current.configSavePending ? config : (current.persistedAiGlobalConfig ?? config)
+      if (current.configSavePending) {
+        useAIGlobalConfigStore.setState({
+          aiGlobalConfig: confirmed,
+          persistedAiGlobalConfig: confirmed,
+          configSavePending: false,
+        })
+      }
+      applyFetchedConfig(confirmed, epoch)
     } catch {
       if (epoch !== saveEpoch) return
       // 写入已成功。只在后台重试回读，表单可以正常关闭。

@@ -127,7 +127,7 @@ service Yak {
   // echo 通常用于测试服务是否通畅
   rpc Echo(EchoRequest) returns(EchoResposne);
 
-  // 握手 用于检查前端是否可以连接当前引擎 
+  // 握手 用于检查前端是否可以连接当前引擎
   rpc Handshake(HandshakeRequest) returns (HandshakeResponse);
 
   rpc VerifySystemCertificate(Empty) returns (VerifySystemCertificateResponse);
@@ -636,13 +636,13 @@ service Yak {
   rpc NewProject(NewProjectRequest) returns (NewProjectResponse);
   rpc UpdateProject(NewProjectRequest) returns(NewProjectResponse);
   rpc IsProjectNameValid(IsProjectNameValidRequest) returns (Empty);
-  rpc RemoveProject(RemoveProjectRequest) returns (Empty); // no implement 
+  rpc RemoveProject(RemoveProjectRequest) returns (Empty); // no implement
 
   rpc DeleteProject(DeleteProjectRequest) returns (Empty);
-  rpc GetDefaultProject(Empty) returns (ProjectDescription); // deprecated 
+  rpc GetDefaultProject(Empty) returns (ProjectDescription); // deprecated
   rpc GetDefaultProjectEx(GetDefaultProjectExRequest) returns (ProjectDescription);
   rpc QueryProjectDetail(QueryProjectDetailRequest) returns (ProjectDescription);
-  rpc GetTemporaryProject(Empty) returns (ProjectDescription); // deprecated 
+  rpc GetTemporaryProject(Empty) returns (ProjectDescription); // deprecated
   rpc GetTemporaryProjectEx(GetTemporaryProjectExRequest) returns (ProjectDescription);
 
   // 导入导出项目，带密码，带进度
@@ -657,7 +657,7 @@ service Yak {
   rpc QueryMITMExtractedAggregate(QueryMITMExtractedAggregateRequest) returns (QueryMITMExtractedAggregateResponse);
   rpc ExportMITMRuleExtractedData(ExportMITMRuleExtractedDataRequest) returns (stream ExportMITMRuleExtractedDataResponse);
   rpc DeleteMITMRuleExtractedData(DeleteMITMRuleExtractedDataRequest) returns (Empty);
-  rpc DeduplicateMITMRuleExtractedData(DeduplicateMITMRuleExtractedDataRequest) returns (DeduplicateMITMRuleExtractedDataResponse); 
+  rpc DeduplicateMITMRuleExtractedData(DeduplicateMITMRuleExtractedDataRequest) returns (DeduplicateMITMRuleExtractedDataResponse);
   /*
     ChaosMakerRule: Bas
   */
@@ -971,6 +971,7 @@ service Yak {
   rpc QueryAIEvent(AIEventQueryRequest) returns (AIEventQueryResponse);
   rpc DeleteAIEvent(AIEventDeleteRequest) returns (DbOperateMessage);
   rpc QueryAISession(QueryAISessionRequest) returns (QueryAISessionResponse);
+  rpc QueryAICommandRuleHit(QueryAICommandRuleHitRequest) returns (QueryAICommandRuleHitResponse);
   rpc UpdateAISessionTitle(UpdateAISessionTitleRequest) returns (DbOperateMessage);
   rpc UpdateAISessionIMMeta(UpdateAISessionIMMetaRequest) returns (DbOperateMessage);
   rpc DeleteAISession(DeleteAISessionRequest) returns (DbOperateMessage);
@@ -2417,6 +2418,14 @@ message AIStartParams {
   // session ignores this field, and it is never persisted into start_params.
   // When omitted the new session binds to the default workspace.
   int64 WorkSpaceId = 57;
+  // 为 true 时只禁用内置 Bash SyntaxFlow 规则，用户自定义规则仍然生效。
+  // 未设置时继承 AIGlobalConfig.DisableBuiltinSyntaxFlowRules。
+  // Yakit 以全局配置为准，打开历史会话时不会用会话值回填此项。
+  optional bool DisableBuiltinSyntaxFlowRules = 58;
+  // 为 true 时禁用全部命令执行安全规则（内置规则与自定义规则都不生效）。
+  // 未设置时继承 AIGlobalConfig.DisableCommandSecurityRules。
+  // Yakit 以全局配置为准，打开历史会话时不会用会话值回填此项。
+  optional bool DisableCommandSecurityRules = 59;
 }
 
 message AIExecutionStrategy {
@@ -2562,6 +2571,41 @@ message QueryAISessionRequest {
 message QueryAISessionResponse {
   Paging Pagination = 1;
   repeated AISession Data = 2;
+  int64 Total = 3;
+}
+
+message QueryAICommandRuleHitRequest {
+  Paging Pagination = 1;
+  string SessionID = 2;
+  // deny / ask / warn
+  repeated string Action = 3;
+  // builtin / custom
+  repeated string Source = 4;
+  string Keyword = 5;
+}
+
+message AICommandRuleHit {
+  int64 Id = 1;
+  int64 CreatedAt = 2;
+  string SessionID = 3;
+  string ToolName = 4;
+  string Command = 5;
+  // Action is the rule's own verdict before review policy adjustment.
+  string Action = 6;
+  // EffectiveAction is what the tool call actually did after review policy
+  // (for example ask may become warn under YOLO/auto sessions).
+  string EffectiveAction = 7;
+  string RuleName = 8;
+  string RuleTitle = 9;
+  string RuleDescription = 10;
+  // builtin or custom
+  string Source = 11;
+  bool Blocked = 12;
+}
+
+message QueryAICommandRuleHitResponse {
+  Paging Pagination = 1;
+  repeated AICommandRuleHit Data = 2;
   int64 Total = 3;
 }
 
@@ -4124,7 +4168,7 @@ message GetProjectsRequest {
   int64 ChildFolderId = 5;
   // this type is filter ""(all) | "project"(yakit) | file(only-folder) | "ssa_project"(irify)
   string Type = 6;
-  // this type effect response.ProjectTotal, this type mark kind of frontend 
+  // this type effect response.ProjectTotal, this type mark kind of frontend
   // "project"(yakit) | "ssa_project"(irify)
   string FrontendType = 7;
   int64 AfterUpdatedAt = 8;
@@ -7494,7 +7538,7 @@ message QueryHTTPFlowRequest {
 
   string PayloadKeyword = 47;
   string ExcludeStatusCode = 48; // 排除状态码
-  
+
   // 高级配置的hostname过滤（模糊匹配）
   repeated string HostnameFilter = 49;
   repeated MITMExtractAggregateFlowFilterRow MitmExtractAggregateFilterRows = 50;
@@ -8193,7 +8237,7 @@ message EchoResposne {
   string result = 1;
 }
 
-// handshake 
+// handshake
 message HandshakeRequest {
   string Name = 1;
 }
@@ -8934,7 +8978,7 @@ message SyntaxFlowScanRequest{
   // 并发，默认5
   uint32  Concurrency = 7;
 
-  // compile data only in memory 
+  // compile data only in memory
   bool Memory = 8;
   // 根据项目扫描
   uint64 SSAProjectId = 9;
@@ -9021,11 +9065,11 @@ message SyntaxFlowScanResponse{
 }
 
 message SyntaxFlowScanActiveTask {
-  // index 
+  // index
   string RuleName = 3;
-  string ProgramName = 4; 
-  // progress 
-  double Progress = 5; 
+  string ProgramName = 4;
+  // progress
+  double Progress = 5;
 
   int64 RunningTime = 6;
   string Info = 7;
@@ -9085,7 +9129,7 @@ message SyntaxFlowResult {
 
   string RuleContent = 12;
   string Kind = 13; // "query" | "debug" | "scan"
-  string SaveKind = 14; // "memory" | "database"  
+  string SaveKind = 14; // "memory" | "database"
 }
 
 message DeleteSyntaxFlowResultRequest{
@@ -9240,9 +9284,9 @@ message QueryNewSSARisksRequest{
 }
 
 message QueryNewSSARisksResponse{
-  repeated SSARisk Data = 1; // new ssa-risk unread data 
+  repeated SSARisk Data = 1; // new ssa-risk unread data
   int64 NewRiskTotal = 2; // new ssa-risk unread count
-  int64 Total = 3; // total ssa-risk count 
+  int64 Total = 3; // total ssa-risk count
   int64 Unread = 4;// total unread ssa-risk count
 }
 
@@ -9719,6 +9763,12 @@ message AIGlobalConfig {
   bool NetworkDebug = 13;
   // Engine-wide model attempts per minute; zero disables proactive rate limiting.
   int64 ModelRequestsPerMinute = 14;
+  // Global default for disabling built-in Bash SyntaxFlow security rules.
+  // Custom rules still run. Yakit keeps the current session in sync with this value.
+  bool DisableBuiltinSyntaxFlowRules = 15;
+  // Global master switch: disables both built-in and custom command security rules.
+  // Yakit keeps the current session in sync with this value.
+  bool DisableCommandSecurityRules = 17;
 }
 
 // Local Model Messages

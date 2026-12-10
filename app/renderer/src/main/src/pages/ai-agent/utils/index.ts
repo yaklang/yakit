@@ -8,6 +8,11 @@ import type { AIChatSubmitParams } from '../aiAgentChat/type'
 import omit from 'lodash/omit'
 import { v4 as uuidv4 } from 'uuid'
 import { isIRify } from '@/utils/envfile'
+import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
+import { dropCanonicalRead, getCanonicalAIGlobalConfig } from '@/pages/ai-re-act/hooks/useAIGlobalConfig'
+import type { AIGlobalConfig } from '../aiModelList/utils'
+import { yakitNotify } from '@/utils/notification'
+import i18n from '@/i18n/i18n'
 import type { UseChatIPCStartParams } from '../useContext/AIAgentContext'
 import type { AISession } from '../type/aiChat'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
@@ -291,35 +296,105 @@ const resolveLocalSource = (activeChat: AISession): DeleteSessionsAISourceType |
   }
 }
 
+export type GlobalCommandRulesParams = Required<
+  Pick<AIStartParams, 'DisableCommandSecurityRules' | 'DisableBuiltinSyntaxFlowRules'>
+>
+
+const COMMAND_RULES_KEYS = ['DisableCommandSecurityRules', 'DisableBuiltinSyntaxFlowRules'] as const
+
+export const omitCommandRulesParams = <T extends AIStartParams>(params: T) => omit(params, COMMAND_RULES_KEYS)
+
+const toGlobalCommandRulesParams = (
+  config: Pick<AIGlobalConfig, 'DisableCommandSecurityRules' | 'DisableBuiltinSyntaxFlowRules'>,
+): GlobalCommandRulesParams => ({
+  DisableCommandSecurityRules: !!config.DisableCommandSecurityRules,
+  DisableBuiltinSyntaxFlowRules: !!config.DisableBuiltinSyntaxFlowRules,
+})
+
+/** 启动只等这一会儿。引擎或 IPC 不返回时提示重试，避免页面一直停着。 */
+const COMMAND_RULES_CONFIRM_MS = 8000
+
+const waitForCommandRulesConfig = () => {
+  const pending = getCanonicalAIGlobalConfig(true)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      dropCanonicalRead(pending)
+      reject(new Error('timeout'))
+    }, COMMAND_RULES_CONFIRM_MS)
+  })
+  pending.then(
+    () => clearTimeout(timer),
+    () => clearTimeout(timer),
+  )
+  return Promise.race([pending, timeout])
+}
+
+/**
+ * 命令执行安全规则（总开关、内置规则开关）以引擎确认的全局配置为准：
+ * - 已有确认快照且没有待保存项时同步执行；
+ * - 冷启动未加载或有保存进行中时，等待保存队列与引擎回读后再执行；
+ * - 读取失败或超过 8 秒时提示重试。页面已经离开则不再启动。
+ */
+export const withConfirmedCommandRules = <T>(
+  run: (rules: GlobalCommandRulesParams) => T,
+  options?: { shouldRun?: () => boolean; onRejected?: () => void; asyncReturn?: T | 'pending' },
+): T | 'pending' | undefined => {
+  const { persistedAiGlobalConfig, configSavePending } = useAIGlobalConfigStore.getState()
+  if (persistedAiGlobalConfig && !configSavePending) {
+    return run(toGlobalCommandRulesParams(persistedAiGlobalConfig))
+  }
+  void waitForCommandRulesConfig()
+    .then((config) => {
+      if (options?.shouldRun && !options.shouldRun()) return
+      // 点击时还有名额，回读后控制器可能再拒绝。调用方此时只拿到 pending，需要拒绝回调恢复草稿。
+      if (run(toGlobalCommandRulesParams(config)) === false) options?.onRejected?.()
+    })
+    .catch(() => {
+      if (options?.shouldRun && !options.shouldRun()) return
+      yakitNotify('error', i18n.t('AIBashGuardRules.globalLoadFailed', { ns: 'aiAgent' }))
+      options?.onRejected?.()
+    })
+  return options?.asyncReturn
+}
+
 /** 重启会话 */
 export const onReStart = (props: ReStartParams) => {
   const { setting, activeChat, onStart, shouldStart } = props
   if (!activeChat?.SessionID) return
   const sessionId = activeChat.SessionID
   rememberSessionWorkSpaces([activeChat])
+  // 等待旧连接关闭或全局配置读取期间，页面可能已卸载、切换会话或该会话已启动。
+  const canStart = () => (!shouldStart || shouldStart()) && !globalSessionEngine.getSessionExecute(sessionId)
   const start = () => {
-    // 等待旧连接关闭期间，页面可能已卸载或切换会话。
-    if (shouldStart && !shouldStart()) return
-    const request: AIStartParams = setting ?? {
-      ...AIAgentSettingDefault,
-      ...activeChat.StartParams,
-      PreferSessionCachedConfig: true,
-      UserQuery: '',
-    }
-    // 发送初始化参数
-    const aiInputEvent: AIInputEvent = {
-      IsStart: true,
-      Params: {
-        ...omitLegacyAIContextLimits(request),
-        TimelineSessionID: activeChat.SessionID,
+    if (!canStart()) return
+    withConfirmedCommandRules(
+      (commandRules) => {
+        if (!canStart()) return
+        const request: AIStartParams = setting ?? {
+          ...AIAgentSettingDefault,
+          ...activeChat.StartParams,
+          PreferSessionCachedConfig: true,
+          UserQuery: '',
+        }
+        // 发送初始化参数
+        const aiInputEvent: AIInputEvent = {
+          IsStart: true,
+          Params: {
+            ...omitCommandRulesParams(omitLegacyAIContextLimits(request)),
+            ...commandRules,
+            TimelineSessionID: activeChat.SessionID,
+          },
+        }
+        onStart({
+          kind: 'resume',
+          sessionId: sessionId,
+          params: aiInputEvent,
+          localSource: resolveLocalSource(activeChat),
+        })
       },
-    }
-    onStart({
-      kind: 'resume',
-      sessionId: sessionId,
-      params: aiInputEvent,
-      localSource: resolveLocalSource(activeChat),
-    })
+      { shouldRun: canStart },
+    )
   }
   // 关页收尾还没结束（cancel 已发、end/落库未完）时重开：等收尾完成再建连，
   // 否则 onStart 会被占坑拦截静默返回，页面停在空历史的垂死 store
