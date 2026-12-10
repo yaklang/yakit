@@ -3,11 +3,12 @@ import { YakitRoute } from '@/enums/yakitRoute'
 import type { PageNodeItemProps, PageProps } from '@/store/pageInfo'
 import type { MultipleNodeInfo } from './MainOperatorContentType'
 import { dedupeCacheNodesById } from './cacheNodeDedupe'
+import { getWebFuzzerNodeKind } from './webFuzzerNode'
 
 /**
  * 服务端推送的 Web Fuzzer 节点。
  * pageParams 结构更松散，允许服务端只下发部分字段；
- * groupChildren 递归嵌套，支持多级分组。
+ * 工作区只支持一层分组；历史嵌套数据在恢复时展开。
  *
  * pageParams 语义约定：
  *  - null：服务端未提供，保留当前值（保持现状）；
@@ -15,6 +16,7 @@ import { dedupeCacheNodesById } from './cacheNodeDedupe'
  *  - 见 mergeNode 实现。
  */
 export type WebFuzzerPushNode = Omit<MultipleNodeInfo, 'pageParams' | 'groupChildren'> & {
+  kind?: 'tab' | 'group'
   pageParams?: Record<string, any> | null
   groupChildren?: WebFuzzerPushNode[]
 }
@@ -27,7 +29,7 @@ export interface ApplyWebFuzzerTabMutationResult {
 }
 
 /** 判断节点是否为分组节点（约定 id 以 'group' 结尾）。 */
-const isGroupNode = (node: Pick<WebFuzzerPushNode, 'id'>) => node.id.endsWith('group')
+const isGroupNode = (node: Pick<WebFuzzerPushNode, 'id' | 'kind'>) => getWebFuzzerNodeKind(node) === 'group'
 
 /** 返回推送中实际配置发生变化的标签 id；分组节点没有 HTTP Fuzzer 运行态。 */
 export const getChangedWebFuzzerTabIds = (changedNodes: WebFuzzerPushNode[]) => [
@@ -44,6 +46,27 @@ const flattenNodes = (nodes: WebFuzzerPushNode[]): WebFuzzerPushNode[] => {
   }
   nodes.forEach(visit)
   return result
+}
+
+/** 聚焦目标分组的首个成员或本次变更的首个标签；仅修改分组属性时优先保留组内选中项。 */
+export const getWebFuzzerFocusPageId = (
+  changedNodes: WebFuzzerPushNode[],
+  currentNodes: MultipleNodeInfo[],
+  selectedPageId = '',
+): string => {
+  const changedGroups = new Set(changedNodes.filter(isGroupNode).map((node) => node.id))
+  const changedTabs = flattenNodes(changedNodes).filter((node) => !isGroupNode(node))
+  // 成员替换的推送也包含被移出分组的标签，且后端数组可能按 ID 排序。
+  const targetMembers = changedTabs
+    .filter((node) => changedGroups.has(node.groupId))
+    .sort((a, b) => a.sortFieId - b.sortFieId)
+  if (targetMembers.length) return targetMembers[0].id
+  if (changedTabs.length) return changedTabs[0].id
+
+  const members = flattenNodes(currentNodes as WebFuzzerPushNode[]).filter(
+    (node) => !isGroupNode(node) && changedGroups.has(node.groupId),
+  )
+  return members.find((node) => node.id === selectedPageId)?.id || members[0]?.id || ''
 }
 
 /**
@@ -217,14 +240,22 @@ export const applyWebFuzzerTabMutation = (
   const multipleNode = rebuildWebFuzzerTabTree(currentNodes, changedNodes, deletedPageIds)
   const currentByPageId = new Map((currentPage?.pageList || []).map((item) => [item.pageId, item]))
   const displayNodes = flattenTreeInDisplayOrder(multipleNode)
-  const pageList = displayNodes.map((node) => toPageNode(node, currentByPageId.get(node.id)))
-  const selectablePageIds = displayNodes.filter((node) => !isGroupNode(node)).map((node) => node.id)
+  const changedById = new Map(changedNodes.map((node) => [node.id, node]))
+  const pageList = displayNodes.map((node) => {
+    // Menu nodes may hold an older request than pageInfo/editor state. Only
+    // explicit incoming content is allowed to replace the current content.
+    const current = currentByPageId.get(node.id)
+    const content = current ? changedById.get(node.id)?.pageParams : node.pageParams
+    return toPageNode({ ...node, pageParams: content }, current)
+  })
+  const selectablePageIds = displayNodes.map((node) => node.id)
+  const firstTabId = displayNodes.find((node) => !isGroupNode(node))?.id || ''
   const previousSelected = currentPage?.currentSelectPageId || ''
   const selectedPageId = selectablePageIds.includes(preferredPageId)
     ? preferredPageId
     : selectablePageIds.includes(previousSelected)
       ? previousSelected
-      : selectablePageIds[0] || ''
+      : firstTabId
 
   return {
     multipleNode,

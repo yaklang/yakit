@@ -3,6 +3,7 @@ import ts from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
 import { adoptOrphanCacheTabs } from '../adoptOrphanCacheTabs'
 import { dedupeCacheNodesById, dedupeMultipleNodeTree, dedupePageNodesByPageId } from '../cacheNodeDedupe'
+import { getWebFuzzerNodeKind } from '../webFuzzerNode'
 import { safeParseFuzzerCache, sanitizeFuzzerCachePageParams } from '@/store/parseFuzzerCache'
 
 // Execute the production serialization and both restoration branches without mounting the application shell.
@@ -79,6 +80,7 @@ const restore = async (cache: unknown, add: boolean) => {
     dedupeCacheNodesById,
     dedupePageNodesByPageId,
     dedupeMultipleNodeTree,
+    getWebFuzzerNodeKind,
     debugToPrintLogs: vi.fn(),
     saveFuzzerCache: vi.fn(),
     randomString: () => `id-${id++}`,
@@ -91,6 +93,7 @@ const restore = async (cache: unknown, add: boolean) => {
     compareAsc: (a: any, b: any, key: string) => a[key] - b[key],
     getPageCache: () => [],
     pages: new Map(),
+    usePageInfo: { getState: () => ({ pages: new Map() }) },
     setPagesData,
     setPageCache: vi.fn(),
     setSelectGroupId: vi.fn(),

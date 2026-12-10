@@ -1,7 +1,9 @@
 import type { MultipleNodeInfo } from './MainOperatorContentType'
+import { getWebFuzzerNodeKind } from './webFuzzerNode'
 
 /** 合成组名字由 adoptOrphanCacheTabs 生成，形如「未命名[恢复1]」 */
-const isSyntheticGroupName = (node: { verbose?: string }) => /^未命名\[恢复\d+\]$/.test(String(node?.verbose || ''))
+const isSyntheticGroupName = (node: { id: string; verbose?: string }) =>
+  getWebFuzzerNodeKind(node) === 'group' && /^未命名\[恢复\d+\]$/.test(String(node?.verbose || ''))
 
 /**
  * 同 id 冲突时的取舍：优先真实名字，避免用户只看到「未命名[恢复N]」；其余情况保留首条。
@@ -61,14 +63,47 @@ export const dedupePageNodesByPageId = <T extends { pageId: string }>(pageList: 
  */
 export const dedupeMultipleNodeTree = (nodes: MultipleNodeInfo[]): MultipleNodeInfo[] => {
   if (!Array.isArray(nodes) || nodes.length === 0) return nodes
-  const topLevel = dedupeCacheNodesById(nodes)
-  let changed = topLevel.length !== nodes.length
-  const result = topLevel.map((node) => {
-    if (!Array.isArray(node.groupChildren) || node.groupChildren.length === 0) return node
-    const children = dedupeCacheNodesById(node.groupChildren)
-    if (children.length === node.groupChildren.length) return node
+  const byId = new Map<string, MultipleNodeInfo>()
+  let changed = false
+  nodes.forEach((node) => {
+    const previous = byId.get(node.id)
+    if (!previous) {
+      byId.set(node.id, node)
+      return
+    }
     changed = true
-    return { ...node, groupChildren: children }
+    // A create push can contain a new child of an existing group. Choosing
+    // one parent payload must never discard the other parent's children.
+    byId.set(node.id, {
+      ...preferNode(previous, node),
+      groupChildren: [...(previous.groupChildren || []), ...(node.groupChildren || [])],
+    })
+  })
+  const seen = new Set<string>()
+  const result: MultipleNodeInfo[] = []
+  byId.forEach((node) => {
+    if (seen.has(node.id)) {
+      changed = true
+      return
+    }
+    seen.add(node.id)
+    const children = (node.groupChildren || []).filter((child) => {
+      if (seen.has(child.id)) {
+        changed = true
+        return false
+      }
+      seen.add(child.id)
+      return true
+    })
+    if (getWebFuzzerNodeKind(node) === 'group' && children.length === 0) {
+      changed = true
+      return
+    }
+    if (children.length !== (node.groupChildren || []).length) {
+      result.push({ ...node, groupChildren: children })
+    } else {
+      result.push(node)
+    }
   })
   return changed ? result : nodes
 }

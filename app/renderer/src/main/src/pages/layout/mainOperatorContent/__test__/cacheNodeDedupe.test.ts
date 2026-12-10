@@ -26,8 +26,8 @@ describe('dedupeCacheNodesById', () => {
   })
 
   it('prefers the real group name over the synthesized one', () => {
-    const cache = [tab('dup', '0', 1, '未命名[恢复1]'), tab('dup', '0', 2, '漏洞328复测')]
-    expect(dedupeCacheNodesById(cache)).toEqual([tab('dup', '0', 2, '漏洞328复测')])
+    const cache = [tab('dup-group', '0', 1, '未命名[恢复1]'), tab('dup-group', '0', 2, '漏洞328复测')]
+    expect(dedupeCacheNodesById(cache)).toEqual([tab('dup-group', '0', 2, '漏洞328复测')])
   })
 
   it('keeps group children once when the parent group is duplicated', () => {
@@ -57,6 +57,16 @@ describe('dedupePageNodesByPageId', () => {
 })
 
 describe('dedupeMultipleNodeTree', () => {
+  it('merges new children into an existing group without losing metadata', () => {
+    const id = 'g-group'
+    const nodes = dedupeMultipleNodeTree([
+      { ...tab(id, '0', 3, '真实分组'), color: 'orange', groupChildren: [tab('a', id)] },
+      { ...tab(id, '0', 1, '未命名[恢复1]'), groupChildren: [tab('b', id)] },
+    ])
+    expect(nodes).toHaveLength(1)
+    expect(nodes[0]).toMatchObject({ verbose: '真实分组', color: 'orange' })
+    expect(nodes[0].groupChildren?.map((node) => node.id)).toEqual(['a', 'b'])
+  })
   it('dedupes top level and group children, keeping the original reference when clean', () => {
     const clean = [
       tab('tab-a', '0'),

@@ -8,6 +8,7 @@ import {
   countWebFuzzerTabs,
   filterMissingWebFuzzerNodes,
   getChangedWebFuzzerTabIds,
+  getWebFuzzerFocusPageId,
   rebuildWebFuzzerTabTree,
   type WebFuzzerPushNode,
 } from '../webFuzzerTabPush'
@@ -144,6 +145,37 @@ describe('Web Fuzzer group colors', () => {
 })
 
 describe('rebuildWebFuzzerTabTree', () => {
+  it('focuses the appended tab even when another group is last in the workspace', () => {
+    const current = [
+      { ...group('first-group'), expand: false, groupChildren: [tab('old', 'first-group')] },
+      { ...group('last-group'), groupChildren: [tab('unrelated', 'last-group')] },
+    ] as MultipleNodeInfo[]
+    expect(getWebFuzzerFocusPageId([tab('new', 'first-group')], current, 'unrelated')).toBe('new')
+    expect(
+      getWebFuzzerFocusPageId([group('new-group'), tab('first', 'new-group'), tab('second', 'new-group')], current),
+    ).toBe('first')
+  })
+
+  it('focuses a member of a metadata-only group update and preserves an already selected member', () => {
+    const current = [
+      { ...group('first-group'), groupChildren: [tab('first', 'first-group'), tab('second', 'first-group')] },
+      tab('outside'),
+    ] as MultipleNodeInfo[]
+    expect(getWebFuzzerFocusPageId([group('first-group')], current, 'outside')).toBe('first')
+    expect(getWebFuzzerFocusPageId([group('first-group')], current, 'second')).toBe('second')
+    expect(getWebFuzzerFocusPageId([], current, 'outside')).toBe('')
+  })
+
+  it('focuses the first requested member after replacement, not an ejected tab or ID-sorted member', () => {
+    const changed = [
+      tab('a-ejected', '0', 10),
+      tab('b-second', 'target-group', 2),
+      group('target-group'),
+      tab('z-first', 'target-group', 1),
+    ]
+    expect(getWebFuzzerFocusPageId(changed, [])).toBe('z-first')
+  })
+
   it('does not add duplicate ids when create arrives after live-cache restoration', () => {
     const current = [
       {
@@ -196,6 +228,30 @@ describe('rebuildWebFuzzerTabTree', () => {
 })
 
 describe('applyWebFuzzerTabMutation', () => {
+  it('keeps the selected sequence group during metadata synchronization', () => {
+    const child = tab('a', 'g-group', 1)
+    const parent = { ...group('g-group'), groupChildren: [child] }
+    const current = page([parent, child], parent.id)
+    const result = applyWebFuzzerTabMutation(
+      [parent] as MultipleNodeInfo[],
+      current,
+      [{ ...parent, verbose: 'new name' }],
+      [],
+    )
+    expect(result.selectedPageId).toBe(parent.id)
+  })
+  it('does not replace a newer request from pageInfo when only its group is renamed', () => {
+    const child = tab('a', 'g-group', 1)
+    const groupNode = { ...tab('g-group', '0', 1), groupChildren: [child] }
+    const current = page([groupNode, child], 'a')
+    const content = current.pageList.find((node) => node.pageId === 'a')!.pageParamsInfo.webFuzzerPageInfo!
+    content.request = 'GET /unsaved-local HTTP/1.1'
+    const renamed = { ...groupNode, verbose: 'renamed', groupChildren: [], pageParams: undefined }
+    const result = applyWebFuzzerTabMutation([groupNode] as MultipleNodeInfo[], current, [renamed], [])
+    expect(result.page.pageList.find((node) => node.pageId === 'a')?.pageParamsInfo.webFuzzerPageInfo?.request).toBe(
+      content.request,
+    )
+  })
   it('updates both menu tree and page data while preserving local page state', () => {
     const tabA = tab('tab-a', '0', 1, 'Old name')
     const currentPage = page([tabA], 'tab-a')

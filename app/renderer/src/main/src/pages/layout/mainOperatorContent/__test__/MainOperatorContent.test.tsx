@@ -18,6 +18,7 @@ import { useConfigManagementTab } from '@/store'
 import { useHttpFlowStore } from '@/store/httpFlow'
 import { restoreAIAgentTabCache, serializeAIAgentTabCache } from '@/store/aiAgentTabCache'
 import { dedupeCacheNodesById, dedupeMultipleNodeTree, dedupePageNodesByPageId } from '../cacheNodeDedupe'
+import { getWebFuzzerNodeKind } from '../webFuzzerNode'
 
 const routeMenuI18n = vi.hoisted(() => ({ t: (key: string) => key }))
 const routeMenuSource = vi.hoisted(() => ({ getPublicRouteMenu: vi.fn<(mode?: unknown) => PublicRouteMenuProps[]>() }))
@@ -67,6 +68,7 @@ const effect = find(
     node.getText(source).includes('const aiReady ='),
 )[0].getText(source)
 const execute = (code: string, bindings: Record<string, unknown>) => {
+  bindings = { getWebFuzzerNodeKind, ...bindings }
   const js = ts.transpileModule(code, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
   }).outputText
