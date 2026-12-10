@@ -222,19 +222,32 @@ describe('Word file save recovery', () => {
     const output = path.join(directory, 'report.docx')
     await fs.writeFile(source, 'complete')
     await fs.writeFile(output, 'original')
+    vi.useFakeTimers()
     const controller = new AbortController()
+    let signalFirstRename
+    const firstRenameStarted = new Promise((resolve) => {
+      signalFirstRename = resolve
+    })
     const rename = vi.fn(async () => {
+      signalFirstRename()
       throw fsError('EPERM')
     })
-    const result = saveWordFile({
+    // 立即接管结果，避免断言提前失败时留下未处理的异步拒绝。
+    const outcome = saveWordFile({
       temporaryPath: source,
       outputPath: output,
       signal: controller.signal,
       fileSystem: { ...fs, rename },
-    })
-    await vi.waitFor(() => expect(rename).toHaveBeenCalledOnce())
+    }).then(
+      (value) => ({ value }),
+      (error) => ({ error }),
+    )
+    await firstRenameStarted
+    // 刷新微任务，让首次失败进入可取消的重试等待后再触发取消。
+    await vi.advanceTimersByTimeAsync(0)
     controller.abort()
-    await expect(result).resolves.toEqual({ canceled: true })
+    await expect(outcome).resolves.toEqual({ value: { canceled: true } })
+    await vi.advanceTimersByTimeAsync(1000)
     expect(await fs.readFile(output, 'utf8')).toBe('original')
     expect(rename).toHaveBeenCalledOnce()
     expect(await stageFiles(directory)).toEqual([])

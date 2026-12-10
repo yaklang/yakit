@@ -362,7 +362,7 @@ interface ReportViewerProp {
 }
 interface WordExportJob {
   jobId: string
-  reportId: number
+  reportId: string
   cancelRequested: boolean
   done: Promise<void>
   finish: () => void
@@ -399,10 +399,11 @@ export const ReportViewer: React.FC<ReportViewerProp> = (props) => {
     }
   }, [report.Id, report.JsonRaw])
   const wordJobRef = useRef<WordExportJob | null>(null)
-  const reportIdRef = useRef(reportId || 0)
+  // 仅统一导出任务的身份比较，兼容数字参数与 gRPC 返回的字符串 ID。
+  const reportIdRef = useRef(String(reportId || 0))
   const reportEpochRef = useRef(0)
   const mountedRef = useRef(true)
-  reportIdRef.current = reportId || 0
+  reportIdRef.current = String(reportId || 0)
   const [wordProgress, setWordProgress] = useState<{ stage: string; completed?: number; total?: number } | null>(null)
   const [downloadLoading, setDownloadLoading] = useState<boolean>(false)
 
@@ -443,7 +444,7 @@ export const ReportViewer: React.FC<ReportViewerProp> = (props) => {
   useEffect(() => {
     reportEpochRef.current += 1
     const job = wordJobRef.current
-    if (job && job.reportId !== (reportId || 0)) void cancelWordJob(job)
+    if (job && job.reportId !== String(reportId || 0)) void cancelWordJob(job)
   }, [reportId])
 
   useEffect(() => {
@@ -539,12 +540,12 @@ export const ReportViewer: React.FC<ReportViewerProp> = (props) => {
 
   const downloadWord = useMemoizedFn(async () => {
     // 正文仍由主进程完整查询；同时传递当前系列色快照，让隐藏导出页与在线图表配色一致。
-    const requestedReportId = report.Id
+    const requestedReportId = String(report.Id)
     const requestedReportEpoch = reportEpochRef.current
-    if (requestedReportId <= 0 || reportIdRef.current !== requestedReportId) return
+    if (report.Id <= 0 || reportIdRef.current !== requestedReportId) return
     const previousJob = wordJobRef.current
     if (previousJob) {
-      if (previousJob.reportId === report.Id && !previousJob.cancelRequested) return
+      if (previousJob.reportId === requestedReportId && !previousJob.cancelRequested) return
       // 主进程释放旧任务后再创建新任务，避免切换报告时命中全局导出互斥。
       await cancelWordJob(previousJob)
       // 多次点击可能同时等待旧任务；仅首个仍有效的请求可以占用新的任务槽位。
@@ -553,7 +554,7 @@ export const ReportViewer: React.FC<ReportViewerProp> = (props) => {
         wordJobRef.current ||
         reportEpochRef.current !== requestedReportEpoch ||
         reportIdRef.current !== requestedReportId ||
-        report.Id !== requestedReportId
+        String(report.Id) !== requestedReportId
       )
         return
     }
@@ -568,7 +569,7 @@ export const ReportViewer: React.FC<ReportViewerProp> = (props) => {
     })
     const job: WordExportJob = {
       jobId,
-      reportId: report.Id,
+      reportId: requestedReportId,
       cancelRequested: false,
       done,
       finish: finishJob,

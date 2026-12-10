@@ -126,7 +126,8 @@ const deferred = <T,>() => {
 }
 
 const report = (id: number) => ({
-  Id: id,
+  // 模拟真实 gRPC 响应，用数字入参搭配字符串 ID 覆盖导出及切换生命周期。
+  Id: String(id),
   Hash: `hash-${id}`,
   Title: `report-${id}`,
   JsonRaw: '[]',
@@ -155,7 +156,7 @@ describe('ReportViewer Word 导出任务生命周期', () => {
     electron.invoke.mockImplementation((channel: string, request?: any) => {
       if (channel === 'QueryReport') return Promise.resolve(report(request.Id))
       if (channel === 'CancelReportWord') return Promise.reject(new Error('cancel channel closed'))
-      if (channel === 'ExportReportWord') return request.reportId === 1 ? firstExport.promise : secondExport.promise
+      if (channel === 'ExportReportWord') return request.reportId === '1' ? firstExport.promise : secondExport.promise
       return Promise.resolve()
     })
 
@@ -178,7 +179,7 @@ describe('ReportViewer Word 导出任务生命周期', () => {
       expect(electron.invoke.mock.calls.filter(([channel]) => channel === 'ExportReportWord')).toHaveLength(2),
     )
     const secondRequest = electron.invoke.mock.calls.find(
-      ([channel, request]) => channel === 'ExportReportWord' && request.reportId === 2,
+      ([channel, request]) => channel === 'ExportReportWord' && request.reportId === '2',
     )?.[1]
     expect(secondRequest).toBeDefined()
 
