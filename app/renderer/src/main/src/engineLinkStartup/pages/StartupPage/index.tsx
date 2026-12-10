@@ -62,7 +62,7 @@ import yakitSELogo from '@/engineLinkStartup/assets/yakitSELogo.png'
 import yakitSEDarkLogo from '@/engineLinkStartup/assets/yakitSEDarkLogo.png'
 import irifyRight from '@/engineLinkStartup/assets/irify-right.png'
 import yakitRight from '@/engineLinkStartup/assets/yakit-right.png'
-import RollingBlinds from '@/engineLinkStartup/components/reactBits/rolling-blinds'
+import memfitRight from '@/engineLinkStartup/assets/memfit-right.png'
 import { SolidIrifyFontLogoIcon } from '@yakit-libs/yakit-ui-icons/oldicon/SolidIrifyFontLogoIcon'
 import { SolidMemfitFontLogoIcon } from '@yakit-libs/yakit-ui-icons/oldicon/SolidMemfitFontLogoIcon'
 import { SolidYakitFontLogoIcon } from '@yakit-libs/yakit-ui-icons/oldicon/SolidYakitFontLogoIcon'
@@ -1225,7 +1225,7 @@ export const StartupPage: React.FC = () => {
     if (isIRify()) {
       return <img src={irifyRight} alt={t('StartupPage.no_image')} />
     }
-    if (isCommunityMemfit() || isMemfit()) return <RollingBlinds className={styles['startup-blinds']} theme={theme} />
+    if (isCommunityMemfit() || isMemfit()) return <img src={memfitRight} alt={t('StartupPage.no_image')} />
     return <img src={yakitRight} alt={t('StartupPage.no_image')} />
   }, [theme, i18nRefresh])
 

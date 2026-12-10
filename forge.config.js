@@ -24,7 +24,7 @@ const productConfigs = {
     icon: 'app/assets/memfitlogo',
     rpmIcon: 'app/assets/memfitlogo.ico',
     ignore: [/^\/app\/assets\/(?!memfit-close\.png$|memfitlogo.*|yakitlogo\.png$|导入模板\.xlsx$).*$/],
-    version: '1.1.1-alpha.1204',
+    version: '1.1.3-alpha.1225',
   },
 }
 
