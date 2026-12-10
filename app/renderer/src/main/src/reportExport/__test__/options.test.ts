@@ -75,6 +75,33 @@ describe('report export chart options', () => {
     expect(pie.option.graphic.style.text).toBe('暂无有效数据')
   })
 
+  it('clamps negative pie values to zero before the total and slices', () => {
+    const pie = buildChartSpec({
+      type: 'pie-graph',
+      content: JSON.stringify([
+        { key: '负值', value: -3 },
+        { key: '正值', value: 5 },
+      ]),
+    }) as any
+    expect(pie.option.series[0].data.map(({ name, value }) => ({ name, value }))).toEqual([
+      { name: '负值', value: 0 },
+      { name: '正值', value: 5 },
+    ])
+    const formatter = pie.option.series[0].label.formatter
+    expect(formatter({ name: '正值', value: 5 })).toContain('100.00%')
+    expect(formatter({ name: '负值', value: 0 })).toContain('0.00%')
+
+    const empty = buildChartSpec({
+      type: 'pie-graph',
+      content: JSON.stringify([
+        { key: '一', value: -4 },
+        { key: '二', value: -1 },
+      ]),
+    }) as any
+    expect(empty.option.series[0].data.map((item: { value: number }) => item.value)).toEqual([0, 0])
+    expect(empty.option.graphic.style.text).toBe('暂无有效数据')
+  })
+
   it('orders general KV data from complexity_group and inserts missing categories', () => {
     const spec = buildChartSpec(
       raw({

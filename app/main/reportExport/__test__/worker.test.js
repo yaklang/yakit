@@ -1,7 +1,7 @@
 // @vitest-environment node
 // 直接执行 worker 入口，保留真实临时文件读写，验证进程消息协议而非只模拟子进程结果。
 import { readFileSync } from 'node:fs'
-import { mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
@@ -56,6 +56,7 @@ describe('Word export worker entry', () => {
       const buffer = await readFile(temporaryPath)
       const document = new AdmZip(buffer).readAsText('word/document.xml')
       expect(document).toContain('WORKER-CONTENT-END')
+      if (process.platform !== 'win32') expect((await stat(temporaryPath)).mode & 0o777).toBe(0o600)
       expect(worker.messages).toContainEqual({ kind: 'progress', progress: { stage: 'saving' } })
       expect(worker.messages.at(-1)).toMatchObject({ kind: 'done', warnings: [], bytes: buffer.length })
       expect(worker.messages.at(-1).durationMs).toBeGreaterThanOrEqual(0)

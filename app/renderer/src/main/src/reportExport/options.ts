@@ -50,7 +50,9 @@ const toFinite = (value: unknown) => {
 
 const buildBasicPie = (content: unknown): ChartSpec => {
   const data = Array.isArray(content) ? content : []
-  const total = data.reduce((sum, item) => sum + toFinite(item?.value), 0)
+  // 与页面预览一致：负值不参与角度，先归零再计算总量和扇区。
+  const values = data.map((item) => Math.max(0, toFinite(item?.value)))
+  const total = values.reduce((sum, value) => sum + value, 0)
   const hasTotal = total > 0
   const names = data.map((item) => String(item?.key ?? ''))
   // 与页面预览共用分类色板，使相同分类在预览和 Word 图片中保持同色。
@@ -78,9 +80,9 @@ const buildBasicPie = (content: unknown): ChartSpec => {
           // 全零数据不绘制误导性的等分圆，改由 graphic 给出明确提示。
           stillShowZeroSum: false,
           itemStyle: { borderColor: '#fff', borderWidth: 1 },
-          data: data.map((item, index) => ({
+          data: values.map((value, index) => ({
             name: names[index],
-            value: toFinite(item?.value),
+            value,
             itemStyle: { color: colorScale.colorByName.get(names[index]) },
           })),
           label: {

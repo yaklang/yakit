@@ -124,10 +124,28 @@ async function copyResources(outputDir) {
   }
 }
 
-// 文档 worker 只依赖根项目；存在渲染端源码时再打包图表资源，纯主进程检出仍可独立构建。
+const reportAssetPackages = ['echarts', 'html2canvas', 'katex', 'mermaid']
+
+// 图表资源页的依赖装在渲染端，不在根目录。发布契约检查只装根依赖，此时跳过资源页。
+export async function reportAssetDependenciesReady(root = repoRoot) {
+  const resolveFromRenderer = createRequire(path.join(root, 'app/renderer/src/main/package.json'))
+  try {
+    for (const name of reportAssetPackages) resolveFromRenderer.resolve(name)
+    const katexDir = path.dirname(resolveFromRenderer.resolve('katex/package.json'))
+    return exists(path.join(katexDir, 'dist/katex.min.css'))
+  } catch {
+    return false
+  }
+}
+
+// 文档 worker 只依赖根项目。渲染端依赖齐全时才打包图表资源，否则主进程仍可独立构建。
 async function buildReportAssets(outputDir, mode) {
   const entry = path.join(repoRoot, 'app/renderer/src/main/src/reportExport/assets.tsx')
   if (!(await exists(entry))) return
+  if (!(await reportAssetDependenciesReady())) {
+    console.log('[electron-build] skip report assets: renderer dependencies are not installed')
+    return
+  }
   const directory = path.join(outputDir, 'resources/report-export')
   await mkdir(directory, { recursive: true })
   await build({

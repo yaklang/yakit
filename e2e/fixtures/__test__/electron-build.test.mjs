@@ -16,6 +16,7 @@ import {
   codeOptions,
   exists,
   repoRoot,
+  reportAssetDependenciesReady,
   validateRendererArtifacts,
 } from '../../../scripts/build-electron.mjs'
 import { waitForRenderers } from '../../../scripts/start-electron.mjs'
@@ -71,10 +72,39 @@ describe('Electron bundle contract', () => {
     })
     expect(warm.stdout).toContain('[electron-build] development:')
     expect(await exists(path.join(isolated, 'app/renderer'))).toBe(false)
+    expect(await exists(path.join(isolated, 'dist/electron/resources/report-export/assets.js'))).toBe(false)
     expect(await exists(path.join(isolated, 'dist/electron/resources/child-window'))).toBe(false)
     expect(JSON.parse(await readFile(path.join(isolated, 'dist/electron/build-info.json'), 'utf8'))).not.toHaveProperty(
       'theme',
     )
+  }, 30000)
+
+  it('skips report assets when renderer source exists without its dependencies', async () => {
+    const isolated = path.join(temporary, 'renderer-source-only')
+    await mkdir(path.join(isolated, 'scripts'), { recursive: true })
+    for (const file of [
+      'package.json',
+      'tsconfig.electron.json',
+      'tsconfig.preload.json',
+      'scripts/build-electron.mjs',
+    ]) {
+      await cp(path.join(repoRoot, file), path.join(isolated, file))
+    }
+    await cp(path.join(repoRoot, 'app/main'), path.join(isolated, 'app/main'), {
+      recursive: true,
+      filter: (file) => !['theme.css', '__test__'].includes(path.basename(file)),
+    })
+    await writeFixtureFile(isolated, 'app/renderer/src/main/src/reportExport/assets.tsx', 'export {}\n')
+    await symlink(path.join(repoRoot, 'node_modules'), path.join(isolated, 'node_modules'), 'junction')
+    expect(await reportAssetDependenciesReady(isolated)).toBe(false)
+    const result = await execFileAsync(process.execPath, ['scripts/build-electron.mjs', '--mode', 'production'], {
+      cwd: isolated,
+    })
+    expect(result.stdout).toContain('[electron-build] skip report assets: renderer dependencies are not installed')
+    expect(result.stdout).toContain('[electron-build] production:')
+    expect(await exists(path.join(isolated, 'dist/electron/resources/report-export/assets.js'))).toBe(false)
+    expect(await exists(path.join(isolated, 'dist/electron/resources/report-export/assets.css'))).toBe(false)
+    expect(await exists(path.join(isolated, 'dist/electron/resources/report-export/index.html'))).toBe(false)
   }, 30000)
 
   it('creates compressed production entries and removes stale development files', async () => {
@@ -87,8 +117,10 @@ describe('Electron bundle contract', () => {
     expect(info.mode).toBe('production')
     expect(Object.keys(info.hashes)).toHaveLength(5)
     expect(info.hashes['workers/report-export.js']).toMatch(/^[a-f0-9]{64}$/)
-    expect(await exists(path.join(output, 'resources/report-export/assets.js'))).toBe(true)
-    expect(await exists(path.join(output, 'resources/report-export/index.html'))).toBe(true)
+    const assetsReady = await reportAssetDependenciesReady()
+    for (const file of ['assets.js', 'assets.css', 'index.html']) {
+      expect(await exists(path.join(output, 'resources/report-export', file))).toBe(assetsReady)
+    }
     const metadata = JSON.parse(await readFile(path.join(output, 'metafile.json'), 'utf8'))
     const modules = require('../../../app/main/ipcModules.js')
     await checkRegistry()

@@ -45,7 +45,8 @@ port.on('message', async ({ data: message }) => {
         }),
     })
     port.postMessage({ kind: 'progress', progress: { stage: 'saving' } })
-    await fs.writeFile(message.temporaryPath, result.buffer, { flag: 'wx' })
+    // 临时目录可能被同机其他用户读取；只给所有者读写，最终保存仍按目标文件的默认权限创建。
+    await fs.writeFile(message.temporaryPath, result.buffer, { flag: 'wx', mode: 0o600 })
     port.postMessage({
       kind: 'done',
       warnings: result.warnings,

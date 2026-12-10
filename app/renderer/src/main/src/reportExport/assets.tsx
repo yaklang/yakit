@@ -3,6 +3,7 @@ import html2canvas from 'html2canvas'
 import katex from 'katex'
 import mermaid from 'mermaid'
 import 'katex/dist/katex.min.css'
+import { CHART_MAX_HEIGHT, CHART_MAX_WIDTH, fitChartViewport } from './chartViewport'
 import { buildChartSpec, type ReportItem } from './options'
 import type { ReportChartColors } from '../pages/graph/reportChartColors'
 
@@ -27,8 +28,8 @@ declare global {
 }
 
 const TIMEOUT_MS = 30_000
-const MAX_WIDTH = 1600
-const MAX_HEIGHT = 1200
+const MAX_WIDTH = CHART_MAX_WIDTH
+const MAX_HEIGHT = CHART_MAX_HEIGHT
 const MAX_CHART_SOURCE_LENGTH = 5 * 1024 * 1024
 const MAX_TEXT_SOURCE_LENGTH = 500 * 1024
 const MAX_IMAGE_SOURCE_LENGTH = 30 * 1024 * 1024
@@ -87,7 +88,7 @@ const createHost = (width: number, height: number) => {
 const renderChart = async (request: AssetRequest): Promise<AssetResult> => {
   if (!request.item) throw new Error('Chart item is required')
   const spec = buildChartSpec(request.item, request.chartColors)
-  const size = normalizeSize(spec.width, spec.height)
+  const size = fitChartViewport(spec.width, spec.height)
   const host = createHost(size.width, size.height)
   const chart = echarts.init(host, undefined, { renderer: 'canvas', width: size.width, height: size.height })
   try {
