@@ -19,11 +19,12 @@ export interface UseDeleteAIImageByNodeEvents {
 }
 export interface ClearAIImageEvents {
   onData?: (progress: number) => void
-  onError?: () => void
+  onError?: (error?: string) => void
   onFinish?: () => void
 }
 export const handleClearAIImage = (params: AIClearImageParams, events?: ClearAIImageEvents) => {
   const token = randomString(8)
+  const errors: string[] = []
 
   // 提取公共的清除监听器方法，避免内存泄漏
   const removeListeners = () => {
@@ -34,10 +35,11 @@ export const handleClearAIImage = (params: AIClearImageParams, events?: ClearAII
   ipcRenderer.on(`delete-ai-image-progress-${token}`, (e, progress: number) => {
     events?.onData?.(progress)
   })
-  ipcRenderer.on(`delete-ai-image-err-${token}`, (e, err) => {
-    events?.onError?.()
+  ipcRenderer.on(`delete-ai-image-err-${token}`, (e, err: { error?: string }) => {
+    errors.push(err?.error || '')
   })
   ipcRenderer.on(`delete-ai-image-finish-${token}`, (e) => {
+    if (errors.length) events?.onError?.(errors.filter(Boolean).join('\n'))
     events?.onFinish?.()
     removeListeners()
   })

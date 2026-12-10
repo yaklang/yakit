@@ -1165,7 +1165,13 @@ service Yak {
   rpc GetAIModelContext(GetAIModelContextRequest) returns (AIModelContextResponse);
   rpc SetAIModelContext(SetAIModelContextRequest) returns (AIModelContextResponse);
 
-
+  // AI workspace CRUD
+  rpc CreateAIWorkSpace(AIWorkSpace) returns (DbOperateMessage);
+  rpc UpdateAIWorkSpace(AIWorkSpace) returns (DbOperateMessage);
+  // Deleting the reserved "default" workspace is rejected. Sessions bound to
+  // the removed workspaces are deleted too unless KeepAISessions is true.
+  rpc DeleteAIWorkSpace(DeleteAIWorkSpaceRequest) returns (DbOperateMessage);
+  rpc QueryAIWorkSpace(QueryAIWorkSpaceRequest) returns (QueryAIWorkSpaceResponse);
 }
 
 // IMBotConfig 描述一个 IM 平台 bot 的配置凭证。
@@ -2405,6 +2411,12 @@ message AIStartParams {
   // Connection-local, build-generated component catalog and interaction capabilities.
   string ClientUI = 53;
 	AIImageInputConfig ImageInput = 54;
+
+  // AIWorkSpaceId selects the workspace only when a new session is created.
+  // The durable binding is the AISession.WorkSpaceId column; an existing
+  // session ignores this field, and it is never persisted into start_params.
+  // When omitted the new session binds to the default workspace.
+  int64 WorkSpaceId = 57;
 }
 
 message AIExecutionStrategy {
@@ -2418,14 +2430,15 @@ message AIExecutionStrategy {
   // 避免“做一点就汇报然后结束”。
   bool EnableGoalMode = 2;
 
-  // Goal 模式下允许 finish 的最小迭代次数。<=0 时由服务端使用默认值。
+  // Goal 模式下允许 finish 的最小迭代次数。0 关闭迭代门禁；不能为负数。
+  // Strategy 一旦传入即完整替换旧策略，0/false/空字符串用于清除旧模式配置。
   int64 GoalMinIterations = 3;
 
   // Multi 模式下子 Agent 最大并发数（同时运行数量）。
   // <=0 时由服务端使用默认值 5；超过 AbsoluteMaxSubAgentConcurrency(20) 时由服务端钳制。
   int64 MaxSubAgents = 4;
 
-  // Goal 模式时间窗口（秒）。>0 时在时间窗口内无条件拒绝 finish；-1 表示永不自动放行。
+  // Goal 模式时间窗口（秒）。>0 时从配置生效立即计时，到期前拒绝 finish；-1 表示永不自动放行。
   // 0 或省略表示不启用时间窗口 gate，仅依赖迭代数和验收条件。
   // 该字段是声明式配置；运行时延长或缩短当前 deadline 请使用 AIInputEvent.GoalTimePatch。
   int64 GoalDurationSeconds = 5;
@@ -2516,6 +2529,9 @@ message AISessionFilter {
   // 按 IM 平台筛选（如 feishu / dingtalk），仅当 Source 含 "im" 时有意义；
   // 匹配 ai_sessions_v1.im_source JSON 内的 platform 字段。
   repeated string Platform = 4;
+  // 按会话绑定的 AI 工作空间筛选（OR，与其他条件 AND 组合）；
+  // 匹配 ai_sessions_v1.work_space_id 列。未启动过的会话该列为 0，不会命中。
+  repeated int64 WorkSpaceId = 5;
 }
 
 message AISession {
@@ -2534,6 +2550,8 @@ message AISession {
   IMSourceMeta IMSourceMeta = 11;
   // 当前会话是否正在执行。包含交互式 ReAct 与计划任务的预留/运行阶段。
   bool IsRunning = 12;
+  // 会话绑定的 AI 工作空间（ai_workspaces_v1.id）。创建会话时确定，之后不可切换。
+  int64 WorkSpaceId = 13;
 }
 
 message QueryAISessionRequest {
@@ -2582,6 +2600,9 @@ message DeleteAISessionFilter {
   // 按 IM 平台删除（如 feishu / dingtalk），仅当 Source 含 "im" 时有意义；
   // 匹配 ai_sessions_v1.im_source JSON 内的 platform 字段。
   repeated string Platform = 5;
+  // 删除绑定到指定 AI 工作空间的会话（OR，可与 SessionID / 时间范围 AND 组合）；
+  // 匹配 ai_sessions_v1.work_space_id 列。
+  repeated int64 WorkSpaceId = 6;
 }
 
 message DeleteAISessionRequest {
@@ -10815,7 +10836,11 @@ enum AIGoalTimeAction {
   AI_GOAL_TIME_ACTION_DISABLE = 3;
   // Keep the goal time-window gate open indefinitely.
   AI_GOAL_TIME_ACTION_NEVER_ENDING = 4;
-  // Set a finite duration starting from the backend's current time.
+  // Start a fresh window of DurationSeconds from now, replacing whatever the
+  // current window was. This is the only action that moves a disabled or
+  // never-ending window back to a finite one; SET_DEADLINE cannot express that
+  // intent without also rewriting the duration. DurationSeconds must be
+  // positive; use DISABLE or NEVER_ENDING for those two states.
   AI_GOAL_TIME_ACTION_SET_DURATION = 5;
 }
 
@@ -10825,7 +10850,8 @@ message AIGoalTimePatch {
   int64 ExtendSeconds = 2;
   // Absolute Unix timestamp for AI_GOAL_TIME_ACTION_SET_DEADLINE.
   int64 DeadlineUnix = 3;
-  // Positive duration in seconds for AI_GOAL_TIME_ACTION_SET_DURATION.
+  // Window length in seconds for AI_GOAL_TIME_ACTION_SET_DURATION.
+  // Must be positive; -1 and 0 have dedicated actions.
   int64 DurationSeconds = 4;
 }
 
@@ -11067,4 +11093,40 @@ message DeletePCAPDatabaseResponse {
   bool Deleted = 2;
   bool CleanupPending = 3;
   string CleanupError = 4; // Deletion was committed but file cleanup needs retry.
+}
+
+// AIWorkSpace describes a named set of local directories exposed to AI agents
+// as their working space. Directories are only hints for the agent; deleting
+// the workspace never deletes files on disk.
+message AIWorkSpace {
+  int64 Id = 1;
+  string Name = 2;                 // unique workspace name
+  repeated string Directories = 3; // absolute local directories associated with the workspace
+  int64 CreatedAt = 4;
+  int64 UpdatedAt = 5;
+}
+
+message AIWorkSpaceFilter {
+  repeated int64 Id = 1;
+  repeated string Name = 2;
+  // fuzzy match against Name and Directories
+  string Keyword = 3;
+}
+
+message QueryAIWorkSpaceRequest {
+  Paging Pagination = 1;
+  AIWorkSpaceFilter Filter = 2;
+}
+
+message QueryAIWorkSpaceResponse {
+  Paging Pagination = 1;
+  repeated AIWorkSpace Data = 2;
+  int64 Total = 3;
+}
+
+message DeleteAIWorkSpaceRequest {
+  AIWorkSpaceFilter Filter = 1;
+  // KeepAISessions keeps the AI sessions bound to the removed workspaces.
+  // Defaults to false: those sessions are deleted together with the workspace.
+  bool KeepAISessions = 2;
 }

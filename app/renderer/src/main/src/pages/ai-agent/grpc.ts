@@ -29,7 +29,15 @@ import { genBaseAIChatData, isToolExecStream } from '../ai-re-act/hooks/utils'
 import { Uint8ArrayToString } from '@/utils/str'
 import { convertNodeIdToVerbose } from '../ai-re-act/hooks/defaultConstant'
 import { JSONParseLog } from '@/utils/tool'
+import { normalizeSessionWorkSpaceId, rememberSessionWorkSpaces } from './sessionWorkSpaceIndex'
 import type { DeleteAISessionRequest, QueryAISessionRequest, QueryAISessionResponse } from './type/aiChat'
+import type {
+  AIWorkSpace,
+  AIWorkSpaceFilter,
+  AIWorkSpaceOperateMessage,
+  QueryAIWorkSpaceRequest,
+  QueryAIWorkSpaceResponse,
+} from './type/aiWorkSpace'
 import { fromServerAIStartParams } from '../ai-re-act/hooks/grpcApi'
 import type { AIModelContextResponse, GetAIModelContextRequest, SetAIModelContextRequest } from './type/modelContext'
 import type {
@@ -384,13 +392,18 @@ export const grpcQueryAISession: APIFunc<QueryAISessionRequest, QueryAISessionRe
   return new Promise((resolve, reject) => {
     ipcRenderer
       .invoke('QueryAISession', param)
-      .then((response: QueryAISessionResponse) => ({
-        ...response,
-        Data: response.Data.map((session) => ({
-          ...session,
-          StartParams: session.StartParams ? fromServerAIStartParams(session.StartParams) : session.StartParams,
-        })),
-      }))
+      .then((response: QueryAISessionResponse) => {
+        const result = {
+          ...response,
+          Data: response.Data.map((session) => ({
+            ...session,
+            WorkSpaceId: normalizeSessionWorkSpaceId(session.WorkSpaceId),
+            StartParams: session.StartParams ? fromServerAIStartParams(session.StartParams) : session.StartParams,
+          })),
+        }
+        rememberSessionWorkSpaces(result.Data)
+        return result
+      })
       .then(resolve)
       .catch((e) => {
         if (!hiddenError) yakitNotify('error', '查询 AISession 失败:' + e)
@@ -425,3 +438,193 @@ export const grpcUpdateAISessionTitle: APIFunc<{ SessionID: string; Title: strin
       })
   })
 }
+
+// #region AI Workspace
+type GrpcLong = number | string | undefined | null
+
+const grpcLong = (value: GrpcLong) => {
+  if (value == null || value === '') return 0
+  const numeric = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(numeric) ? numeric : 0
+}
+
+/** 工作区 Id 必须能无损放进 number。超出安全整数时拒绝，避免两个空间撞成同一个 Id。 */
+const grpcWorkspaceId = (value: GrpcLong) => {
+  if (typeof value === 'string' && /^-?\d+$/.test(value)) {
+    const numeric = Number(value)
+    if (!Number.isSafeInteger(numeric) || String(numeric) !== value) {
+      throw new Error(`AI 工作区 Id 超出安全整数范围: ${value}`)
+    }
+    return numeric
+  }
+  const numeric = grpcLong(value)
+  if (typeof value === 'number' && Number.isFinite(value) && !Number.isSafeInteger(value)) {
+    throw new Error(`AI 工作区 Id 超出安全整数范围: ${value}`)
+  }
+  return numeric
+}
+
+const optionalGrpcLong = (value: GrpcLong) => (value == null || value === '' ? undefined : grpcLong(value))
+
+const normalizeAIWorkSpace = (
+  workspace: Omit<AIWorkSpace, 'Id' | 'CreatedAt' | 'UpdatedAt'> & {
+    Id: GrpcLong
+    CreatedAt?: GrpcLong
+    UpdatedAt?: GrpcLong
+  },
+): AIWorkSpace => ({
+  ...workspace,
+  Id: grpcWorkspaceId(workspace.Id),
+  Directories: workspace.Directories ?? [],
+  CreatedAt: optionalGrpcLong(workspace.CreatedAt),
+  UpdatedAt: optionalGrpcLong(workspace.UpdatedAt),
+})
+
+const normalizeAIWorkSpaceQuery = (response: QueryAIWorkSpaceResponse): QueryAIWorkSpaceResponse => ({
+  ...response,
+  Total: grpcLong(response?.Total),
+  Data: (response?.Data ?? []).map(normalizeAIWorkSpace),
+})
+
+const normalizeAIWorkSpaceOperate = (message: AIWorkSpaceOperateMessage): AIWorkSpaceOperateMessage => ({
+  ...message,
+  EffectRows: grpcLong(message?.EffectRows),
+  CreateID: grpcWorkspaceId(message?.CreateID),
+})
+
+/** @name 创建 AI 工作区。Id 会被忽略，成功后读取 CreateID。 */
+export const grpcCreateAIWorkSpace: APIFunc<Pick<AIWorkSpace, 'Name' | 'Directories'>, AIWorkSpaceOperateMessage> = (
+  param,
+  hiddenError,
+) => {
+  return new Promise((resolve, reject) => {
+    ipcRenderer
+      .invoke('CreateAIWorkSpace', param)
+      .then((message) => resolve(normalizeAIWorkSpaceOperate(message)))
+      .catch((e) => {
+        if (!hiddenError) yakitNotify('error', '创建 AI 工作区失败:' + e)
+        reject(e)
+      })
+  })
+}
+
+/** @name 更新 AI 工作区。Name 和 Directories 都是完整值。 */
+export const grpcUpdateAIWorkSpace: APIFunc<
+  Pick<AIWorkSpace, 'Id' | 'Name' | 'Directories'>,
+  AIWorkSpaceOperateMessage
+> = (param, hiddenError) => {
+  return new Promise((resolve, reject) => {
+    ipcRenderer
+      .invoke('UpdateAIWorkSpace', param)
+      .then((message) => resolve(normalizeAIWorkSpaceOperate(message)))
+      .catch((e) => {
+        if (!hiddenError) yakitNotify('error', '更新 AI 工作区失败:' + e)
+        reject(e)
+      })
+  })
+}
+
+const WORKSPACE_RUNNING_PAGE_SIZE = 100
+
+/** 分页查询该工作空间是否有引擎侧正在执行的会话。查询失败时抛出，调用方不得继续删除。 */
+export const grpcWorkspaceHasRunningSession = async (workSpaceId: number) => {
+  let page = 1
+  let total = Number.POSITIVE_INFINITY
+  let seen = 0
+  while (seen < total) {
+    const response = await grpcQueryAISession(
+      {
+        Pagination: { Page: page, Limit: WORKSPACE_RUNNING_PAGE_SIZE, OrderBy: 'id', Order: 'asc' },
+        Filter: { WorkSpaceId: [workSpaceId] },
+      },
+      true,
+    )
+    const data = response.Data ?? []
+    if (data.some((session) => session.IsRunning)) return true
+    const reported = Number(response.Total)
+    if (Number.isFinite(reported) && reported >= 0) total = reported
+    seen += data.length
+    if (data.length < WORKSPACE_RUNNING_PAGE_SIZE || seen >= total) break
+    page += 1
+  }
+  return false
+}
+
+/** 删除前分页取出该工作空间的全部会话 ID。查询失败时抛出，调用方不得继续删除。 */
+export const grpcListWorkspaceSessionIds = async (workSpaceId: number) => {
+  const ids: string[] = []
+  let page = 1
+  let total = Number.POSITIVE_INFINITY
+  let seen = 0
+  while (seen < total) {
+    const response = await grpcQueryAISession(
+      {
+        Pagination: { Page: page, Limit: WORKSPACE_RUNNING_PAGE_SIZE, OrderBy: 'id', Order: 'asc' },
+        Filter: { WorkSpaceId: [workSpaceId] },
+      },
+      true,
+    )
+    const data = response.Data ?? []
+    for (const session of data) {
+      if (session.SessionID) ids.push(session.SessionID)
+    }
+    const reported = Number(response.Total)
+    if (Number.isFinite(reported) && reported >= 0) total = reported
+    seen += data.length
+    if (data.length < WORKSPACE_RUNNING_PAGE_SIZE || seen >= total) break
+    page += 1
+  }
+  return [...new Set(ids)]
+}
+
+/** @name 删除 AI 工作区。必须指定 Id；绑定到该工作区的会话默认一并删除。运行中的会话会阻止删除。 */
+export const grpcDeleteAIWorkSpace: APIFunc<AIWorkSpaceFilter, AIWorkSpaceOperateMessage> = async (
+  param,
+  hiddenError,
+) => {
+  if (!param.Id?.length) {
+    const error = '删除 AI 工作区必须指定 Id'
+    if (!hiddenError) yakitNotify('error', error)
+    return Promise.reject(error)
+  }
+  for (const id of param.Id) {
+    let running = false
+    try {
+      running = await grpcWorkspaceHasRunningSession(id)
+    } catch (e) {
+      if (!hiddenError) yakitNotify('error', '无法确认工作空间是否有正在运行的会话:' + e)
+      return Promise.reject(e)
+    }
+    if (running) {
+      const error = '该工作空间有正在运行的会话，无法删除'
+      if (!hiddenError) yakitNotify('warning', error)
+      return Promise.reject(error)
+    }
+  }
+  return new Promise((resolve, reject) => {
+    ipcRenderer
+      .invoke('DeleteAIWorkSpace', { Filter: { Id: param.Id } })
+      .then((message) => resolve(normalizeAIWorkSpaceOperate(message)))
+      .catch((e) => {
+        if (!hiddenError) yakitNotify('error', '删除 AI 工作区失败:' + e)
+        reject(e)
+      })
+  })
+}
+
+/** @name 查询 AI 工作区。按 ID 查询时传 Filter.Id。 */
+export const grpcQueryAIWorkSpace: APIFunc<QueryAIWorkSpaceRequest, QueryAIWorkSpaceResponse> = (
+  param,
+  hiddenError,
+) => {
+  return new Promise((resolve, reject) => {
+    ipcRenderer
+      .invoke('QueryAIWorkSpace', param)
+      .then((response) => resolve(normalizeAIWorkSpaceQuery(response)))
+      .catch((e) => {
+        if (!hiddenError) yakitNotify('error', '查询 AI 工作区失败:' + e)
+        reject(e)
+      })
+  })
+}
+// #endregion

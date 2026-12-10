@@ -314,6 +314,22 @@ describe('EnterpriseAIModelSelect', () => {
     expect(refresh).not.toHaveClass('ant-btn-loading')
   })
 
+  it('请求在组件卸载后才完成时不再安排延迟收尾', async () => {
+    vi.useFakeTimers()
+    let resolveLoad!: () => void
+    mocks.load.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveLoad = resolve
+        }),
+    )
+    const { unmount } = render(<EnterpriseAIModelSelect />)
+    unmount()
+    const pendingTimers = vi.getTimerCount()
+    await act(async () => resolveLoad())
+    expect(vi.getTimerCount()).toBe(pendingTimers)
+  })
+
   it('首次空配置新增模型后，收到可用模型刷新事件即可显示选择器', async () => {
     mocks.refresh.mockImplementationOnce(() => {
       applyModels({

@@ -1,0 +1,219 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { YakitRoute } from '@/enums/yakitRoute'
+import { usePageInfo } from '@/store/pageInfo'
+import type { PageNodeItemProps } from '@/store/pageInfo'
+import emiter from '@/utils/eventBus/eventBus'
+import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
+import type { AISession } from '../../type/aiChat'
+import { AITabsEnum } from '../../defaultConstant'
+import AIWorkspace from '../AIWorkspace'
+
+vi.mock('@/i18n/useI18nNamespaces', () => ({
+  useI18nNamespaces: () => ({ t: (key: string) => key }),
+}))
+vi.mock('../../aiChatWelcome/AIChatWelcomeSideSetting', () => ({
+  SideSettingButton: () => <button type="button">pin</button>,
+}))
+vi.mock('@/pages/yakRunner/SplitView/SplitView', () => ({
+  SplitView: ({
+    elements,
+    defaultSizes,
+  }: {
+    elements: { element: ReactNode }[]
+    defaultSizes?: (number | undefined)[]
+  }) => (
+    <div data-testid="workspace-split" data-default-sizes={JSON.stringify(defaultSizes)}>
+      {elements.map((item, index) => (
+        <div key={index}>{item.element}</div>
+      ))}
+    </div>
+  ),
+}))
+vi.mock('../../aiChatWelcome/FileTreeDrop/FileTreeDrop', () => ({
+  default: ({ children }: { children: (value: { setDragSource: () => void }) => ReactNode }) =>
+    children({ setDragSource: vi.fn() }),
+}))
+vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper', () => ({
+  default: ({
+    title,
+    onTitleSearch,
+    addedFilePaths,
+    onRemoveAddedFile,
+    setSelected,
+  }: {
+    title: string
+    onTitleSearch?: () => void
+    addedFilePaths?: string[]
+    onRemoveAddedFile?: (path: string) => void
+    setSelected?: (node: { parent: null; name: string; path: string; isFolder: boolean; icon: string }) => void
+  }) => (
+    <div>
+      {title}
+      <div data-testid="added-files">{(addedFilePaths ?? []).join(',')}</div>
+      <button
+        type="button"
+        onClick={() => setSelected?.({ parent: null, name: 'a.ts', path: '/tmp/a.ts', isFolder: false, icon: '' })}
+      >
+        open-file
+      </button>
+      {addedFilePaths?.[0] && (
+        <button type="button" onClick={() => onRemoveAddedFile?.(addedFilePaths[0])}>
+          remove-file
+        </button>
+      )}
+      {onTitleSearch && (
+        <button type="button" onClick={onTitleSearch}>
+          title-search
+        </button>
+      )}
+    </div>
+  ),
+}))
+vi.mock('../../aiChatWelcome/FileTreeList/FileTreeSearchView/FileTreeSearchView', () => ({
+  default: ({
+    active,
+    scopePreset,
+    scopePathPreset,
+  }: {
+    active?: boolean
+    scopePreset?: string
+    scopePathPreset?: string
+  }) => (
+    <div
+      data-testid="workspace-search"
+      data-active={String(!!active)}
+      data-scope={scopePreset ?? ''}
+      data-path={scopePathPreset ?? ''}
+    />
+  ),
+}))
+vi.mock('../workspaceSelection', () => ({
+  useWorkspaceDirectories: () => [],
+  addToCurrentWorkspace: vi.fn(),
+  removeFromCurrentWorkspace: vi.fn(),
+  setCurrentWorkspace: vi.fn(),
+  setWorkspaceNames: vi.fn(),
+  getCurrentWorkspace: () => undefined,
+  subscribeCurrentWorkspace: () => () => {},
+}))
+vi.mock('@/pages/ai-re-act/hooks/useCurrentDataBySession', () => ({
+  useCurrentStore: () => ({}),
+  useCurrentRawData: () => ({ draftMaterials: { files: [] } }),
+}))
+vi.mock('zustand', async (importOriginal) => {
+  // zustand 导出庞大且此处整体 spread，模块类型无法用 import type 描述，显式豁免。
+  // eslint-disable-next-line @typescript-eslint/consistent-type-imports
+  const actual = await importOriginal<typeof import('zustand')>()
+  return {
+    ...actual,
+    useStore: (
+      store: { getState?: () => unknown; subscribe?: (listener: () => void) => () => void },
+      selector?: (state: unknown) => unknown,
+    ) => {
+      const [, setTick] = useState(0)
+      useEffect(() => {
+        if (typeof store?.subscribe !== 'function') return
+        return store.subscribe(() => setTick((value) => value + 1))
+      }, [store])
+      const state = typeof store?.getState === 'function' ? store.getState() : new Map()
+      return selector ? selector(state) : state
+    },
+  }
+})
+vi.mock('../SessionSpace/SessionSpace', () => ({
+  default: () => <div>Session</div>,
+}))
+
+const showSession = (pageId: string, sessionId: string) => {
+  usePageInfo.getState().addPagesDataCache(YakitRoute.AI_Agent, {
+    id: pageId,
+    pageId,
+    routeKey: YakitRoute.AI_Agent,
+    pageName: pageId,
+    pageGroupId: '0',
+    sortFieId: 1,
+    pageParamsInfo: { aiAgentPageInfo: { session: { SessionID: sessionId } as AISession } },
+  } as PageNodeItemProps)
+}
+
+beforeEach(() => {
+  usePageInfo.getState().clearAllData()
+  usePageInfo.getState().setCurrentPageTabRouteKey(YakitRoute.AI_Agent)
+  showSession('page-a', 'session-1')
+  usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-a')
+})
+
+afterEach(() => {
+  usePageInfo.getState().clearAllData()
+  globalSessionEngine.updateDraftMaterials('session-1', 'files', [])
+  globalSessionEngine.updateDraftMaterials('session-2', 'files', [])
+})
+
+describe('AIWorkspace', () => {
+  it('上半区直接渲染用户打开的文件夹，下半区为会话', () => {
+    render(<AIWorkspace />)
+    expect(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' })).toBeInTheDocument()
+    expect(screen.getByText('FileTreeSystem.fileSystem')).toBeInTheDocument()
+    expect(screen.getByText('Session')).toBeInTheDocument()
+    expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([1, 3]))
+  })
+
+  it('标题搜索把整个侧栏翻到内容搜索，关闭后回到工作空间', () => {
+    render(<AIWorkspace />)
+    fireEvent.click(screen.getByRole('button', { name: 'title-search' }))
+    expect(screen.getByTestId('ai-workspace-view-track')).toHaveAttribute('data-show-second', 'true')
+    expect(screen.getByTestId('workspace-search')).toHaveAttribute('data-active', 'true')
+    expect(screen.getByTestId('workspace-search')).toHaveAttribute('data-scope', 'all')
+    expect(screen.queryByRole('button', { name: 'AIWorkspace.selectPlaceholder' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.close' }))
+    expect(screen.getByTestId('ai-workspace-view-track')).toHaveAttribute('data-show-second', 'false')
+    expect(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' })).toBeInTheDocument()
+  })
+
+  it('当前页点击文件直接打开预览，非 AI 页先切回 AI 页', () => {
+    render(<AIWorkspace />)
+    const emit = vi.spyOn(emiter, 'emit')
+    fireEvent.click(screen.getByRole('button', { name: 'open-file' }))
+    expect(emit).toHaveBeenCalledWith(
+      'switchAIActTab',
+      JSON.stringify({ key: AITabsEnum.File_Preview, value: '/tmp/a.ts' }),
+    )
+
+    emit.mockClear()
+    act(() => usePageInfo.getState().setCurrentPageTabRouteKey(YakitRoute.AI_REPOSITORY))
+    fireEvent.click(screen.getByRole('button', { name: 'open-file' }))
+    expect(emit).toHaveBeenCalledWith('switchMenuItem', JSON.stringify({ route: YakitRoute.AI_Agent }))
+    expect(emit.mock.calls.some(([event]) => event === 'switchAIActTab')).toBe(false)
+    emit.mockRestore()
+  })
+
+  it('切换页签后展示该页签的草稿附件，移除时带上当前会话', () => {
+    globalSessionEngine.updateDraftMaterials('session-1', 'files', [{ path: 'a.txt', isFolder: false }])
+    globalSessionEngine.updateDraftMaterials('session-2', 'files', [{ path: 'b.txt', isFolder: false }])
+    showSession('page-b', 'session-2')
+    render(<AIWorkspace />)
+    expect(screen.getByTestId('added-files')).toHaveTextContent('a.txt')
+
+    act(() => usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-b'))
+    expect(screen.getByTestId('added-files')).toHaveTextContent('b.txt')
+    const emit = vi.spyOn(emiter, 'emit')
+    fireEvent.click(screen.getByRole('button', { name: 'remove-file' }))
+    expect(emit).toHaveBeenCalledWith('removeAIFileMaterial', JSON.stringify({ sessionId: 'session-2', path: 'b.txt' }))
+    emit.mockRestore()
+  })
+
+  it('draftMaterialsUpdate 变化后刷新已添加文件', () => {
+    globalSessionEngine.updateDraftMaterials('session-1', 'files', [{ path: 'a.txt', isFolder: false }])
+    render(<AIWorkspace />)
+    expect(screen.getByTestId('added-files')).toHaveTextContent('a.txt')
+    act(() => {
+      globalSessionEngine.updateDraftMaterials('session-1', 'files', [{ path: 'b.txt', isFolder: false }])
+    })
+    expect(screen.getByTestId('added-files')).toHaveTextContent('b.txt')
+    act(() => {
+      globalSessionEngine.updateDraftMaterials('session-1', 'files', [])
+    })
+  })
+})

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   syncAIAgentPageInfo: vi.fn(),
   emit: vi.fn(),
   setting: { Source: 'ai', TimelineSessionID: 'stale-setting' },
+  workspace: { id: '11' } as { id: string } | undefined,
 }))
 vi.mock('@/pages/ai-agent/useContext/useStore', () => ({ default: () => ({ activeChat: mocks.activeChat }) }))
 vi.mock('@/pages/ai-agent/useContext/useDispatcher', () => ({
@@ -28,12 +29,16 @@ vi.mock('@/utils/eventBus/eventBus', () => ({ default: { emit: mocks.emit } }))
 vi.mock('@/pages/ai-agent/utils/syncAIAgentPageInfo', () => ({
   syncAIAgentPageInfo: mocks.syncAIAgentPageInfo,
 }))
+vi.mock('@/pages/ai-agent/aiWorkspace/currentWorkspace', () => ({
+  getCurrentWorkspace: () => mocks.workspace,
+}))
 
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.onStart.mockReturnValue('stream-token')
   mocks.prepare.mockImplementation((value) => ({ attachedResourceInfo: value.attachedResourceInfo }))
   mocks.activeChat = undefined
+  mocks.workspace = { id: '11' }
   mocks.setting = { Source: 'ai', TimelineSessionID: 'stale-setting' }
 })
 afterEach(cleanup)
@@ -98,6 +103,7 @@ describe('submission identity', () => {
       const input = mocks.onStart.mock.calls[0][0]
       expect(input.params.AttachedResourceInfo).toEqual([resource])
       expect(input.params.Params.Source).toBe('webFuzzer')
+      expect(input.params.Params).not.toHaveProperty('WorkSpaceId')
       expect(input.params.Params.PreferSessionCachedConfig).toBe(kind === 'resume')
       expect(setMention).toHaveBeenCalledWith({
         mentionId: 'prepared-focus',
@@ -154,6 +160,7 @@ describe('submission identity', () => {
     expect(input.kind).toBe('new')
     expect(input.sessionId).toBe('image-draft')
     expect(input.params.Params.TimelineSessionID).toBe('image-draft')
+    expect(input.params.Params.WorkSpaceId).toBe(11)
     expect(input.params.Params.PreferSessionCachedConfig).toBe(false)
   })
 
@@ -205,6 +212,26 @@ describe('submission identity', () => {
       viewKey: 'transport',
       question: 'first question',
     })
+  })
+
+  it('首次没有工作空间时成功回调保持未绑定', () => {
+    mocks.workspace = undefined
+    const { result } = renderHook(() => useStartAIChat())
+    act(() => result.current({ qs: 'hello', target: { kind: 'new', sessionId: 'client-session' } }))
+    expect(mocks.onStart.mock.calls[0][0].params.Params.WorkSpaceId).toBe(0)
+    mocks.workspace = { id: '22' }
+    mocks.onStart.mock.calls[0][0].onLinkSuccess('client-session', true)
+    expect(mocks.setActiveChat).toHaveBeenCalledWith(expect.objectContaining({ WorkSpaceId: 0 }))
+  })
+
+  it('成功回调沿用首次提交的工作空间，不读切换后的当前空间', () => {
+    const { result } = renderHook(() => useStartAIChat())
+    act(() => result.current({ qs: 'hello', target: { kind: 'new', sessionId: 'client-session' } }))
+    mocks.workspace = { id: '22' }
+    mocks.onStart.mock.calls[0][0].onLinkSuccess('client-session', true)
+    expect(mocks.setActiveChat).toHaveBeenCalledWith(expect.objectContaining({ WorkSpaceId: 11 }))
+    const message = JSON.parse(mocks.emit.mock.calls[0][1])
+    expect(message.payload.WorkSpaceId).toBe(11)
   })
 
   it('activates a foreground session after binding', () => {

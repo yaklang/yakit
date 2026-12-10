@@ -1,0 +1,127 @@
+import { useState, type FC } from 'react'
+import { useCreation, useMemoizedFn } from 'ahooks'
+import { useStore } from 'zustand'
+import { XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import type { FileNodeProps } from '@/pages/yakRunner/FileTree/FileTreeType'
+import { SplitView } from '@/pages/yakRunner/SplitView/SplitView'
+import { SlidePanels } from '@/components/SlidePanels/SlidePanels'
+import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import emiter from '@/utils/eventBus/eventBus'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
+import { useSidebarSession } from '../hooks/useSidebarSession'
+import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
+import FileTreeSystemListWrapper from '../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper'
+import FileTreeDrop from '../aiChatWelcome/FileTreeDrop/FileTreeDrop'
+import FileTreeSearchView from '../aiChatWelcome/FileTreeList/FileTreeSearchView/FileTreeSearchView'
+import {
+  FileTreeSearchScope,
+  type FileTreeSearchScopeValue,
+} from '../aiChatWelcome/FileTreeList/FileTreeSearchView/constants'
+import { openSidebarFilePreview } from '../aiChatWelcome/FileTreeList/sidebarFilePreview'
+import AIWorkspaceHeader from './AIWorkspaceHeader/AIWorkspaceHeader'
+import { addToCurrentWorkspace, removeFromCurrentWorkspace, useWorkspaceDirectories } from './workspaceSelection'
+import SessionSpace from './SessionSpace/SessionSpace'
+import styles from './AIWorkspace.module.scss'
+
+const AIWorkspace: FC = () => {
+  const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
+  const [selected, setSelected] = useState<FileNodeProps | undefined>()
+  const [isSearchView, setIsSearchView] = useState(false)
+  const [searchScope, setSearchScope] = useState<FileTreeSearchScopeValue>(FileTreeSearchScope.All)
+  const [searchScopePath, setSearchScopePath] = useState<string>()
+  const { sessionId, sessionStore, renderStore } = useSidebarSession()
+  const workspaceDirectories = useWorkspaceDirectories()
+  const draftMaterialsUpdate = useStore(renderStore, (state) => state.draftMaterialsUpdate)
+  const addedFilePaths = useCreation(() => {
+    if (!sessionStore || !sessionId) return []
+    return globalSessionEngine.getSession(sessionId)?.rawData.draftMaterials.files.map((file) => file.path) ?? []
+  }, [sessionId, sessionStore, draftMaterialsUpdate])
+
+  const onSelect = useMemoizedFn((node?: FileNodeProps) => {
+    setSelected(node)
+    if (node && !node.isFolder) openSidebarFilePreview(node.path)
+  })
+  const onRemoveAddedFile = useMemoizedFn((path: string) => {
+    emiter.emit('removeAIFileMaterial', JSON.stringify({ sessionId, path }))
+  })
+  const openSearch = useMemoizedFn((scope: FileTreeSearchScopeValue, path?: string) => {
+    setSearchScope(scope)
+    setSearchScopePath(path)
+    setIsSearchView(true)
+  })
+
+  return (
+    <AIAgentSideBox
+      {...(isSearchView
+        ? {
+            title: t('YakitInput.search'),
+            extra: (
+              <YakitButton
+                type="text2"
+                title={t('YakitButton.close')}
+                aria-label={t('YakitButton.close')}
+                icon={<XOutlined color="currentColor" size={16} />}
+                onClick={() => setIsSearchView(false)}
+              />
+            ),
+          }
+        : { header: <AIWorkspaceHeader /> })}
+    >
+      <SlidePanels
+        showSecond={isSearchView}
+        data-testid="ai-workspace-view-track"
+        first={
+          <SplitView
+            isVertical
+            minWidth={0}
+            minHeight={80}
+            defaultSizes={[1, 3]}
+            className={styles['ai-workspace-split']}
+            sashClassName={styles['ai-workspace-sash']}
+            elements={[
+              {
+                element: (
+                  <FileTreeDrop className={styles['folder-pane']}>
+                    {({ setDragSource }) => (
+                      <FileTreeSystemListWrapper
+                        variant="sidebar"
+                        isOpen
+                        title={t('FileTreeSystem.fileSystem')}
+                        path={workspaceDirectories}
+                        onOpenFolder={() => addToCurrentWorkspace(true)}
+                        onTitleSearch={() => openSearch(FileTreeSearchScope.All)}
+                        onRootSearch={(path) => openSearch(FileTreeSearchScope.UserFolder, path)}
+                        onRemoveRoot={removeFromCurrentWorkspace}
+                        removeRootLabel={t('AIWorkspace.removeFromWorkspace')}
+                        selected={selected}
+                        setSelected={onSelect}
+                        addedFilePaths={addedFilePaths}
+                        onRemoveAddedFile={onRemoveAddedFile}
+                        onTreeDragStart={() => setDragSource('AIRreeToChat')}
+                        onTreeDragEnd={() => setDragSource(null)}
+                      />
+                    )}
+                  </FileTreeDrop>
+                ),
+              },
+              {
+                element: <SessionSpace />,
+              },
+            ]}
+          />
+        }
+        second={
+          <FileTreeSearchView
+            active={isSearchView}
+            scopePreset={searchScope}
+            scopePathPreset={searchScopePath}
+            setSelected={setSelected}
+          />
+        }
+      />
+    </AIAgentSideBox>
+  )
+}
+
+export default AIWorkspace

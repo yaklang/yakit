@@ -11,6 +11,7 @@ import { isIRify } from '@/utils/envfile'
 import type { UseChatIPCStartParams } from '../useContext/AIAgentContext'
 import type { AISession } from '../type/aiChat'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
+import { rememberSessionWorkSpaces } from '../sessionWorkSpaceIndex'
 import { DeleteSessionsAISourceEnum } from '../historyChat/utils'
 import type { DeleteSessionsAISourceType } from '../historyChat/utils'
 import { isYaklangScriptDeliveryPath } from '@/pages/yakRunner/utils'
@@ -295,6 +296,7 @@ export const onReStart = (props: ReStartParams) => {
   const { setting, activeChat, onStart, shouldStart } = props
   if (!activeChat?.SessionID) return
   const sessionId = activeChat.SessionID
+  rememberSessionWorkSpaces([activeChat])
   const start = () => {
     // 等待旧连接关闭期间，页面可能已卸载或切换会话。
     if (shouldStart && !shouldStart()) return

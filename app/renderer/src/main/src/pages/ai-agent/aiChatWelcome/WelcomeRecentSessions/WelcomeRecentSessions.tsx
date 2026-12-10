@@ -4,8 +4,12 @@ import { useCreation, useInViewport, useMemoizedFn } from 'ahooks'
 import classNames from 'classnames'
 import moment from 'moment'
 import { useStore } from 'zustand'
-import { ChevronDownOutlined, ClockOutlined, LoadingOutlined } from '@yakit-libs/yakit-ui-icons/outline'
-import { ChatAlt2Solid } from '@yakit-libs/yakit-ui-icons/solid'
+import {
+  ChevronDownOutlined,
+  ClockOutlined,
+  LoadingOutlined,
+  MessageCircleTextOutlined,
+} from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { AI_AGENT_HISTORY_AI_SOURCES } from '@/pages/ai-re-act/hooks/useGetChatDataStoreKey'
 import { AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
@@ -84,7 +88,7 @@ const WelcomeRecentSessionItem: FC<WelcomeRecentSessionItemProps> = memo(({ item
           {running ? (
             <LoadingOutlined className={styles['welcome-recent-item-loading']} color="currentColor" />
           ) : (
-            <ChatAlt2Solid className={styles['welcome-recent-item-chat']} color="currentColor" />
+            <MessageCircleTextOutlined className={styles['welcome-recent-item-chat']} color="currentColor" size={16} />
           )}
         </span>
         <span className={classNames(styles['welcome-recent-item-title'], 'yakit-content-single-ellipsis')}>
@@ -235,7 +239,7 @@ const WelcomeRecentSessions: FC<WelcomeRecentSessionsProps> = memo(({ density = 
       'switchAIAgentTab',
       JSON.stringify({
         type: SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE,
-        params: { active: AIAgentTabListEnum.Session, show: true },
+        params: { active: AIAgentTabListEnum.Workspace, show: true },
       }),
     )
   })

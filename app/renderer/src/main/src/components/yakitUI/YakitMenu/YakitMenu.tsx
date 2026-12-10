@@ -9,6 +9,9 @@ type ItemType = NonNullable<MenuProps['items']>[number]
 import classNames from 'classnames'
 import styles from './yakitMenu.module.scss'
 
+export interface YakitMenuItemDividerProps {
+  type: 'divider'
+}
 export interface YakitMenuItemProps {
   /** 菜单项展示内容 */
   label: string | ReactNode
@@ -16,7 +19,7 @@ export interface YakitMenuItemProps {
   key: string
   /** 是否禁用 */
   disabled?: boolean
-  children?: YakitMenuItemProps[]
+  children?: (YakitMenuItemProps | YakitMenuItemDividerProps)[]
   itemIcon?: ReactNode
   /** tooltip提示，不填默认用label */
   title?: string
@@ -27,9 +30,6 @@ export interface YakitMenuItemProps {
    * 取消悬浮、选中状态的颜色样式，只保存初始的背景、icon和文字颜色样式
    */
   noStyle?: boolean
-}
-export interface YakitMenuItemDividerProps {
-  type: 'divider'
 }
 export type YakitMenuItemType = YakitMenuItemProps | YakitMenuItemDividerProps
 

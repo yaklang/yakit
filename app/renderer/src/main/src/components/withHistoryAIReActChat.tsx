@@ -92,6 +92,7 @@ export interface HistoryAIReActChatContextValue {
   historyAIReActChatBridge: HistoryAIReActChatBridge
   focusModeLoop: HistoryAIReActFocusModeLoop
   reviewPolicy: HistoryAIReviewPolicy
+  source: AISource
 }
 
 /**
@@ -652,6 +653,7 @@ export const HistoryAIReActChatProvider = memo(function HistoryAIReActChatProvid
       historyAIReActChatBridge,
       focusModeLoop,
       reviewPolicy: (setting.ReviewPolicy || AIAgentSettingDefault.ReviewPolicy || 'manual') as HistoryAIReviewPolicy,
+      source,
     }),
     [
       renderHistoryAIReActChat,
@@ -660,6 +662,7 @@ export const HistoryAIReActChatProvider = memo(function HistoryAIReActChatProvid
       historyAIReActChatBridge,
       focusModeLoop,
       setting.ReviewPolicy,
+      source,
     ],
   )
 

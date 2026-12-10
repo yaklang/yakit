@@ -1,0 +1,134 @@
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--Colors-Use-Neutral-Bg-Hover);
+
+    .item-more {
+      display: flex;
+    }
+  }
+}
+
+.item-active {
+  background: var(--Colors-Use-Main-Bg);
+
+  &:hover {
+    background: var(--Colors-Use-Main-Bg);
+  }
+
+  .item-title {
+    font-weight: 500;
+  }
+
+  .item-more {
+    display: flex;
+  }
+}
+
+.item-icon {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+}
+
+.item-icon-running {
+  color: var(--Colors-Use-Success-Primary);
+}
+
+.item-icon-error {
+  color: var(--Colors-Use-Error-Primary);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--Colors-Use-Success-Primary);
+}
+
+.badge {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--Colors-Use-Warning-Primary);
+  box-shadow: 0 0 0 1px var(--Colors-Use-Basic-Background);
+}
+
+.error-mark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--Colors-Use-Basic-Background);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.item-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.item-title {
+  color: var(--Colors-Use-Neutral-Text-1-Title);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.item-subtitle {
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.item-review .item-subtitle {
+  color: var(--yakit-colors-Warning-80);
+}
+
+.item-error .item-subtitle {
+  color: var(--Colors-Use-Error-Primary);
+}
+
+.item-more {
+  display: none;
+  align-items: center;
+  flex-shrink: 0;
+  margin-top: -2px;
+}
+
+.item-more-visible {
+  display: flex;
+}
+
+.delete-anchor {
+  width: 0;
+  height: 24px;
+  overflow: hidden;
+  pointer-events: none;
+}

@@ -7,7 +7,7 @@ import { ChevronRightOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import emiter from '@/utils/eventBus/eventBus'
 import { AIAgentTabListEnum, AITabsEnum, SwitchAIAgentTabEventEnum } from '../../defaultConstant'
-import { useCustomFolder } from '../../components/aiFileSystemList/store/useCustomFolder'
+import { useCurrentWorkspace } from '../../aiWorkspace/currentWorkspace'
 import { useWelcomePanelStats } from '../hooks/useWelcomePanelStats'
 import styles from './WelcomeTipsCards.module.scss'
 import { ColorsRiskIcon, ColorsFlowIcon, ColorsFileSystemIcon } from '../icon'
@@ -52,7 +52,7 @@ const WelcomeTipsCards: FC<WelcomeTipsCardsProps> = memo(
     const playedCountRef = useRef<Partial<Record<WelcomeTipKey, number>>>({})
     const [inViewport = true] = useInViewport(containerRef)
     const { riskTotal, trafficTotal, riskCounts } = useWelcomePanelStats(inViewport)
-    const customFolder = useCustomFolder()
+    const workspace = useCurrentWorkspace()
     const isEmpty = trafficTotal !== undefined && riskCounts !== undefined && trafficTotal === 0 && riskTotal === 0
     useEffect(() => {
       onEmptyChange?.(isEmpty)
@@ -79,13 +79,13 @@ const WelcomeTipsCards: FC<WelcomeTipsCardsProps> = memo(
         {
           key: 'file-system' as const,
           title: t('AIChatWelcome.tipFileSystemTitle'),
-          number: customFolder?.length ?? 0,
+          number: workspace?.directories.length ?? 0,
           icon: <ColorsFileSystemIcon />,
           description: t('AIChatWelcome.tipOpenFileTree'),
           add: added.fileSystem,
         },
       ],
-      [riskTotal, trafficTotal, customFolder, i18nRefresh, added.risk, added.traffic, added.fileSystem],
+      [riskTotal, trafficTotal, workspace, i18nRefresh, added.risk, added.traffic, added.fileSystem],
     )
 
     const handleTipClick = useMemoizedFn((key: WelcomeTipKey) => {
@@ -95,7 +95,7 @@ const WelcomeTipsCards: FC<WelcomeTipsCardsProps> = memo(
             'switchAIAgentTab',
             JSON.stringify({
               type: SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE,
-              params: { active: AIAgentTabListEnum.File, show: true, toggle: true },
+              params: { active: AIAgentTabListEnum.Workspace, show: true, toggle: true },
             }),
           )
           break

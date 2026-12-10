@@ -10,10 +10,10 @@ const { default: FileTreeSystemListWrapper } = await compileReactModule<typeof F
   '../FileTreeSystemListWrapper.tsx',
 )
 
-const { treeProps, openFileFolder, mergePaths } = vi.hoisted(() => ({
+const { treeProps, mergePaths, addToWorkspace } = vi.hoisted(() => ({
   treeProps: new Map<string, FileTreeSystemListProps>(),
-  openFileFolder: vi.fn(),
   mergePaths: vi.fn(),
+  addToWorkspace: vi.fn(),
 }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
@@ -21,9 +21,11 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('../../utils', () => ({
-  onOpenFileFolder: openFileFolder,
   checkPathIncludeRelation: vi.fn(),
   mergePathArray: mergePaths,
+}))
+vi.mock('../../../../aiWorkspace/workspaceSelection', () => ({
+  addToCurrentWorkspace: (...args: unknown[]) => addToWorkspace(...args),
 }))
 vi.mock('../../FileTreeSystemList/FileTreeSystemList', () => ({
   default: function MockFileTreeSystemList(props: FileTreeSystemListProps) {
@@ -96,6 +98,18 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     expect(screen.queryByTestId('artifacts/nested.txt')).not.toBeInTheDocument()
   })
 
+  it('切换路径时只按新列表合并，不保留上一份根路径', async () => {
+    const props = { title: '文件列表', setSelected: vi.fn() }
+    const previous = [{ path: 'Memfit AI.exe', isFolder: false }]
+    const { rerender } = render(<FileTreeSystemListWrapper {...props} path={previous} />)
+    await screen.findByTestId('Memfit AI.exe')
+
+    rerender(<FileTreeSystemListWrapper {...props} path={paths} />)
+    await screen.findByTestId('report.txt')
+    expect(screen.queryByTestId('Memfit AI.exe')).not.toBeInTheDocument()
+    expect(mergePaths).toHaveBeenLastCalledWith([], paths)
+  })
+
   it('新增和移除独立文件后更新计数，仅剩目录或清空列表时归零', async () => {
     const props = { variant: 'sidebar' as const, title: 'AI Artifacts', setSelected: vi.fn() }
     const { rerender } = render(<FileTreeSystemListWrapper {...props} path={paths} />)
@@ -127,13 +141,8 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     expect(await screen.findByTestId('artifacts')).toBeVisible()
   })
 
-  it.each([
-    { variant: undefined, isOpen: false },
-    { variant: 'sidebar' as const, isOpen: true },
-  ])('普通列表或我打开的文件不统计数量，折叠时卸载树（$variant/$isOpen）', async (props) => {
-    const { container } = render(
-      <FileTreeSystemListWrapper {...props} title="文件列表" path={paths} setSelected={vi.fn()} />,
-    )
+  it('普通列表不统计数量，折叠时卸载树', async () => {
+    const { container } = render(<FileTreeSystemListWrapper title="文件列表" path={paths} setSelected={vi.fn()} />)
     await screen.findByTestId('artifacts')
     expect(container.querySelector('.ant-tag')).toBeNull()
     fireEvent.click(screen.getByText('文件列表'))
@@ -141,7 +150,17 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     expect(treeProps.size).toBe(0)
   })
 
-  it('切换 showFileCount 对应模式时隐藏计数，重新显示时使用最新路径', async () => {
+  it('工作空间文件系统在标题右侧显示根目录数量', async () => {
+    render(<FileTreeSystemListWrapper variant="sidebar" isOpen title="文件系统" path={paths} setSelected={vi.fn()} />)
+    await screen.findByTestId('artifacts')
+    const title = screen.getByText('文件系统').parentElement!
+    expect(within(title).getByText('1')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('文件系统'))
+    expect(screen.queryByTestId('artifacts')).not.toBeInTheDocument()
+    expect(within(title).getByText('1')).toBeInTheDocument()
+  })
+
+  it('切换 showFileCount 对应模式时隐藏文件计数，工作空间改显根目录数', async () => {
     const props = { title: '文件列表', setSelected: vi.fn() }
     const { container, rerender } = render(<FileTreeSystemListWrapper {...props} path={paths} />)
     await screen.findByTestId('report.txt')
@@ -154,13 +173,13 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     const updatedPaths = [...paths, { path: 'new.txt', isFolder: false }]
     rerender(<FileTreeSystemListWrapper {...props} variant="sidebar" isOpen path={updatedPaths} />)
     await screen.findByTestId('new.txt')
-    expect(container.querySelector('.ant-tag')).toBeNull()
+    expect(within(screen.getByText('文件列表').parentElement!).getByText('1')).toBeInTheDocument()
 
     rerender(<FileTreeSystemListWrapper {...props} variant="sidebar" path={updatedPaths} />)
     expect(within(title).getByText('2')).toBeInTheDocument()
   })
 
-  it('打开操作保持文件和文件夹参数，showTitleActions 可以隐藏标题操作', async () => {
+  it('打开操作只添加文件夹，showTitleActions 可以隐藏标题操作', async () => {
     const props = {
       variant: 'sidebar' as const,
       isOpen: true,
@@ -170,12 +189,10 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     }
     const { rerender } = render(<FileTreeSystemListWrapper {...props} />)
     await screen.findByTestId('report.txt')
-    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.openFile' }))
-    expect(openFileFolder).toHaveBeenLastCalledWith(false)
-    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.openFolder' }))
-    expect(openFileFolder).toHaveBeenLastCalledWith(true)
-    rerender(<FileTreeSystemListWrapper {...props} showTitleActions={false} />)
     expect(screen.queryByRole('button', { name: 'YakitButton.openFile' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.openFolder' }))
+    expect(addToWorkspace).toHaveBeenLastCalledWith(true)
+    rerender(<FileTreeSystemListWrapper {...props} showTitleActions={false} />)
     expect(screen.queryByRole('button', { name: 'YakitButton.openFolder' })).not.toBeInTheDocument()
   })
 

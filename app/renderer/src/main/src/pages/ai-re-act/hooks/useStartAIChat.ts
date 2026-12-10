@@ -2,10 +2,13 @@ import { useMemoizedFn } from 'ahooks'
 import type { HandleStartParams } from '@/pages/ai-agent/aiAgentChat/type'
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
 import type { AIChatTextareaRefProps } from '@/pages/ai-agent/template/type'
+import { rememberSessionWorkSpaces } from '@/pages/ai-agent/sessionWorkSpaceIndex'
 import useAIAgentDispatcher from '@/pages/ai-agent/useContext/useDispatcher'
+import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
 import { formatAIAgentSetting, getAIReActRequestParams } from '@/pages/ai-agent/utils'
 import { syncAIAgentPageInfo } from '@/pages/ai-agent/utils/syncAIAgentPageInfo'
-import { AISourceEnum, type AIInputEvent, type AIStartParams } from './grpcApi'
+import { getCurrentWorkspace } from '@/pages/ai-agent/aiWorkspace/currentWorkspace'
+import { AISourceEnum, isAIAgentWorkspaceSource, type AIInputEvent, type AIStartParams } from './grpcApi'
 import type { AIHandleStartResProps, AIReActChatProps } from '../aiReActChat/AIReActChatType'
 import { randomString } from '@/utils/randomUtil'
 import emiter from '@/utils/eventBus/eventBus'
@@ -25,6 +28,7 @@ export function useStartAIChat({
   /** 聊天输入框存在时，同步本次请求的 focusMode；欢迎页直接启动时可不提供。 */
   setMention?: AIChatTextareaRefProps['setMention']
 } = {}) {
+  const { activeChat } = useAIAgentStore()
   const { getSetting, onStart, setActiveChat } = useAIAgentDispatcher()
   return useMemoizedFn((value: HandleStartParams, onAccepted?: () => void) => {
     const { qs, target, enabledCapabilities } = value
@@ -47,6 +51,11 @@ export function useStartAIChat({
     request.TimelineSessionID = sessionID
     request.PreferSessionCachedConfig = !isNew
     if (isNew) request.Attach = false
+    const workSpaceId = Number(getCurrentWorkspace()?.id)
+    if (isNew && isAIAgentWorkspaceSource(source)) {
+      request.WorkSpaceId = Number.isInteger(workSpaceId) && workSpaceId > 0 ? workSpaceId : 0
+    }
+    if (!isNew && activeChat?.SessionID === sessionID) rememberSessionWorkSpaces([activeChat])
     const { attachedResourceInfo } = getAIReActRequestParams(value)
     // 这里只构造启动事件；Controller 在完成新会话绑定后负责发送首问。
     const aiInputEvent: AIInputEvent = {
@@ -87,6 +96,7 @@ export function useStartAIChat({
             StartParams: { ...params.Params, TimelineSessionID: id, UserQuery: '' },
             TitleInitialized: false,
             Source: request.Source ?? 'ai',
+            WorkSpaceId: request.WorkSpaceId,
             isDraftSession: false,
             isCreate: true,
           }
@@ -101,6 +111,7 @@ export function useStartAIChat({
               emitSessionData: false,
             })
           }
+          rememberSessionWorkSpaces([newChat])
           emiter.emit(
             'sessionData',
             JSON.stringify({ type: 'prependSession', payload: { ...newChat, isCreate: false } }),

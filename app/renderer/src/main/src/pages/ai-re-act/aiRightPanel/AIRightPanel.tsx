@@ -5,6 +5,7 @@ import useRunningAsyncTaskCount from '@/pages/ai-agent/chatTemplate/historyTaskT
 import { AIRightPanelPane } from './AIRightPanelPane'
 import { TimelineDumpButton } from './TimelineDumpButton'
 import { AISkillLoadingPane } from './AISkillLoadingPane/AISkillLoadingPane'
+import { AIContextHeader, useAIContextHeaderActions } from './AIContextHeader/AIContextHeader'
 import TimelineCard from '@/pages/ai-agent/chatTemplate/TimelineCard/TimelineCard'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { useStore } from 'zustand'
@@ -26,29 +27,23 @@ import { NetWorkApi } from '@/services/fetch'
 import type { API } from '@/services/swagger/resposeType'
 import { isCommunityEdition } from '@/utils/envfile'
 import { CeUserTokenQuota } from '@/components/CeUserMenu/CeUserTokenQuota'
-import { YakitRoute } from '@/enums/yakitRoute'
-import { failed, yakitNotify } from '@/utils/notification'
 import { AIAgentTabListEnum, AITabsEnum, SwitchAIAgentTabEventEnum } from '@/pages/ai-agent/defaultConstant'
 import { useBrowserInstances } from '@/pages/ai-agent/browserInstances/browserInstanceStore'
 import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
 import useAIAgentDispatcher from '@/pages/ai-agent/useContext/useDispatcher'
 import { useCasualTaskTab } from '@/pages/ai-agent/aiChatContent/hooks/useCasualTaskTab'
-import useAiChatLog from '@/hook/useAiChatLog/useAiChatLog.ts'
-import { ExportAILogsModal } from '@/pages/ai-agent/components/ExportAILogsModal/ExportAILogsModal'
-import { grpcExportAILogs } from '@/pages/ai-agent/grpc'
 import { randomString } from '@/utils/randomUtil'
 import {
   BugOutlined,
-  ChatAlt2Outlined,
-  ChromeOutlined,
   ChevronDoubleDownOutlined,
   ChevronDoubleUpOutlined,
+  ChromeOutlined,
   CogOutlined,
+  DocumentTextOutlined,
   ExportOutlined,
   FlowOutlined,
+  CodepenOutlined,
   FlagOutlined,
-  FolderOpenOutlined,
-  NewspaperOutlined,
   ScrollTextOutlined,
   SmViewGridAddOutlined,
   TerminalOutlined,
@@ -77,22 +72,22 @@ interface MenuItemDef {
 /** 主菜单：数据卡片下方常驻展示的功能入口（正常态与小屏态共用，小屏态仅渲染图标） */
 const MAIN_MENUS: MenuItemDef[] = [
   { key: 'task-board', labelKey: 'AIRightPanel.taskBoard', icon: <ScrollTextOutlined /> },
-  { key: 'file-system', labelKey: 'AIRightPanel.fileSystem', icon: <FolderOpenOutlined /> },
+  { key: 'workspace', labelKey: 'AIRightPanel.workspace', icon: <CodepenOutlined /> },
   { key: 'load-skills', labelKey: 'AIRightPanel.loadSkills', icon: <SmViewGridAddOutlined /> },
+  { key: 'timeline', labelKey: 'AIRightPanel.timeline', icon: <TimelineOutlined /> },
   { key: 'browser', labelKey: 'AIRightPanel.browserInstances', icon: <ChromeOutlined /> },
   { key: 'traffic', labelKey: 'AIRightPanel.traffic', icon: <FlowOutlined /> },
   { key: 'risk', labelKey: 'AIRightPanel.risk', icon: <BugOutlined /> },
-  { key: 'session-history', labelKey: 'AIRightPanel.sessionHistory', icon: <ChatAlt2Outlined /> },
   { key: 'background-tasks', labelKey: 'AIRightPanel.backgroundTasks', icon: <TerminalOutlined /> },
   { key: 'task-list', labelKey: 'AIRightPanel.taskList', icon: <FlagOutlined /> },
 ]
 
-/** 「更多」分组展开后追加显示的功能入口（收起态仅在底部显示「更多」按钮） */
+/** 小屏「更多」：时间线 + 标题栏三个入口（查看日志 / 导出日志 / 设置） */
 const MORE_MENUS: MenuItemDef[] = [
   { key: 'ai-settings', labelKey: 'AIRightPanel.aiSettings', icon: <CogOutlined /> },
   { key: 'timeline', labelKey: 'AIRightPanel.timeline', icon: <TimelineOutlined /> },
   { key: 'export-log', labelKey: 'AIRightPanel.exportLog', icon: <ExportOutlined /> },
-  { key: 'view-log', labelKey: 'AIRightPanel.viewLog', icon: <NewspaperOutlined /> },
+  { key: 'view-log', labelKey: 'AIRightPanel.viewLog', icon: <DocumentTextOutlined /> },
 ]
 
 /** 执行时长、工具调用统计等数据缺失时的占位符 */
@@ -635,7 +630,7 @@ const PaneSlot: React.FC<{
 
 type PanelState = ReturnType<typeof usePanelShared>
 
-// #region 会话模式：数据卡片 + 主菜单 + 底部「更多」分组 + 任务、导出日志等会话相关交互
+// #region 会话模式：数据卡片 + 主菜单 + 任务、导出日志等会话相关交互
 type ChatRightPanelProps = { panel: PanelState }
 
 const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
@@ -662,15 +657,14 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
     return mapSessionRiskLevelCount(levelCount)
   }, [levelCount])
   const riskTotal = levelCount?.total ?? Object.values(riskCounts ?? {}).reduce((total, count) => total + count, 0)
-  const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
+  const { t } = useI18nNamespaces(['aiAgent'])
   const [moreOpen, setMoreOpen] = useState(false)
+  const headerActions = useAIContextHeaderActions()
+  const { onOpenSettings, onOpenLogWindow, onExportOpen, exportModal } = headerActions
   // 菜单点击交互：打开工作区 tab / 导出与查看日志
   const { activeChat } = useAIAgentStore()
   const { getSetting, onSend } = useAIAgentDispatcher()
   const { currentChatStatusQuestionID, syncCasualTaskTab } = useCasualTaskTab()
-  const { onOpenLogWindow } = useAiChatLog()
-  const [exportModalVisible, setExportModalVisible] = useState(false)
-  const [exportLoading, setExportLoading] = useState(false)
 
   useEffect(() => {
     // 切换会话时关闭旧会话的内容浮层
@@ -704,6 +698,8 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
     const showTaskBoard = !!currentChatStatusQuestionID && getSetting().Source === AISourceEnum.aiAgent
     return MAIN_MENUS.filter((item) => {
       if (!showTaskBoard && item.key === 'task-board') return false
+      // 小屏时间线收进「更多」，与查看日志 / 导出日志 / 设置一起
+      if (item.key === 'timeline') return !panel.isSmall
       // 浏览器实例、流量、漏洞、后台任务、异步任务没有数据时不占菜单位
       if (item.key === 'browser') return browserOnlineCount > 0
       if (item.key === 'traffic') return trafficCount > 0
@@ -712,7 +708,15 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
       if (item.key === 'task-list') return showTaskList
       return true
     })
-  }, [currentChatStatusQuestionID, browserOnlineCount, trafficCount, hasRisk, backgroundTaskCount, showTaskList])
+  }, [
+    currentChatStatusQuestionID,
+    browserOnlineCount,
+    trafficCount,
+    hasRisk,
+    backgroundTaskCount,
+    showTaskList,
+    panel.isSmall,
+  ])
   const totals: Partial<Record<AIRightPanelMenuKey, number | undefined>> = {
     browser: browserOnlineCount,
     traffic: trafficCount,
@@ -724,8 +728,8 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
 
   /**
    * 菜单点击：后台任务、任务列表、加载技能、时间线打开右侧内容面板；
-   * 任务详情、流量、漏洞切换工作区 tab；文件系统、浏览器、会话历史已展开则收起否则打开左侧对应页；
-   * AI 设置打开设置页，导出日志打开导出弹窗，查看日志打开日志窗口。
+   * 任务详情、流量、漏洞切换工作区 tab；工作空间、浏览器已展开则收起否则打开左侧对应页。
+   * 查看日志、导出日志、设置：正常态在顶部 AIContextHeader，小屏在「更多」。
    */
   const handleMenuClick = useMemoizedFn((key: AIRightPanelMenuKey) => {
     switch (key) {
@@ -738,14 +742,11 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
       case 'task-board':
         syncCasualTaskTab()
         break
-      case 'file-system':
-        emitToggleAIAgentTab(AIAgentTabListEnum.File)
+      case 'workspace':
+        emitToggleAIAgentTab(AIAgentTabListEnum.Workspace)
         break
       case 'browser':
         emitToggleAIAgentTab(AIAgentTabListEnum.Browser)
-        break
-      case 'session-history':
-        emitToggleAIAgentTab(AIAgentTabListEnum.Session)
         break
       case 'traffic':
         emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.HTTP }))
@@ -754,10 +755,10 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
         emiter.emit('switchAIActTab', JSON.stringify({ key: AITabsEnum.Risk }))
         break
       case 'ai-settings':
-        emiter.emit('openPage', JSON.stringify({ route: YakitRoute.Settings, params: { anchor: 'ai-config' } }))
+        onOpenSettings()
         break
       case 'export-log':
-        setExportModalVisible(true)
+        onExportOpen()
         break
       case 'view-log':
         onOpenLogWindow()
@@ -765,36 +766,6 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
       default:
         break
     }
-  })
-
-  const onExportCancel = useMemoizedFn(() => {
-    setExportModalVisible(false)
-  })
-
-  const onExportOk = useMemoizedFn(async (data: { types: string[]; outputPath: string }) => {
-    if (!activeChat?.Id) {
-      failed(t('AIChatContent.noActiveChat'))
-      return
-    }
-    setExportLoading(true)
-    await grpcExportAILogs(
-      {
-        SessionID: activeChat.SessionID,
-        ExportDataTypes: data.types,
-        OutputPath: data.outputPath,
-      },
-      true,
-    )
-      .then(() => {
-        yakitNotify('success', t('YakitNotification.exportSuccess'))
-        setExportModalVisible(false)
-      })
-      .catch((error) => {
-        failed(t('YakitNotification.exportFailed', { error: error + '' }))
-      })
-      .finally(() => {
-        setExportLoading(false)
-      })
   })
 
   const renderMoreToggle = () => (
@@ -808,42 +779,40 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
   )
 
   return (
-    <>
-      <div
-        className={classNames(styles['right-panel'], {
-          [styles['right-panel-small']]: panel.isSmall,
-          [styles['right-panel-hidden']]: !!panel.activePane && !panel.isSmall,
-        })}
-      >
-        <MenuList
-          menus={menus}
-          small={panel.isSmall}
-          dataCards={!panel.isSmall ? <DataCards executionData={executionData} /> : undefined}
-          riskCounts={riskCounts}
-          onMenuClick={handleMenuClick}
-        />
-        <div className={styles['divider']} />
-        <div className={styles['bottom-group']}>
-          {moreOpen &&
-            MORE_MENUS.map((item) => (
-              <MenuItem
-                key={item.key}
-                icon={item.icon}
-                label={t(item.labelKey)}
-                small={panel.isSmall}
-                onClick={() => handleMenuClick(item.key)}
-              />
-            ))}
-          {renderMoreToggle()}
-        </div>
-      </div>
-      <ExportAILogsModal
-        visible={exportModalVisible}
-        onCancel={onExportCancel}
-        onOk={onExportOk}
-        loading={exportLoading}
+    <div
+      className={classNames(styles['right-panel'], {
+        [styles['right-panel-small']]: panel.isSmall,
+        [styles['right-panel-hidden']]: !!panel.activePane && !panel.isSmall,
+      })}
+    >
+      {!panel.isSmall && <AIContextHeader actions={headerActions} />}
+      <MenuList
+        menus={menus}
+        small={panel.isSmall}
+        dataCards={!panel.isSmall ? <DataCards executionData={executionData} /> : undefined}
+        riskCounts={riskCounts}
+        onMenuClick={handleMenuClick}
       />
-    </>
+      {panel.isSmall && (
+        <>
+          <div className={styles['divider']} />
+          <div className={styles['bottom-group']}>
+            {moreOpen &&
+              MORE_MENUS.map((item) => (
+                <MenuItem
+                  key={item.key}
+                  icon={item.icon}
+                  label={t(item.labelKey)}
+                  small
+                  onClick={() => handleMenuClick(item.key)}
+                />
+              ))}
+            {renderMoreToggle()}
+          </div>
+        </>
+      )}
+      {exportModal}
+    </div>
   )
 })
 // #endregion
@@ -851,8 +820,8 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
 /**
  * Memfit AI 右侧功能面板：
  * - 首页模式（welcome）：不渲染右侧菜单（入口已迁移到欢迎页 WelcomeTipsCards），仅关闭遗留浮层
- * - 正常态（宽 301px）：数据卡片 + 主菜单 + 底部「更多」分组，更多分组可在 展开/收起 间切换
- * - 小屏态（正常态面板会使列表可用宽度小于最大宽度时）：仅图标的窄栏（宽 41px）
+ * - 正常态（宽 301px）：数据卡片 + 主菜单（含时间线）+ 标题栏日志/设置
+ * - 小屏态：仅图标窄栏；时间线与查看/导出日志、设置收进底部「更多」
  */
 export const AIRightPanel: React.FC<AIRightPanelProps> = React.memo((props) => {
   const { welcome = false } = props

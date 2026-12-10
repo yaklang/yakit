@@ -126,8 +126,8 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 .welcome-recent-item-loading {
@@ -141,10 +141,10 @@
 }
 
 .welcome-recent-item-chat {
-  color: var(--Colors-Use-Neutral-Disable);
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
   svg {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
   }
 }
 

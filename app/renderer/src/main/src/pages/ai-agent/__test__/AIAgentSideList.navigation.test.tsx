@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VirtuosoMockContext } from 'react-virtuoso'
 import { createStore } from 'zustand/vanilla'
 import { AIAgentSideList } from '../AIAgentSideList'
 import emiter from '@/utils/eventBus/eventBus'
 import { YakitRoute } from '@/enums/yakitRoute'
+import { setCurrentWorkspace } from '../aiWorkspace/currentWorkspace'
 
 const session = { SessionID: 'history-session', Title: '历史对话测试', Source: 'ai', UpdatedAt: 1 }
 const sessionStores = createStore(() => new Map())
@@ -16,11 +17,24 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 vi.mock('@/components/yakitSideTab/YakitSideTab', () => ({
   YakitSideTab: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }))
-vi.mock('../aiChatWelcome/FileTreeList/FileTreeList', () => ({ default: () => null }))
+vi.mock('@/utils/monacoSpec/yakEditor', () => ({}))
+vi.mock('lottie-web', () => ({}))
+vi.mock('../aiWorkspace/AIWorkspace', async () => {
+  const { default: SessionSpace } = await import('../aiWorkspace/SessionSpace/SessionSpace')
+  return { default: () => <SessionSpace /> }
+})
 vi.mock('../browserInstances/BrowserInstancesPanel', () => ({ BrowserInstancesPanel: () => null }))
 vi.mock('../aiChatWelcome/AIChatWelcomeSideSetting', () => ({ SideSettingButton: () => null }))
 vi.mock('../UtilModals', () => ({ EditChatNameModal: () => null }))
-vi.mock('../grpc', () => ({ grpcDeleteAISession: vi.fn(), grpcUpdateAISessionTitle: vi.fn() }))
+vi.mock('../grpc', () => ({
+  grpcDeleteAISession: vi.fn(),
+  grpcUpdateAISessionTitle: vi.fn(),
+  grpcQueryAIWorkSpace: vi.fn().mockResolvedValue({
+    Pagination: { Page: 1, Limit: 100 },
+    Total: 1,
+    Data: [{ Id: 1, Name: 'default', Directories: ['/tmp'] }],
+  }),
+}))
 vi.mock('../historyChat/utils', async () => ({
   ...(await import('../historyChat/deleteSource')),
   handAIHistoryChatRemove: vi.fn(),
@@ -40,12 +54,19 @@ vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
     get sessionStores() {
       return sessionStores
     },
+    getSession: () => undefined,
     getSessionExecute: () => false,
   },
 }))
 vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: () => '' }))
 
-afterEach(() => vi.restoreAllMocks())
+beforeEach(() => {
+  setCurrentWorkspace({ id: '1', name: 'default', directories: ['/tmp'] })
+})
+afterEach(() => {
+  setCurrentWorkspace(undefined)
+  vi.restoreAllMocks()
+})
 
 const renderSidebar = () =>
   render(
@@ -59,13 +80,13 @@ describe('独立工作区侧栏导航', () => {
     const emit = vi.spyOn(emiter, 'emit')
     renderSidebar()
     fireEvent.click(await screen.findByText(session.Title))
-    expect(emit).toHaveBeenCalledWith(
-      'openPage',
-      JSON.stringify({
-        route: YakitRoute.AI_Agent,
-        params: { aiAgentPageInfo: { session } },
-      }),
-    )
+    const payload = (emit.mock.calls as unknown as [string, string][]).find(([name]) => name === 'openPage')?.[1]
+    expect(typeof payload).toBe('string')
+    if (typeof payload !== 'string') return
+    expect(JSON.parse(payload)).toEqual({
+      route: YakitRoute.AI_Agent,
+      params: { aiAgentPageInfo: { session: expect.objectContaining(session) } },
+    })
   })
 
   it('没有聊天页 Provider 时，新建按钮打开 AI 欢迎页', async () => {

@@ -22,8 +22,6 @@ import {
   reviewSettingKeys,
 } from './utils/aiAgentChatSettingCache'
 import { AIAgentChat } from './aiAgentChat/AIAgentChat'
-import { loadRemoteHistory } from './components/aiFileSystemList/store/useHistoryFolder'
-import { initCustomFolderStore } from './components/aiFileSystemList/store/useCustomFolder'
 import type { KnowledgeBaseContentProps } from '../KnowledgeBase/TKnowledgeBase'
 import { useKnowledgeBase } from '../KnowledgeBase/hooks/useKnowledgeBase'
 import { failed } from '@/utils/notification'
@@ -48,6 +46,8 @@ import { mergeAISessionUpdate } from './historyChat/mergeAISessionUpdate'
 import { JSONParseLog } from '@/utils/tool'
 import { isMemfit } from '@/utils/envfile'
 import { BrowserPairingNotify } from './browserPairingNotify/BrowserPairingNotify'
+import { alignCurrentWorkspace } from './aiWorkspace/alignCurrentWorkspace'
+import { useEnsureWorkspaceCatalog } from './aiWorkspace/loadWorkspaceCatalog'
 
 const { ipcRenderer } = window.require('electron')
 
@@ -62,6 +62,7 @@ const restoreReviewSettings = (initial: AIAgentSetting, current: AIAgentSetting,
 export const AIAgent: React.FC<AIAgentProps> = (props) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const pageId = props.pageId || YakitRoute.AI_Agent
+  useEnsureWorkspaceCatalog()
   // 当前展示对话
   const [activeChat, updateActiveChat] = useState<AISession>(() => props.initialSession || createWelcomeChat())
   useEffect(() => {
@@ -180,10 +181,12 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
       updateActiveChat((current) => {
         const next = session(current)
         if (!next) return current
+        if (isChatSession(next) && next.SessionID !== current?.SessionID) alignCurrentWorkspace(next.WorkSpaceId)
         return next
       })
       return
     }
+    if (isChatSession(session)) alignCurrentWorkspace(session.WorkSpaceId)
     // 同步绑定，确保随后回放的首个标题事件可以按 SessionID 找到页面。
     const { pages, queryPagesDataById } = usePageInfo.getState()
     const node = queryPagesDataById(YakitRoute.AI_Agent, pageId)
@@ -348,15 +351,6 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
       disposed = true
     }
   }, [activeChat.SessionID, activeChat.isDraftSession])
-
-  useEffect(() => {
-    // 加载历史文件数据
-    const bootstrap = async () => {
-      await loadRemoteHistory()
-      await initCustomFolderStore()
-    }
-    bootstrap().catch(() => {})
-  }, [])
 
   const onSettingBroadcast = useMemoizedFn((payload?: string) => {
     if (!payload) return

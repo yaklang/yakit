@@ -36,6 +36,14 @@ vi.mock('../persist/aiChatPersistStore', () => ({
   },
 }))
 
+const workspaceMocks = vi.hoisted(() => ({
+  getCurrentWorkspace: vi.fn((): { id: string } | undefined => undefined),
+}))
+
+vi.mock('@/pages/ai-agent/aiWorkspace/currentWorkspace', () => ({
+  getCurrentWorkspace: () => workspaceMocks.getCurrentWorkspace(),
+}))
+
 const tick = async () => {
   for (let i = 0; i < 30; i++) await Promise.resolve()
 }
@@ -70,6 +78,7 @@ describe('frontend allocated session identity', () => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     resetIpcMocks()
+    workspaceMocks.getCurrentWorkspace.mockReturnValue(undefined)
     controller = new ChatMultiSessionController()
     pendings = new Map()
   })
@@ -107,6 +116,17 @@ describe('frontend allocated session identity', () => {
     expect(first.store.renderStore.getState()).not.toHaveProperty('pendingWelcomeInput')
     expect(onState).not.toHaveBeenCalled()
     expect(onRender).not.toHaveBeenCalled()
+  })
+
+  it('渲染期登记会话不立刻通知 sessionStores，提交后再通知', () => {
+    const listener = vi.fn()
+    const unsubscribe = controller.sessionStores.subscribe(listener)
+    const created = controller.ensureSession('render-session', true)
+    expect(controller.sessionStores.getState().get('render-session')).toBe(created.store)
+    expect(listener).not.toHaveBeenCalled()
+    controller.flushDeferredSessionStores()
+    expect(listener).toHaveBeenCalledTimes(1)
+    unsubscribe()
   })
 
   it('清理未发送草稿的内存，保留仍打开的标签及其草稿', () => {
@@ -769,6 +789,74 @@ describe('frontend allocated session identity', () => {
     expect(startRequest.Params).not.toHaveProperty('RuntimeContextSizeLimit')
     expect(startRequest.Params).not.toHaveProperty('TimelineContentSizeLimit')
     expect(params).toEqual(original)
+    controller.cancelPendingConnection(token)
+  })
+
+  it('新建会话写入当前工作空间 ID，重连不覆盖已有绑定', async () => {
+    workspaceMocks.getCurrentWorkspace.mockReturnValue({ id: '11' })
+    const token = await start()
+    const started = ipcRendererMock.invoke.mock.calls.find(([method]) => method === 'start-ai-re-act')![2]
+    expect(started.Params.WorkSpaceId).toBe(11)
+    controller.cancelPendingConnection(token)
+
+    ipcRendererMock.invoke.mockClear()
+    controller.handleStartSession({
+      kind: 'resume',
+      sessionId: 'old-session',
+      route: YakitRoute.AI_Agent,
+      pageId: 'page',
+      params: { IsStart: true, Params: { Source: 'ai', UserQuery: '' } },
+    })
+    await tick()
+    const resumed = ipcRendererMock.invoke.mock.calls.find(([method]) => method === 'start-ai-re-act')![2]
+    expect(resumed.Params).not.toHaveProperty('WorkSpaceId')
+  })
+
+  it('webFuzzer 新建不写入当前工作空间 ID', async () => {
+    workspaceMocks.getCurrentWorkspace.mockReturnValue({ id: '11' })
+    controller.handleStartSession({
+      kind: 'new',
+      sessionId: 'fuzzer-session',
+      route: YakitRoute.HTTPFuzzer,
+      pageId: 'page',
+      params: {
+        IsStart: true,
+        Params: { Source: AISourceEnum.webFuzzer, UserQuery: 'fuzz', WorkSpaceId: 11 },
+      },
+    })
+    await tick()
+    const started = ipcRendererMock.invoke.mock.calls.find(([method]) => method === 'start-ai-re-act')![2]
+    expect(started.Params.Source).toBe(AISourceEnum.webFuzzer)
+    expect(started.Params).not.toHaveProperty('WorkSpaceId')
+  })
+
+  it('首次未绑定的新建会话重试时不改用后来的当前空间', async () => {
+    workspaceMocks.getCurrentWorkspace.mockReturnValue({ id: '22' })
+    const token = controller.handleStartSession({
+      kind: 'new',
+      sessionId: 'unbound-session',
+      route: YakitRoute.AI_Agent,
+      pageId: 'page',
+      params: { IsStart: true, Params: { Source: 'ai', UserQuery: 'retry', WorkSpaceId: 0 } },
+    }) as string
+    await tick()
+    const started = ipcRendererMock.invoke.mock.calls.find(([method]) => method === 'start-ai-re-act')![2]
+    expect(started.Params).not.toHaveProperty('WorkSpaceId')
+    controller.cancelPendingConnection(token)
+  })
+
+  it('重试新建会话沿用请求里已有的工作空间 ID', async () => {
+    workspaceMocks.getCurrentWorkspace.mockReturnValue({ id: '22' })
+    const token = controller.handleStartSession({
+      kind: 'new',
+      sessionId: 'retry-session',
+      route: YakitRoute.AI_Agent,
+      pageId: 'page',
+      params: { IsStart: true, Params: { Source: 'ai', UserQuery: 'retry', WorkSpaceId: 11 } },
+    }) as string
+    await tick()
+    const started = ipcRendererMock.invoke.mock.calls.find(([method]) => method === 'start-ai-re-act')![2]
+    expect(started.Params.WorkSpaceId).toBe(11)
     controller.cancelPendingConnection(token)
   })
 

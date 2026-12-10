@@ -8,6 +8,7 @@ import {
   AIInputEventSyncTypeEnum,
   AISourceEnum,
   AITaskStatus,
+  isAIAgentWorkspaceSource,
   isReadonlySyncQuery,
   omitLegacyAIContextLimits,
   toServerAIStartParams,
@@ -38,6 +39,7 @@ import type { AIChatIPCStartParams, AIChatSendParams } from './type'
 import { createElement } from 'react'
 import { yakitNotify } from '@/utils/notification'
 import emiter from '@/utils/eventBus/eventBus'
+import { getCurrentWorkspace } from '@/pages/ai-agent/aiWorkspace/currentWorkspace'
 import {
   type AIChatQSData,
   AIChatQSDataTypeEnum,
@@ -376,11 +378,21 @@ export class ChatMultiSessionController {
   }
 
   /** 将已有数据引用登记到正式会话池；保留首问及 React 对原 store 的订阅。 */
-  private registerSessionData(sessionId: string, data: ReturnType<ChatMultiSessionController['createSessionData']>) {
+  private registerSessionData(
+    sessionId: string,
+    data: ReturnType<ChatMultiSessionController['createSessionData']>,
+    deferNotify = false,
+  ) {
     this.clearPendingReviewPolicy(sessionId)
     this.requestPool.set(sessionId, data.request)
     this.rawDataPool.set(sessionId, data.rawData)
     this.metaPool.set(sessionId, data.meta)
+    if (deferNotify) {
+      this.storePool.set(sessionId, data.store)
+      this.sessionStoresNotifyDeferred = true
+      return
+    }
+    this.sessionStoresNotifyDeferred = false
     this.sessionStores.setState(new Map(this.storePool).set(sessionId, data.store), true)
   }
 
@@ -966,18 +978,32 @@ export class ChatMultiSessionController {
   private requestPool = new Map<string, AIStartParams>()
   /** 按会话 ID 保存内存 store，欢迎页可以在首次连接前初始化。 */
   public readonly sessionStores = createStore(() => new Map<string, ReturnType<typeof createChatStore>>())
+  /** 渲染期只改了当前 Map，提交后再换成新 Map 通知订阅者。 */
+  private sessionStoresNotifyDeferred = false
   private get storePool() {
     return this.sessionStores.getState()
   }
   private rawDataPool = new Map<string, AIAgentChatData>()
   private metaPool = new Map<string, AIAgentChatMetaData>()
 
-  /** 获取对应会话的所有数据集 */
-  public ensureSession(sessionId: string) {
+  /** 只读取已登记的会话，不在渲染过程中创建 store。 */
+  public getSession(sessionId: string) {
+    if (!sessionId || !this.storePool.has(sessionId)) return
+    return {
+      request: this.requestPool.get(sessionId)!,
+      store: this.storePool.get(sessionId)!,
+      rawData: this.rawDataPool.get(sessionId)!,
+      meta: this.metaPool.get(sessionId)!,
+    }
+  }
+
+  /** 获取对应会话的所有数据集。deferNotify 用于渲染期，避免同步通知订阅者打断当前渲染。 */
+  public ensureSession(sessionId: string, deferNotify = false) {
     if (!this.storePool.has(sessionId)) {
       this.registerSessionData(
         sessionId,
         this.createSessionData(() => sessionId),
+        deferNotify,
       )
     }
     return {
@@ -986,6 +1012,13 @@ export class ChatMultiSessionController {
       rawData: this.rawDataPool.get(sessionId)!,
       meta: this.metaPool.get(sessionId)!,
     }
+  }
+
+  /** 提交渲染期登记的会话，通知工作空间等订阅者。 */
+  public flushDeferredSessionStores() {
+    if (!this.sessionStoresNotifyDeferred) return
+    this.sessionStoresNotifyDeferred = false
+    this.sessionStores.setState(new Map(this.storePool), true)
   }
 
   public updateDraftMaterials<K extends keyof AIDraftMaterials>(
@@ -1374,10 +1407,26 @@ export class ChatMultiSessionController {
     }
     // 清理本次启动参数，避免修改调用方保留的重试入参。
     const { Params: startConfig, ...startEvent } = cloneDeep(params)
+    const startSessionParams = omitLegacyAIContextLimits(startConfig ?? {})
+    const requestedWorkspace = Object.prototype.hasOwnProperty.call(startSessionParams, 'WorkSpaceId')
+    const requestedWorkSpaceId = Number(startSessionParams.WorkSpaceId)
+    const currentWorkSpaceId = Number(getCurrentWorkspace()?.id)
+    const workSpaceId = requestedWorkspace ? requestedWorkSpaceId : currentWorkSpaceId
+    const bindWorkspace =
+      kind === 'new' &&
+      isAIAgentWorkspaceSource(startSessionParams.Source) &&
+      Number.isInteger(workSpaceId) &&
+      workSpaceId > 0
+    if (kind === 'new' && !bindWorkspace) delete startSessionParams.WorkSpaceId
     const startParams = {
       ...startEvent,
       IsStart: true,
-      Params: { ...omitLegacyAIContextLimits(startConfig ?? {}), TimelineSessionID: sessionId },
+      Params: {
+        ...startSessionParams,
+        TimelineSessionID: sessionId,
+        // 只在 AI Agent 本地新建时绑定工作空间：优先首次提交已写入的 ID，重连沿用会话已有绑定。
+        ...(bindWorkspace ? { WorkSpaceId: workSpaceId } : {}),
+      },
     }
     if (kind === 'new') {
       // 新建使用前端的新 ID，不继承历史缓存配置。

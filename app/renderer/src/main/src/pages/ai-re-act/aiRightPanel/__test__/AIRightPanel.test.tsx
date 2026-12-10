@@ -155,6 +155,7 @@ const {
   casualTaskState,
   mockSyncCasualTaskTab,
   mockOpenLogWindow,
+  mockUseAiChatLogCount,
   mockExportModalState,
   mockOnSend,
   dispatcherState,
@@ -165,6 +166,7 @@ const {
   casualTaskState: { questionID: '' },
   mockSyncCasualTaskTab: vi.fn(),
   mockOpenLogWindow: vi.fn(),
+  mockUseAiChatLogCount: { current: 0 },
   mockExportModalState: { lastVisible: undefined as boolean | undefined },
   mockOnSend: vi.fn(() => true),
   // getSetting 返回的可控配置，「任务详情」入口按 Source 决定是否渲染
@@ -210,7 +212,15 @@ vi.mock('@/pages/ai-agent/aiChatContent/hooks/useCasualTaskTab', () => ({
   }),
 }))
 vi.mock('@/hook/useAiChatLog/useAiChatLog.ts', () => ({
-  default: () => ({ onOpenLogWindow: mockOpenLogWindow }),
+  default: function useMockAiChatLog() {
+    useEffect(() => {
+      mockUseAiChatLogCount.current += 1
+      return () => {
+        mockUseAiChatLogCount.current -= 1
+      }
+    }, [])
+    return { onOpenLogWindow: mockOpenLogWindow }
+  },
 }))
 vi.mock('@/pages/ai-agent/useContext/useDispatcher', () => ({
   default: () => ({ getSetting: () => dispatcherState.setting, onSend: mockOnSend }),
@@ -302,18 +312,20 @@ vi.mock('i18next-resources-to-backend', () => {
         },
       },
       aiAgent: {
+        AIContextHeader: {
+          title: '本次上下文',
+        },
         AISkillLoadingPane: {
           loaded: '已加载',
           available: '可加载',
         },
         AIRightPanel: {
           taskBoard: '任务详情看板',
-          fileSystem: '文件系统',
+          workspace: '工作空间',
           loadSkills: '加载技能',
           browserInstances: '浏览器实例',
           traffic: '流量',
           risk: '漏洞',
-          sessionHistory: '会话历史',
           backgroundTasks: '后台任务',
           executionRunning: '运行中',
           executionSucceeded: '成功',
@@ -378,8 +390,8 @@ vi.mock('@/pages/ai-agent/chatTemplate/TimelineCard/TimelineCard', () => ({
 
 const renderPanel = async (ui: React.ReactElement) => {
   const renderResult = render(ui)
-  // 「任务详情」按条件渲染可能缺席，用常驻菜单「文件系统」作为就绪探针
-  await waitFor(() => expect(screen.getByText('文件系统')).toBeInTheDocument())
+  // 「任务详情」按条件渲染可能缺席，用常驻菜单「工作空间」作为就绪探针
+  await waitFor(() => expect(screen.getByText('工作空间')).toBeInTheDocument())
   return renderResult
 }
 
@@ -407,6 +419,9 @@ describe('AIRightPanel', () => {
       isLogin: false,
     })
     mockIsCommunityEdition.mockReturnValue(true)
+    mockUseAiChatLogCount.current = 0
+    mockOpenLogWindow.mockClear()
+    mockExportModalState.lastVisible = undefined
     mockNetWorkApi.mockReset()
     mockNetWorkApi.mockResolvedValue(undefined)
     mockOnSend.mockClear()
@@ -982,7 +997,7 @@ describe('AIRightPanel', () => {
       try {
         const { container } = render(<AIRightPanel welcome small={small} layoutRef={{ current: null }} />)
         expect(container.querySelector('[data-ai-right-panel]')).toBeInTheDocument()
-        for (const label of ['文件系统', '浏览器实例', '流量', '漏洞', '会话历史']) {
+        for (const label of ['工作空间', '浏览器实例', '流量', '漏洞']) {
           expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
           expect(screen.queryByText(label)).not.toBeInTheDocument()
         }
@@ -1026,7 +1041,7 @@ describe('AIRightPanel', () => {
         expect(screen.getByTestId('load-skills-pane')).toBeInTheDocument()
         result.rerender(<AIRightPanel welcome layoutRef={{ current: null }} />)
         await waitFor(() => expect(screen.queryByTestId('load-skills-pane')).not.toBeInTheDocument())
-        expect(screen.queryByLabelText('文件系统')).not.toBeInTheDocument()
+        expect(screen.queryByLabelText('工作空间')).not.toBeInTheDocument()
       } finally {
         result.unmount()
         resetMockStore()
@@ -1034,28 +1049,67 @@ describe('AIRightPanel', () => {
     })
   })
 
-  it.each([false, true])('AI 设置跳转到设置页，更多分组按顺序展开和收起（小屏：%s）', async (small) => {
-    render(<AIRightPanel small={small} />)
-    fireEvent.click(await screen.findByLabelText('更多'))
-    const aiSettings = screen.getByLabelText('AI 设置')
-    const timeline = screen.getByLabelText('时间线')
-    const exportLog = screen.getByLabelText('导出日志')
-    expect(aiSettings.parentElement?.firstElementChild).toBe(aiSettings)
-    expect(aiSettings.nextElementSibling).toBe(timeline)
-    expect(timeline.nextElementSibling).toBe(exportLog)
-    expect(exportLog.nextElementSibling).toBe(screen.getByLabelText('查看日志'))
+  it('正常态 AI 设置在标题栏，时间线在主菜单', async () => {
+    render(<AIRightPanel />)
+    expect(screen.getByLabelText('时间线')).toBeInTheDocument()
+    const aiSettings = await screen.findByRole('button', { name: 'AI 设置' })
     mockEmit.mockClear()
     fireEvent.click(aiSettings)
-    expect(mockEmit).toHaveBeenCalledTimes(1)
     expect(mockEmit).toHaveBeenCalledWith(
       'openPage',
       JSON.stringify({ route: YakitRoute.Settings, params: { anchor: 'ai-config' } }),
     )
-    fireEvent.click(screen.getByLabelText('折叠'))
-    expect(screen.queryByLabelText('AI 设置')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '导出日志' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '查看日志' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('更多')).not.toBeInTheDocument()
+  })
+
+  it('小屏 AI 设置、日志与时间线在「更多」中', async () => {
+    render(<AIRightPanel small />)
+    expect(screen.queryByRole('button', { name: 'AI 设置' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('时间线')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('导出日志')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('查看日志')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('更多'))
+    expect(screen.getByLabelText('时间线')).toBeInTheDocument()
+    mockEmit.mockClear()
+    fireEvent.click(screen.getByLabelText('AI 设置'))
+    expect(mockEmit).toHaveBeenCalledWith(
+      'openPage',
+      JSON.stringify({ route: YakitRoute.Settings, params: { anchor: 'ai-config' } }),
+    )
+    fireEvent.click(screen.getByLabelText('导出日志'))
+    expect(mockExportModalState.lastVisible).toBe(true)
+    fireEvent.click(screen.getByLabelText('查看日志'))
+    expect(mockOpenLogWindow).toHaveBeenCalledTimes(1)
+  })
+
+  it('正常态与小屏切换后查看日志仍走同一 hook 实例', () => {
+    const { rerender } = render(<AIRightPanel />)
+    expect(mockUseAiChatLogCount.current).toBe(1)
+    fireEvent.click(screen.getByRole('button', { name: '查看日志' }))
+    expect(mockOpenLogWindow).toHaveBeenCalledTimes(1)
+    rerender(<AIRightPanel small />)
+    expect(mockUseAiChatLogCount.current).toBe(1)
+    fireEvent.click(screen.getByLabelText('更多'))
+    fireEvent.click(screen.getByLabelText('查看日志'))
+    expect(mockOpenLogWindow).toHaveBeenCalledTimes(2)
+    rerender(<AIRightPanel />)
+    expect(mockUseAiChatLogCount.current).toBe(1)
+    fireEvent.click(screen.getByRole('button', { name: '查看日志' }))
+    expect(mockOpenLogWindow).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([
+    [false, '正常态展示上下文标题'],
+    [true, '小屏不渲染标题栏'],
+  ])('标题栏布局（小屏：%s）：%s', async (small) => {
+    render(<AIRightPanel small={small} />)
+    if (small) {
+      expect(screen.queryByText('本次上下文')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'AI 设置' })).not.toBeInTheDocument()
+    } else {
+      expect(await screen.findByRole('button', { name: 'AI 设置' })).toBeInTheDocument()
+      expect(screen.getByText('本次上下文')).toBeInTheDocument()
+    }
   })
 
   it.each([
@@ -1066,7 +1120,7 @@ describe('AIRightPanel', () => {
     mockRunningTaskStore.setState({ total: 1, running: 1 })
     mockAgentStore.setState({ activeChat: { Id: 1, SessionID: 'session-1' } })
     render(<AIRightPanel small />)
-    fireEvent.click(screen.getByLabelText('更多'))
+    if (label === '时间线') fireEvent.click(screen.getByLabelText('更多'))
     fireEvent.click(screen.getByLabelText(label))
     expect(screen.getByTestId(testId)).toBeInTheDocument()
 
@@ -1079,7 +1133,6 @@ describe('AIRightPanel', () => {
 
   it('正常态点击时间线打开面板，关闭后恢复菜单', async () => {
     await renderPanel(<AIRightPanel />)
-    fireEvent.click(screen.getByLabelText('更多'))
     fireEvent.click(screen.getByLabelText('时间线'))
     expect(screen.getByTestId('timeline-pane')).toBeInTheDocument()
     const closeButton = screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ })
@@ -1092,14 +1145,14 @@ describe('AIRightPanel', () => {
     expect(within(actions).getAllByRole('button')).toHaveLength(3)
     fireEvent.click(closeButton)
     expect(screen.queryByTestId('timeline-pane')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('文件系统')).toBeInTheDocument()
+    expect(screen.getByLabelText('工作空间')).toBeInTheDocument()
   })
 
   it('小屏点击在异步任务和时间线间切换，移出不销毁', async () => {
     mockRunningTaskStore.setState({ total: 1, running: 1 })
     render(<AIRightPanel small />)
-    fireEvent.click(screen.getByLabelText('更多'))
     const taskItem = screen.getByLabelText('异步任务')
+    fireEvent.click(screen.getByLabelText('更多'))
     const timelineItem = screen.getByLabelText('时间线')
     fireEvent.click(taskItem)
     expect(screen.getByTestId('task-list-pane')).toBeInTheDocument()
@@ -1121,12 +1174,12 @@ describe('AIRightPanel', () => {
     expect(screen.getByTestId(testId)).toBeVisible()
     const header = screen.getByTestId(testId).closest('section')!.querySelector('header')!
     expect(within(header).getAllByRole('button')).toHaveLength(1)
-    expect(screen.getByLabelText('文件系统').parentElement?.parentElement?.parentElement?.className).toContain(
+    expect(screen.getByLabelText('工作空间').parentElement?.parentElement?.parentElement?.className).toContain(
       'right-panel-hidden',
     )
     fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
     expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
-    expect(screen.getByLabelText('文件系统').parentElement?.parentElement?.parentElement?.className).not.toContain(
+    expect(screen.getByLabelText('工作空间').parentElement?.parentElement?.parentElement?.className).not.toContain(
       'right-panel-hidden',
     )
   })
@@ -1146,7 +1199,7 @@ describe('AIRightPanel', () => {
     expect(screen.getByTestId(testId)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
     expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
-    expect(screen.getByLabelText('文件系统')).toBeInTheDocument()
+    expect(screen.getByLabelText('工作空间')).toBeInTheDocument()
   })
 
   it('切换屏幕模式时清理打开的任务浮层', () => {
@@ -1157,13 +1210,20 @@ describe('AIRightPanel', () => {
     expect(screen.queryByTestId('task-list-pane')).not.toBeInTheDocument()
   })
 
-  it.each([false, true])('加载技能菜单位于文件系统和浏览器实例之间（小屏：%s）', (small) => {
+  it.each([false, true])('加载技能位于工作空间和浏览器实例之间（小屏：%s）', (small) => {
     browserInstancesMock.setInstances([{ id: 'browser-1', online: true }])
     try {
       render(<AIRightPanel small={small} />)
       const loadSkills = screen.getByLabelText('加载技能')
-      expect(screen.getByLabelText('文件系统').nextElementSibling).toBe(loadSkills)
-      expect(loadSkills.nextElementSibling).toBe(screen.getByLabelText('浏览器实例'))
+      expect(screen.getByLabelText('工作空间').nextElementSibling).toBe(loadSkills)
+      if (small) {
+        expect(loadSkills.nextElementSibling).toBe(screen.getByLabelText('浏览器实例'))
+        expect(screen.queryByLabelText('时间线')).not.toBeInTheDocument()
+      } else {
+        const timeline = screen.getByLabelText('时间线')
+        expect(loadSkills.nextElementSibling).toBe(timeline)
+        expect(timeline.nextElementSibling).toBe(screen.getByLabelText('浏览器实例'))
+      }
     } finally {
       cleanup()
       browserInstancesMock.reset()
@@ -1305,7 +1365,7 @@ describe('AIRightPanel', () => {
     expect(screen.getByText('内容')).toBeInTheDocument()
   })
 
-  it('正常态渲染数据卡片、六个主菜单与「更多」按钮', async () => {
+  it('正常态渲染数据卡片、主菜单含时间线，不展示「更多」', async () => {
     setMockQuestionID('task-normal')
     // 「任务详情」入口需要 questionID 与 ai-agent 来源同时满足
     casualTaskState.questionID = 'task-normal'
@@ -1319,11 +1379,10 @@ describe('AIRightPanel', () => {
       expect(screen.getByText('工具调用数')).toBeInTheDocument()
       expect(screen.getByTestId('main-model-tokens')).toBeInTheDocument()
       expect(screen.getByText('任务详情看板')).toBeInTheDocument()
-      expect(screen.getByText('文件系统')).toBeInTheDocument()
-      expect(screen.getByText('会话历史')).toBeInTheDocument()
-      // 底部「更多」分组默认收起
-      expect(screen.getByText('更多')).toBeInTheDocument()
-      expect(screen.queryByText('时间线')).not.toBeInTheDocument()
+      expect(screen.getByText('工作空间')).toBeInTheDocument()
+      expect(screen.getByText('时间线')).toBeInTheDocument()
+      expect(screen.queryByText('会话历史')).not.toBeInTheDocument()
+      expect(screen.queryByText('更多')).not.toBeInTheDocument()
     } finally {
       result.unmount()
       resetMockStore()
@@ -1331,17 +1390,15 @@ describe('AIRightPanel', () => {
     }
   })
 
-  it('点击「更多」展开底部分组，点击「折叠」收起', async () => {
+  it('时间线在主菜单中展示，导出与查看日志仍在标题栏', async () => {
     await renderPanel(<AIRightPanel />)
-    fireEvent.click(screen.getByText('更多'))
     expect(screen.getByText('时间线')).toBeInTheDocument()
-    expect(screen.getByText('导出日志')).toBeInTheDocument()
-    expect(screen.getByText('查看日志')).toBeInTheDocument()
-    expect(screen.getByText('折叠')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByText('折叠'))
-    expect(screen.queryByText('时间线')).not.toBeInTheDocument()
-    expect(screen.getByText('更多')).toBeInTheDocument()
+    expect(screen.queryByText('导出日志')).not.toBeInTheDocument()
+    expect(screen.queryByText('查看日志')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '导出日志' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '查看日志' })).toBeInTheDocument()
+    expect(screen.queryByText('更多')).not.toBeInTheDocument()
+    expect(screen.queryByText('折叠')).not.toBeInTheDocument()
   })
 
   it('small 强制小屏态：仅图标，不渲染数据卡片与文案', () => {
@@ -1353,10 +1410,10 @@ describe('AIRightPanel', () => {
 
   it('small 小屏态悬停菜单项时左侧出现文案提示', async () => {
     render(<AIRightPanel small />)
-    const fileSystemButton = screen.getByLabelText('文件系统')
+    const fileSystemButton = screen.getByLabelText('工作空间')
     // antd Tooltip 悬停触发，浮层渲染到 body 下
     fireEvent.mouseEnter(fileSystemButton)
-    await waitFor(() => expect(screen.getByText('文件系统')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('工作空间')).toBeInTheDocument())
   })
 
   it.each(['任务详情看板', '流量', '漏洞'])('大屏点击%s后切为小屏，提示保持关闭直到鼠标移出再移入', async (label) => {
@@ -1404,15 +1461,12 @@ describe('AIRightPanel', () => {
   it('small 小屏态「更多」hover 后点击展开，Tooltip 浮层不残留', async () => {
     render(<AIRightPanel small />)
     const moreButton = screen.getByLabelText('更多')
-    // 悬停展开提示（受控 open 同步渲染浮层）
     fireEvent.mouseEnter(moreButton)
     await waitFor(() => expect(document.querySelector('.ant-tooltip')).toBeInTheDocument())
     fireEvent.click(moreButton)
     fireEvent.mouseLeave(moreButton)
-    // label 切换为「折叠」：key={label} 重建 Tooltip，受控 open 状态下浮层同步销毁/隐藏
     await waitFor(() => {
       const tooltip = document.querySelector<HTMLElement>('.ant-tooltip')
-      // 已卸载或不可见（屏外定位）均视为不残留
       if (tooltip) expect(tooltip.style.left).toBe('-1000vw')
     })
   })
@@ -1420,26 +1474,22 @@ describe('AIRightPanel', () => {
   it('small 小屏态 hover 展开项后收起分组（触发元素卸载），浮层随之销毁', async () => {
     render(<AIRightPanel small />)
     fireEvent.click(screen.getByLabelText('更多'))
-    const timelineButton = screen.getByLabelText('导出日志')
-    // hover 打开普通菜单的文案提示
+    const timelineButton = screen.getByLabelText('时间线')
     fireEvent.mouseEnter(timelineButton)
     await waitFor(() => expect(document.querySelector('.ant-tooltip')).toBeInTheDocument())
-
-    // 点击「折叠」：MORE_MENUS 整组卸载，触发元素消失，受控浮层随组件卸载同步销毁
     fireEvent.click(screen.getByLabelText('折叠'))
     await waitFor(() => expect(document.querySelector('.ant-tooltip')).not.toBeInTheDocument())
   })
 
-  it('small 小屏态点击「更多」展开额外功能入口，再次点击收起', async () => {
+  it('small 小屏态点击「更多」展开时间线与三个标题栏入口，再次点击收起', async () => {
     render(<AIRightPanel small />)
     const moreButton = screen.getByLabelText('更多')
-
     expect(screen.queryByLabelText('时间线')).not.toBeInTheDocument()
     fireEvent.click(moreButton)
     expect(screen.getByLabelText('时间线')).toBeInTheDocument()
+    expect(screen.getByLabelText('AI 设置')).toBeInTheDocument()
     expect(screen.getByLabelText('导出日志')).toBeInTheDocument()
     expect(screen.getByLabelText('查看日志')).toBeInTheDocument()
-
     fireEvent.click(screen.getByLabelText('折叠'))
     expect(screen.queryByLabelText('时间线')).not.toBeInTheDocument()
   })
@@ -1732,13 +1782,13 @@ describe('AIRightPanel', () => {
     try {
       render(<AIRightPanel layoutRef={layoutRef} />)
       // 1188 - 325 = 863，小于内容最大宽度，仅显示图标。
-      await waitFor(() => expect(screen.getByLabelText('文件系统')).toBeInTheDocument())
-      expect(screen.queryByText('文件系统')).not.toBeInTheDocument()
+      await waitFor(() => expect(screen.getByLabelText('工作空间')).toBeInTheDocument())
+      expect(screen.queryByText('工作空间')).not.toBeInTheDocument()
 
       // 剩余 864px 时恢复正常态，显示菜单文案。
       listWidth = 1189
       act(() => resizeCallback?.())
-      await waitFor(() => expect(screen.getByText('文件系统')).toBeInTheDocument())
+      await waitFor(() => expect(screen.getByText('工作空间')).toBeInTheDocument())
     } finally {
       vi.unstubAllGlobals()
     }
@@ -1771,12 +1821,12 @@ describe('AIRightPanel', () => {
 
     try {
       render(<AIRightPanel layoutRef={layoutRef} />)
-      await waitFor(() => expect(screen.queryByText('文件系统')).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.queryByText('工作空间')).not.toBeInTheDocument())
 
       // 容器宽度达到 1189px 后，扣除 325px 面板槽位正好剩余 864px。
       listWidth = 1189
       act(() => resizeCallback?.())
-      await waitFor(() => expect(screen.getByText('文件系统')).toBeInTheDocument())
+      await waitFor(() => expect(screen.getByText('工作空间')).toBeInTheDocument())
     } finally {
       vi.unstubAllGlobals()
     }
@@ -2034,7 +2084,7 @@ describe('AIRightPanel', () => {
     }
   })
 
-  it('菜单点击：文件系统/浏览器/会话历史激活侧边栏对应页，流量/漏洞切换工作区', async () => {
+  it('菜单点击：工作空间/浏览器激活侧边栏对应页，流量/漏洞切换工作区', async () => {
     browserInstancesMock.setInstances([{ id: 'browser-1', online: true }])
     setMockQuestionID('menu-click')
     mockTaskDetailsMap.set('menu-click', {
@@ -2046,10 +2096,10 @@ describe('AIRightPanel', () => {
     })
     const result = await renderPanel(<AIRightPanel />)
     try {
-      fireEvent.click(screen.getByText('文件系统'))
+      fireEvent.click(screen.getByText('工作空间'))
       expect(mockEmit).toHaveBeenCalledWith(
         'switchAIAgentTab',
-        JSON.stringify({ type: 'setTabActive', params: { active: 'file', show: true, toggle: true } }),
+        JSON.stringify({ type: 'setTabActive', params: { active: 'workspace', show: true, toggle: true } }),
       )
       fireEvent.click(screen.getByText('流量'))
       expect(mockEmit).toHaveBeenCalledWith('switchAIActTab', JSON.stringify({ key: 'http' }))
@@ -2059,11 +2109,6 @@ describe('AIRightPanel', () => {
       expect(mockEmit).toHaveBeenCalledWith(
         'switchAIAgentTab',
         JSON.stringify({ type: 'setTabActive', params: { active: 'browser', show: true, toggle: true } }),
-      )
-      fireEvent.click(screen.getByText('会话历史'))
-      expect(mockEmit).toHaveBeenCalledWith(
-        'switchAIAgentTab',
-        JSON.stringify({ type: 'setTabActive', params: { active: 'session', show: true, toggle: true } }),
       )
     } finally {
       result.unmount()
@@ -2103,13 +2148,11 @@ describe('AIRightPanel', () => {
     }
   })
 
-  it('菜单点击：导出日志打开弹窗、查看日志打开日志窗口', async () => {
+  it('标题栏：导出日志打开弹窗、查看日志打开日志窗口', async () => {
     await renderPanel(<AIRightPanel />)
-    // 「导出日志/查看日志」位于「更多」分组内，先展开
-    fireEvent.click(screen.getByText('更多'))
-    fireEvent.click(screen.getByText('导出日志'))
+    fireEvent.click(screen.getByRole('button', { name: '导出日志' }))
     expect(mockExportModalState.lastVisible).toBe(true)
-    fireEvent.click(screen.getByText('查看日志'))
+    fireEvent.click(screen.getByRole('button', { name: '查看日志' }))
     expect(mockOpenLogWindow).toHaveBeenCalledTimes(1)
   })
 
@@ -2126,8 +2169,7 @@ describe('AIRightPanel', () => {
     vi.mocked(failed).mockClear()
     vi.mocked(yakitNotify).mockClear()
     await renderPanel(<AIRightPanel />)
-    fireEvent.click(screen.getByText('更多'))
-    fireEvent.click(screen.getByText('导出日志'))
+    fireEvent.click(screen.getByRole('button', { name: '导出日志' }))
     fireEvent.click(screen.getByText('确认导出'))
     expect(screen.getByText('确认导出')).toBeDisabled()
     expect(grpcExportAILogs).toHaveBeenLastCalledWith(
@@ -2138,7 +2180,7 @@ describe('AIRightPanel', () => {
     if (success) {
       expect(screen.queryByText('确认导出')).not.toBeInTheDocument()
       expect(yakitNotify).toHaveBeenCalledWith('success', expect.any(String))
-      fireEvent.click(screen.getByText('导出日志'))
+      fireEvent.click(screen.getByRole('button', { name: '导出日志' }))
     } else {
       expect(failed).toHaveBeenCalledWith(expect.any(String))
     }

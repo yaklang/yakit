@@ -214,6 +214,8 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
   }, [aiGlobalConfig])
   const [onlineLoading, setOnlineLoading] = useState<boolean>(false)
   const pendingModelRequestsRef = useRef(0)
+  const pendingModelTimersRef = useRef(new Set<ReturnType<typeof setTimeout>>())
+  const mountedRef = useRef(true)
   const [open, setOpen] = useState<boolean>(false)
   const [modelListSession, setModelListSession] = useState(0)
 
@@ -222,6 +224,17 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
   const modelListRef = useRef<AIModelSelectListRef>(null)
 
   const [inViewport = true] = useInViewport(refRef)
+
+  // 卸载后停止延迟收尾，避免定时器在组件销毁后触发状态更新。
+  useEffect(() => {
+    mountedRef.current = true
+    const timers = pendingModelTimersRef.current
+    return () => {
+      mountedRef.current = false
+      timers.forEach((timer) => clearTimeout(timer))
+      timers.clear()
+    }
+  }, [])
 
   useEffect(() => {
     if (!inViewport) return
@@ -253,10 +266,14 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
       })
         .catch(() => undefined)
         .finally(() => {
-          setTimeout(() => {
+          // 请求比卸载慢时，finally 在 cleanup 之后才执行，不能再挂新定时器。
+          if (!mountedRef.current) return
+          const timer = setTimeout(() => {
+            pendingModelTimersRef.current.delete(timer)
             pendingModelRequestsRef.current -= 1
             if (pendingModelRequestsRef.current === 0) setOnlineLoading(false)
           }, 200)
+          pendingModelTimersRef.current.add(timer)
         })
     },
     { wait: 200, leading: true },

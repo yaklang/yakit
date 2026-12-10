@@ -9,6 +9,7 @@ import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitD
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { HistoryAIReActChatContext } from '@/components/historyAIReActChat/context'
 import useCurrentSessionId from '@/pages/ai-re-act/hooks/useCurrentSessionId'
+import { AISourceEnum } from '@/pages/ai-re-act/hooks/grpcApi'
 import { AIMentionTabs, AIMentionTabsEnum } from '../../defaultConstant'
 import { RESOURCE_FILTER_OPTIONS } from '../../resourceFilter'
 import type { ResourceFilterValue } from '../../resourceFilter'
@@ -17,7 +18,7 @@ import { MaterialCatalogList } from '../../template/aiAddMaterialsPopover/materi
 import { FocusModeOptions } from '../../template/aiAddMaterialsPopover/materialFocusModeList/MaterialFocusModeList'
 import { AIChatMentionTabs } from './aiChatMentionTabs/AIChatMentionTabs'
 import { MentionBrowsers, MentionFileTree } from './MentionCategoryLists'
-import { defaultFolder, useCustomFolder } from '../aiFileSystemList/store/useCustomFolder'
+import { useWorkspaceDirectories } from '../../aiWorkspace/workspaceSelection'
 import RecentListOfMention from './recentListOfMention/RecentListOfMention'
 import { loadRecentMentionResources } from './recentListOfMention/recentListOfMentionData'
 import type { AIChatMentionProps, MentionListControls, MentionRow } from './type'
@@ -78,14 +79,9 @@ export const AIChatMention: FC<AIChatMentionProps> = ({
   )
   const currentRecentResult = !recentLoading && recentResult?.sessionId === sessionId ? recentResult : undefined
   const recent = currentRecentResult?.resources
-  const customFolder = useCustomFolder()
-  const { data: fallbackFolder } = useRequest(defaultFolder, {
-    ready:
-      visible &&
-      customFolder.length === 0 &&
-      availableTabs.some(({ value }) => value === AIMentionTabsEnum.File_System),
-  })
-  const openedPaths = customFolder.length ? customFolder : fallbackFolder ? [fallbackFolder] : []
+  const workspaceDirectories = useWorkspaceDirectories()
+  // 知识库会话不归属工作空间，@ 文件列表只保留本地打开。
+  const openedPaths = sidebarChat?.source === AISourceEnum.knowledgeBase ? [] : workspaceDirectories
   const { instances } = useBrowserInstances(
     visible && availableTabs.some(({ value }) => value === AIMentionTabsEnum.Browser),
   )

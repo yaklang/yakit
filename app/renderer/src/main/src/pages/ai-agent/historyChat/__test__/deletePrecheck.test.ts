@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { AISessionDeleteCancelledError, handAIHistoryChatRemove } from '../utils'
+import { AISessionDeleteCancelledError, closeDeletedSessionTabs, handAIHistoryChatRemove } from '../utils'
 import type { HandAIHistoryChatRemoveParams } from '../utils'
 import type { AISession } from '../../type/aiChat'
 import { YakitRoute } from '@/enums/yakitRoute'
@@ -247,6 +247,14 @@ describe('handAIHistoryChatRemove 定时任务预检', () => {
     )
     expect(emiter.emit).toHaveBeenCalledExactlyOnceWith('closeDeletedAISessionTabs', ['deleted'])
     expect(mockedClearImage).toHaveBeenCalledOnce()
+  })
+
+  it('按工作空间删除时关闭绑定该空间的正式会话页签', async () => {
+    addTab('ws-8', { SessionID: 'a', WorkSpaceId: 8 })
+    addTab('ws-9', { SessionID: 'b', WorkSpaceId: 9 })
+    addTab('unbound', { SessionID: 'c' })
+    await closeDeletedSessionTabs({ Filter: { WorkSpaceId: [8] } })
+    expect(emiter.emit).toHaveBeenCalledExactlyOnceWith('closeDeletedAISessionTabs', ['ws-8'])
   })
 
   it('远端删除失败时保留页签', async () => {

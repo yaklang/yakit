@@ -776,6 +776,58 @@ module.exports = (win, getClient) => {
     })
   })
 
+  const isImagePathSegment = (value) =>
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value !== '.' &&
+    value !== '..' &&
+    !/[/\\]/.test(value) &&
+    !value.includes('\0')
+
+  /** 每个分量都必须是单层目录名，最终路径必须落在图片根目录里面。 */
+  const containedImagePath = (root, segments) => {
+    if (!segments.every(isImagePathSegment)) return
+    const base = path.resolve(root)
+    const target = path.resolve(base, ...segments)
+    const relative = path.relative(base, target)
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return
+    return target
+  }
+
+  const pathStaysInside = (root, target) => {
+    const relative = path.relative(root, target)
+    return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative)
+  }
+
+  /** 实际目录必须属于这个来源。指向共享根目录、其他来源或根目录外时拒绝删除。根目录尚未创建时没有图片可删。 */
+  const realImagePath = async (root, logicalPath, sourceKey) => {
+    if (!logicalPath || !isImagePathSegment(sourceKey)) return
+    const base = path.resolve(root)
+    let realBase = base
+    try {
+      realBase = await fs.promises.realpath(base)
+    } catch (error) {
+      if (error?.code === 'ENOENT') return logicalPath
+      throw error
+    }
+    let existing = logicalPath
+    while (!fs.existsSync(existing)) {
+      const parent = path.dirname(existing)
+      if (parent === existing) return logicalPath
+      existing = parent
+    }
+    const realExisting = await fs.promises.realpath(existing)
+    const suffix = path.relative(existing, logicalPath)
+    if (suffix.startsWith('..') || path.isAbsolute(suffix)) return
+    const realTarget = path.resolve(realExisting, suffix)
+    const realRoot = path.resolve(realBase)
+    const expectedSource = path.resolve(realBase, sourceKey)
+    const resolvedTarget = path.resolve(realTarget)
+    if (resolvedTarget === realRoot) return
+    if (resolvedTarget !== expectedSource && !pathStaysInside(expectedSource, resolvedTarget)) return
+    return logicalPath
+  }
+
   ipcMain.handle('delete-ai-image', async (event, params, token) => {
     try {
       const { sessionID = [], chatDataStoreKey = '' } = params
@@ -795,12 +847,32 @@ module.exports = (win, getClient) => {
         event.sender.send(`delete-ai-image-finish-${token}`)
         throw new Error(errorMsg)
       }
-      const sessionIDs = sessionID.filter(Boolean)
+      const explicitDirectoryClear = sessionID.length === 0
+      const sessionIDs = explicitDirectoryClear ? [] : sessionID
+      const imageRoot = getAiImageTemp()
+      const targets = sessionIDs.map((id) => containedImagePath(imageRoot, [chatDataStoreKey, id]))
+      const storeDir = containedImagePath(imageRoot, [chatDataStoreKey])
+      if ((!explicitDirectoryClear && targets.some((target) => !target)) || !storeDir) {
+        errorMsg = '会话图片目录不合法'
+        event.sender.send(`delete-ai-image-err-${token}`, { targetPath: '', error: errorMsg })
+        event.sender.send(`delete-ai-image-finish-${token}`)
+        throw new Error(errorMsg)
+      }
+      const realStore = await realImagePath(imageRoot, storeDir, chatDataStoreKey)
+      const realTargets = explicitDirectoryClear
+        ? []
+        : await Promise.all(targets.map((target) => realImagePath(imageRoot, target, chatDataStoreKey)))
+      if (!realStore || realTargets.some((target) => !target)) {
+        errorMsg = '会话图片目录不合法'
+        event.sender.send(`delete-ai-image-err-${token}`, { targetPath: '', error: errorMsg })
+        event.sender.send(`delete-ai-image-finish-${token}`)
+        throw new Error(errorMsg)
+      }
       const totalSize = sessionIDs.length
 
       if (totalSize === 0) {
         if (chatDataStoreKey) {
-          const targetPath = path.join(getAiImageTemp(), chatDataStoreKey)
+          const targetPath = storeDir
           if (fs.existsSync(targetPath)) {
             // 先读取目录下的内容，以此计算进度
             const files = await fs.promises.readdir(targetPath)
@@ -839,11 +911,8 @@ module.exports = (win, getClient) => {
       let deletedCount = 0
 
       for (let i = 0; i < totalSize; i++) {
-        const id = sessionIDs[i]
-        if (id) {
-          // 强制转为 String 防止外部意外传入数字导致 path.join 崩溃
-          const targetPath = path.join(getAiImageTemp(), chatDataStoreKey, String(id))
-
+        const targetPath = targets[i]
+        if (targetPath) {
           if (fs.existsSync(targetPath)) {
             try {
               // 使用异步的 rm 替代 unlink，支持删除整个文件夹，且确保顺序执行以计算进度
@@ -869,6 +938,32 @@ module.exports = (win, getClient) => {
       }
       throw error
     }
+  })
+  // #endregion
+
+  // #region AI Workspace
+  const callAIWorkSpace = (method, params) => {
+    return new Promise((resolve, reject) => {
+      getClient()[method](params, (err, data) => {
+        if (err) {
+          reject(err)
+          return
+        }
+        resolve(data)
+      })
+    })
+  }
+  ipcMain.handle('CreateAIWorkSpace', async (e, params) => {
+    return await callAIWorkSpace('CreateAIWorkSpace', params)
+  })
+  ipcMain.handle('UpdateAIWorkSpace', async (e, params) => {
+    return await callAIWorkSpace('UpdateAIWorkSpace', params)
+  })
+  ipcMain.handle('DeleteAIWorkSpace', async (e, params) => {
+    return await callAIWorkSpace('DeleteAIWorkSpace', params)
+  })
+  ipcMain.handle('QueryAIWorkSpace', async (e, params) => {
+    return await callAIWorkSpace('QueryAIWorkSpace', params)
   })
   // #endregion
 }

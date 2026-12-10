@@ -47,6 +47,10 @@ export enum AISourceEnum {
 
 export type AISource = `${AISourceEnum}`
 
+/** 仅 AI Agent 本地会话绑定工作空间；Fuzzer / History 等来源不写入 WorkSpaceId */
+export const isAIAgentWorkspaceSource = (source?: string) =>
+  source === AISourceEnum.aiAgent || source === AISourceEnum.other
+
 export interface AIStartParams {
   ClientUI?: string
   CoordinatorId?: string
@@ -193,6 +197,10 @@ export interface AIStartParams {
    * @default false
    */
   DisableMemoryTriage?: boolean
+  /**
+   * 启动时绑定的 AI 工作空间。已有会话的绑定保持不变，运行中不会切换。
+   */
+  WorkSpaceId?: number
 }
 
 /** 执行策略，对应后端 AIExecutionStrategy */
@@ -233,6 +241,8 @@ export const fromServerAIStartParams = <T extends AIStartParams>(params: T) => (
   ...(params.Strategy?.GoalDurationSeconds !== undefined
     ? { Strategy: { ...params.Strategy, GoalDurationSeconds: Number(params.Strategy.GoalDurationSeconds) } }
     : {}),
+  // gRPC 将 int64 工作空间 ID 返回为字符串。
+  ...(params.WorkSpaceId !== undefined ? { WorkSpaceId: Number(params.WorkSpaceId) } : {}),
 })
 
 /** AIInputEvent-HotpatchType 的可选值 */

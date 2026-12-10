@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
 import { globalSessionEngine } from './ChatMultiSessionController'
 import useCurrentSessionId from './useCurrentSessionId'
@@ -8,7 +9,11 @@ import useCurrentSessionId from './useCurrentSessionId'
 function useCurrentDataBySession() {
   const sessionId = useCurrentSessionId()
   const { pendingChat } = useAIAgentStore()
-  return pendingChat?.data ?? globalSessionEngine.ensureSession(sessionId)
+  const data = pendingChat?.data ?? globalSessionEngine.ensureSession(sessionId, true)
+  useEffect(() => {
+    globalSessionEngine.flushDeferredSessionStores()
+  })
+  return data
 }
 
 /**

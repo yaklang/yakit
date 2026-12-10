@@ -2,7 +2,7 @@ import classNames from 'classnames'
 import styles from './FileTreeDrop.module.scss'
 import type { FC, ReactNode } from 'react'
 import { useMemo } from 'react'
-import { historyStore } from '../../components/aiFileSystemList/store/useHistoryFolder'
+import { addPathsToCurrentWorkspace } from '../../aiWorkspace/workspaceSelection'
 import { useFileTreeDrop } from '../hooks/useFileTreeDrop'
 import type { DragSource } from '../type'
 
@@ -18,7 +18,7 @@ type FileTreeDropProps = {
 const FileTreeDrop: FC<FileTreeDropProps> = ({ className, children }) => {
   const { dropRef, dragging, dragSource, setDragSource } = useFileTreeDrop({
     onAddPath: (path, isFolder) => {
-      historyStore.addHistoryItem({ path, isFolder })
+      void addPathsToCurrentWorkspace([{ path, isFolder }])
     },
   })
 

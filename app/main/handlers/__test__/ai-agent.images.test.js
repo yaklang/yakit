@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { createRequire } from 'node:module'
 import { EventEmitter } from 'node:events'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -11,11 +12,17 @@ let handlers
 let streams
 let discard
 let event
+let rm
+let realpath
+let existsSync
 
 beforeEach(() => {
   handlers = new Map()
   streams = []
   discard = vi.fn().mockResolvedValue(undefined)
+  rm = vi.fn().mockResolvedValue(undefined)
+  realpath = vi.fn(async (target) => target)
+  existsSync = vi.fn(() => true)
   event = { sender: { send: vi.fn() } }
   const dependencies = {
     electron: { ipcMain: { handle: (name, callback) => handlers.set(name, callback) } },
@@ -23,7 +30,8 @@ beforeEach(() => {
     '../filePath': { getAiImageTemp: () => '/test-images' },
     './utils/aiImageDraft': { discardAIImageDraft: discard },
     fs: {
-      existsSync: () => true,
+      existsSync: (target) => existsSync(target),
+      promises: { rm, readdir: async () => [], realpath: (target) => realpath(target) },
       createWriteStream: () => {
         const stream = new EventEmitter()
         // 用背压暂停真实 handler 的写入，测试明确控制 finish/error 时机。
@@ -82,4 +90,85 @@ it('write failure still allows cleanup and later writes', async () => {
   await retry
   await handlers.get('discard-ai-image-draft')(event, params)
   expect(discard).toHaveBeenCalledTimes(2)
+})
+
+it('rejects a session id that leaves the image directory before deleting', async () => {
+  await expect(
+    handlers.get('delete-ai-image')(event, { sessionID: ['../escape', 'kept'], chatDataStoreKey: 'ai' }, 'token'),
+  ).rejects.toThrow('会话图片目录不合法')
+  expect(rm).not.toHaveBeenCalled()
+  expect(event.sender.send).toHaveBeenCalledWith('delete-ai-image-err-token', {
+    targetPath: '',
+    error: '会话图片目录不合法',
+  })
+})
+
+it('does not clear the source directory when every session id is empty', async () => {
+  await expect(
+    handlers.get('delete-ai-image')(event, { sessionID: [''], chatDataStoreKey: 'ai' }, 'token'),
+  ).rejects.toThrow('会话图片目录不合法')
+  expect(rm).not.toHaveBeenCalled()
+})
+
+it('rejects a store directory whose real path leaves the image root', async () => {
+  const store = path.resolve('/test-images', 'ai')
+  realpath.mockImplementation(async (target) => {
+    if (target === store || target.startsWith(store + path.sep)) {
+      return path.resolve('/outside/ai', path.relative(store, target))
+    }
+    return target
+  })
+  await expect(
+    handlers.get('delete-ai-image')(event, { sessionID: ['session-a'], chatDataStoreKey: 'ai' }, 'token'),
+  ).rejects.toThrow('会话图片目录不合法')
+  expect(rm).not.toHaveBeenCalled()
+})
+
+it('does not clear the shared root or another source when this source points there', async () => {
+  const root = path.resolve('/test-images')
+  const store = path.resolve(root, 'ai')
+  const sibling = path.resolve(root, 'other')
+  realpath.mockImplementation(async (target) => (target === store ? sibling : target))
+  await expect(
+    handlers.get('delete-ai-image')(event, { sessionID: [], chatDataStoreKey: 'ai' }, 'token'),
+  ).rejects.toThrow('会话图片目录不合法')
+  expect(rm).not.toHaveBeenCalled()
+
+  realpath.mockImplementation(async (target) => (target === store ? root : target))
+  await expect(
+    handlers.get('delete-ai-image')(event, { sessionID: [], chatDataStoreKey: 'ai' }, 'token'),
+  ).rejects.toThrow('会话图片目录不合法')
+  expect(rm).not.toHaveBeenCalled()
+})
+
+it('completes without deleting when the image root does not exist', async () => {
+  const root = path.resolve('/test-images')
+  existsSync.mockImplementation((target) => {
+    const value = String(target)
+    return value !== root && !value.startsWith(root + path.sep)
+  })
+  realpath.mockImplementation(async (target) => {
+    if (target === root) {
+      const error = new Error('missing image root')
+      error.code = 'ENOENT'
+      throw error
+    }
+    return target
+  })
+  await expect(
+    handlers.get('delete-ai-image')(event, { sessionID: ['session-a'], chatDataStoreKey: 'ai' }, 'token'),
+  ).resolves.toBe(true)
+  expect(rm).not.toHaveBeenCalled()
+  expect(event.sender.send).not.toHaveBeenCalledWith(
+    'delete-ai-image-err-token',
+    expect.objectContaining({ error: '会话图片目录不合法' }),
+  )
+})
+
+it('deletes only the resolved session directory', async () => {
+  await handlers.get('delete-ai-image')(event, { sessionID: ['session-a'], chatDataStoreKey: 'ai' }, 'token')
+  expect(rm).toHaveBeenCalledExactlyOnceWith(path.resolve('/test-images', 'ai', 'session-a'), {
+    recursive: true,
+    force: true,
+  })
 })

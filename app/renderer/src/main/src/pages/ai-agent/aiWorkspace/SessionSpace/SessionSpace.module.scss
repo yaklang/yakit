@@ -1,0 +1,46 @@
+.session-space {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--Colors-Use-Basic-Background);
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.active-group {
+  padding: 0 12px 8px;
+}
+
+.group-title {
+  padding: 0 8px 2px;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.5px;
+  font-weight: 500;
+}
+
+.history-list {
+  flex: none;
+}
+
+.empty {
+  flex: 1;
+  padding-top: 48px;
+}
+
+.empty-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}

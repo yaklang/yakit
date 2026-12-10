@@ -69,13 +69,23 @@ if (typeof window !== 'undefined' && !window.yakitBridge) {
  * window.require('electron') 取 ipcRenderer，这里提供最小 stub 让它们可被导入，
  * 与上方 yakitBridge stub 同理。
  */
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
 if (typeof window !== 'undefined' && !window.require) {
   window.require = (() => ({
     ipcRenderer: {
       on: () => {},
+      off: () => {},
       removeListener: () => {},
       removeAllListeners: () => {},
       send: () => {},
+      invoke: async () => undefined,
     },
   })) as unknown as typeof window.require
 }

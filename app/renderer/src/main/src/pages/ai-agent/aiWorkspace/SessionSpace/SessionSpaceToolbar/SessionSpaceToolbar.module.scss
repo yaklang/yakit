@@ -1,0 +1,124 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 8px 12px;
+  min-width: 0;
+  flex-shrink: 0;
+  overflow: hidden;
+  .scope-radio {
+    height: 24px;
+    label {
+      height: 24px;
+    }
+  }
+}
+
+.source-filter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  &::before {
+    content: '';
+    width: 1px;
+    height: 12px;
+    margin-right: 4px;
+    background: var(--Colors-Use-Neutral-Border);
+  }
+}
+
+.source-filter-item.source-filter-item.source-filter-item:global(.yakit) {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 8px;
+
+  svg {
+    width: 16px;
+    height: 16px;
+    color: unset;
+  }
+}
+
+.source-filter-item.source-filter-item.source-filter-item.source-filter-item {
+  &.source-filter-item-feishu.source-filter-item-active:global(.yakit),
+  &.source-filter-item-dingtalk.source-filter-item-active:global(.yakit) {
+    &,
+    &:hover,
+    &:focus,
+    &:active {
+      border-color: var(--Colors-Use-Main-Primary);
+      background: var(--Colors-Use-Main-Bg);
+    }
+  }
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px 8px;
+  flex-shrink: 0;
+
+  .search-icon {
+    svg {
+      width: 16px;
+      height: 16px;
+      color: var(--Colors-Use-Neutral-Disable);
+    }
+  }
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+
+  :global(.ant-input-affix-wrapper) {
+    height: 32px;
+    border-radius: 8px;
+  }
+}
+
+.search-close {
+  flex-shrink: 0;
+}
+
+.more-menu {
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid var(--Colors-Use-Neutral-Border);
+  border-radius: 8px;
+  background: var(--Colors-Use-Basic-Background);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+}
+
+.more-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--Colors-Use-Neutral-Text-1-Title);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--Colors-Use-Neutral-Bg-Hover);
+  }
+}
