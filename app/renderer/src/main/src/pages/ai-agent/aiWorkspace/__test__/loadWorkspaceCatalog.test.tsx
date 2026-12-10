@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { alignCurrentWorkspace } from '../alignCurrentWorkspace'
 import { getCurrentWorkspace, getWorkspaceNames, setCurrentWorkspace, setWorkspaceNames } from '../currentWorkspace'
-import { useEnsureWorkspaceCatalog } from '../loadWorkspaceCatalog'
+import { resetWorkspaceCatalogLoadState, useEnsureWorkspaceCatalog } from '../loadWorkspaceCatalog'
 
 const kv = vi.hoisted(() => ({
   getRemoteValue: vi.fn(async (_key: string) => ''),
@@ -29,6 +29,7 @@ const catalogResponse = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  resetWorkspaceCatalogLoadState()
   setWorkspaceNames([])
   setCurrentWorkspace(undefined)
   alignCurrentWorkspace(undefined)
@@ -69,6 +70,27 @@ describe('useEnsureWorkspaceCatalog', () => {
     kv.getRemoteValue.mockRejectedValue(new Error('kv down'))
     renderHook(() => useEnsureWorkspaceCatalog())
     await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '1', name: 'default' }))
+    expect(kv.setRemoteValue).not.toHaveBeenCalled()
+  })
+
+  it('偏好读取失败后重新打开聊天页会重试并恢复保存值', async () => {
+    queryAIWorkSpace.mockResolvedValue({
+      Total: 2,
+      Data: [
+        { Id: 1, Name: 'default', Directories: ['/a'] },
+        { Id: 9, Name: '新空间', Directories: ['/c'] },
+      ],
+    })
+    kv.getRemoteValue.mockRejectedValueOnce(new Error('kv down'))
+    const first = renderHook(() => useEnsureWorkspaceCatalog())
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '1', name: 'default' }))
+    expect(kv.setRemoteValue).not.toHaveBeenCalled()
+    kv.getRemoteValue.mockResolvedValue('9')
+    first.unmount()
+    renderHook(() => useEnsureWorkspaceCatalog())
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '9', directories: ['/c'] }))
+    expect(queryAIWorkSpace).toHaveBeenCalledTimes(2)
+    expect(kv.getRemoteValue).toHaveBeenCalledTimes(2)
     expect(kv.setRemoteValue).not.toHaveBeenCalled()
   })
 

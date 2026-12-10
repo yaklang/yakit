@@ -34,7 +34,7 @@ import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
 import CreateWorkspaceModal, { type CreateWorkspaceValue } from './CreateWorkspaceModal/CreateWorkspaceModal'
 import { applyPendingWorkspaceAlignment, workspaceChosenDuringRead } from '../alignCurrentWorkspace'
-import { queryWorkspaceItems } from '../loadWorkspaceCatalog'
+import { beginWorkspaceCatalogLoad, noteWorkspaceCatalogPublished, queryWorkspaceItems } from '../loadWorkspaceCatalog'
 import { useActiveSessionCountByWorkspace } from '../SessionSpace/sessionActivity'
 import WorkspaceSelectPanel from './WorkspaceSelectPanel/WorkspaceSelectPanel'
 import type { WorkspaceItem } from './type'
@@ -163,10 +163,12 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
 
   const loadWorkspaces = useMemoizedFn(async () => {
     const generation = ++loadGenerationRef.current
+    const seq = beginWorkspaceCatalogLoad()
     try {
       const items = await queryWorkspaceItems()
       if (generation !== loadGenerationRef.current) return workspacesRef.current
       setWorkspaceNames(items)
+      noteWorkspaceCatalogPublished(seq)
       workspacesRef.current = items
       setWorkspaces(items)
       await syncSelection(items, generation)

@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import AIWorkspaceHeader from '../AIWorkspaceHeader'
 import { alignCurrentWorkspace } from '../../alignCurrentWorkspace'
+import { resetWorkspaceCatalogLoadState, useEnsureWorkspaceCatalog } from '../../loadWorkspaceCatalog'
 import { getCurrentWorkspace, getWorkspaceNames, setCurrentWorkspace, setWorkspaceNames } from '../../currentWorkspace'
 import emiter from '@/utils/eventBus/eventBus'
 
@@ -108,6 +109,7 @@ const selectFolders = async (paths: string[]) => {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  resetWorkspaceCatalogLoadState()
   mocks.openChatInNewTab = false
   mocks.activeCounts = {}
   mocks.workspaceHasRunningSession.mockResolvedValue(false)
@@ -239,6 +241,51 @@ describe('AIWorkspaceHeader', () => {
     await waitFor(() => expect(getWorkspaceNames()['9']).toBe('新空间'))
     expect(getCurrentWorkspace()).toMatchObject({ id: '9' })
     expect(mocks.setRemoteValue).toHaveBeenLastCalledWith('ai-agent-selected-workspace', '9')
+  })
+
+  it('聊天页较早的目录响应不会撤销侧栏刚创建的空间', async () => {
+    let resolveChat: (value: unknown) => void = () => {}
+    mocks.queryAIWorkSpace.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveChat = resolve
+        }),
+    )
+    mocks.getRemoteValue.mockResolvedValue('')
+    const chat = renderHook(() => useEnsureWorkspaceCatalog())
+    mocks.queryAIWorkSpace.mockResolvedValue({
+      Total: 1,
+      Data: [{ Id: 1, Name: 'default', Directories: ['/a'] }],
+    })
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'AIWorkspace.addWorkspace' }))
+    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+      target: { value: '新空间' },
+    })
+    await selectFolders(['/c'])
+    mocks.queryAIWorkSpace.mockResolvedValue({
+      Total: 2,
+      Data: [
+        { Id: 1, Name: 'default', Directories: ['/a'] },
+        { Id: 9, Name: '新空间', Directories: ['/c'] },
+      ],
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '9' }))
+    expect(mocks.setRemoteValue).toHaveBeenLastCalledWith('ai-agent-selected-workspace', '9')
+    await act(async () => {
+      resolveChat({
+        Total: 1,
+        Data: [{ Id: 1, Name: 'default', Directories: ['/a'] }],
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(getWorkspaceNames()['9']).toBe('新空间')
+    expect(getCurrentWorkspace()).toMatchObject({ id: '9' })
+    expect(mocks.setRemoteValue).toHaveBeenLastCalledWith('ai-agent-selected-workspace', '9')
+    chat.unmount()
   })
 
   it('偏好读取失败时不把默认空间写回，再次加载仍能恢复保存值', async () => {

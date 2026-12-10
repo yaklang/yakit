@@ -10,6 +10,25 @@ import type { WorkspaceItem } from './AIWorkspaceHeader/type'
 
 const WORKSPACE_PAGE_SIZE = 100
 
+let nextCatalogSeq = 0
+let lastPublishedSeq = 0
+let preferenceFallbackId: string | undefined
+
+const freshCatalog = (seq?: number) => seq === undefined || seq >= lastPublishedSeq
+
+/** 侧栏和聊天页各自取号。只有不早于已发布结果的响应才能写目录、当前空间和偏好。 */
+export const beginWorkspaceCatalogLoad = () => ++nextCatalogSeq
+
+export const noteWorkspaceCatalogPublished = (seq?: number) => {
+  if (seq !== undefined && seq > lastPublishedSeq) lastPublishedSeq = seq
+}
+
+export const resetWorkspaceCatalogLoadState = () => {
+  nextCatalogSeq = 0
+  lastPublishedSeq = 0
+  preferenceFallbackId = undefined
+}
+
 const toWorkspaceItem = (workspace: AIWorkSpace): WorkspaceItem => {
   const directories = workspace.Directories ?? []
   return {
@@ -56,11 +75,13 @@ const refreshLiveWorkspace = (items: WorkspaceItem[]) => {
   return !!fresh
 }
 
-export const publishWorkspaceCatalog = async (items: WorkspaceItem[]) => {
+export const publishWorkspaceCatalog = async (items: WorkspaceItem[], seq?: number) => {
+  if (!freshCatalog(seq)) return
   setWorkspaceNames(items)
+  noteWorkspaceCatalogPublished(seq)
   if (applyPendingWorkspaceAlignment() && refreshLiveWorkspace(items)) return
   const live = getCurrentWorkspace()
-  if (live && items.some((item) => item.id === live.id)) {
+  if (live && live.id !== preferenceFallbackId && items.some((item) => item.id === live.id)) {
     refreshLiveWorkspace(items)
     return
   }
@@ -72,6 +93,7 @@ export const publishWorkspaceCatalog = async (items: WorkspaceItem[]) => {
   } catch {
     preferenceOk = false
   }
+  if (!freshCatalog(seq)) return
   if (applyPendingWorkspaceAlignment() && refreshLiveWorkspace(items)) return
   const chosen = workspaceChosenDuringRead(liveBefore)
   if (chosen && items.some((item) => item.id === chosen.id)) {
@@ -80,7 +102,8 @@ export const publishWorkspaceCatalog = async (items: WorkspaceItem[]) => {
   }
   const saved = preferenceOk ? items.find((item) => item.id === preferred) : undefined
   const next = saved ?? items.find((item) => isDefaultWorkspaceName(item.name))
-  if (!next) return
+  if (!next || !freshCatalog(seq)) return
+  preferenceFallbackId = preferenceOk ? undefined : next.id
   setCurrentWorkspace(next)
   if (preferenceOk && !saved) setRemoteValue(RemoteAIAgentGV.AIAgentSelectedWorkSpace, next.id)
 }
@@ -88,12 +111,13 @@ export const publishWorkspaceCatalog = async (items: WorkspaceItem[]) => {
 /** Memfit 侧栏不挂载时，聊天页仍要先有当前空间目录，@ 文件树才能显示。 */
 export const useEnsureWorkspaceCatalog = () => {
   useEffect(() => {
+    const seq = beginWorkspaceCatalogLoad()
     let cancelled = false
     void (async () => {
       try {
         const items = await queryWorkspaceItems()
         if (cancelled) return
-        await publishWorkspaceCatalog(items)
+        await publishWorkspaceCatalog(items, seq)
       } catch {
         // 侧栏会再加载；这里失败时 @ 面板保持空目录
       }
