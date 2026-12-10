@@ -531,6 +531,8 @@
     "nameReserved": "default 為保留名稱，請使用其他名稱（不區分大小寫）",
     "nameMaxLength": "名稱最多 100 個字元",
     "directory": "資料夾",
+    "primary": "主要",
+    "setPrimary": "設為主要",
     "directoryRequired": "請選擇資料夾",
     "selectFolder": "選擇資料夾",
     "selectFile": "選擇檔案",

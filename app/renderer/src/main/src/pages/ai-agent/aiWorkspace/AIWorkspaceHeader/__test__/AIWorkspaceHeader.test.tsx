@@ -421,6 +421,74 @@ describe('AIWorkspaceHeader', () => {
     expect(onCreateWorkspace).toHaveBeenCalledWith('新空间')
   })
 
+  it('创建时多目录可设为主要，追加目录保留主目录，提交使用界面顺序', async () => {
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'AIWorkspace.addWorkspace' }))
+    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+      target: { value: '主目录测试' },
+    })
+    expect(screen.queryByText('AIWorkspace.primary')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'AIWorkspace.setPrimary' })).not.toBeInTheDocument()
+
+    await selectFolders(['/repo/app'])
+    expect(screen.queryByText('AIWorkspace.primary')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'AIWorkspace.setPrimary' })).not.toBeInTheDocument()
+
+    await selectFolders(['/repo/docs', '/repo/assets'])
+    const row = (path: string) => within(screen.getByText(path).parentElement!)
+    expect(row('/repo/app').getByText('AIWorkspace.primary')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'AIWorkspace.setPrimary' })).toHaveLength(2)
+    fireEvent.click(row('/repo/docs').getByRole('button', { name: 'AIWorkspace.setPrimary' }))
+    expect(screen.getAllByText(/^\/repo\//).map((item) => item.textContent)).toEqual([
+      '/repo/docs',
+      '/repo/app',
+      '/repo/assets',
+    ])
+    expect(row('/repo/docs').getByText('AIWorkspace.primary')).toBeInTheDocument()
+    expect(row('/repo/app').getByRole('button', { name: 'AIWorkspace.setPrimary' })).toBeInTheDocument()
+
+    fireEvent.click(row('/repo/app').getByRole('button', { name: 'YakitButton.delete' }))
+    await selectFolders(['/repo/docs', '/repo/new'])
+    expect(await screen.findByText('/repo/new')).toBeInTheDocument()
+    expect(screen.getAllByText('AIWorkspace.primary')).toHaveLength(1)
+    expect(row('/repo/docs').getByText('AIWorkspace.primary')).toBeInTheDocument()
+    expect(mocks.createAIWorkSpace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
+    await waitFor(() =>
+      expect(mocks.createAIWorkSpace).toHaveBeenCalledWith({
+        Name: '主目录测试',
+        Directories: ['/repo/docs', '/repo/assets', '/repo/new'],
+      }),
+    )
+  })
+
+  it('创建时移除主目录自动递补，剩一个或清空目录时隐藏主要标记和按钮', async () => {
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'AIWorkspace.addWorkspace' }))
+    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+      target: { value: '移除目录测试' },
+    })
+    await selectFolders(['/repo/app', '/repo/docs', '/repo/assets'])
+    const row = (path: string) => within(screen.getByText(path).parentElement!)
+    fireEvent.click(row('/repo/app').getByRole('button', { name: 'YakitButton.delete' }))
+    expect(row('/repo/docs').getByText('AIWorkspace.primary')).toBeInTheDocument()
+    expect(row('/repo/assets').getByRole('button', { name: 'AIWorkspace.setPrimary' })).toBeInTheDocument()
+
+    fireEvent.click(row('/repo/docs').getByRole('button', { name: 'YakitButton.delete' }))
+    expect(screen.getByText('/repo/assets')).toBeInTheDocument()
+    expect(screen.queryByText('AIWorkspace.primary')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'AIWorkspace.setPrimary' })).not.toBeInTheDocument()
+
+    fireEvent.click(row('/repo/assets').getByRole('button', { name: 'YakitButton.delete' }))
+    expect(screen.queryByText(/^\/repo\//)).not.toBeInTheDocument()
+    expect(screen.queryByText('AIWorkspace.primary')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'AIWorkspace.setPrimary' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
+    await waitFor(() => expect(mocks.createAIWorkSpace).toHaveBeenCalledWith({ Name: '移除目录测试', Directories: [] }))
+  })
+
   it('工作区在 Provider 外时新建会话打开新 Tab', async () => {
     mocks.openChatInNewTab = undefined
     render(<AIWorkspaceHeader />)

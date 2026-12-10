@@ -531,6 +531,8 @@
     "nameReserved": "default 为保留名称，请使用其他名称（不区分大小写）",
     "nameMaxLength": "名称最多 100 个字符",
     "directory": "文件夹",
+    "primary": "主要",
+    "setPrimary": "设为主要",
     "directoryRequired": "请选择文件夹",
     "selectFolder": "选择文件夹",
     "selectFile": "选择文件",

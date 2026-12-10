@@ -41,8 +41,23 @@
   white-space: nowrap;
 }
 
+.folder-primary {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border: 1px solid var(--Colors-Use-Neutral-Border);
+  border-radius: 4px;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.folder-set-primary {
+  flex-shrink: 0;
+}
+
 .folder-remove {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: 16px;

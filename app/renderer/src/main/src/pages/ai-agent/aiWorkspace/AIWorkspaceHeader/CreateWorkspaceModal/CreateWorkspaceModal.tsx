@@ -45,10 +45,26 @@ const FolderSelect: FC<{ value?: string[]; onChange?: (value: string[]) => void 
         <div className={styles['folder-hint']}>{t('AIWorkspace.addFolderHint')}</div>
       </div>
       <div className={styles['folder-list']}>
-        {value.map((dir) => (
+        {value.map((dir, index) => (
           <div key={dir} className={styles['folder-item']}>
             <FolderOutlined size={16} />
-            <span className={styles['folder-path']}>{dir}</span>
+            <span className={styles['folder-path']} title={dir}>
+              {dir}
+            </span>
+            {value.length > 1 &&
+              (index === 0 ? (
+                <span className={styles['folder-primary']}>{t('AIWorkspace.primary')}</span>
+              ) : (
+                <YakitButton
+                  type="text2"
+                  size="small"
+                  htmlType="button"
+                  className={styles['folder-set-primary']}
+                  onClick={() => onChange?.([dir, ...value.filter((item) => item !== dir)])}
+                >
+                  {t('AIWorkspace.setPrimary')}
+                </YakitButton>
+              ))}
             <button
               type="button"
               className={styles['folder-remove']}
