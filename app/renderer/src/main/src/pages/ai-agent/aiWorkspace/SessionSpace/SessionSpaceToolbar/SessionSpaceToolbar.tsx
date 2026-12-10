@@ -24,7 +24,6 @@ import ClearHistoryChatsButton, {
 import type { AISession } from '../../../type/aiChat'
 import type { SessionListDispatcher } from '../../../historyChat/HistoryChatList/hook/useSessionList'
 import type { HistorySourceFilter } from '../../../historyChat/source'
-import { isDefaultWorkspaceName } from '../../defaultWorkspace'
 import { useCurrentWorkspace, useWorkspaceNames } from '../../currentWorkspace'
 import type { SessionScope } from '../type'
 import styles from './SessionSpaceToolbar.module.scss'
@@ -72,10 +71,10 @@ const SessionSpaceToolbar: FC<SessionSpaceToolbarProps> = ({
   const clearTarget: HistoryClearTarget = sourceFilter === 'local' && scope === 'space' ? 'workspace' : 'all'
   const currentWorkspaceId = Number(currentWorkspace?.id)
   const workSpaceId =
-    clearTarget === 'workspace' && Number.isInteger(currentWorkspaceId) && currentWorkspaceId > 0
+    clearTarget === 'workspace' && Number.isInteger(currentWorkspaceId) && currentWorkspaceId >= 0
       ? currentWorkspaceId
       : undefined
-  const includeUnboundWorkspace = workSpaceId != null && isDefaultWorkspaceName(currentWorkspace?.name)
+  const includeUnboundWorkspace = workSpaceId === 0
   const closeSearch = () => {
     setSearchOpen(false)
     onSearchReset()

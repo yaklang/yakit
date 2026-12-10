@@ -11,9 +11,10 @@ describe('workspaceSessionDelete', () => {
     expect(sessionBelongsToWorkspace(null, 11)).toBe(false)
   })
 
-  it('默认空间把未绑定会话算进同一个空间', () => {
-    expect(sessionBelongsToWorkspace(0, 8, { includeUnbound: true, names })).toBe(true)
-    expect(sessionBelongsToWorkspace(null, 8, { includeUnbound: true, names })).toBe(true)
+  it('普通 default 工作区不包含未绑定会话', () => {
+    expect(sessionBelongsToWorkspace(0, 8, { includeUnbound: true, names })).toBe(false)
+    expect(sessionBelongsToWorkspace(null, 8, { includeUnbound: true, names })).toBe(false)
+    expect(sessionBelongsToWorkspace(null, 0)).toBe(true)
     expect(sessionBelongsToWorkspace(8, 8, { includeUnbound: true, names })).toBe(true)
     expect(sessionBelongsToWorkspace(11, 8, { includeUnbound: true, names })).toBe(false)
   })

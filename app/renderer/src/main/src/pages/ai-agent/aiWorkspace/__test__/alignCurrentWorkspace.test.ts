@@ -38,6 +38,20 @@ describe('alignCurrentWorkspace', () => {
     expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/b'] })
   })
 
+  it('打开未绑定会话清除先前的工作区目录，即使名单尚未加载', () => {
+    setCurrentWorkspace({ id: '2', name: 'space-b', directories: ['/b'] })
+    alignCurrentWorkspace(undefined)
+    expect(getCurrentWorkspace()).toMatchObject({ id: '0', directories: [] })
+  })
+
+  it('本地清空目录后切走再切回，不恢复目录缓存中的旧路径', () => {
+    setWorkspaceNames(catalog)
+    setCurrentWorkspace({ id: '2', name: 'space-b', directories: [] })
+    alignCurrentWorkspace(1)
+    alignCurrentWorkspace(2)
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: [] })
+  })
+
   it('打开已有会话会同步工作空间，草稿不会', () => {
     setWorkspaceNames(catalog)
     setCurrentWorkspace({ id: '1', name: 'default', directories: ['/a'] })

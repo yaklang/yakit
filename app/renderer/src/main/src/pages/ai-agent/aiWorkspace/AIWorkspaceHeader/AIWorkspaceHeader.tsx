@@ -34,11 +34,17 @@ import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
 import CreateWorkspaceModal, { type CreateWorkspaceValue } from './CreateWorkspaceModal/CreateWorkspaceModal'
 import { applyPendingWorkspaceAlignment, workspaceChosenDuringRead } from '../alignCurrentWorkspace'
-import { beginWorkspaceCatalogLoad, noteWorkspaceCatalogPublished, queryWorkspaceItems } from '../loadWorkspaceCatalog'
+import { getWorkspaceCatalog, subscribeWorkspaceCatalog } from '../currentWorkspace'
+import {
+  beginWorkspaceCatalogLoad,
+  isWorkspaceCatalogLoadCurrent,
+  noteWorkspaceCatalogPublished,
+  queryWorkspaceItems,
+} from '../loadWorkspaceCatalog'
 import { useActiveSessionCountByWorkspace } from '../SessionSpace/sessionActivity'
 import WorkspaceSelectPanel from './WorkspaceSelectPanel/WorkspaceSelectPanel'
 import type { WorkspaceItem } from './type'
-import { isDefaultWorkspaceName, workspaceDisplayName } from '../defaultWorkspace'
+import { UNBOUND_WORKSPACE, UNBOUND_WORKSPACE_ID, workspaceDisplayName } from '../defaultWorkspace'
 import {
   addToCurrentWorkspace,
   getCurrentWorkspace,
@@ -73,8 +79,16 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
 
   useEffect(() => {
     workspacesRef.current = workspaces
-    setWorkspaceNames(workspaces)
   }, [workspaces])
+  useEffect(
+    () =>
+      subscribeWorkspaceCatalog(() => {
+        const items = getWorkspaceCatalog().map((item) => ({ ...item, folderCount: item.directories.length }))
+        workspacesRef.current = items
+        setWorkspaces(items)
+      }),
+    [],
+  )
   const [selectedId, setSelectedId] = useState<string>()
   const selectedIdRef = useRef<string | undefined>(undefined)
   const restoredRef = useRef(false)
@@ -93,8 +107,8 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
     if (changed && item) onSelect?.(item)
   })
 
-  const syncSelection = useMemoizedFn(async (items: WorkspaceItem[], generation: number) => {
-    const currentLoad = () => generation === loadGenerationRef.current
+  const syncSelection = useMemoizedFn(async (items: WorkspaceItem[], generation: number, seq: number) => {
+    const currentLoad = () => generation === loadGenerationRef.current && isWorkspaceCatalogLoadCurrent(seq)
     const liveBefore = getCurrentWorkspace()?.id
     let preferred = selectedIdRef.current
     let preferenceOk = true
@@ -128,7 +142,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
       }
     }
     if (!preferenceOk && !selectedIdRef.current && !workspaceChosenDuringRead(liveBefore)) {
-      const fallback = items.find((item) => isDefaultWorkspaceName(item.name))
+      const fallback = UNBOUND_WORKSPACE
       if (fallback) {
         preferenceFallbackIdRef.current = fallback.id
         setSelectedId(fallback.id)
@@ -146,7 +160,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
       return
     }
     const current = preferenceOk ? items.find((item) => item.id === preferred) : undefined
-    const next = current ?? items.find((item) => isDefaultWorkspaceName(item.name))
+    const next = current ?? UNBOUND_WORKSPACE
     if (!next) {
       selectedIdRef.current = undefined
       setSelectedId(undefined)
@@ -166,12 +180,12 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
     const seq = beginWorkspaceCatalogLoad()
     try {
       const items = await queryWorkspaceItems()
-      if (generation !== loadGenerationRef.current) return workspacesRef.current
+      if (generation !== loadGenerationRef.current || !isWorkspaceCatalogLoadCurrent(seq)) return workspacesRef.current
       setWorkspaceNames(items)
       noteWorkspaceCatalogPublished(seq)
       workspacesRef.current = items
       setWorkspaces(items)
-      await syncSelection(items, generation)
+      await syncSelection(items, generation, seq)
       return generation === loadGenerationRef.current ? items : workspacesRef.current
     } catch {
       return workspacesRef.current
@@ -219,7 +233,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   })
 
   const handleOpenEdit = useMemoizedFn((item: WorkspaceItem) => {
-    if (isDefaultWorkspaceName(item.name)) return
+    if (item.id === UNBOUND_WORKSPACE_ID) return
     setSelectOpen(false)
     setCreateOpen(false)
     setEditing(item)
@@ -239,7 +253,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   })
 
   const handleDeleteWorkspace = useMemoizedFn((item: WorkspaceItem) => {
-    if (isDefaultWorkspaceName(item.name)) return
+    if (item.id === UNBOUND_WORKSPACE_ID) return
     if ((activeCounts[item.id] ?? 0) > 0) {
       yakitNotify('warning', t('AIWorkspace.deleteBlockedByRunning'))
       return

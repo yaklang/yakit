@@ -39,6 +39,7 @@ import type { AIChatIPCStartParams, AIChatSendParams } from './type'
 import { createElement } from 'react'
 import { yakitNotify } from '@/utils/notification'
 import emiter from '@/utils/eventBus/eventBus'
+import { refreshSessionWorkspace } from '@/pages/ai-agent/aiWorkspace/loadWorkspaceCatalog'
 import { getCurrentWorkspace } from '@/pages/ai-agent/aiWorkspace/currentWorkspace'
 import {
   type AIChatQSData,
@@ -2015,6 +2016,11 @@ export class ChatMultiSessionController {
     //     log: { level: 'log', message: ipcContent },
     //   })
     // }
+
+    if (res.Type === 'structured' && res.NodeId === 'ai_workspace_changed') {
+      if (!res.IsSync) void refreshSessionWorkspace(sessionId).catch(() => undefined)
+      return
+    }
 
     if (res.Type === 'pong') {
       if (!meta.lifecycle.closing && this.sessionRestoreLoading.has(sessionId)) this.requestRecoveryHistory(sessionId)

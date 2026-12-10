@@ -1169,8 +1169,8 @@ service Yak {
   // AI workspace CRUD
   rpc CreateAIWorkSpace(AIWorkSpace) returns (DbOperateMessage);
   rpc UpdateAIWorkSpace(AIWorkSpace) returns (DbOperateMessage);
-  // Deleting the reserved "default" workspace is rejected. Sessions bound to
-  // the removed workspaces are deleted too unless KeepAISessions is true.
+  // Sessions bound to removed workspaces are deleted too unless KeepAISessions
+  // is true, in which case they become unbound.
   rpc DeleteAIWorkSpace(DeleteAIWorkSpaceRequest) returns (DbOperateMessage);
   rpc QueryAIWorkSpace(QueryAIWorkSpaceRequest) returns (QueryAIWorkSpaceResponse);
 }
@@ -2416,7 +2416,7 @@ message AIStartParams {
   // AIWorkSpaceId selects the workspace only when a new session is created.
   // The durable binding is the AISession.WorkSpaceId column; an existing
   // session ignores this field, and it is never persisted into start_params.
-  // When omitted the new session binds to the default workspace.
+  // When omitted the new session has no workspace binding.
   int64 WorkSpaceId = 57;
   // 为 true 时只禁用内置 Bash SyntaxFlow 规则，用户自定义规则仍然生效。
   // 未设置时继承 AIGlobalConfig.DisableBuiltinSyntaxFlowRules。
@@ -2539,8 +2539,9 @@ message AISessionFilter {
   // 匹配 ai_sessions_v1.im_source JSON 内的 platform 字段。
   repeated string Platform = 4;
   // 按会话绑定的 AI 工作空间筛选（OR，与其他条件 AND 组合）；
-  // 匹配 ai_sessions_v1.work_space_id 列。未启动过的会话该列为 0，不会命中。
+  // 匹配 ai_sessions_v1.work_space_id 列。未绑定会话该列为 0，使用 OnlyUnboundWorkspace 筛选。
   repeated int64 WorkSpaceId = 5;
+  bool OnlyUnboundWorkspace = 6;
 }
 
 message AISession {
@@ -2559,7 +2560,7 @@ message AISession {
   IMSourceMeta IMSourceMeta = 11;
   // 当前会话是否正在执行。包含交互式 ReAct 与计划任务的预留/运行阶段。
   bool IsRunning = 12;
-  // 会话绑定的 AI 工作空间（ai_workspaces_v1.id）。创建会话时确定，之后不可切换。
+  // 会话绑定的 AI 工作空间（ai_workspaces_v1.id）。0 表示未绑定；未绑定会话可显式创建并绑定工作区。
   int64 WorkSpaceId = 13;
 }
 
@@ -2647,6 +2648,7 @@ message DeleteAISessionFilter {
   // 删除绑定到指定 AI 工作空间的会话（OR，可与 SessionID / 时间范围 AND 组合）；
   // 匹配 ai_sessions_v1.work_space_id 列。
   repeated int64 WorkSpaceId = 6;
+  bool OnlyUnboundWorkspace = 7;
 }
 
 message DeleteAISessionRequest {

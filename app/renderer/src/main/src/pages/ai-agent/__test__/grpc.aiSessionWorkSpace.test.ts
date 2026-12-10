@@ -71,7 +71,7 @@ describe('grpc AI 工作空间长整型', () => {
     expect(queried.Data[0]).toMatchObject({ Id: 7, CreatedAt: 1, UpdatedAt: 2 })
 
     ipcRendererMock.invoke.mockResolvedValueOnce({ EffectRows: '1', CreateID: '9', TableName: '', Operation: '' })
-    const created = await grpcCreateAIWorkSpace({ Name: 'default', Directories: [] })
+    const created = await grpcCreateAIWorkSpace({ Name: 'default-project', Directories: [] })
     expect(created.CreateID).toBe(9)
     expect(created.EffectRows).toBe(1)
   })

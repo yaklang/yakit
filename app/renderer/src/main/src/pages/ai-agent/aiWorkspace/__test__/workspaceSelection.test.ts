@@ -64,19 +64,23 @@ describe('workspaceSelection', () => {
     })
   })
 
-  it('只剩一个文件夹时不能移除', async () => {
+  it('最后一个目录可移除，保留工作区归属', async () => {
     setCurrentWorkspace({ id: '11', name: '项目', directories: ['/tmp/a'] })
     await removeFromCurrentWorkspace('/tmp/a')
-    expect(notify).toHaveBeenCalledWith('info', t('AIWorkspace.keepOneFolder'))
-    expect(updateWorkspace).not.toHaveBeenCalled()
+    expect(updateWorkspace).toHaveBeenCalledWith({ Id: 11, Name: '项目', Directories: [] })
   })
 
-  it('无法确认路径类型时不拦截也不删除', async () => {
+  it('移除引用不依赖磁盘目录是否仍存在', async () => {
     setCurrentWorkspace({ id: '11', name: '项目', directories: ['/tmp/a', '/tmp/file'] })
-    invoke.mockRejectedValueOnce(new Error('ipc'))
     await removeFromCurrentWorkspace('/tmp/file')
-    expect(updateWorkspace).not.toHaveBeenCalled()
-    expect(notify).toHaveBeenCalledWith('error', t('AIWorkspace.checkDirectoryFailed'))
+    expect(updateWorkspace).toHaveBeenCalledWith({ Id: 11, Name: '项目', Directories: ['/tmp/a'] })
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it('追加父目录仍保留子目录和原主目录顺序', async () => {
+    setCurrentWorkspace({ id: '11', name: '项目', directories: ['/repo/app'] })
+    await addPathsToCurrentWorkspace([{ path: '/repo', isFolder: true }])
+    expect(updateWorkspace).toHaveBeenCalledWith({ Id: 11, Name: '项目', Directories: ['/repo/app', '/repo'] })
   })
 
   it('并发新增路径会排队，后一次基于最新目录写回', async () => {

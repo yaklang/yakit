@@ -10,7 +10,7 @@ import {
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import type { WorkspaceItem } from '../type'
-import { isDefaultWorkspaceName, workspaceDisplayName } from '../../defaultWorkspace'
+import { UNBOUND_WORKSPACE_ID, workspaceDisplayName } from '../../defaultWorkspace'
 import styles from './WorkspaceSelectPanel.module.scss'
 
 export interface WorkspaceSelectPanelProps {
@@ -78,7 +78,7 @@ const WorkspaceSelectPanel: FC<WorkspaceSelectPanelProps> = ({
                 <div className={styles['item-subtitle']}>{subtitle}</div>
               </div>
               {selected && <CheckOutlined className={styles['item-check']} size={16} color="currentColor" />}
-              {!isDefaultWorkspaceName(item.name) && (
+              {item.id !== UNBOUND_WORKSPACE_ID && (
                 <div className={styles['item-actions']} onClick={(event) => event.stopPropagation()}>
                   <YakitButton
                     type="text2"

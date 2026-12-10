@@ -30,8 +30,23 @@ export const getWorkspaceCatalog = () => catalogStore.getSnapshot()
 
 export const setCurrentWorkspace = (item?: CurrentWorkspace) => {
   store.setSnapshot(() => (item ? { id: item.id, name: item.name, directories: [...item.directories] } : undefined))
+  if (!item) return
+  const previous = catalogStore.getSnapshot().find((entry) => entry.id === item.id)
+  if (
+    !previous ||
+    (previous.name === item.name &&
+      previous.directories.length === item.directories.length &&
+      previous.directories.every((path, index) => path === item.directories[index]))
+  )
+    return
+  catalogStore.setSnapshot((entries) =>
+    entries.map((entry) => (entry.id === item.id ? { ...item, directories: [...item.directories] } : entry)),
+  )
+  namesStore.setSnapshot((names) => ({ ...names, [item.id]: item.name }))
 }
 
 export const getCurrentWorkspace = () => store.getSnapshot()
 
 export const subscribeCurrentWorkspace = store.subscribe
+
+export const subscribeWorkspaceCatalog = catalogStore.subscribe

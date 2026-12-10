@@ -154,7 +154,7 @@ afterEach(() => {
 describe('AIWorkspace', () => {
   it('上半区直接渲染用户打开的文件夹，下半区为会话', () => {
     render(<AIWorkspace />)
-    expect(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AIWorkspace.unboundName' })).toBeInTheDocument()
     expect(screen.getByText('FileTreeSystem.fileSystem')).toBeInTheDocument()
     expect(screen.getByText('Session')).toBeInTheDocument()
     expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([1, 3]))
@@ -166,10 +166,10 @@ describe('AIWorkspace', () => {
     expect(screen.getByTestId('ai-workspace-view-track')).toHaveAttribute('data-show-second', 'true')
     expect(screen.getByTestId('workspace-search')).toHaveAttribute('data-active', 'true')
     expect(screen.getByTestId('workspace-search')).toHaveAttribute('data-scope', 'all')
-    expect(screen.queryByRole('button', { name: 'AIWorkspace.selectPlaceholder' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'AIWorkspace.unboundName' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.close' }))
     expect(screen.getByTestId('ai-workspace-view-track')).toHaveAttribute('data-show-second', 'false')
-    expect(screen.getByRole('button', { name: 'AIWorkspace.selectPlaceholder' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AIWorkspace.unboundName' })).toBeInTheDocument()
   })
 
   it('当前页点击文件直接打开预览，非 AI 页先切回 AI 页', () => {

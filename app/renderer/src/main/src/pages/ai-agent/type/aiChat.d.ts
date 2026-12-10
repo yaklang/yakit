@@ -97,7 +97,7 @@ export interface AISession {
   isCreate?: boolean
   /**
    * 会话绑定的工作空间（ai_sessions_v1.work_space_id）。
-   * 0 或空表示还没启动、尚未写入绑定。不要从 StartParams.WorkSpaceId 读取。
+   * 0 或空表示未绑定工作区。不要从 StartParams.WorkSpaceId 读取。
    */
   WorkSpaceId?: number
   /** 引擎侧是否正在执行，包含交互式会话和计划任务。 */
@@ -152,6 +152,8 @@ export interface DeleteAISessionFilter {
    * 删除绑定到这些工作空间的会话。与 SessionID、时间、Source 同时传时为 AND。
    */
   WorkSpaceId?: number[]
+  /** 仅匹配未绑定工作区的会话。 */
+  OnlyUnboundWorkspace?: boolean
 }
 
 export interface DeleteAISessionRequest {
@@ -178,6 +180,8 @@ export interface QueryAISessionRequest {
     Platform?: string[]
     /** 按 ai_sessions_v1.work_space_id 筛选。0 或负数会被服务端忽略。 */
     WorkSpaceId?: number[]
+    /** 仅匹配未绑定工作区的会话。 */
+    OnlyUnboundWorkspace?: boolean
   }
 }
 export interface AIAgentChatData {

@@ -1,0 +1,101 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  beginWorkspaceCatalogLoad,
+  publishWorkspaceCatalog,
+  refreshSessionWorkspace,
+  resetWorkspaceCatalogLoadState,
+} from '../loadWorkspaceCatalog'
+import { alignCurrentWorkspace } from '../alignCurrentWorkspace'
+import { getCurrentWorkspace, setCurrentWorkspace, setWorkspaceNames } from '../currentWorkspace'
+import emiter from '@/utils/eventBus/eventBus'
+
+const mocks = vi.hoisted(() => ({
+  activeId: 'active',
+  queryWorkspace: vi.fn(),
+  querySession: vi.fn(),
+}))
+vi.mock('@/pages/ai-agent/grpc', () => ({
+  grpcQueryAIWorkSpace: (...args: unknown[]) => mocks.queryWorkspace(...args),
+  grpcQueryAISession: (...args: unknown[]) => mocks.querySession(...args),
+}))
+vi.mock('@/utils/kv', () => ({ getRemoteValue: vi.fn(async () => ''), setRemoteValue: vi.fn() }))
+vi.mock('../../hooks/useSidebarSession', () => ({ selectSidebarTab: () => ({ sessionId: mocks.activeId }) }))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  resetWorkspaceCatalogLoadState()
+  mocks.activeId = 'active'
+  setWorkspaceNames([])
+  alignCurrentWorkspace(0)
+  setCurrentWorkspace({ id: '0', name: '', directories: [] })
+  mocks.queryWorkspace.mockResolvedValue({ Total: 1, Data: [{ Id: 2, Name: 'project', Directories: ['/z', '/a'] }] })
+  mocks.querySession.mockResolvedValue({ Data: [{ SessionID: 'active', WorkSpaceId: 2 }] })
+})
+
+describe('workspace change invalidation', () => {
+  it('提升当前会话后重新读取归属，并保持后端的目录顺序', async () => {
+    const update = vi.fn()
+    emiter.on('sessionData', update)
+    try {
+      await refreshSessionWorkspace('active')
+      expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/z', '/a'] })
+      expect(JSON.parse(update.mock.calls[0][0])).toMatchObject({
+        type: 'updateSession',
+        sessionId: 'active',
+        updates: { WorkSpaceId: 2 },
+      })
+    } finally {
+      emiter.off('sessionData', update)
+    }
+  })
+
+  it('清空目录仍保留归属，解绑才切回未绑定入口', async () => {
+    mocks.queryWorkspace.mockResolvedValue({ Total: 1, Data: [{ Id: 2, Name: 'project', Directories: [] }] })
+    await refreshSessionWorkspace('active')
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: [] })
+    mocks.querySession.mockResolvedValue({ Data: [{ SessionID: 'active', WorkSpaceId: 0 }] })
+    await refreshSessionWorkspace('active')
+    expect(getCurrentWorkspace()).toMatchObject({ id: '0', directories: [] })
+  })
+
+  it('后台会话提升不切换用户正在查看的空间', async () => {
+    mocks.activeId = 'other'
+    await refreshSessionWorkspace('active')
+    expect(getCurrentWorkspace()?.id).toBe('0')
+  })
+
+  it('请求失败保留原状态，下一条通知能够重试', async () => {
+    mocks.querySession.mockRejectedValueOnce(new Error('offline'))
+    await expect(refreshSessionWorkspace('active')).rejects.toThrow('offline')
+    expect(getCurrentWorkspace()?.id).toBe('0')
+    await refreshSessionWorkspace('active')
+    expect(getCurrentWorkspace()?.id).toBe('2')
+  })
+
+  it('变更通知刷新后，较早的页面目录响应不能覆盖新目录', async () => {
+    const earlier = beginWorkspaceCatalogLoad()
+    await refreshSessionWorkspace('active')
+    await publishWorkspaceCatalog([{ id: '2', name: 'project', directories: ['/old'], folderCount: 1 }], earlier)
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/z', '/a'] })
+  })
+
+  it('变更通知的旧目录响应保留较新的目录，同时同步会话归属', async () => {
+    let resolveCatalog: (value: unknown) => void = () => {}
+    mocks.queryWorkspace.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveCatalog = resolve
+      }),
+    )
+    const refresh = refreshSessionWorkspace('active')
+    await publishWorkspaceCatalog(
+      [
+        { id: '0', name: '', directories: [], folderCount: 0 },
+        { id: '2', name: 'project', directories: ['/new'], folderCount: 1 },
+      ],
+      beginWorkspaceCatalogLoad(),
+    )
+    resolveCatalog({ Total: 1, Data: [{ Id: 2, Name: 'project', Directories: ['/old'] }] })
+    await refresh
+    expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/new'] })
+  })
+})

@@ -30,7 +30,7 @@ import { MessageCirclePlusOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useCurrentWorkspace, useWorkspaceNames } from '../currentWorkspace'
 import { alignCurrentWorkspace } from '../alignCurrentWorkspace'
-import { isDefaultWorkspaceName, resolveWorkspaceGroupKey } from '../defaultWorkspace'
+import { resolveWorkspaceGroupKey } from '../defaultWorkspace'
 import { useSessionItemKinds } from './sessionActivity'
 import SessionSpaceItem from './SessionSpaceItem/SessionSpaceItem'
 import SessionSpaceToolbar from './SessionSpaceToolbar/SessionSpaceToolbar'
@@ -63,7 +63,6 @@ const SessionSpace: FC = () => {
   const currentWorkspace = useCurrentWorkspace()
   const workspaceId = currentWorkspace?.id
   const workspaceNames = useWorkspaceNames()
-  const viewingDefault = isDefaultWorkspaceName(currentWorkspace?.name)
   const [scope, setScope] = useState<SessionScope>('space')
   const handleScopeChange = useMemoizedFn((next: SessionScope) => {
     setScope(next)
@@ -127,14 +126,9 @@ const SessionSpace: FC = () => {
     return spaceSessions.filter((item) => {
       const source = item.Source ?? item.StartParams?.Source ?? ''
       if (source !== 'ai' && source !== '') return false
-      const id = Number(item.WorkSpaceId)
-      if (viewingDefault) {
-        const key = resolveWorkspaceGroupKey(item.WorkSpaceId, workspaceNames)
-        if (key === workspaceId || key === 'default') return true
-      }
-      return Number.isInteger(id) && id > 0 && String(id) === String(workspaceId)
+      return resolveWorkspaceGroupKey(item.WorkSpaceId, workspaceNames) === workspaceId
     })
-  }, [spaceSessions, scope, sourceFilter, workspaceId, viewingDefault, workspaceNames])
+  }, [spaceSessions, scope, sourceFilter, workspaceId, workspaceNames])
 
   const sessionKinds = useSessionItemKinds(scopedSessions.map((item) => item.SessionID))
   const sessionsWithKind = useMemo(

@@ -7,8 +7,7 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { FolderAddOutlined, FolderOutlined, TrashOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { handleOpenFileSystemDialog } from '@/utils/fileSystemDialog'
-import { mergeOnePath } from '@/pages/ai-agent/components/aiFileSystemList/utils'
-import { onFileNotify } from '@/pages/ai-agent/components/aiFileSystemList/utils'
+import { appendWorkspaceDirectories } from '../../workspaceSelection'
 import styles from './CreateWorkspaceModal.module.scss'
 
 export const WORKSPACE_NAME_MAX_LENGTH = 100
@@ -33,18 +32,7 @@ const FolderSelect: FC<{ value?: string[]; onChange?: (value: string[]) => void 
       properties: ['openDirectory', 'multiSelections'],
     }).then(async ({ canceled, filePaths }) => {
       if (canceled || !filePaths.length) return
-      let current = value.map((path) => ({ path, isFolder: true }))
-      for (const path of filePaths) {
-        const item = { path, isFolder: true }
-        await onFileNotify({
-          uniquePaths: current,
-          incoming: item,
-          label: t('AIWorkspace.directory'),
-          path,
-        })
-        current = await mergeOnePath(current, item)
-      }
-      onChange?.(current.map((item) => item.path))
+      onChange?.(appendWorkspaceDirectories(value, filePaths))
     })
   })
 
@@ -108,7 +96,7 @@ const CreateWorkspaceModal: FC<CreateWorkspaceModalProps> = ({ open, workspace, 
         try {
           await onCreate?.({
             name: name.trim(),
-            directories: editing ? (workspace?.directories ?? []) : directories,
+            directories: editing ? (workspace?.directories ?? []) : (directories ?? []),
           })
           onCancel()
         } finally {
@@ -143,6 +131,9 @@ const CreateWorkspaceModal: FC<CreateWorkspaceModalProps> = ({ open, workspace, 
             {
               validator: (_, value: string) => {
                 const name = value?.trim() ?? ''
+                if (name.toLowerCase() === 'default') {
+                  return Promise.reject(new Error(t('AIWorkspace.nameReserved')))
+                }
                 const duplicated = names.some((item) => item !== workspace?.name && item === name)
                 return name && duplicated
                   ? Promise.reject(new Error(t('AIWorkspace.nameDuplicated')))
@@ -159,19 +150,7 @@ const CreateWorkspaceModal: FC<CreateWorkspaceModalProps> = ({ open, workspace, 
           />
         </Form.Item>
         {!editing && (
-          <Form.Item
-            required
-            label={t('AIWorkspace.addFolder')}
-            name="directories"
-            rules={[
-              {
-                validator: (_, directories: string[]) =>
-                  directories?.length
-                    ? Promise.resolve()
-                    : Promise.reject(new Error(t('AIWorkspace.directoryRequired'))),
-              },
-            ]}
-          >
+          <Form.Item label={t('AIWorkspace.addFolder')} name="directories">
             <FolderSelect />
           </Form.Item>
         )}
