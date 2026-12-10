@@ -6,7 +6,6 @@ import { AIImageModelRead } from '../../aiChatListItem/aiNodeItem/AIImageModelRe
 import { AIModelErrorPrompt } from '../../aiChatListItem/aiModelErrorPrompt/AIModelErrorPrompt'
 import { AIHttpFlowFuzzStatusCard } from '../../aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard'
 import { AIReportFinishCard } from '../../aiReportFinishCard/AIReportFinishCard'
-import { browserHandoffQuestion } from '@/pages/ai-re-act/interactive-ui/browserHandoff'
 import AIChildWindowGroupStreamNode from '../aiChildWindowGroupStreamNode/AIChildWindowGroupStreamNode'
 import AIChildWindowStreamCard from '../aiChildWindowStreamCard/AIChildWindowStreamCard'
 import AIChildWindowToolInvokerCard from '../aiChildWindowToolInvokerCard/AIChildWindowToolInvokerCard'
@@ -35,8 +34,6 @@ const AIChildWindowNodeItemWrapper: FC<AIChildWindowNodeItemWrapperProps> = memo
         return <AIHttpFlowFuzzStatusCard item={itemData} renderNum={renderNum} isChildWindow={true} />
       case AIChatQSDataTypeEnum.REPORT_FINISH:
         return <AIReportFinishCard item={itemData} renderNum={renderNum} isChildWindow={true} />
-      case AIChatQSDataTypeEnum.BROWSER_HANDOFF:
-        return <QuestionSummary key={itemData.id} item={browserHandoffQuestion(itemData, '')} readOnly />
       case AIChatQSDataTypeEnum.AI_API_REQUEST_FAILED:
         return <AIModelErrorPrompt item={itemData} renderNum={renderNum} isChildWindow={true} />
       case AIChatQSDataTypeEnum.STREAM:
