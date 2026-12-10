@@ -45,6 +45,13 @@ vi.mock('../historyChat/HistoryChat', () => ({
 vi.mock('../aiWorkspace/AIWorkspace', () => ({
   default: () => <div data-testid="ai-workspace">工作空间</div>,
 }))
+// 根级 Vitest 将样式映射为空对象，固定本测试依赖的类名以断言悬浮态。
+vi.mock('../AIAgentSideList.module.scss', () => ({
+  default: {
+    'ai-agent-side-list': 'ai-agent-side-list',
+    floating: 'floating',
+  },
+}))
 
 const SideList = () => {
   const [show, setShow] = useState(true)
@@ -193,5 +200,22 @@ describe('AIAgentSideList', () => {
     emit(SwitchAIAgentTabEventEnum.SET_TAB_SHOW, { show: false })
     expect(screen.getByRole('button', { name: 'AIAgentTabs.workspace' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByTestId('ai-workspace')).toBeVisible()
+  })
+
+  it('悬浮模式仅在展开时挂悬浮类，收起后恢复标签栏样式', () => {
+    const FloatingSideList = () => {
+      const [show, setShow] = useState(true)
+      return <AIAgentSideList floating show={show} setShow={setShow} />
+    }
+    const { container } = render(<FloatingSideList />)
+    const root = container.firstElementChild!
+    const workspaceTab = screen.getByRole('button', { name: 'AIAgentTabs.workspace' })
+
+    expect(root).toHaveClass('ai-agent-side-list', 'floating')
+    fireEvent.click(workspaceTab)
+    expect(root).toHaveClass('ai-agent-side-list')
+    expect(root).not.toHaveClass('floating')
+    fireEvent.click(workspaceTab)
+    expect(root).toHaveClass('ai-agent-side-list', 'floating')
   })
 })
