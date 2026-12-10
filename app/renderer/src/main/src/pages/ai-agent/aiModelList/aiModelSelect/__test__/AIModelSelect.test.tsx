@@ -278,14 +278,14 @@ describe('AIModelSelect', () => {
     )
   })
 
-  it('企业模型列表使用各自连接的识图能力', async () => {
+  it('企业模型列表展示识图能力，触发器不展示', async () => {
     config.IntelligentModels[0].SupportsImageInput = true
     config.IntelligentModels[1].SupportsImageInput = false
     useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
     render(<EnterpriseAIModelSelect />)
     expect(
-      within(screen.getByTestId('selected-model')).getByRole('img', { name: /ModelVision.supported/ }),
-    ).toBeVisible()
+      within(screen.getByTestId('selected-model')).queryByRole('img', { name: /ModelVision/ }),
+    ).not.toBeInTheDocument()
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
     const dropdown = within(screen.getByRole('region', { name: '模型列表' }))
     expect(dropdown.getByRole('img', { name: /ModelVision.supported/ })).toBeVisible()

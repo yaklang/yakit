@@ -1,6 +1,5 @@
 import type { FC } from 'react'
 import { Tooltip } from 'antd'
-import classNames from 'classnames'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import type { AIModelConfig } from './utils'
 import { ModelImageInputIcon } from './ModelImageInputIcon'
@@ -12,9 +11,8 @@ const capabilityStatus = (value?: boolean) =>
 export const ModelImageInputStatus: FC<{
   model?: Pick<AIModelConfig, 'SupportsImageInput' | 'SupportsImageToolCalling'>
   descriptionId?: string
-  className?: string
   focusable?: boolean
-}> = ({ model, descriptionId, className, focusable }) => {
+}> = ({ model, descriptionId, focusable }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const inputStatus = capabilityStatus(model?.SupportsImageInput)
   // 图片输入不支持时，带图工具调用同样不可用
@@ -50,7 +48,7 @@ export const ModelImageInputStatus: FC<{
         }
       >
         <span
-          className={classNames(styles['image-input-status'], className)}
+          className={styles['image-input-status']}
           role={decorative ? undefined : 'img'}
           aria-hidden={decorative || undefined}
           aria-label={decorative ? undefined : description}

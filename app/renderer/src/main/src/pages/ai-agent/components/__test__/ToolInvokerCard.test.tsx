@@ -1,6 +1,6 @@
 import '@/pages/ai-re-act/hooks/__test__/setupElectron'
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
 import { AIChatQSDataTypeEnum, type AIYakExecFileRecord, type ChatToolResult } from '@/pages/ai-re-act/hooks/aiRender'
@@ -221,6 +221,45 @@ it.each([
     expect(await within(dialog).findByText(unavailable)).toBeVisible()
     expect(dialog.querySelector('img')).toBeNull()
     expect(read.mock.calls.map(([request]) => request.Variant)).toEqual(['thumbnail', 'original'])
+  } finally {
+    view?.unmount()
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL = revokeObjectURL
+  }
+  expect(createBlobURL).not.toHaveBeenCalled()
+  expect(revokeBlobURL).not.toHaveBeenCalled()
+})
+
+it('does not allocate a blob URL when the read resolves after unmount', async () => {
+  const { createObjectURL, revokeObjectURL } = URL
+  const createBlobURL = vi.fn().mockReturnValue('blob:late')
+  const revokeBlobURL = vi.fn()
+  URL.createObjectURL = createBlobURL
+  URL.revokeObjectURL = revokeBlobURL
+  let resolveRead: (response: { Data: Uint8Array; MIMEType: string }) => void = () => undefined
+  const read = vi.mocked(grpcReadAIImage)
+  read.mockReset().mockImplementation(
+    () =>
+      new Promise<{ Data: Uint8Array; MIMEType: string }>((resolve) => {
+        resolveRead = resolve
+      }),
+  )
+  const item = createItem('result')
+  item.data.tool.images = [toolImage]
+
+  let view: ReturnType<typeof render> | undefined
+  try {
+    view = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+    expect(read).toHaveBeenCalledExactlyOnceWith({
+      SessionID: 'owning-session',
+      Scope: 'child-scope',
+      ImageID: 'obs-image',
+      Variant: 'thumbnail',
+    })
+    view.unmount()
+    view = undefined
+    resolveRead({ Data: new Uint8Array([1, 2, 3]), MIMEType: 'image/png' })
+    await act(async () => {})
   } finally {
     view?.unmount()
     URL.createObjectURL = createObjectURL

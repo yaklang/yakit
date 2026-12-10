@@ -2,6 +2,7 @@ import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef, useStat
 import type {
   AIModelEditContentItemProps,
   AIModelEditContentProps,
+  AIModelImageCapability,
   AIModelItemProps,
   AIModelSelectListProps,
   AIModelSelectListRef,
@@ -75,6 +76,34 @@ type ModelDraftSave = {
 const isSameModel = (a: AIModelConfig, b: AIModelConfig) =>
   a.ProviderId === b.ProviderId && a.ModelName === b.ModelName && !!a.IsOnline === !!b.IsOnline
 
+const hasImageCapability = (model: AIModelImageCapability) =>
+  model.SupportsImageInput !== undefined ||
+  model.SupportsImageToolCalling !== undefined ||
+  model.ImageTokenEstimator !== undefined
+
+const pickImageCapability = (model: AIModelImageCapability): AIModelImageCapability => ({
+  SupportsImageInput: model.SupportsImageInput,
+  SupportsImageToolCalling: model.SupportsImageToolCalling,
+  ImageTokenEstimator: model.ImageTokenEstimator,
+})
+
+/** 应用已记录的能力；没有记录时清除字段，等待重新探测 */
+const applyImageCapability = (model: AIModelConfig, capability?: AIModelImageCapability) => {
+  delete model.SupportsImageInput
+  delete model.SupportsImageToolCalling
+  delete model.ImageTokenEstimator
+  if (!capability) return
+  if (capability.SupportsImageInput !== undefined) model.SupportsImageInput = capability.SupportsImageInput
+  if (capability.SupportsImageToolCalling !== undefined) {
+    model.SupportsImageToolCalling = capability.SupportsImageToolCalling
+  }
+  if (capability.ImageTokenEstimator !== undefined) model.ImageTokenEstimator = capability.ImageTokenEstimator
+}
+
+/** 能力缓存键：同一连接下的同名模型共享能力 */
+const getImageCapabilityKey = (provider: AIModelConfig['Provider'], name: string) =>
+  JSON.stringify([providerToListAiModelConfig(provider), name])
+
 // 只接受双向唯一的对应关系；探测字段和其他配置变更不作为永久身份。
 const matchModelTargets = (
   models: AIModelConfig[],
@@ -136,6 +165,12 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
     return draft
   })
   const getModelKey = useMemoizedFn((model: AIModelConfig) => draftTargetsRef.current.get(model)!.id)
+  /** 切换模型会重命名同一条目并清空能力字段，按连接+名称记住探测结果，切回时立即恢复 */
+  const imageCapabilitiesRef = useRef(new Map<string, AIModelImageCapability>())
+  const rememberImageCapability = useMemoizedFn((model: AIModelConfig) => {
+    if (!hasImageCapability(model)) return
+    imageCapabilitiesRef.current.set(getImageCapabilityKey(model.Provider, model.ModelName), pickImageCapability(model))
+  })
   const submittedSavesRef = useRef<ModelDraftSave[]>([])
   const pendingEditsRef = useRef<
     Array<
@@ -152,6 +187,7 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
 
   useEffect(() => {
     // 只在最新配置上重放尚未提交的操作，避免旧草稿带回已回滚的字段。
+    for (const key of modelConfigKeys) aiGlobalConfig[key].forEach(rememberImageCapability)
     const next = cloneDeep(aiGlobalConfig)
     const resolved = new Map<ModelDraftTarget, AIModelConfig>()
     const ownSave = submittedSavesRef.current.findLast((save) => isEqual(save.config, aiGlobalConfig))
@@ -187,12 +223,14 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
       } else if (edit.type === 'effort') {
         if (model.ModelName === edit.modelName) Object.assign(model, edit.mutate(model))
       } else if (model.ModelName !== edit.modelName) {
+        rememberImageCapability(model)
         model.ModelName = edit.modelName
         delete model.EffortProbed
         delete model.ProbedExtendedEfforts
-        delete model.SupportsImageInput
-        delete model.SupportsImageToolCalling
-        delete model.ImageTokenEstimator
+        applyImageCapability(
+          model,
+          imageCapabilitiesRef.current.get(getImageCapabilityKey(model.Provider, model.ModelName)),
+        )
       }
     }
     const rolledBackTargets = new Set(
@@ -345,12 +383,6 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
             {!iconOnly && (
               <>
                 <span className={modelSelectStyles['select-option-text']}>{modelName}</span>
-                {selectIntelligentItem && (
-                  <ModelImageInputStatus
-                    model={selectIntelligentItem}
-                    className={modelSelectStyles['select-option-image-input']}
-                  />
-                )}
                 <span className={modelSelectStyles['select-option-effort']}>{reasoningEffortLabel}</span>
               </>
             )}
@@ -370,6 +402,12 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
   const visionModels = useCreation(() => {
     return aiDraftConfig.VisionModels
   }, [aiDraftConfig.VisionModels])
+  // 二级浮层的模型名列表不携带能力字段，按名称从全部已配置模型中查找。
+  const allModels = useCreation(
+    () => [...intelligentModels, ...lightweightModels, ...visionModels],
+    [intelligentModels, lightweightModels, visionModels],
+  )
+  const imageCapabilities = useCreation(() => new Map(imageCapabilitiesRef.current), [aiDraftConfig])
 
   const selectIntelligentItem = useCreation(() => {
     const intelligentItem = intelligentModels[0]
@@ -502,6 +540,7 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
       if (!originalModel) return
       const target = draftTargetsRef.current.get(originalModel)
       if (!target) return
+      rememberImageCapability(originalModel)
       pendingEditsRef.current.push({ type: 'rename', fileName, target, modelName: item.ModelName })
       setAIDraftConfig((old) => {
         const newList = [...old[fileName]]
@@ -513,9 +552,11 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
         if (model.ModelName !== currentModel.ModelName) {
           delete model.EffortProbed
           delete model.ProbedExtendedEfforts
-          delete model.SupportsImageInput
-          delete model.SupportsImageToolCalling
-          delete model.ImageTokenEstimator
+          // 切回已记录能力的模型时立即恢复图标，避免开关闪烁
+          applyImageCapability(
+            model,
+            imageCapabilitiesRef.current.get(getImageCapabilityKey(model.Provider, model.ModelName)),
+          )
         }
         newList.splice(index, 1, model)
         return {
@@ -591,6 +632,8 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
                       title={t('AiAgengt.intelligentModels')}
                       subTitle={t('AIModelList.intelligentModelsDesc')}
                       list={intelligentModels}
+                      allModels={allModels}
+                      imageCapabilities={imageCapabilities}
                       getModelKey={getModelKey}
                       onSelect={(item, index) =>
                         onSelect(item, {
@@ -645,6 +688,8 @@ const AIModelSelectList: React.FC<AIModelSelectListProps> = React.memo((props) =
     title,
     subTitle,
     list,
+    allModels,
+    imageCapabilities,
     getModelKey,
     onSelect,
     type,
@@ -864,6 +909,8 @@ const AIModelSelectList: React.FC<AIModelSelectListProps> = React.memo((props) =
                 }
               }
               item={currentItem}
+              allModels={allModels}
+              imageCapabilities={imageCapabilities}
               onEdit={onEditContentChange}
               onRefreshModelNameList={onRefreshModelNameList}
             />
@@ -876,7 +923,7 @@ const AIModelSelectList: React.FC<AIModelSelectListProps> = React.memo((props) =
 })
 
 const AIModelEditContent: React.FC<AIModelEditContentProps> = React.memo((props) => {
-  const { modelNameData, item, onEdit, onRefreshModelNameList } = props
+  const { modelNameData, item, allModels, imageCapabilities, onEdit, onRefreshModelNameList } = props
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const onEditChange = useMemoizedFn((v: string, filed: keyof AIModelConfig) => {
     if (!item) return
@@ -897,11 +944,22 @@ const AIModelEditContent: React.FC<AIModelEditContentProps> = React.memo((props)
     })
   })
   const modelNameOptions = useCreation(() => {
+    const connection = providerToListAiModelConfig(item.Provider)
+    /** 优先同连接的同名模型，其次按名称跨分层查找，与一级下拉保持一致 */
+    const findModelByName = (name: string) => {
+      const configured =
+        allModels.find(
+          (model) => model.ModelName === name && providerToListAiModelConfig(model.Provider) === connection,
+        ) ?? allModels.find((model) => model.ModelName === name)
+      // 已配置条目缺少能力字段时（刚改名），回落到按名称记录的能力，避免图标闪烁
+      if (configured && hasImageCapability(configured)) return configured
+      return imageCapabilities.get(getImageCapabilityKey(item.Provider, name)) ?? configured
+    }
     return modelNameData.list.map((modelName) => ({
-      label: <ModelNameOptionLabel name={modelName} />,
+      label: <ModelNameOptionLabel name={modelName} model={findModelByName(modelName)} />,
       value: modelName,
     }))
-  }, [modelNameData.list])
+  }, [modelNameData.list, allModels, imageCapabilities, item.Provider])
   const modelName = useCreation(() => item.ModelName, [item.ModelName])
 
   const onRefresh = useDebounceFn(
@@ -949,7 +1007,7 @@ const AIModelEditContent: React.FC<AIModelEditContentProps> = React.memo((props)
 })
 
 const ModelNameOptionLabel: React.FC<ModelNameOptionLabelProps> = React.memo((props) => {
-  const { name } = props
+  const { name, model } = props
   const isMemfit = useCreation(() => {
     return isMemfitStart(name)
   }, [name])
@@ -960,6 +1018,7 @@ const ModelNameOptionLabel: React.FC<ModelNameOptionLabelProps> = React.memo((pr
     <div className={styles['option-label-wrapper']}>
       <span className={styles['label']}>{getModelName(name)}</span>
       {isMemfit && <div className={styles['option-icon-wrapper']}>{AIOnlineModelIconMap['aibalance']}</div>}
+      <ModelImageInputStatus model={model} />
       {isFree && <AIModelFreeTag />}
     </div>
   )

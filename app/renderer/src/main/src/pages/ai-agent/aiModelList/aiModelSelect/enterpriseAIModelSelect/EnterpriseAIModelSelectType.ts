@@ -2,6 +2,12 @@ import type { ReactNode, RefObject } from 'react'
 import type { AIModelConfig } from '../../utils'
 import { type AIModelTypeEnum } from '../../../defaultConstant'
 
+/** 按连接+模型名记住的识图能力，用于切换模型后立即恢复图标 */
+export type AIModelImageCapability = Pick<
+  AIModelConfig,
+  'SupportsImageInput' | 'SupportsImageToolCalling' | 'ImageTokenEstimator'
+>
+
 export interface AIModelItemProps {
   type: AIModelTypeEnum
   item: AIModelConfig
@@ -22,6 +28,10 @@ export interface AIModelSelectListProps {
   title: ReactNode
   subTitle: ReactNode
   list: AIModelConfig[]
+  /** 全部已配置模型，供二级浮层按名称展示识图能力 */
+  allModels: AIModelConfig[]
+  /** 已记录的连接+模型名识图能力，配置缺少能力字段时回落到这里 */
+  imageCapabilities: Map<string, AIModelImageCapability>
   getModelKey: (model: AIModelConfig) => number
   onSelect: (v: AIModelConfig, i: number) => void
   onEdit: (v: AIModelConfig, i: number) => void
@@ -35,6 +45,10 @@ export interface AIModelSelectListProps {
 
 export interface AIModelEditContentProps {
   item: AIModelConfig
+  /** 全部已配置模型，供模型名选项展示识图能力 */
+  allModels: AIModelConfig[]
+  /** 已记录的连接+模型名识图能力，配置缺少能力字段时回落到这里 */
+  imageCapabilities: Map<string, AIModelImageCapability>
   onEdit?: (v: AIModelConfig) => void
   onRefreshModelNameList: (item: AIModelConfig) => void
   modelNameData: ModelNameListRef
@@ -42,6 +56,7 @@ export interface AIModelEditContentProps {
 
 export interface ModelNameOptionLabelProps {
   name: string
+  model?: AIModelImageCapability
 }
 export interface AIModelEditContentItemProps {
   options: {
