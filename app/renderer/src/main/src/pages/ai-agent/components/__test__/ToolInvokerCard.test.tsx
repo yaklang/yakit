@@ -85,6 +85,8 @@ vi.mock('@/components/yakitUI/YakitModal/YakitModal', () => ({
     ) : null,
 }))
 vi.mock('antd', async (importOriginal) => {
+  // 模块类型无法用 import type 描述，显式豁免。
+  // eslint-disable-next-line @typescript-eslint/consistent-type-imports
   const actual = await importOriginal<typeof import('antd')>()
   return {
     ...actual,

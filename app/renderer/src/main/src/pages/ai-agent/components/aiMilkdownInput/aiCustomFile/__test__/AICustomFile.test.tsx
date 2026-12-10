@@ -25,6 +25,8 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 }))
 vi.mock('@/utils/atomFileUrl', () => ({ toAtomFileUrl: (src: string) => `atom://${src}` }))
 vi.mock('antd', async (importOriginal) => {
+  // 模块类型无法用 import type 描述，显式豁免。
+  // eslint-disable-next-line @typescript-eslint/consistent-type-imports
   const actual = await importOriginal<typeof import('antd')>()
   return {
     ...actual,
