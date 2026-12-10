@@ -1,5 +1,5 @@
 import { type FC, useEffect, useState } from 'react'
-import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
+import { Image } from 'antd'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import type { AIToolImageReference } from '@/pages/ai-re-act/hooks/aiRender'
 import { grpcReadAIImage } from '../grpc'
@@ -9,7 +9,8 @@ const ToolImage: FC<{
   image: AIToolImageReference
   name: string
   variant: 'thumbnail' | 'original'
-}> = ({ image, name, variant }) => {
+  onSrc?: (src: string) => void
+}> = ({ image, name, variant, onSrc }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const [src, setSrc] = useState('')
   const [failed, setFailed] = useState(false)
@@ -27,6 +28,7 @@ const ToolImage: FC<{
         }
         url = URL.createObjectURL(new Blob([new Uint8Array(Data)], { type: MIMEType }))
         setSrc(url)
+        onSrc?.(url)
       })
       .catch(() => {
         if (active) setFailed(true)
@@ -47,19 +49,52 @@ const ToolImage: FC<{
   )
 }
 
+/** 原图在后台读取，预览先用缩略图占位，读到原图后替换 */
+const ToolImagePreview: FC<{
+  image: AIToolImageReference
+  name: string
+  fallbackSrc?: string
+  onClose: () => void
+}> = ({ image, name, fallbackSrc, onClose }) => {
+  const [originalSrc, setOriginalSrc] = useState('')
+  const previewSrc = originalSrc || fallbackSrc
+
+  return (
+    <div style={{ display: 'none' }}>
+      <ToolImage image={image} name={name} variant="original" onSrc={setOriginalSrc} />
+      {previewSrc && (
+        <Image
+          src={previewSrc}
+          alt={name}
+          preview={{
+            visible: true,
+            src: previewSrc,
+            onVisibleChange: (visible) => {
+              if (!visible) onClose()
+            },
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
 const ToolImageGallery: FC<{ images: AIToolImageReference[] }> = ({ images }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const [activeImage, setActiveImage] = useState<AIToolImageReference>()
+  const [thumbnailSrcs, setThumbnailSrcs] = useState<Record<string, string>>({})
   const fallbackName = t('ToolInvokerCard.imagePreview.image')
+  const getImageKey = (image: AIToolImageReference) => `${image.scope}/${image.resourceId}`
 
   return (
     <>
       <div className={styles.gallery}>
         {images.map((image) => {
           const name = image.originalName || fallbackName
+          const key = getImageKey(image)
           return (
             <button
-              key={`${image.scope}/${image.resourceId}`}
+              key={key}
               type="button"
               className={styles.thumbnail}
               title={name}
@@ -67,7 +102,12 @@ const ToolImageGallery: FC<{ images: AIToolImageReference[] }> = ({ images }) =>
               onClick={() => setActiveImage(image)}
             >
               <span className={styles.frame}>
-                <ToolImage image={image} name={name} variant="thumbnail" />
+                <ToolImage
+                  image={image}
+                  name={name}
+                  variant="thumbnail"
+                  onSrc={(src) => setThumbnailSrcs((old) => (old[key] === src ? old : { ...old, [key]: src }))}
+                />
               </span>
               <span className={styles.name}>{name}</span>
             </button>
@@ -75,18 +115,12 @@ const ToolImageGallery: FC<{ images: AIToolImageReference[] }> = ({ images }) =>
         })}
       </div>
       {activeImage && (
-        <YakitModal
-          open
-          centered
-          title={activeImage.originalName || fallbackName}
-          width={840}
-          footer={null}
-          onCancel={() => setActiveImage(undefined)}
-        >
-          <div className={styles.original}>
-            <ToolImage image={activeImage} name={activeImage.originalName || fallbackName} variant="original" />
-          </div>
-        </YakitModal>
+        <ToolImagePreview
+          image={activeImage}
+          name={activeImage.originalName || fallbackName}
+          fallbackSrc={thumbnailSrcs[getImageKey(activeImage)]}
+          onClose={() => setActiveImage(undefined)}
+        />
       )}
     </>
   )

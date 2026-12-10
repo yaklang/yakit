@@ -84,6 +84,27 @@ vi.mock('@/components/yakitUI/YakitModal/YakitModal', () => ({
       </div>
     ) : null,
 }))
+vi.mock('antd', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('antd')>()
+  return {
+    ...actual,
+    Image: ({
+      src,
+      preview,
+    }: {
+      src: string
+      preview?: { visible?: boolean; src?: string; onVisibleChange?: (visible: boolean) => void }
+    }) =>
+      preview?.visible ? (
+        <div role="dialog">
+          <img src={preview.src || src} alt="preview" />
+          <button type="button" onClick={() => preview.onVisibleChange?.(false)}>
+            关闭
+          </button>
+        </div>
+      ) : null,
+  }
+})
 vi.mock('../ToolInvokerCard.module.scss', () => ({
   default: {
     'tool-loading-status-icon': 'tool-loading-status-icon',
@@ -169,13 +190,84 @@ it('shows a tool image in the collapsed result and reads its original when opene
 
     fireEvent.click(thumbnail)
     expect(read).toHaveBeenLastCalledWith({ ...reference, Variant: 'original' })
-    await waitFor(() =>
-      expect(screen.getByRole('img', { name: 'error dialog.png' })).toHaveAttribute('src', 'blob:original'),
-    )
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    const dialog = await screen.findByRole('dialog', { hidden: true })
+    await waitFor(() => expect(dialog.querySelector('img')).toHaveAttribute('src', 'blob:original'))
+    fireEvent.click(screen.getByRole('button', { name: '关闭', hidden: true }))
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:original')
     view.unmount()
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:thumbnail')
+  } finally {
+    view.unmount()
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL = revokeObjectURL
+  }
+})
+
+it('shows the thumbnail preview until the original image resolves', async () => {
+  const { createObjectURL, revokeObjectURL } = URL
+  const createBlobURL = vi.fn().mockReturnValueOnce('blob:thumbnail').mockReturnValueOnce('blob:original')
+  const revokeBlobURL = vi.fn()
+  URL.createObjectURL = createBlobURL
+  URL.revokeObjectURL = revokeBlobURL
+  let resolveOriginal: (value: { Data: Uint8Array; MIMEType: string }) => void = () => undefined
+  const read = vi.mocked(grpcReadAIImage)
+  read.mockReset().mockImplementation((request) =>
+    request.Variant === 'original'
+      ? new Promise<{ Data: Uint8Array; MIMEType: string }>((resolve) => {
+          resolveOriginal = resolve
+        })
+      : Promise.resolve({ Data: new Uint8Array([1, 2, 3]), MIMEType: 'image/png' }),
+  )
+  const item = createItem('result')
+  item.data.tool.images = [toolImage]
+
+  const view = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+  try {
+    const thumbnail = screen.getByRole('button', { name: 'error dialog.png' })
+    await waitFor(() => expect(thumbnail.querySelector('img')).toHaveAttribute('src', 'blob:thumbnail'))
+
+    fireEvent.click(thumbnail)
+    const dialog = await screen.findByRole('dialog', { hidden: true })
+    // 原图未返回时先用缩略图占位
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'blob:thumbnail')
+
+    await act(async () => resolveOriginal({ Data: new Uint8Array([1, 2, 3]), MIMEType: 'image/png' }))
+    await waitFor(() => expect(dialog.querySelector('img')).toHaveAttribute('src', 'blob:original'))
+  } finally {
+    view.unmount()
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL = revokeObjectURL
+  }
+})
+
+it('keeps the thumbnail preview when the original read fails', async () => {
+  const { createObjectURL, revokeObjectURL } = URL
+  const createBlobURL = vi.fn().mockReturnValue('blob:thumbnail')
+  const revokeBlobURL = vi.fn()
+  URL.createObjectURL = createBlobURL
+  URL.revokeObjectURL = revokeBlobURL
+  const read = vi.mocked(grpcReadAIImage)
+  read
+    .mockReset()
+    .mockImplementation((request) =>
+      request.Variant === 'original'
+        ? Promise.reject(new Error('image unavailable'))
+        : Promise.resolve({ Data: new Uint8Array([1, 2, 3]), MIMEType: 'image/png' }),
+    )
+  const item = createItem('result')
+  item.data.tool.images = [toolImage]
+
+  const view = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+  try {
+    const thumbnail = screen.getByRole('button', { name: 'error dialog.png' })
+    await waitFor(() => expect(thumbnail.querySelector('img')).toHaveAttribute('src', 'blob:thumbnail'))
+
+    fireEvent.click(thumbnail)
+    const dialog = await screen.findByRole('dialog', { hidden: true })
+    await waitFor(() => expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ Variant: 'original' })))
+    // 原图读取失败保留缩略图预览，且不重复分配 URL
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'blob:thumbnail')
+    expect(createBlobURL).toHaveBeenCalledTimes(1)
   } finally {
     view.unmount()
     URL.createObjectURL = createObjectURL
@@ -217,10 +309,9 @@ it.each([
     expect(thumbnail.querySelector('img')).toBeNull()
 
     fireEvent.click(thumbnail)
-    const dialog = screen.getByRole('dialog')
-    expect(await within(dialog).findByText(unavailable)).toBeVisible()
-    expect(dialog.querySelector('img')).toBeNull()
-    expect(read.mock.calls.map(([request]) => request.Variant)).toEqual(['thumbnail', 'original'])
+    await waitFor(() => expect(read.mock.calls.map(([request]) => request.Variant)).toEqual(['thumbnail', 'original']))
+    // 缩略图失败时不打开预览，缩略图本身已展示无法加载状态
+    expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument()
   } finally {
     view?.unmount()
     URL.createObjectURL = createObjectURL

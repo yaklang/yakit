@@ -8,16 +8,19 @@ import classNames from 'classnames'
 import { toAtomFileUrl } from '@/utils/atomFileUrl'
 import { yakitNotify } from '@/utils/notification'
 import { randomString } from '@/utils/randomUtil'
-import { Progress } from 'antd'
+import { Image, Progress } from 'antd'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 
 const { ipcRenderer } = window.require('electron')
 
 export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
   const { sessionId, chatDataStoreKey } = props
   const { node, contentRef, view, selected, setAttrs } = useNodeViewContext()
+  const { t } = useI18nNamespaces(['aiAgent'])
 
   const [showSrc, setShowSrc] = useState<string>('')
   const [progress, setProgress] = useState<number>(0)
+  const [previewVisible, setPreviewVisible] = useState<boolean>(false)
 
   const tokenRef = useRef<string>(randomString(8))
   const attrs = useCreation(() => {
@@ -92,6 +95,8 @@ export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
   const isUpdate = useCreation(() => {
     return progress > 0 && progress < 100
   }, [progress])
+  const imageSrc = showSrc ? (showSrc.startsWith('blob:') ? showSrc : toAtomFileUrl(showSrc)) : ''
+  const imageAlt = attrs.alt || t('AIMilkdownInput.previewImage')
 
   return (
     <div
@@ -104,8 +109,18 @@ export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
       contentEditable={false}
     >
       {isUpdate && <Progress type="circle" percent={progress} className={styles['progress']} width={30} />}
-      {showSrc && (
-        <img src={showSrc.startsWith('blob:') ? showSrc : toAtomFileUrl(showSrc)} alt={attrs.alt || '暂无图片'} />
+      {imageSrc && <img src={imageSrc} alt={imageAlt} onClick={() => setPreviewVisible(true)} />}
+      {imageSrc && (
+        <div style={{ display: 'none' }}>
+          <Image
+            src={imageSrc}
+            preview={{
+              visible: previewVisible,
+              src: imageSrc,
+              onVisibleChange: (visible) => setPreviewVisible(visible),
+            }}
+          />
+        </div>
       )}
     </div>
   )

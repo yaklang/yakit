@@ -8,8 +8,13 @@
   display: inline-flex;
   img {
     display: block;
-    height: 100%;
+    width: 64px;
+    height: 40px;
     max-height: 40px;
+    border-radius: 4px;
+    object-fit: cover;
+    object-position: center;
+    cursor: zoom-in;
   }
   .progress {
     position: absolute;
@@ -48,6 +53,8 @@
     border: 1px solid var(--Colors-Use-Neutral-Border);
     border-radius: 6px;
     background: var(--Colors-Use-Neutral-Bg);
-    object-fit: contain;
+    object-fit: cover;
+    object-position: center;
+    cursor: zoom-in;
   }
 }

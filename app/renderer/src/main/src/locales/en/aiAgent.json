@@ -1119,7 +1119,8 @@
     "placeholder": "Ask me anything @ Use skills, tools, files, and knowledge bases, / Choose a mode",
     "selectedHttpFlowSummary": "Selected {{count}} HTTP flows",
     "selectedRiskSummary": "Selected {{count}} risks",
-    "imagesNotSaved": "Images have not finished saving. Please try again shortly. If saving failed, remove the failed images and upload them again."
+    "imagesNotSaved": "Images have not finished saving. Please try again shortly. If saving failed, remove the failed images and upload them again.",
+    "previewImage": "Image preview"
   },
   "AIMilkdownModeSlash": {
     "selectMode": "Select a mode",
