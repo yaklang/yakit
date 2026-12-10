@@ -33,22 +33,22 @@ Var /Global ENV_VAR_NAME
 ; 不要改用运行时 $EXEFILE 猜版本：安装包一旦被改名（例如 "Memfit AI-xxx.exe" 少了空格、下载站重命名成中文
 ; 或自定义文件名），猜测就会失败并静默回落到 Yakit，于是读到 HKCU\Software\Yakit\InstallPath，
 ; 在已装过 Yakit 的机器上回填 Yakit 的安装目录，安装时还会覆盖 Yakit 的注册表项与环境变量。
-!if "${APP_ID}" == "io.yaklang.enpritrace"  ; yakitEE
+!if "${APP_ID}" S== "io.yaklang.enpritrace"  ; yakitEE
     !define EDITION_REG_KEY_NAME "EnpriTrace_InstallPath"
     !define EDITION_ENV_VAR_NAME "ENPRITRACE_HOME"
-!else if "${APP_ID}" == "io.yaklang.enpritraceagent"  ; yakitSE
+!else if "${APP_ID}" S== "io.yaklang.enpritraceagent"  ; yakitSE
     !define EDITION_REG_KEY_NAME "EnpriTraceAgent_InstallPath"
     !define EDITION_ENV_VAR_NAME "ENPRITRACEAGENT_HOME"
-!else if "${APP_ID}" == "io.yaklang.irify"  ; irify
+!else if "${APP_ID}" S== "io.yaklang.irify"  ; irify
     !define EDITION_REG_KEY_NAME "IRify_InstallPath"
     !define EDITION_ENV_VAR_NAME "IRIFY_HOME"
-!else if "${APP_ID}" == "io.yaklang.irifyee"  ; irifyEE
+!else if "${APP_ID}" S== "io.yaklang.irifyee"  ; irifyEE
     !define EDITION_REG_KEY_NAME "IRifyEnpriTrace_InstallPath"
     !define EDITION_ENV_VAR_NAME "IRIFYENPRITRACE_HOME"
-!else if "${APP_ID}" == "io.yaklang.memfit"  ; memfit
+!else if "${APP_ID}" S== "io.yaklang.memfit"  ; memfit
     !define EDITION_REG_KEY_NAME "MemfitAI_InstallPath"
     !define EDITION_ENV_VAR_NAME "MEMFITAI_HOME"
-!else if "${APP_ID}" == "io.yaklang.yakit"  ; yakit
+!else if "${APP_ID}" S== "io.yaklang.yakit"  ; yakit
     !define EDITION_REG_KEY_NAME "InstallPath"
     !define EDITION_ENV_VAR_NAME "YAKIT_HOME"
 !else
