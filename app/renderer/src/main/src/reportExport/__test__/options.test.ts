@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as echarts from 'echarts'
 import { buildChartSpec } from '../options'
 
 const raw = (content: unknown) => ({ type: 'raw', content: JSON.stringify(content) })
@@ -107,6 +108,45 @@ describe('report export chart options', () => {
     expect(spec.option.series[0].data).toEqual([7, 0])
   })
 
+  it('uses the preview color snapshot for bars while keeping explicit palettes first', () => {
+    const snapshot = {
+      primary: '#123456',
+      serious: '#654321',
+      high: '#aa3300',
+      medium: '#bb8800',
+      safe: '#118844',
+    }
+    const basic = buildChartSpec(
+      { type: 'bar-graph', content: JSON.stringify([{ key: '风险', value: 2 }]) },
+      snapshot,
+    ) as any
+    expect(basic.option.series[0].itemStyle.color).toBe('#123456')
+
+    const explicit = buildChartSpec(
+      raw({ type: 'bar-graph', name: ['高危', '低危'], value: [2, 1], color: ['#111111', '#222222'] }),
+      snapshot,
+    ) as any
+    expect(explicit.option.series[0].data).toEqual([
+      { value: 2, itemStyle: { color: '#111111' } },
+      { value: 1, itemStyle: { color: '#222222' } },
+    ])
+  })
+
+  it('renders the preview snapshot color into the exported ECharts SVG', () => {
+    const canvasContext = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ measureText: (text: string) => ({ width: text.length * 8 }) } as any)
+    const spec = buildChartSpec(
+      { type: 'bar-graph', direction: false, content: JSON.stringify([{ key: '风险', value: 2 }]) },
+      { primary: '#123456' },
+    )
+    const chart = echarts.init(null, undefined, { renderer: 'svg', ssr: true, width: 760, height: 420 })
+    chart.setOption(spec.option)
+    expect(chart.renderToSVGString()).toContain('fill="#123456"')
+    chart.dispose()
+    canvasContext.mockRestore()
+  })
+
   it('maps the raw hollow pie center, colors, values, and visible slices', () => {
     const spec = buildChartSpec(
       raw({
@@ -138,6 +178,21 @@ describe('report export chart options', () => {
     expect(spec.option.xAxis.data).toEqual(['2025', '2026'])
     expect(spec.option.series[0].data).toEqual([4, null])
     expect(spec.option.series[3].data).toEqual([null, 2])
+  })
+
+  it('uses the preview risk color snapshot for year CVE series', () => {
+    const spec = buildChartSpec(raw({ type: 'year-cve', data: [] }), {
+      safe: '#100001',
+      medium: '#100002',
+      high: '#100003',
+      serious: '#100004',
+    }) as any
+    expect(spec.option.series.map((series) => series.itemStyle.color)).toEqual([
+      '#100001',
+      '#100002',
+      '#100003',
+      '#100004',
+    ])
   })
 
   it('renders multi-pie data as the three scatter layers used by the report preview', () => {

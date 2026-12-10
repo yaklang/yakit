@@ -11,7 +11,7 @@ import vm from 'node:vm'
 
 const require = createRequire(import.meta.url)
 const requireService = createRequire(path.resolve('app/main/reportExport/service.js'))
-function loadService() {
+function loadService(assetRequests = []) {
   const handlers = new Map()
   const sender = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: vi.fn() })
   const electron = {
@@ -22,11 +22,28 @@ function loadService() {
     },
     utilityProcess: { fork: vi.fn() },
     shell: { showItemInFolder: vi.fn() },
+    BrowserWindow: class {
+      webContents = {
+        setWindowOpenHandler: vi.fn(),
+        on: vi.fn(),
+        executeJavaScript: vi.fn(async (script) => {
+          assetRequests.push(JSON.parse(script.slice('window.renderReportAsset('.length, -1)))
+          return { dataUrl: 'data:image/png;base64,AA==', width: 1, height: 1 }
+        }),
+      }
+      loadFile = vi.fn(async () => {})
+      isDestroyed = () => false
+      destroy = vi.fn()
+    },
   }
   const context = {
     module: { exports: {} },
     require: (id) =>
-      id === 'electron' ? electron : id === '../runtimePaths' ? { workerPath: () => 'worker.js' } : requireService(id),
+      id === 'electron'
+        ? electron
+        : id === '../runtimePaths'
+          ? { workerPath: () => 'worker.js', appRootPath: () => 'assets.html' }
+          : requireService(id),
     setTimeout,
     clearTimeout,
     AbortController,
@@ -56,6 +73,100 @@ function fakeWorker(onStart) {
 }
 
 describe('native Word task lifecycle', () => {
+  it('passes the initial IPC color snapshot to the resource page while querying the complete report', async () => {
+    const requests = []
+    const service = loadService(requests)
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'word-ipc-colors-'))
+    const chartColors = { primary: '#5470c6', extra: '#fff' }
+    const report = { Hash: 'same', JsonRaw: '[{"type":"markdown","content":"完整正文"}]' }
+    const query = vi.fn((_params, callback) => callback(null, report))
+    service.electron.dialog.showSaveDialog.mockImplementation(async () => {
+      chartColors.primary = '#ff0000'
+      return { filePath: path.join(directory, 'report.docx') }
+    })
+    let temporaryPath
+    const child = fakeWorker(() => {})
+    child.postMessage.mockImplementation(async (message) => {
+      if (message.kind === 'start') {
+        expect(message.report).toEqual(report)
+        temporaryPath = message.temporaryPath
+        child.emit('message', { kind: 'asset', id: 1, request: { kind: 'chart', item: { type: 'bar-graph' } } })
+      } else if (message.kind === 'asset-result') {
+        await writeFile(temporaryPath, 'complete document')
+        child.emit('message', { kind: 'done' })
+      }
+    })
+    service.electron.utilityProcess.fork.mockReturnValue(child)
+    service.registerWordExport(service.ipc, { webContents: service.sender }, () => ({ QueryReport: query }))
+    try {
+      await expect(
+        service.handlers.get('ExportReportWord')(
+          { sender: service.sender },
+          { jobId: 'colors', reportId: '3', type: 'project', hash: 'same', chartColors },
+        ),
+      ).resolves.toMatchObject({ ok: true })
+      expect(query).toHaveBeenCalledWith({ Id: '3', Type: 'project' }, expect.any(Function))
+      expect(requests).toEqual([{ kind: 'chart', item: { type: 'bar-graph' }, chartColors: { primary: '#5470c6' } }])
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  it.each([
+    undefined,
+    {
+      primary: '#5470c6',
+      serious: 'rgb(200, 30, 40)',
+      high: 'var(--high)',
+      medium: 'url(file:///x)',
+      safe: '#abc',
+      extra: '#fff',
+    },
+  ])('snapshots allowed theme colors for chart assets only: %j', async (chartColors) => {
+    const { runWordExport } = loadService()
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'word-colors-'))
+    const assets = { render: vi.fn(async () => ({ dataUrl: 'image' })), close: vi.fn() }
+    const report = { JsonRaw: '[{"type":"markdown","content":"完整正文"}]' }
+    const requests = [
+      { kind: 'chart', item: { type: 'bar-graph' }, chartColors: { primary: '#000' } },
+      { kind: 'math', source: 'x' },
+    ]
+    let temporaryPath
+    let replies = 0
+    const child = fakeWorker(() => {})
+    child.postMessage.mockImplementation(async (message) => {
+      if (message.kind === 'start') {
+        temporaryPath = message.temporaryPath
+        expect(message.report).toEqual(report)
+        // 模拟发起任务后切换主题，已捕获的系列色不能随输入对象改变。
+        if (chartColors) chartColors.primary = '#000000'
+        requests.forEach((request, id) => child.emit('message', { kind: 'asset', id, request }))
+      } else if (message.kind === 'asset-result' && ++replies === requests.length) {
+        await writeFile(temporaryPath, 'complete document')
+        child.emit('message', { kind: 'done' })
+      }
+    })
+    try {
+      await expect(
+        runWordExport({
+          report,
+          chartColors,
+          outputPath: path.join(directory, 'report.docx'),
+          assets,
+          fork: () => child,
+        }),
+      ).resolves.toMatchObject({ ok: true })
+      expect(assets.render).toHaveBeenNthCalledWith(1, {
+        ...requests[0],
+        chartColors: chartColors ? { primary: '#5470c6', serious: 'rgb(200, 30, 40)', safe: '#abc' } : {},
+      })
+      expect(assets.render).toHaveBeenNthCalledWith(2, requests[1])
+      expect(assets.close).toHaveBeenCalledOnce()
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
   it.each(['success', 'warning', 'reveal-error', 'worker-error'])(
     'reveals only completed exports without changing the save result: %s',
     async (mode) => {

@@ -1,7 +1,8 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Ahooks from 'ahooks'
-import { EchartsCard, EchartsOption, MultiPie } from '../EchartsInit'
+import { buildChartSpec } from '../../../../reportExport/options'
+import { EchartsCard, EchartsOption, MultiPie, VerticalOptionBar } from '../EchartsInit'
 
 const mocks = vi.hoisted(() => ({
   theme: 'light',
@@ -41,9 +42,26 @@ describe('报告图表主题和列表标识', () => {
       '--Colors-Use-Neutral-Border': '#dddddd',
     })
     vi.clearAllMocks()
+    document.documentElement.style.setProperty('--Colors-Use-Primary-Default', '#123456')
   })
 
   afterEach(cleanup)
+
+  it('在线柱图与导出柱图使用相同主题色并优先保留显式颜色', () => {
+    const content = { type: 'bar-graph', title: '风险', name: ['高危', '低危'], value: [2, 1] }
+    const view = render(<VerticalOptionBar content={content} />)
+    let previewOption = mocks.chart.setOption.mock.calls.at(-1)?.[0]
+    let exportOption = buildChartSpec({ type: 'raw', content: JSON.stringify(content) }, { primary: '#123456' })
+      .option as any
+    expect(previewOption.series[0].itemStyle.color).toBe(exportOption.series[0].itemStyle.color)
+
+    const explicitContent = { ...content, color: ['#111111', '#222222'] }
+    view.rerender(<VerticalOptionBar content={explicitContent} />)
+    previewOption = mocks.chart.setOption.mock.calls.at(-1)?.[0]
+    exportOption = buildChartSpec({ type: 'raw', content: JSON.stringify(explicitContent) }, { primary: '#123456' })
+      .option as any
+    expect(previewOption.series[0].data).toEqual(exportOption.series[0].data)
+  })
 
   it('同一预览位置的数据变化后使用新图表配置并释放旧实例', () => {
     const oldOption = { title: { text: '旧报告' }, tooltip: {}, series: [{ type: 'bar' as const, data: [1] }] }

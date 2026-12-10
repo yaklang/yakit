@@ -75,6 +75,30 @@ const unzip = (buffer) => {
 }
 
 describe('native report DOCX builder', () => {
+  it('skips hidden report-cover metadata while preserving original text and successful chart summaries', async () => {
+    const renderAsset = vi.fn(async () => ({ data: pixel, width: 640, height: 360 }))
+    const { buffer } = await buildReportDocument(
+      {
+        Title: '正文一致性',
+        JsonRaw: JSON.stringify([
+          { type: 'markdown', content: '## 报告风险等级\n\n正文中的风险等级说明。' },
+          raw({ type: 'report-cover', data: 'critical' }),
+          raw({ type: 'bar-graph', title: '风险分布', data: [{ name: '高危', value: 2 }] }),
+        ]),
+      },
+      { renderAsset },
+    )
+    const xml = unzip(buffer).document
+
+    expect(xml.match(/报告风险等级/g)).toHaveLength(1)
+    expect(xml).toContain('正文中的风险等级说明。')
+    expect(xml).not.toContain('严重风险')
+    expect(xml).toContain('项目')
+    expect(xml).toContain('数值')
+    expect(xml).toContain('高危')
+    expect(xml).toContain('<w:drawing>')
+  })
+
   it.each([
     ['无标题图表', { type: 'e-chart', name: 'bar-graph', option: {} }, []],
     ['空白标题', { type: 'e-chart', name: 'bar-graph', title: '  ', option: {} }, []],
@@ -111,7 +135,10 @@ describe('native report DOCX builder', () => {
 
   it('retains the business heading when the chart image fails', async () => {
     const { buffer, warnings } = await buildReportDocument(
-      { Title: '图片失败', JsonRaw: JSON.stringify([raw({ type: 'bar-graph', title: '风险分布', data: [] })]) },
+      {
+        Title: '图片失败',
+        JsonRaw: JSON.stringify([raw({ type: 'bar-graph', title: '风险分布', data: [{ name: '高危', value: 2 }] })]),
+      },
       {
         renderAsset: async () => {
           throw new Error('图片失败')
@@ -121,6 +148,11 @@ describe('native report DOCX builder', () => {
     const xml = unzip(buffer).document
     const heading = xml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g).find((entry) => entry.includes('Heading3'))
     expect(heading).toContain('风险分布')
+    expect(xml).toContain('图片失败')
+    expect(xml).toContain('&quot;type&quot;:&quot;bar-graph&quot;')
+    expect(xml).toContain('项目')
+    expect(xml).toContain('数值')
+    expect(xml).toContain('高危')
     expect(warnings).toContain('图表 风险分布生成失败：图片失败')
   })
 

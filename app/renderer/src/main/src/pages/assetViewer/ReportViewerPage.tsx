@@ -35,6 +35,7 @@ import { SafeMarkdown } from './reportRenders/markdownRender'
 import { FoldTable, JSONTableRender, ReportMergeTable, RiskTable } from './reportRenders/jsonTableRender'
 import { PieGraph } from '../graph/PieGraph'
 import { BarGraph } from '../graph/BarGraph'
+import { readReportChartColors } from '../graph/reportChartColors'
 import {
   EchartsCard,
   EchartsOption,
@@ -500,7 +501,7 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
   }
 
   const downloadWord = useMemoizedFn(async () => {
-    // 渲染端只传报告标识和快照哈希，主进程负责查询、生成、保存及定位最终文件。
+    // 正文仍由主进程完整查询；同时传递当前系列色快照，让隐藏导出页与在线图表配色一致。
     if (wordJobRef.current) return
     if (!report.JsonRaw || report.JsonRaw === '-') {
       yakitNotify('error', t('ReportViewerPage.emptyReportData'))
@@ -516,6 +517,7 @@ const ReportViewer: React.FC<ReportViewerProp> = (props) => {
         type: getEnvTypeByProjects(),
         hash: report.Hash,
         title: report.Title,
+        chartColors: readReportChartColors(),
         saveLabels: {
           title: t('ReportViewerPage.wordSaveRecoveryTitle'),
           message: t('ReportViewerPage.wordSaveRecoveryMessage'),

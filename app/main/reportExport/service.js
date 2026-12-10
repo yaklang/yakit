@@ -9,6 +9,23 @@ const { saveWordFile } = require('./save')
 const JOB_TIMEOUT = 10 * 60 * 1000
 const ASSET_TIMEOUT = 30 * 1000
 
+// 仅传递主题系列色的纯颜色值，避免隐藏资源页依赖主窗口 CSS 或接收任意配置。
+function normalizeChartColors(colors) {
+  const result = {}
+  for (const key of ['primary', 'serious', 'high', 'medium', 'safe']) {
+    const value = colors?.[key]
+    if (
+      typeof value === 'string' &&
+      value.length <= 80 &&
+      /^(?:#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})|rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+(?:\s*,\s*[\d.]+)?\s*\))$/i.test(
+        value,
+      )
+    )
+      result[key] = value
+  }
+  return result
+}
+
 // 每个耗时边界同时监听超时和取消，确保关闭窗口或退出应用时能尽快释放资源。
 const withTimeout = (promise, milliseconds, label, signal) => {
   let timer
@@ -88,12 +105,14 @@ function createAssetRenderer() {
 async function runWordExport({
   report,
   outputPath,
+  chartColors,
   onProgress = () => {},
   signal,
   onSaveError,
   fork = utilityProcess.fork,
   assets = createAssetRenderer(),
 }) {
+  const colorSnapshot = normalizeChartColors(chartColors)
   // 先在系统临时目录生成完整文档；目标目录无权限时仍可复用结果执行“另存为”。
   const temporaryPath = path.join(os.tmpdir(), `yakit-word-${randomUUID()}.tmp`)
   let child
@@ -123,7 +142,9 @@ async function runWordExport({
         if (message.kind === 'done') finish(null, message)
         if (message.kind === 'asset') {
           try {
-            const asset = await assets.render(message.request)
+            const request =
+              message.request?.kind === 'chart' ? { ...message.request, chartColors: colorSnapshot } : message.request
+            const asset = await assets.render(request)
             if (!settled) {
               try {
                 child.postMessage({ kind: 'asset-result', id: message.id, asset })
@@ -193,6 +214,8 @@ function registerWordExport(ipcMain, win, getClient) {
       throw new Error('Invalid report ID or project type')
     }
     const controller = new AbortController()
+    // 在保存对话框和查询之前固定本次配色，后续主题切换不影响正在导出的文档。
+    const chartColors = normalizeChartColors(request.chartColors)
     active = { id: request.jobId, sender: event.sender, controller }
     const onDestroyed = () => controller.abort()
     event.sender.once('destroyed', onDestroyed)
@@ -245,6 +268,7 @@ function registerWordExport(ipcMain, win, getClient) {
       const result = await runWordExport({
         report,
         outputPath: save.filePath,
+        chartColors,
         onProgress: progress,
         signal: controller.signal,
         onSaveError: async ({ code, outputPath }) => {

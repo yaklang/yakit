@@ -6,6 +6,7 @@ import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { useTheme } from '@/hook/useTheme'
 import { getCssVar } from '@/utils/tool'
 import type { GraphProps } from './base'
+import { readReportChartColors } from './reportChartColors'
 
 const finiteNumber = (value: unknown) => {
   const number = Number(value)
@@ -27,7 +28,7 @@ export const BarGraph: React.FC<GraphProps> = (graph) => {
   const textColor = getCssVar('--Colors-Use-Neutral-Text-1-Title')
   const helpColor = getCssVar('--Colors-Use-Neutral-Text-4-Help-text')
   const borderColor = getCssVar('--Colors-Use-Neutral-Border')
-  const primaryColor = getCssVar('--Colors-Use-Primary-Default') || '#f28c28'
+  const primaryColor = readReportChartColors().primary
   const palette = color.length ? color : [primaryColor]
   const categoryAxis = {
     title: false,

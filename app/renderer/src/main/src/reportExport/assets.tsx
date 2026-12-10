@@ -4,12 +4,14 @@ import katex from 'katex'
 import mermaid from 'mermaid'
 import 'katex/dist/katex.min.css'
 import { buildChartSpec, type ReportItem } from './options'
+import type { ReportChartColors } from '../pages/graph/reportChartColors'
 
 interface AssetRequest {
   kind: 'chart' | 'mermaid' | 'math' | 'image'
   item?: ReportItem
   source?: string
   display?: boolean
+  chartColors?: Partial<ReportChartColors>
 }
 
 interface AssetResult {
@@ -84,7 +86,7 @@ const createHost = (width: number, height: number) => {
 
 const renderChart = async (request: AssetRequest): Promise<AssetResult> => {
   if (!request.item) throw new Error('Chart item is required')
-  const spec = buildChartSpec(request.item)
+  const spec = buildChartSpec(request.item, request.chartColors)
   const size = normalizeSize(spec.width, spec.height)
   const host = createHost(size.width, size.height)
   const chart = echarts.init(host, undefined, { renderer: 'canvas', width: size.width, height: size.height })

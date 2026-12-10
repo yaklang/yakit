@@ -40,6 +40,10 @@ describe('BarGraph', () => {
     captured.bar = undefined
     captured.column = undefined
     captured.theme = 'light'
+    document.documentElement.style.setProperty(
+      '--Colors-Use-Primary-Default',
+      captured.colors['--Colors-Use-Primary-Default'],
+    )
   })
 
   it('uses current G2 fields for horizontal bars and preserves zero values', () => {
@@ -65,6 +69,7 @@ describe('BarGraph', () => {
       paddingRight: 42,
       paddingBottom: 44,
       paddingLeft: 32,
+      scale: { color: { range: ['#ff8800'] } },
     })
     expect(captured.bar.data).toEqual([
       { name: '高危', value: 5 },

@@ -1,5 +1,6 @@
 import type { EChartsOption } from 'echarts'
 import { getPieColorScale } from '../pages/graph/pieColors'
+import { resolveReportChartColors, type ReportChartColors } from '../pages/graph/reportChartColors'
 
 export interface ReportItem {
   type: string
@@ -17,11 +18,6 @@ const COLORS = {
   text: '#252a32',
   help: '#697386',
   border: '#e1e5eb',
-  primary: '#f28c28',
-  serious: '#d64545',
-  high: '#f36d3d',
-  medium: '#e9aa28',
-  safe: '#46a758',
 }
 
 const baseCartesian = (title = ''): EChartsOption => ({
@@ -105,7 +101,7 @@ const buildBasicPie = (content: unknown): ChartSpec => {
   }
 }
 
-const buildBasicBar = (content: unknown, direction = true): ChartSpec => {
+const buildBasicBar = (content: unknown, direction: boolean, colors: ReportChartColors): ChartSpec => {
   const data = Array.isArray(content) ? content : []
   const categories = data.map((item) => String(item?.key ?? ''))
   const values = data.map((item) => toFinite(item?.value))
@@ -124,14 +120,14 @@ const buildBasicBar = (content: unknown, direction = true): ChartSpec => {
     {
       type: 'bar',
       data: values,
-      itemStyle: { color: COLORS.primary },
+      itemStyle: { color: colors.primary },
       label: { show: true, position: direction ? 'right' : 'top', color: COLORS.text },
     },
   ]
   return { option, width: 760, height: Math.max(420, categories.length * (direction ? 42 : 24)) }
 }
 
-const buildVerticalBar = (content: any): ChartSpec => {
+const buildVerticalBar = (content: any, colors: ReportChartColors): ChartSpec => {
   const option = baseCartesian(content?.title || content?.name_verbose || content?.name || '') as any
   let names = Array.isArray(content?.name) ? content.name.map(String) : []
   let values = Array.isArray(content?.value) ? content.value.map((item) => toFinite(item?.value ?? item)) : []
@@ -151,11 +147,20 @@ const buildVerticalBar = (content: any): ChartSpec => {
     values = names.map((name) => rowMap.get(name) || 0)
   }
   option.xAxis.data = names
+  // 报告显式色板优先，未配置时使用导出开始时捕获的主题色；白底文字颜色独立保留。
+  const explicitColors = (Array.isArray(content?.color) ? content.color : [content?.color]).filter(
+    (color): color is string => typeof color === 'string' && color.trim().length > 0,
+  )
+  const palette = explicitColors.length ? explicitColors : [colors.primary]
+  const seriesData =
+    palette.length > 1
+      ? values.map((value, index) => ({ value, itemStyle: { color: palette[index % palette.length] } }))
+      : values
   option.series = [
     {
       type: 'bar',
-      data: values,
-      itemStyle: { color: COLORS.primary },
+      data: seriesData,
+      itemStyle: { color: palette[0] },
       label: { show: true, position: 'top', color: COLORS.text },
     },
   ]
@@ -297,11 +302,16 @@ const buildNightingale = (content: any): ChartSpec => {
   }
 }
 
-const buildYearCve = (content: any): ChartSpec => {
+const buildYearCve = (content: any, chartColors: ReportChartColors): ChartSpec => {
   const rows = Array.isArray(content?.data) ? content.data : []
   const severities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
   const labels = { LOW: '低危', MEDIUM: '中危', HIGH: '高危', CRITICAL: '严重' }
-  const colors = { LOW: COLORS.safe, MEDIUM: COLORS.medium, HIGH: COLORS.high, CRITICAL: COLORS.serious }
+  const colors = {
+    LOW: chartColors.safe,
+    MEDIUM: chartColors.medium,
+    HIGH: chartColors.high,
+    CRITICAL: chartColors.serious,
+  }
   const option = baseCartesian(content?.name_verbose || content?.name || '') as any
   option.xAxis.data = rows.map((row) => String(row?.key_verbose || row?.key || ''))
   option.legend = { data: severities.map((severity) => labels[severity]), right: 10, top: 45 }
@@ -333,16 +343,19 @@ const buildEChart = (content: any): ChartSpec => {
   return { option, width: content?.name === 'nightingale-rose' ? 760 : 900, height: 480 }
 }
 
-export const buildChartSpec = (item: ReportItem): ChartSpec => {
+export const buildChartSpec = (item: ReportItem, chartColors?: Partial<ReportChartColors>): ChartSpec => {
+  const colors = resolveReportChartColors(chartColors)
   // 顶层图表和 raw 图表的数据结构不同，在此收敛为资源页可直接渲染的 ECharts 配置。
   if (item.type === 'pie-graph') return buildBasicPie(parseJSON(item.content))
-  if (item.type === 'bar-graph') return buildBasicBar(parseJSON(item.content), item.direction !== false)
+  if (item.type === 'bar-graph') {
+    return buildBasicBar(parseJSON(item.content), item.direction !== false, colors)
+  }
   if (item.type !== 'raw') throw new Error(`Unsupported chart item: ${item.type}`)
   const content = parseJSON(item.content)
   switch (content?.type) {
     case 'bar-graph':
     case 'general':
-      return buildVerticalBar(content)
+      return buildVerticalBar(content, colors)
     case 'pie-graph':
       return buildHollowPie(content)
     case 'multi-pie':
@@ -350,7 +363,7 @@ export const buildChartSpec = (item: ReportItem): ChartSpec => {
     case 'nightingle-rose':
       return buildNightingale(content)
     case 'year-cve':
-      return buildYearCve(content)
+      return buildYearCve(content, colors)
     case 'e-chart':
       return buildEChart(content)
     default:

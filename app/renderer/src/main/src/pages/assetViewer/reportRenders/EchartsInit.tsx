@@ -9,6 +9,7 @@ import { useTheme } from '@/hook/useTheme'
 import cloneDeep from 'lodash/cloneDeep'
 import { getCssVar } from '@/utils/tool'
 import { useReportChartState } from './useReportChartState'
+import { readReportChartColors } from '../../graph/reportChartColors'
 
 interface VerticalOptionBarProps {
   content: any
@@ -56,7 +57,11 @@ export const VerticalOptionBar: React.FC<VerticalOptionBarProps> = (props) => {
     const axisColor = getCssVar('--Colors-Use-Neutral-Text-4-Help-text')
     const tooltipBg = getCssVar('--Colors-Use-Basic-Background')
     const tooltipText = getCssVar('--Colors-Use-Neutral-Text-1-Title')
-    const barColor = getCssVar('--Colors-Use-Primary-Default')
+    // 与 Word 使用相同优先级：报告显式色板、当前主题色、共享默认色。
+    const explicitColors = (Array.isArray(content?.color) ? content.color : [content?.color]).filter(
+      (color): color is string => typeof color === 'string' && color.trim().length > 0,
+    )
+    const palette = explicitColors.length ? explicitColors : [readReportChartColors().primary]
 
     const option: any = {
       title: {
@@ -90,7 +95,7 @@ export const VerticalOptionBar: React.FC<VerticalOptionBarProps> = (props) => {
         {
           data: [],
           type: 'bar',
-          itemStyle: { color: barColor },
+          itemStyle: { color: palette[0] },
           label: { show: true, position: 'top', formatter: '{c}', color: titleColor },
         },
       ],
@@ -134,11 +139,20 @@ export const VerticalOptionBar: React.FC<VerticalOptionBarProps> = (props) => {
 
       option.title.text = name_verbose || name
       option.xAxis.data = title || []
-      option.series[0].data = value || []
+      option.series[0].data =
+        palette.length > 1
+          ? value.map((item, index) => ({ ...item, itemStyle: { color: palette[index % palette.length] } }))
+          : value || []
     } else {
       const { title, value, name } = content
       option.xAxis.data = name || []
-      option.series[0].data = value || []
+      option.series[0].data =
+        palette.length > 1
+          ? (value || []).map((item, index) => ({
+              value: item?.value ?? item,
+              itemStyle: { color: palette[index % palette.length] },
+            }))
+          : value || []
       option.title.text = title
     }
 
@@ -176,6 +190,7 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
   const chartRef = useRef(null)
 
   const buildOptions = () => {
+    const chartColors = readReportChartColors()
     const titleColor = getCssVar('--Colors-Use-Neutral-Text-1-Title')
     const axisColor = getCssVar('--Colors-Use-Neutral-Text-2-Primary')
     const tooltipBg = getCssVar('--Colors-Use-Basic-Background')
@@ -236,7 +251,7 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
           label: { show: true, color: titleColor },
           emphasis: { focus: 'series' },
           data: [320, 302, 301, 334, 390, 330, 320] as any,
-          itemStyle: { color: getCssVar('--Colors-Use-Status-Safe') },
+          itemStyle: { color: chartColors.safe },
           barMaxWidth: 120,
         },
         {
@@ -246,7 +261,7 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
           label: { show: true, color: titleColor },
           emphasis: { focus: 'series' },
           data: [120, 132, 101, 134, 90, 230, 210] as any,
-          itemStyle: { color: getCssVar('--Colors-Use-Status-Medium') },
+          itemStyle: { color: chartColors.medium },
           barMaxWidth: 120,
         },
         {
@@ -256,7 +271,7 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
           label: { show: true, color: titleColor },
           emphasis: { focus: 'series' },
           data: [220, 182, 191, 234, 290, 330, 310] as any,
-          itemStyle: { color: getCssVar('--Colors-Use-Status-High') },
+          itemStyle: { color: chartColors.high },
           barMaxWidth: 120,
         },
         {
@@ -266,7 +281,7 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
           label: { show: true, color: titleColor },
           emphasis: { focus: 'series' },
           data: [220, 182, 191, 234, 290, 330, 310] as any,
-          itemStyle: { color: getCssVar('--Colors-Use-Status-Serious') },
+          itemStyle: { color: chartColors.serious },
           barMaxWidth: 120,
         },
       ],

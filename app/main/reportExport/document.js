@@ -726,17 +726,9 @@ const renderRawItem = async (item, context) => {
   }
   // raw 内部类型与页面报告组件一一对应；未知类型保留原始数据并给出降级提示。
   switch (content.type) {
-    case 'report-cover': {
-      const severity =
-        {
-          critical: '严重风险',
-          high: '高风险',
-          warning: '中风险',
-          low: '低风险',
-          security: '安全',
-        }[content.data] || safeText(content.data || '未指定')
-      return [titleParagraph('报告风险等级', 2), paragraph(severity, { alignment: AlignmentType.CENTER, bold: true })]
-    }
+    case 'report-cover':
+      // 在线报告将封面配置作为隐藏元数据，Word 正文同步跳过，避免额外生成风险等级章节。
+      return []
     case 'fix-list':
       return foldDetails(content.data, context)
     case 'fix-array-list': {
