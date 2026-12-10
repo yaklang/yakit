@@ -67,3 +67,13 @@
     display: none;
   }
 }
+
+@container ai-chat-textarea (width < 400px) {
+  .round {
+    display: none;
+  }
+
+  .time {
+    display: inline;
+  }
+}

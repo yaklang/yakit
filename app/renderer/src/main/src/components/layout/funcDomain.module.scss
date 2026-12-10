@@ -3,12 +3,12 @@
 .func-domain-wrapper {
   height: 100%;
   .func-domain-body {
-    height: 40px;
+    height: 100%;
     display: flex;
     align-items: center;
     .state-setting-wrapper {
       display: flex;
-      height: 40px;
+      height: 100%;
     }
     .divider-wrapper {
       width: 1px;
@@ -103,9 +103,7 @@
   .func-domain-reverse-body {
     flex-direction: row-reverse;
     .state-setting-wrapper {
-      display: flex;
       flex-direction: row-reverse;
-      height: 40px;
     }
   }
 }

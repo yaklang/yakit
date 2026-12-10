@@ -9,6 +9,63 @@ const css = postcss.parse(compile(path).css)
 const runningStatusCss = postcss.parse(
   compile(resolve(dirname(path), 'AIRunningStatus/AIRunningStatus.module.scss')).css,
 )
+const runModeCss = postcss.parse(compile(resolve(dirname(path), '../aiRunModeSelect/AIRunModeSelect.module.scss')).css)
+const reviewRuleCss = postcss.parse(
+  compile(resolve(dirname(path), '../../ai-re-act/aiReviewRuleSelect/AIReviewRuleSelect.module.scss')).css,
+)
+
+it('输入框小于 360px 时执行模式只显示图标', () => {
+  const hiddenSelectors: string[] = []
+  runModeCss.walkAtRules('container', (query) => {
+    if (query.params !== 'ai-chat-textarea (width < 360px)') return
+    query.walkRules((rule) => {
+      rule.walkDecls('display', (decl) => {
+        if (decl.value === 'none') hiddenSelectors.push(...rule.selectors)
+      })
+    })
+  })
+  expect(hiddenSelectors.map((selector) => selector.split(' ').pop())).toEqual([
+    '.mode-label',
+    '.mode-count-short',
+    '.mode-goal-detail',
+  ])
+})
+
+it('执行模式仅显示图标时，按钮占 24px，48px 最小宽度仅用于宽屏', () => {
+  const widths: Record<string, string> = {}
+  runModeCss.walkAtRules('container', (query) => {
+    if (query.params !== 'ai-chat-textarea (width < 360px)') return
+    query.walkRules((rule) => {
+      rule.walkDecls('width', (decl) => {
+        widths[rule.selector] = decl.value
+      })
+    })
+  })
+  expect(widths).toEqual({
+    '.run-mode-select:global(.ant-btn.ant-btn-default)': '24px',
+  })
+  const minimumWidthQueries: string[] = []
+  runModeCss.walkDecls('min-width', (decl) => {
+    if (decl.value !== 'min(100%, 48px)') return
+    const query = decl.parent?.parent
+    minimumWidthQueries.push(query?.type === 'atrule' ? query.params : 'default')
+  })
+  expect(minimumWidthQueries).toEqual(['ai-chat-textarea (width >= 360px)'])
+})
+
+it('窄屏仍显示审核策略文字时，缩小图标前的留白', () => {
+  const insets: string[] = []
+  reviewRuleCss.walkAtRules('container', (query) => {
+    if (query.params !== 'ai-chat-textarea (300px < width < 360px)') return
+    query.walkRules((rule) => {
+      if (!rule.selector.endsWith('.ant-select-selector')) return
+      rule.walkDecls('padding-inline-start', (decl) => {
+        insets.push(decl.value)
+      })
+    })
+  })
+  expect(insets).toEqual(['2px'])
+})
 
 it('运行状态显示且输入框小于 500px 时使用简短的模式数量文案', () => {
   const overrides: string[] = []
@@ -28,20 +85,22 @@ it('运行状态显示且输入框小于 500px 时使用简短的模式数量文
 })
 
 it.each([
-  ['label', 864],
-  ['chevron', 512],
-  ['time', 410],
-])('运行状态的 %s 在输入框小于 %ipx 时隐藏', (part, width) => {
-  const hiddenQueries: string[] = []
+  ['label', 864, 'none'],
+  ['chevron', 512, 'none'],
+  ['time', 410, 'none'],
+  ['round', 400, 'none'],
+  ['time', 400, 'inline'],
+])('运行状态的 %s 在输入框小于 %ipx 时使用 display: %s', (part, width, display) => {
+  const queries: string[] = []
   runningStatusCss.walkAtRules('container', (query) => {
     query.walkRules((rule) => {
       if (!rule.selector.endsWith(`.${part}`)) return
       rule.walkDecls('display', (decl) => {
-        if (decl.value === 'none') hiddenQueries.push(query.params)
+        if (decl.value === display) queries.push(query.params)
       })
     })
   })
-  expect(hiddenQueries).toEqual([`ai-chat-textarea (width < ${width}px)`])
+  expect(queries).toEqual([`ai-chat-textarea (width < ${width}px)`])
 })
 
 it('输入框小于 864px 时隐藏排队发送文字，小于 640px 时隐藏整个按钮', () => {

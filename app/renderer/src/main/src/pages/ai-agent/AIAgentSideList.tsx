@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useControllableValue, useMemoizedFn } from 'ahooks'
-import { AiAgentTabList, AIAgentTabListEnum, SwitchAIAgentTabEventEnum } from './defaultConstant'
+import { AIAgentTabListEnum, SwitchAIAgentTabEventEnum } from './defaultConstant'
 import type { AIAgentSideListProps, AIAgentTriggerEventInfo } from './aiAgentType'
 import emiter from '@/utils/eventBus/eventBus'
 
 import classNames from 'classnames'
 import styles from './AIAgentSideList.module.scss'
-import { YakitSideTab } from '@/components/yakitSideTab/YakitSideTab'
+import AIAgentSideTabs from './AIAgentSideTabs/AIAgentSideTabs'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { isSideAutoHidden } from './store/sideHiddenModeStore'
 import { BrowserInstancesPanel } from './browserInstances/BrowserInstancesPanel'
@@ -19,16 +19,18 @@ const AIScheduledTasks = React.lazy(() => import('./aiScheduledTasks/AIScheduled
 
 export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
   const { floating = false } = props
-  const { t, i18nRefresh } = useI18nNamespaces(['aiAgent', 'yakitUi'])
-  const [active, setActive] = useState<AIAgentTabListEnum>(AIAgentTabListEnum.Workspace)
+  const { i18nRefresh } = useI18nNamespaces(['aiAgent'])
+  const [lastTab, setLastTab] = useState(AIAgentTabListEnum.Workspace)
   const [show, setShow] = useControllableValue<boolean>(props, {
     defaultValue: false,
     valuePropName: 'show',
     trigger: 'setShow',
   })
-  const handleSetActive = useMemoizedFn((value: AIAgentTabListEnum) => {
-    setActive(value)
-  })
+  const active = show ? lastTab : undefined
+  const selectTab = (value: AIAgentTabListEnum | undefined) => {
+    if (value !== undefined) setLastTab(value)
+    setShow(value !== undefined)
+  }
 
   const onSwitchAIAgentTab = useMemoizedFn((data: string) => {
     let info: Omit<AIAgentTriggerEventInfo, 'type'> & { type: `${SwitchAIAgentTabEventEnum}` }
@@ -43,11 +45,11 @@ export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
     switch (type) {
       case SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE: {
         const nextActive = params.active as AIAgentTabListEnum
-        if (params.toggle && show && active === nextActive) {
+        if (params.toggle && active === nextActive) {
           setShow(false)
           break
         }
-        setActive(nextActive)
+        setLastTab(nextActive)
         setShow(params.show !== false)
         break
       }
@@ -97,29 +99,11 @@ export const AIAgentSideList: React.FC<AIAgentSideListProps> = (props) => {
     return content
   }
   return (
-    <div className={classNames(styles['ai-agent-side-list'], { [styles.floating]: floating })}>
-      <YakitSideTab
-        key={i18nRefresh}
-        type="vertical"
-        yakitTabs={AiAgentTabList}
-        activeKey={active}
-        onActiveKey={(v) => handleSetActive(v as AIAgentTabListEnum)}
-        className={styles['tab-wrap']}
-        btnItemClassName={classNames(styles['side-tab-button'], {
-          [styles['first-tab-selected']]: show && active === AiAgentTabList[0]?.value,
-        })}
-        show={show}
-        setShow={setShow}
-        t={t}
-      >
-        <div
-          className={classNames(styles['tab-content'], {
-            [styles['tab-content-hidden']]: !show,
-          })}
-        >
-          {renderTabContent(active)}
-        </div>
-      </YakitSideTab>
+    <div className={classNames(styles['ai-agent-side-list'], { [styles.floating]: floating && show })}>
+      <AIAgentSideTabs key={i18nRefresh} active={active} onChange={selectTab} />
+      <div className={styles['tab-content']} hidden={active === undefined}>
+        {renderTabContent(lastTab)}
+      </div>
     </div>
   )
 }

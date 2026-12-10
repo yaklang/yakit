@@ -1,13 +1,11 @@
-import type React from 'react'
 import { useState } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import emiter from '@/utils/eventBus/eventBus'
 import type * as AIAgentSideListModule from '../AIAgentSideList'
 import { compileReactModule } from '@/utils/__test__/helpers/compileReactModule'
 import { AIAgentTabListEnum, SwitchAIAgentTabEventEnum } from '../defaultConstant'
 import { openAIAgentTab } from '../aiAgentTabNavigation'
-import type { YakitSideTabProps } from '@/components/yakitSideTab/YakitSideTabType'
 
 const { AIAgentSideList } = await compileReactModule<typeof AIAgentSideListModule>(
   import.meta.url,
@@ -27,19 +25,8 @@ vi.mock('../store/sideHiddenModeStore', () => ({
   useSideHiddenMode: () => autoHidden,
   setSideHiddenMode: vi.fn(),
 }))
-vi.mock('@/components/yakitSideTab/YakitSideTab', () => ({
-  YakitSideTab: ({ yakitTabs, onActiveKey, activeKey, show, children }: React.PropsWithChildren<YakitSideTabProps>) => (
-    <div>
-      <output aria-label="active">{activeKey}</output>
-      <output aria-label="show">{String(show)}</output>
-      {yakitTabs.map((tab) => (
-        <button key={tab.value} onClick={() => onActiveKey?.(tab.value)}>
-          {tab.value}
-        </button>
-      ))}
-      {children}
-    </div>
-  ),
+vi.mock('../aiChatWelcome/FileTreeList/FileTreeList', () => ({
+  default: () => <div data-testid="file-tree">文件列表</div>,
 }))
 vi.mock('../aiMCP/AIMCP', () => ({ default: () => <div>MCP 内容</div> }))
 vi.mock('../aiScheduledTasks/AIScheduledTasks', () => ({
@@ -58,166 +45,177 @@ vi.mock('../historyChat/HistoryChat', () => ({
 vi.mock('../aiWorkspace/AIWorkspace', () => ({
   default: () => <div data-testid="ai-workspace">工作空间</div>,
 }))
+// 根级 Vitest 将样式映射为空对象，固定本测试依赖的类名以断言悬浮态。
+vi.mock('../AIAgentSideList.module.scss', () => ({
+  default: {
+    'ai-agent-side-list': 'ai-agent-side-list',
+    floating: 'floating',
+  },
+}))
 
 const SideList = () => {
   const [show, setShow] = useState(true)
   return <AIAgentSideList show={show} setShow={setShow} />
 }
 
-describe('AIAgentSideList', () => {
-  autoHidden = true
-  it('当前页签不变时更新定时任务的可见状态', async () => {
-    render(<SideList />)
-    fireEvent.click(screen.getByRole('button', { name: 'scheduled' }))
-    expect(await screen.findByTestId('scheduled')).toHaveAttribute('data-visible', 'true')
-    act(() =>
-      emiter.emit(
-        'switchAIAgentTab',
-        JSON.stringify({ type: SwitchAIAgentTabEventEnum.SET_TAB_SHOW, params: { show: false } }),
-      ),
-    )
-    expect(screen.getByTestId('scheduled')).toHaveAttribute('data-visible', 'false')
+const emit = (type: SwitchAIAgentTabEventEnum, params: object) =>
+  act(() => {
+    emiter.emit('switchAIAgentTab', JSON.stringify({ type, params }))
   })
 
-  it('默认激活 workspace 页，会话和文件系统页已隐藏', async () => {
+describe('AIAgentSideList', () => {
+  beforeEach(() => {
+    autoHidden = true
+  })
+
+  it('悬停未选中标签时显示对应提示', async () => {
     render(<SideList />)
-    expect(screen.getByLabelText('active')).toHaveTextContent('workspace')
-    expect(
-      screen
-        .getAllByRole('button')
-        .map((button) => button.textContent)
-        .filter((text) => text === 'workspace' || text === 'browser' || text === 'scheduled' || text === 'mcp'),
-    ).toEqual(['workspace', 'browser', 'scheduled', 'mcp'])
-    expect(screen.getByTestId('ai-workspace')).toBeInTheDocument()
+    const tab = screen.getByRole('button', { name: 'AIAgentTabs.browser' })
+    fireEvent.mouseEnter(tab)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('AIAgentTabs.browser')
+    expect(tab).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('标签使用可聚焦的 div，按 Enter 展开并按空格收起', () => {
+    render(<SideList />)
+    const tab = screen.getByRole('button', { name: 'AIAgentTabs.browser' })
+    expect(tab.tagName).toBe('DIV')
+    expect(tab.tabIndex).toBe(0)
+    fireEvent.keyDown(tab, { key: 'Enter' })
+    expect(tab).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('浏览器实例')).toBeVisible()
+    fireEvent.keyDown(tab, { key: ' ' })
+    expect(tab).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText('浏览器实例')).not.toBeVisible()
+  })
+
+  it('当前页签不变时更新定时任务的可见状态', async () => {
+    render(<SideList />)
+    const tab = screen.getByRole('button', { name: 'AIAgentTabs.scheduled' })
+    fireEvent.click(tab)
+    expect(await screen.findByTestId('scheduled')).toHaveAttribute('data-visible', 'true')
+    emit(SwitchAIAgentTabEventEnum.SET_TAB_SHOW, { show: false })
+    expect(screen.getByTestId('scheduled')).toHaveAttribute('data-visible', 'false')
+    expect(tab).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(tab)
+    expect(screen.getByTestId('scheduled')).toHaveAttribute('data-visible', 'true')
+    expect(tab).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('默认激活 workspace 页，会话和文件系统页已隐藏', () => {
+    render(<SideList />)
+    expect(screen.getByRole('button', { name: 'AIAgentTabs.workspace' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
+      'AIAgentTabs.workspace',
+      'AIAgentTabs.browser',
+      'AIAgentTabs.scheduled',
+      'MCP',
+    ])
+    expect(screen.getByTestId('ai-workspace')).toBeVisible()
     expect(screen.queryByTestId('history-chat')).not.toBeInTheDocument()
-    expect(screen.queryByText('文件列表')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('file-tree')).not.toBeInTheDocument()
   })
 
   it('挂载后消费打开浏览器实例页签的导航意图', () => {
     openAIAgentTab(AIAgentTabListEnum.Browser)
     render(<SideList />)
-
-    expect(screen.getByLabelText('active')).toHaveTextContent('browser')
-    expect(screen.getByLabelText('show')).toHaveTextContent('true')
-    expect(screen.getByText('浏览器实例')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AIAgentTabs.browser' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(1)
+    expect(screen.getByText('浏览器实例')).toBeVisible()
   })
 
-  it('点击 workspace 打开工作空间，事件可切换激活', async () => {
+  it('点击 workspace 收起和打开工作空间，事件可切换激活', () => {
     render(<SideList />)
-    fireEvent.click(screen.getByRole('button', { name: 'workspace' }))
-    expect(screen.getByLabelText('active')).toHaveTextContent('workspace')
-    expect(screen.getByTestId('ai-workspace')).toBeInTheDocument()
+    const tab = screen.getByRole('button', { name: 'AIAgentTabs.workspace' })
+    fireEvent.click(tab)
+    expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
+    expect(screen.getByTestId('ai-workspace')).not.toBeVisible()
+    fireEvent.click(tab)
+    expect(tab).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('ai-workspace')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'YakitButton.close' })).not.toBeInTheDocument()
-    act(() => {
-      emiter.emit(
-        'switchAIAgentTab',
-        JSON.stringify({
-          type: SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE,
-          params: { active: 'workspace', show: true, toggle: true },
-        }),
-      )
-    })
-    expect(screen.getByLabelText('active')).toHaveTextContent('workspace')
-    expect(screen.getByLabelText('show')).toHaveTextContent('false')
-    act(() => {
-      emiter.emit(
-        'switchAIAgentTab',
-        JSON.stringify({
-          type: SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE,
-          params: { active: 'workspace', show: true, toggle: true },
-        }),
-      )
-    })
-    expect(screen.getByLabelText('show')).toHaveTextContent('true')
-    expect(screen.getByTestId('ai-workspace')).toBeInTheDocument()
+    emit(SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE, { active: 'workspace', show: true, toggle: true })
+    expect(tab).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
+    expect(screen.getByTestId('ai-workspace')).not.toBeVisible()
+    emit(SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE, { active: 'workspace', show: true, toggle: true })
+    expect(tab).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('ai-workspace')).toBeVisible()
   })
 
   it('点击 scheduled/browser/mcp 切换对应内容', async () => {
     render(<SideList />)
-    fireEvent.click(screen.getByRole('button', { name: 'workspace' }))
-    expect(screen.getByLabelText('active')).toHaveTextContent('workspace')
-    expect(screen.getByTestId('ai-workspace')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'scheduled' }))
-    expect(await screen.findByText('定时任务')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'browser' }))
-    expect(await screen.findByText('浏览器实例')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'mcp' }))
-    expect(await screen.findByText('MCP 内容')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'file' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'session' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'AIAgentTabs.scheduled' }))
+    expect(await screen.findByText('定时任务')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'AIAgentTabs.scheduled' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'AIAgentTabs.browser' }))
+    expect(screen.getByText('浏览器实例')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'AIAgentTabs.browser' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'MCP' }))
+    expect(await screen.findByText('MCP 内容')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'MCP' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('button', { name: 'AIAgentTabs.fileSystem' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'AIAgentTabs.session' })).not.toBeInTheDocument()
   })
 
   it('toggle 同一已展开页则收起，其它页或未展开则打开', async () => {
     render(<SideList />)
-    expect(screen.getByLabelText('show')).toHaveTextContent('true')
-    expect(screen.getByLabelText('active')).toHaveTextContent('workspace')
-    fireEvent.click(screen.getByRole('button', { name: 'browser' }))
-    expect(screen.getByLabelText('active')).toHaveTextContent('browser')
-    act(() => {
-      emiter.emit(
-        'switchAIAgentTab',
-        JSON.stringify({
-          type: SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE,
-          params: { active: 'browser', show: true, toggle: true },
-        }),
-      )
-    })
-    expect(screen.getByLabelText('show')).toHaveTextContent('false')
-    expect(screen.getByLabelText('active')).toHaveTextContent('browser')
-    act(() => {
-      emiter.emit(
-        'switchAIAgentTab',
-        JSON.stringify({
-          type: SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE,
-          params: { active: 'browser', show: true, toggle: true },
-        }),
-      )
-    })
-    expect(screen.getByLabelText('show')).toHaveTextContent('true')
-    act(() => {
-      emiter.emit(
-        'switchAIAgentTab',
-        JSON.stringify({
-          type: SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE,
-          params: { active: 'mcp', show: true, toggle: true },
-        }),
-      )
-    })
-    expect(screen.getByLabelText('active')).toHaveTextContent('mcp')
-    expect(screen.getByLabelText('show')).toHaveTextContent('true')
-    expect(await screen.findByText('MCP 内容')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AIAgentTabs.workspace' })).toHaveAttribute('aria-pressed', 'true')
+    const browser = screen.getByRole('button', { name: 'AIAgentTabs.browser' })
+    fireEvent.click(browser)
+    expect(browser).toHaveAttribute('aria-pressed', 'true')
+    emit(SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE, { active: 'browser', show: true, toggle: true })
+    expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
+    expect(browser).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText('浏览器实例')).not.toBeVisible()
+    emit(SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE, { active: 'browser', show: true, toggle: true })
+    expect(browser).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('浏览器实例')).toBeVisible()
+    emit(SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE, { active: 'mcp', show: true, toggle: true })
+    expect(screen.getByRole('button', { name: 'MCP' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(1)
+    expect(await screen.findByText('MCP 内容')).toBeVisible()
   })
 
   it('事件切换和显隐仍有效，卸载后移除监听', async () => {
     const off = vi.spyOn(emiter, 'off')
     const result = render(<SideList />)
-    const emit = (type: SwitchAIAgentTabEventEnum, params: object) =>
-      act(() => {
-        emiter.emit('switchAIAgentTab', JSON.stringify({ type, params }))
-      })
     emit(SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE, { active: 'mcp' })
-    expect(await screen.findByText('MCP 内容')).toBeInTheDocument()
-    expect(screen.getByLabelText('show')).toHaveTextContent('true')
+    expect(await screen.findByText('MCP 内容')).toBeVisible()
+    expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(1)
     emit(SwitchAIAgentTabEventEnum.SET_TAB_SHOW, { show: false })
-    expect(screen.getByLabelText('show')).toHaveTextContent('false')
+    expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
     emit(SwitchAIAgentTabEventEnum.SET_TAB_ACTIVE, { active: 'workspace' })
-    expect(screen.getByLabelText('active')).toHaveTextContent('workspace')
+    expect(screen.getByRole('button', { name: 'AIAgentTabs.workspace' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('ai-workspace')).toBeVisible()
     expect(screen.queryByTestId('history-chat')).not.toBeInTheDocument()
     result.unmount()
     expect(off).toHaveBeenCalledWith('switchAIAgentTab', expect.any(Function))
     off.mockRestore()
   })
 
-  it('固定后失焦不收起', async () => {
+  it('固定后失焦不收起', () => {
     autoHidden = false
     render(<SideList />)
-    act(() => {
-      emiter.emit(
-        'switchAIAgentTab',
-        JSON.stringify({ type: SwitchAIAgentTabEventEnum.SET_TAB_SHOW, params: { show: false } }),
-      )
-    })
-    expect(screen.getByLabelText('show')).toHaveTextContent('true')
-    autoHidden = true
+    emit(SwitchAIAgentTabEventEnum.SET_TAB_SHOW, { show: false })
+    expect(screen.getByRole('button', { name: 'AIAgentTabs.workspace' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('ai-workspace')).toBeVisible()
+  })
+
+  it('悬浮模式仅在展开时挂悬浮类，收起后恢复标签栏样式', () => {
+    const FloatingSideList = () => {
+      const [show, setShow] = useState(true)
+      return <AIAgentSideList floating show={show} setShow={setShow} />
+    }
+    const { container } = render(<FloatingSideList />)
+    const root = container.firstElementChild!
+    const workspaceTab = screen.getByRole('button', { name: 'AIAgentTabs.workspace' })
+
+    expect(root).toHaveClass('ai-agent-side-list', 'floating')
+    fireEvent.click(workspaceTab)
+    expect(root).toHaveClass('ai-agent-side-list')
+    expect(root).not.toHaveClass('floating')
+    fireEvent.click(workspaceTab)
+    expect(root).toHaveClass('ai-agent-side-list', 'floating')
   })
 })

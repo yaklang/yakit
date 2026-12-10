@@ -54,14 +54,6 @@
         border-bottom: 1px solid var(--Colors-Use-Neutral-Border);
         position: relative;
 
-        .header-border-yakit-mask {
-          position: absolute;
-          bottom: -1px;
-          width: 45px;
-          height: 1px;
-          background: var(--Colors-Use-Neutral-Bg);
-        }
-
         .yakit-header-title {
           // width: 100px;
           height: 40px;

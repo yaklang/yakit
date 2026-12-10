@@ -174,9 +174,11 @@ describe('AIRunModeSelect', () => {
   })
 
   it('renders the default icon, label and chevron with a click popover and no popover arrow', () => {
-    render(<AIRunModeSelect />)
+    const { container } = render(<AIRunModeSelect />)
+    expect(container.firstElementChild).toBe(screen.getByTestId('mode-popover'))
     const button = screen.getByRole('button')
     expect(button).toHaveAccessibleName('执行模式')
+    expect(button).toHaveAttribute('title', '执行模式')
     expect(button).not.toHaveAttribute('aria-label')
     expect(within(button).getByTestId('atom-icon')).toBeInTheDocument()
     expect(within(button).getByTestId('chevron-icon')).toBeInTheDocument()
@@ -192,7 +194,7 @@ describe('AIRunModeSelect', () => {
 
     const button = screen.getByRole('button')
     expect(within(button).getByText('3种模式')).toBeInTheDocument()
-    expect(button.closest('[data-goal-kind]')).toHaveAttribute('data-goal-kind', 'duration')
+    expect(button).toHaveAttribute('data-goal-kind', 'duration')
     expect(Array.from(button.querySelectorAll('svg'), (icon) => icon.dataset.testid)).toEqual([
       'plan-icon',
       'multi-agent-icon',

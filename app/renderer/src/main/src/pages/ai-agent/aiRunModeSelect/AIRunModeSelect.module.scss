@@ -1,19 +1,22 @@
-.run-mode-trigger {
-  display: flex;
-  width: fit-content;
-  min-width: min(100%, 48px);
-  max-width: min(100%, 180px);
-}
-
 .run-mode-select:global(.ant-btn.ant-btn-default) {
   width: fit-content;
-  max-width: 100%;
+  max-width: min(100%, 180px);
   min-width: 0;
   padding: 0 5px;
   border-radius: 9999px;
   font-weight: 400;
   line-height: 16px;
   letter-spacing: 0.5px;
+
+  @container ai-chat-textarea (width >= 360px) {
+    min-width: min(100%, 48px);
+  }
+
+  @container ai-chat-textarea (360px <= width < 500px) {
+    &:has(.mode-count-short) {
+      min-width: min-content;
+    }
+  }
 
   &.run-mode-select-active {
     color: var(--Colors-Use-Neutral-Text-1-Title);
@@ -61,10 +64,10 @@
 }
 
 @container ai-chat-textarea (width < 640px) {
-  .run-mode-trigger:not([data-goal-kind='duration']) .mode-goal-detail {
+  .run-mode-select:not([data-goal-kind='duration']) .mode-goal-detail {
     display: none;
   }
-  .run-mode-trigger .run-mode-select .mode-icons > :not(:first-child) {
+  .run-mode-select .mode-icons > :not(:first-child) {
     display: none;
   }
   .mode-chevron {
@@ -72,25 +75,23 @@
   }
 }
 
-@container ai-chat-textarea (width < 500px) {
-  .run-mode-trigger:has(.mode-count-short) {
-    min-width: min-content;
-  }
-}
-
 @container ai-chat-textarea (width < 430px) {
-  .run-mode-trigger[data-goal-kind='duration'] .mode-goal-detail {
+  .run-mode-select[data-goal-kind='duration'] .mode-goal-detail {
     display: var(--ai-footer-duration-detail-display, inline);
   }
 }
 
 @container ai-chat-textarea (width < 360px) {
-  .mode-count-full {
-    display: none;
-  }
+  .run-mode-select:global(.ant-btn.ant-btn-default) {
+    width: 24px;
+    flex: none;
+    padding: 0;
 
-  .mode-count-short {
-    display: inline;
+    .mode-label,
+    .mode-count-short,
+    .mode-goal-detail {
+      display: none;
+    }
   }
 }
 

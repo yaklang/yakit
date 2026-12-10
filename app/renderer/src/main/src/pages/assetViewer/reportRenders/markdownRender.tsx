@@ -14,6 +14,8 @@ import { math } from '@streamdown/math'
 import 'katex/dist/katex.min.css'
 import rehypeSlug from 'rehype-slug'
 import { yakitNotify } from '@/utils/notification'
+import { yakitShell } from '@/services/electronBridge'
+import { rehypeFilePaths } from './rehypeFilePaths'
 
 // Allow data URIs for raster image formats only (excludes SVG to prevent script injection).
 // findDefinition() returns the FIRST matching entry for a given attribute name, so both allowed patterns
@@ -36,6 +38,14 @@ const sanitizeSchemaWithDataImage = {
   },
 }
 const { ipcRenderer } = window.require('electron')
+const streamSanitizeSchema = {
+  ...sanitizeSchemaWithDataImage,
+  attributes: {
+    ...sanitizeSchemaWithDataImage.attributes,
+    a: [...(defaultSchema.attributes?.a || []), 'dataLocalFilePath'],
+    div: [...(defaultSchema.attributes?.div || []), ['role', 'paragraph']],
+  },
+}
 const { Markdown } = MDEditor
 
 function PreCode(props: { children?: React.ReactNode }) {
@@ -348,9 +358,30 @@ export const StreamMarkdown: React.FC<StreamMarkdownProps> = React.memo((props) 
               theme: theme === 'dark' ? 'dark' : 'default',
             },
           }}
-          rehypePlugins={[rehypeSlug as any, [rehypeSanitize, sanitizeSchemaWithDataImage]]}
+          rehypePlugins={[rehypeSlug as any, rehypeFilePaths, [rehypeSanitize, streamSanitizeSchema]]}
           components={{
-            a: (aProps) => {
+            a: ({ node, ...aProps }) => {
+              const path = node?.properties.dataLocalFilePath
+              if (typeof path === 'string') {
+                return (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    className={styles['file-path']}
+                    title={path}
+                    onClick={async (event) => {
+                      event.stopPropagation()
+                      try {
+                        await yakitShell.openSpecifiedFile(path)
+                      } catch (error) {
+                        yakitNotify('error', String(error))
+                      }
+                    }}
+                  >
+                    {aProps.children}
+                  </div>
+                )
+              }
               return (
                 <a
                   {...aProps}

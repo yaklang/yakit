@@ -16,6 +16,9 @@ const { onSend, setSetting, currentSessionId } = vi.hoisted(() => ({
 }))
 vi.mock('@/pages/ai-agent/useContext/useDispatcher', () => ({ default: () => ({ onSend, setSetting }) }))
 vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: currentSessionId }))
+vi.mock('../AIRunningStatus/AIRunningStatus.module.scss', () => ({
+  default: { round: 'round', time: 'time' },
+}))
 const serverTime = 1795413600
 const initialPolicy = {
   server_time: serverTime,
@@ -508,7 +511,7 @@ it('keeps adjustments disabled across reopening until the matching sync receipt 
 })
 
 it.each(['deadline', 'never_ending', 'disabled'])(
-  'keeps only the round and elapsed time visible at every width when Goal is off in %s mode',
+  'renders the round and separator separately from elapsed time when Goal is off in %s mode',
   (mode) => {
     rawData.agentPolicySnapshot = {
       ...initialPolicy,
@@ -518,6 +521,8 @@ it.each(['deadline', 'never_ending', 'disabled'])(
     render(<AIRunningStatus />)
     const status = screen.getByRole('status')
     expect(status).toHaveTextContent(/^AIRunningStatus.round 0\s*· 12m36s$/)
+    expect(within(status).getByText('AIRunningStatus.round 0')).toHaveClass(styles.round)
+    expect(within(status).getByText('·')).toHaveClass(styles.round)
     expect(within(status).getByText(/12m36s$/)).not.toHaveClass(styles.time)
     expect(status.querySelector('svg')).toBeNull()
     fireEvent.click(status)

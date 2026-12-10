@@ -1413,7 +1413,7 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
     opacity: 1;
   }
 
-  .\[\&\>p\]\:inline > p {
+  .\[\&\>p\]\:inline > :is(p, [role='paragraph']) {
     display: inline;
   }
 
@@ -1509,7 +1509,7 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
     margin-top: 1px !important;
   }
 
-  p {
+  :is(p, [role='paragraph']) {
     margin-bottom: 2px !important;
     line-height: 1.4 !important;
   }
@@ -1529,7 +1529,7 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
     margin-top: 0 !important;
     margin-bottom: 0 !important;
 
-    p {
+    :is(p, [role='paragraph']) {
       margin-bottom: 0 !important;
       margin-top: 0 !important;
     }

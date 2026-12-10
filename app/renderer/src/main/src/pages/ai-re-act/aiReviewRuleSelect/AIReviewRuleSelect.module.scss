@@ -289,6 +289,10 @@
         height: 24px;
         padding: 4px 2px 4px 6px;
         border-radius: 9999px;
+
+        @container ai-chat-textarea (300px < width < 360px) {
+          padding-inline-start: 2px;
+        }
       }
       .ant-select-single .ant-select-selector .ant-select-selection-item {
         padding-right: 0;

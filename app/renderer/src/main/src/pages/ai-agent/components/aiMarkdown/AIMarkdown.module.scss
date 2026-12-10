@@ -44,8 +44,8 @@
     h6 {
       color: var(--Colors-Use-Neutral-Text-2-Primary);
     }
-    p,
-    :global(.space-y-4) > p:not([hidden]) {
+    :is(p, [role='paragraph']),
+    :global(.space-y-4) > :is(p, [role='paragraph']):not([hidden]) {
       margin: 2px 0 4px !important;
     }
     > :global(.space-y-4):only-child > :only-child {
