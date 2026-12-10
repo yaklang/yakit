@@ -277,11 +277,14 @@ export const AIBashGuardRules: React.FC<AIBashGuardRulesProps> = React.memo(({ o
       const content = await yakitFileSystem.fetchFileContent(filePaths[0])
       const { rows: importedRows, error } = parseImportedRules(content)
       if (error) {
+        const [, index, field] = error.split(':')
         yakitNotify(
           'error',
           error.startsWith('invalidRule:')
-            ? t('AIBashGuardRules.invalidRule', { index: error.split(':')[1] })
-            : t('AIBashGuardRules.importFailed', { error }),
+            ? t('AIBashGuardRules.invalidRule', { index })
+            : error.startsWith('invalidField:')
+              ? t('AIBashGuardRules.invalidRuleField', { index, field })
+              : t('AIBashGuardRules.importFailed', { error }),
         )
         return
       }
@@ -642,19 +645,25 @@ export const createRuleRow = (row?: Partial<Omit<AIBashGuardRuleRow, 'uid'>>): A
 
 const getNextRuleId = (rows: AIBashGuardRuleRow[]) => Math.max(0, ...rows.map((row) => row.id)) + 1
 
-const normalizeAction = (value: unknown): AIBashGuardAction => {
-  const text = typeof value === 'string' ? value.trim().toLowerCase() : ''
+const parseAction = (value: unknown): AIBashGuardAction | undefined => {
+  if (value === undefined) return 'deny'
+  if (typeof value !== 'string') return undefined
+  const text = value.trim().toLowerCase()
+  if (text === 'deny') return 'deny'
   if (text === 'ask' || text === 'confirm') return 'ask'
   if (text === 'warn' || text === 'warning') return 'warn'
-  return 'deny'
+  return undefined
 }
 
-const normalizeMatch = (value: unknown): AIBashGuardMatch => {
-  const text = typeof value === 'string' ? value.trim().toLowerCase() : ''
-  return text === 'exact' || text === 'prefix' || text === 'suffix' ? text : 'regex'
+const parseMatch = (value: unknown): AIBashGuardMatch | undefined => {
+  if (value === undefined) return 'regex'
+  if (typeof value !== 'string') return undefined
+  const text = value.trim().toLowerCase()
+  if (text === 'regex' || text === 'exact' || text === 'prefix' || text === 'suffix') return text
+  return undefined
 }
 
-export const parseStoredRules = (raw: string): { rules: AIBashGuardStoredRule[]; error?: string } => {
+const parseRules = (raw: string, strict: boolean): { rules: AIBashGuardStoredRule[]; error?: string } => {
   const text = raw.trim()
   if (!text) return { rules: [] }
   let data: unknown
@@ -673,12 +682,16 @@ export const parseStoredRules = (raw: string): { rules: AIBashGuardStoredRule[];
     const record = item as Record<string, unknown>
     const pattern = typeof record.pattern === 'string' ? record.pattern : ''
     if (!pattern.trim()) return { rules: [], error: `invalidRule:${index + 1}` }
+    const action = parseAction(record.action)
+    if (strict && !action) return { rules: [], error: `invalidField:${index + 1}:action` }
+    const match = parseMatch(record.match)
+    if (strict && !match) return { rules: [], error: `invalidField:${index + 1}:match` }
     const name = typeof record.name === 'string' ? record.name : ''
     const description = typeof record.description === 'string' ? record.description : ''
     rules.push({
       pattern,
-      action: normalizeAction(record.action),
-      match: normalizeMatch(record.match),
+      action: action ?? 'deny',
+      match: match ?? 'regex',
       ...(name ? { name } : {}),
       ...(description ? { description } : {}),
       // 引擎只有在 disabled 显式为 true 时才停用规则，缺省视为启用。
@@ -688,8 +701,11 @@ export const parseStoredRules = (raw: string): { rules: AIBashGuardStoredRule[];
   return { rules }
 }
 
+export const parseStoredRules = (raw: string): { rules: AIBashGuardStoredRule[]; error?: string } =>
+  parseRules(raw, false)
+
 export const parseImportedRules = (raw: string): { rows: AIBashGuardRuleRow[]; error?: string } => {
-  const { rules, error } = parseStoredRules(raw)
+  const { rules, error } = parseRules(raw, true)
   return { rows: rules.map((rule) => createRuleRow(rule)), ...(error ? { error } : {}) }
 }
 

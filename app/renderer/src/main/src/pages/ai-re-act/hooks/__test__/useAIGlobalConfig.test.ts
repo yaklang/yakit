@@ -6,7 +6,7 @@ import type { AIGlobalConfig } from '@/pages/ai-agent/aiModelList/utils'
 import type { API } from '@/services/swagger/resposeType'
 import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
 import { yakitNotify } from '@/utils/notification'
-import useAIGlobalConfig, { getCanonicalAIGlobalConfig } from '../useAIGlobalConfig'
+import useAIGlobalConfig, { dropCanonicalRead, getCanonicalAIGlobalConfig } from '../useAIGlobalConfig'
 
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/pages/ai-agent/aiModelList/utils', () => ({
@@ -439,6 +439,27 @@ describe('useAIGlobalConfig', () => {
     expect(first).toBe(second)
     await first
     expect(getMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('放弃的回读晚到时不覆盖已经确认的新结果', async () => {
+    let resolveOld!: (value: AIGlobalConfig) => void
+    getMock.mockReturnValueOnce(
+      new Promise<AIGlobalConfig>((resolve) => {
+        resolveOld = resolve
+      }),
+    )
+    const oldRead = getCanonicalAIGlobalConfig(true)
+    dropCanonicalRead(oldRead)
+    getMock.mockResolvedValueOnce({ ...defaultAIGlobalConfig, DisableFallback: true })
+    await getCanonicalAIGlobalConfig(true)
+    expect(useAIGlobalConfigStore.getState().aiGlobalConfig.DisableFallback).toBe(true)
+
+    resolveOld({ ...defaultAIGlobalConfig, DisableFallback: false })
+    await act(async () => {
+      await oldRead
+    })
+    expect(useAIGlobalConfigStore.getState().aiGlobalConfig.DisableFallback).toBe(true)
+    expect(useAIGlobalConfigStore.getState().configSavePending).toBe(false)
   })
 
   it('企业配置刷新保留匹配条目的稳定归属', async () => {

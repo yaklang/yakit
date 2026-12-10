@@ -115,7 +115,10 @@ vi.mock('@/pages/ai-agent/utils', () => ({
   createActiveChatSessionId: () => 'client-session',
   formatAIAgentSetting: (setting: Record<string, unknown>) => ({ ...setting, ...formattedSetting.value }),
   getAIReActRequestParams: chat.prepare,
-  getGlobalCommandRulesParams: () => ({}),
+  omitCommandRulesParams: (params: Record<string, unknown>) => params,
+  withConfirmedCommandRules: <T,>(
+    run: (rules: { DisableCommandSecurityRules: boolean; DisableBuiltinSyntaxFlowRules: boolean }) => T,
+  ) => run({ DisableCommandSecurityRules: false, DisableBuiltinSyntaxFlowRules: false }),
 }))
 
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))

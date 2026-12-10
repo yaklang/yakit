@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useMemoizedFn } from 'ahooks'
 import type { HandleStartParams } from '@/pages/ai-agent/aiAgentChat/type'
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
@@ -5,7 +6,13 @@ import type { AIChatTextareaRefProps } from '@/pages/ai-agent/template/type'
 import { rememberSessionWorkSpaces } from '@/pages/ai-agent/sessionWorkSpaceIndex'
 import useAIAgentDispatcher from '@/pages/ai-agent/useContext/useDispatcher'
 import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
-import { formatAIAgentSetting, getAIReActRequestParams, getGlobalCommandRulesParams } from '@/pages/ai-agent/utils'
+import {
+  formatAIAgentSetting,
+  getAIReActRequestParams,
+  omitCommandRulesParams,
+  withConfirmedCommandRules,
+  type GlobalCommandRulesParams,
+} from '@/pages/ai-agent/utils'
 import { syncAIAgentPageInfo } from '@/pages/ai-agent/utils/syncAIAgentPageInfo'
 import { getCurrentWorkspace } from '@/pages/ai-agent/aiWorkspace/currentWorkspace'
 import { AISourceEnum, isAIAgentWorkspaceSource, type AIInputEvent, type AIStartParams } from './grpcApi'
@@ -17,7 +24,8 @@ import emiter from '@/utils/eventBus/eventBus'
  * 欢迎页和聊天组件共用的会话启动入口，负责组装请求及处理绑定后的 UI 更新。
  * 调用时固定目标和参数，后续异步准备、绑定回调不再根据当前选中会话决定请求归属。
  * 已建联会话的自由输入由调用方的发送逻辑处理，不经过这里。
- * 返回值表示同步受理（异步准备尚未完成）；onAccepted 仅在底层接受启动后调用。
+ * 返回 true 表示已经向引擎发起启动；返回 pending 表示还在等全局配置。
+ * 等待失败时调用 onRejected。页面卸载后不再启动，已经发起的绑定不受影响。
  */
 export function useStartAIChat({
   startRequest,
@@ -30,17 +38,23 @@ export function useStartAIChat({
 } = {}) {
   const { activeChat } = useAIAgentStore()
   const { getSetting, onStart, setActiveChat } = useAIAgentDispatcher()
-  return useMemoizedFn((value: HandleStartParams, onAccepted?: () => void) => {
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  return useMemoizedFn((value: HandleStartParams, onAccepted?: () => void, onRejected?: () => void) => {
     const { qs, target, enabledCapabilities } = value
     const { kind, sessionId: sessionID } = target
     const isNew = kind === 'new'
 
     // 提交时读取最新配置并组装本次请求，避免后续切换页面改变请求参数的取值来源。
     const source = getSetting().Source ?? AISourceEnum.aiAgent
-    const formattedSetting = formatAIAgentSetting(getSetting())
+    const formattedSetting = omitCommandRulesParams(formatAIAgentSetting(getSetting()))
     const request: AIStartParams = {
       ...formattedSetting,
-      ...getGlobalCommandRulesParams(),
       UserQuery: qs,
       CoordinatorId: '',
       Sequence: 1,
@@ -58,15 +72,6 @@ export function useStartAIChat({
     }
     if (!isNew && activeChat?.SessionID === sessionID) rememberSessionWorkSpaces([activeChat])
     const { attachedResourceInfo } = getAIReActRequestParams(value)
-    // 这里只构造启动事件；Controller 在完成新会话绑定后负责发送首问。
-    const aiInputEvent: AIInputEvent = {
-      IsStart: true,
-      Params: {
-        ...request,
-      },
-      AttachedResourceInfo: attachedResourceInfo,
-      FocusModeLoop: value.focusMode,
-    }
     const onStartChat = (res: AIHandleStartResProps) => {
       const { params, extraParams, onChat, onSessionBound } = res
       // token 标识本轮 IPC/gRPC 连接，不是后端 sessionId；绑定后也作为 UI 的稳定 viewKey。
@@ -128,25 +133,43 @@ export function useStartAIChat({
       onAccepted?.()
       return true
     }
-    if (startRequest) {
-      // 保留 Fuzzer、History 等入口的请求加工和绑定订阅；启动目标仍使用上面捕获的值。
-      startRequest({
-        params: aiInputEvent,
-      })
-        .then((res) => {
-          onStartChat(res)
+    const dispatch = (commandRules: GlobalCommandRulesParams) => {
+      // 这里只构造启动事件；Controller 在完成新会话绑定后负责发送首问。
+      const aiInputEvent: AIInputEvent = {
+        IsStart: true,
+        Params: {
+          ...request,
+          ...commandRules,
+        },
+        AttachedResourceInfo: attachedResourceInfo,
+        FocusModeLoop: value.focusMode,
+      }
+      if (startRequest) {
+        // 保留 Fuzzer、History 等入口的请求加工和绑定订阅；启动目标仍使用上面捕获的值。
+        startRequest({
+          params: aiInputEvent,
         })
-        .catch(() => {
-          // 沿用原有回退行为：异步链路失败时尝试使用未经业务加工的启动参数。
-          onStartChat({
-            params: aiInputEvent,
+          .then((res) => {
+            onStartChat(res)
           })
-        })
-      return true
-    } else {
+          .catch(() => {
+            // 沿用原有回退行为：异步链路失败时尝试使用未经业务加工的启动参数。
+            onStartChat({
+              params: aiInputEvent,
+            })
+          })
+        return true
+      }
       return onStartChat({
         params: aiInputEvent,
       })
     }
+    return (
+      withConfirmedCommandRules(dispatch, {
+        shouldRun: () => alive.current,
+        onRejected,
+        asyncReturn: 'pending',
+      }) ?? false
+    )
   })
 }

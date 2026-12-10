@@ -15,6 +15,8 @@ import { makeGrpcJsonRes } from '../../pages/ai-re-act/hooks/__test__/fixtures'
 import { applyHttpFuzzRequestChangeToWebFuzzerPage } from '@/pages/fuzzer/webFuzzerAiRequestApplyBridge'
 import { YakitRoute } from '@/enums/yakitRoute'
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
+import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
+import { defaultAIGlobalConfig } from '@/pages/ai-agent/defaultConstant'
 
 vi.mock('lodash', async (importOriginal) => {
   const original = await importOriginal<{ default: typeof lodash }>()
@@ -101,6 +103,11 @@ function Consumer() {
 beforeEach(() => {
   vi.clearAllMocks()
   resetIpcMocks()
+  useAIGlobalConfigStore.setState({
+    aiGlobalConfig: { ...defaultAIGlobalConfig },
+    persistedAiGlobalConfig: { ...defaultAIGlobalConfig },
+    configSavePending: false,
+  })
 })
 afterEach(async () => {
   cleanup()

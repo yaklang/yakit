@@ -13,6 +13,8 @@ import { grpcQueryAIEvent } from '@/pages/ai-agent/grpc'
 import { yakitNotify } from '@/utils/notification'
 import { restoreAIAgentTabCache } from '@/store/aiAgentTabCache'
 import { onReStart } from '@/pages/ai-agent/utils'
+import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
+import { defaultAIGlobalConfig } from '@/pages/ai-agent/defaultConstant'
 
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/pages/ai-agent/grpc', () => ({ grpcQueryAIEvent: vi.fn().mockResolvedValue({ Events: [], Total: 0 }) }))
@@ -87,6 +89,11 @@ describe('session reconnect / IDB lifecycle', () => {
     vi.useFakeTimers()
     vi.resetAllMocks()
     resetIpcMocks()
+    useAIGlobalConfigStore.setState({
+      aiGlobalConfig: { ...defaultAIGlobalConfig },
+      persistedAiGlobalConfig: { ...defaultAIGlobalConfig },
+      configSavePending: false,
+    })
     vi.mocked(grpcQueryAIEvent).mockResolvedValue({ Events: [], Total: 0 } as any)
     for (const name of [
       'deleteSessionPersist',

@@ -350,6 +350,60 @@ describe('AIBashGuardRules 规则读写与导入导出', () => {
   })
 
   it.each([
+    {
+      name: '未知命中操作 warningg',
+      rules: [{ pattern: 'rm' }, { pattern: 'ls', action: 'warningg', match: 'exact' }],
+      index: '2',
+      field: 'action',
+    },
+    {
+      name: '未知匹配方式 exactt',
+      rules: [{ pattern: 'rm', action: 'warn', match: 'exactt' }],
+      index: '1',
+      field: 'match',
+    },
+  ])('导入包含$name时提示规则序号与字段名并拒绝整批导入', async ({ rules, index, field }) => {
+    vi.mocked(handleOpenFileSystemDialog).mockResolvedValue({ canceled: false, filePaths: ['/rules.json'] })
+    mocks.fetchFileContent.mockResolvedValue(JSON.stringify(rules))
+    renderRules()
+    await waitSaveEnabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'AIBashGuardRules.importRules' }))
+    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'AIBashGuardRules.invalidRuleField'))
+    expect(mocks.translate).toHaveBeenCalledWith('AIBashGuardRules.invalidRuleField', { index, field })
+    expect(screen.queryByTestId('row-1')).not.toBeInTheDocument()
+    expect(mocks.runFlow).not.toHaveBeenCalled()
+    expect(mocks.setRemoteKey).not.toHaveBeenCalled()
+  })
+
+  it('导入允许缺省字段和已有别名（warning/confirm）', async () => {
+    vi.mocked(handleOpenFileSystemDialog).mockResolvedValue({ canceled: false, filePaths: ['/rules.json'] })
+    mocks.fetchFileContent.mockResolvedValue(
+      JSON.stringify([
+        { pattern: 'rm' },
+        { pattern: 'curl', action: 'warning', match: 'PREFIX' },
+        { pattern: 'sudo', action: 'CONFIRM', match: 'exact' },
+      ]),
+    )
+    renderRules()
+    await waitSaveEnabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'AIBashGuardRules.importRules' }))
+    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('success', 'AIBashGuardRules.importSuccess'))
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
+    await waitFor(() =>
+      expect(mocks.setRemoteKey).toHaveBeenCalledWith(
+        AI_BASH_GUARD_REGEX_RULES_KEY,
+        JSON.stringify([
+          { pattern: 'rm', action: 'deny', match: 'regex', disabled: false },
+          { pattern: 'curl', action: 'warn', match: 'prefix', disabled: false },
+          { pattern: 'sudo', action: 'ask', match: 'exact', disabled: false },
+        ]),
+      ),
+    )
+  })
+
+  it.each([
     { pattern: '(?i)hello', valid: true },
     { pattern: 'a{1001}', valid: false },
   ])('导入按引擎正则结果校验 $pattern', async ({ pattern, valid }) => {
@@ -684,10 +738,29 @@ describe('AIBashGuardRules 规则解析与校验', () => {
     })
   })
 
-  it('parseImportedRules 生成带默认值的可编辑规则行', () => {
-    const { rows } = parseImportedRules(JSON.stringify([{ pattern: 'rm', action: 'deny', match: 'exact' }]))
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ pattern: 'rm', action: 'deny', match: 'exact', disabled: false })
+  it('parseImportedRules 生成带默认值的可编辑规则行，并保留合法别名', () => {
+    const { rows } = parseImportedRules(
+      JSON.stringify([
+        { pattern: 'rm' },
+        { pattern: 'ls', action: 'warning', match: 'EXACT' },
+        { pattern: 'sudo', action: 'confirm', match: 'prefix' },
+      ]),
+    )
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toMatchObject({ pattern: 'rm', action: 'deny', match: 'regex', disabled: false })
+    expect(rows[1]).toMatchObject({ pattern: 'ls', action: 'warn', match: 'exact', disabled: false })
+    expect(rows[2]).toMatchObject({ pattern: 'sudo', action: 'ask', match: 'prefix', disabled: false })
+  })
+
+  it.each([
+    { rule: { pattern: 'rm', action: 'warningg' }, error: 'invalidField:2:action' },
+    { rule: { pattern: 'rm', action: '' }, error: 'invalidField:2:action' },
+    { rule: { pattern: 'rm', action: null }, error: 'invalidField:2:action' },
+    { rule: { pattern: 'rm', match: 'exactt' }, error: 'invalidField:2:match' },
+    { rule: { pattern: 'rm', match: '' }, error: 'invalidField:2:match' },
+    { rule: { pattern: 'rm', match: 123 }, error: 'invalidField:2:match' },
+  ])('parseImportedRules 拒绝显式未知枚举并指明序号和字段：$error', ({ rule, error }) => {
+    expect(parseImportedRules(JSON.stringify([{ pattern: 'ok' }, rule]))).toEqual({ rows: [], error })
   })
 
   it('rowsToStoredRules 裁剪空白并省略空的可选字段', () => {

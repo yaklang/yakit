@@ -150,6 +150,11 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
       .finally(() => pendingSettings.current.delete(patch))
   })
 
+  const setSettingForSession = useMemoizedFn((targetSessionId: string, action: SetStateAction<AIAgentSetting>) => {
+    if ((activeChat.SessionID || '') !== targetSessionId) return
+    setChatSetting(action)
+  })
+
   const { onStart, onSend, onClose, onUpdatePageId, pendingChat, cancelPendingChat, detachPendingChat } = useChatIPC(
     YakitRoute.AI_Agent,
     pageId,
@@ -230,6 +235,7 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
     return {
       getSetting: getSetting,
       setSetting: setChatSetting,
+      setSettingForSession,
       setActiveChat: setActiveChatForContext,
       onStart,
       onSend,

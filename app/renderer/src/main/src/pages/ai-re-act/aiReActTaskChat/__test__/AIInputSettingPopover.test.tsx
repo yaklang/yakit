@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   setAIGlobalConfig: vi.fn(),
   sessionId: 'session-id',
   setSetting: vi.fn(),
+  setSettingForSession: vi.fn(),
   setActiveChat: vi.fn(),
   onSend: vi.fn(),
   emit: vi.fn(),
@@ -85,7 +86,12 @@ const rawData = { modelContext: { status: 'idle', generation: 0 } }
 const sessionMeta = { lifecycle: { current: true, closing: false } }
 
 vi.mock('@/pages/ai-agent/useContext/useDispatcher', () => ({
-  default: () => ({ setSetting: mocks.setSetting, setActiveChat: mocks.setActiveChat, onSend: mocks.onSend }),
+  default: () => ({
+    setSetting: mocks.setSetting,
+    setSettingForSession: mocks.setSettingForSession,
+    setActiveChat: mocks.setActiveChat,
+    onSend: mocks.onSend,
+  }),
 }))
 
 vi.mock('../../hooks/useCurrentDataBySession', () => ({
@@ -222,6 +228,9 @@ describe('AIInputSettingPopover', () => {
     mocks.setAIGlobalConfig.mockReset().mockResolvedValue(undefined)
     mocks.sessionId = 'session-id'
     mocks.setSetting.mockReset()
+    mocks.setSettingForSession.mockReset().mockImplementation((targetSessionId, update) => {
+      if (targetSessionId === mocks.sessionId) mocks.setSetting(update)
+    })
     mocks.setActiveChat.mockReset()
     mocks.setActiveChat.mockImplementation((update) => {
       mocks.activeChat = update(mocks.activeChat)
@@ -331,6 +340,42 @@ describe('AIInputSettingPopover', () => {
     })
     expect(screen.getAllByRole('switch')[0]).toBeChecked()
     expect(mocks.setSetting).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    { name: '全局禁用、运行中会话启用', globalDisabled: true, sessionDisabled: false },
+    { name: '全局启用、运行中会话禁用', globalDisabled: false, sessionDisabled: true },
+  ])('运行中重置并关闭弹窗不覆盖命令执行安全规则（$name）', ({ globalDisabled, sessionDisabled }) => {
+    mocks.globalCommandSecurityDisabled = globalDisabled
+    mocks.setting = {
+      SingleModelMode: true,
+      SyncPerceptionTrigger: true,
+      DisableCommandSecurityRules: sessionDisabled,
+      DisableBuiltinSyntaxFlowRules: false,
+    }
+    mocks.activeChat = {
+      SessionID: 'session-id',
+      StartParams: {
+        SyncPerceptionTrigger: true,
+        DisableCommandSecurityRules: sessionDisabled,
+        DisableBuiltinSyntaxFlowRules: false,
+      },
+    }
+    mocks.setSetting.mockImplementation((update) => {
+      mocks.setting = update(mocks.setting)
+    })
+    sessionStore.setState({ execute: true, currentChatStatus: { status: 'processing' } })
+    render(<AIInputSettingPopover />)
+
+    fireEvent.click(screen.getByText('打开设置'))
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.reset' }))
+    fireEvent.click(screen.getByText('关闭设置'))
+
+    const hotpatchTypes = mocks.onSend.mock.calls.map((call) => call[0].params.HotpatchType)
+    expect(hotpatchTypes).not.toContain(AIInputEventHotPatchTypeEnum.HotPatchType_SyntaxFlowRules)
+    expect(mocks.setAIGlobalConfig).not.toHaveBeenCalled()
+    expect(mocks.setting.DisableCommandSecurityRules).toBe(sessionDisabled)
+    expect(mocks.activeChat?.StartParams?.DisableCommandSecurityRules).toBe(sessionDisabled)
   })
 
   it('重置清空全局提示词，直到关闭弹窗才保存', () => {
@@ -731,17 +776,19 @@ describe('AIInputSettingPopover', () => {
     expect(mocks.emit).not.toHaveBeenCalled()
   })
 
-  it.each([false, true])('热更新已发送而全局保存失败时恢复原会话（切换会话：%s）', async (switched) => {
+  it.each([false, true])('热更新已发送而全局保存失败时恢复原会话（按 key 重挂载切换会话：%s）', async (switched) => {
     const original = { DisableCommandSecurityRules: false, DisableBuiltinSyntaxFlowRules: true }
+    const requestCache = new Map<string, Record<string, unknown>>([['session-id', { ...original }]])
     Object.assign(mocks.setting, original)
     mocks.activeChat = { SessionID: 'session-id', StartParams: original }
     mocks.setSetting.mockImplementation((update) => {
       mocks.setting = update(mocks.setting)
+      requestCache.set(mocks.sessionId, { ...mocks.setting })
     })
     sessionStore.setState({ execute: true, currentChatStatus: { status: 'processing' } })
     let rejectSave!: (error: Error) => void
     mocks.setAIGlobalConfig.mockReturnValueOnce(new Promise((_resolve, reject) => (rejectSave = reject)))
-    const view = render(<AIInputSettingPopover />)
+    const view = render(<AIInputSettingPopover key="session-id" />)
     const switchName = 'AIReActTaskChatContent.enableCommandSecurityRules'
 
     fireEvent.click(screen.getByText('打开设置'))
@@ -755,9 +802,12 @@ describe('AIInputSettingPopover', () => {
     if (switched) {
       mocks.sessionId = newSession.SessionID
       mocks.activeChat = newSession
-      Object.assign(mocks.setting, newSession.StartParams)
+      mocks.setting = { ...newSession.StartParams }
+      requestCache.set(newSession.SessionID, { ...newSession.StartParams })
       sessionStore = createSessionStore()
-      view.rerender(<AIInputSettingPopover visible={false} />)
+      // 模拟父级按 key={activeChat.SessionID} 卸载会话 A、挂载会话 B
+      view.rerender(<AIInputSettingPopover key={newSession.SessionID} visible />)
+      expect(screen.getByRole('switch', { name: switchName })).not.toBeChecked()
     }
     await act(async () => rejectSave(new Error('write-failed')))
 
@@ -774,9 +824,10 @@ describe('AIInputSettingPopover', () => {
     const expected = switched ? newSession.StartParams : original
     expect(mocks.activeChat?.StartParams).toEqual(expected)
     expect(mocks.setting).toMatchObject(expected)
+    expect(requestCache.get(switched ? newSession.SessionID : 'session-id')).toMatchObject(expected)
     expect(mocks.globalCommandSecurityDisabled).toBe(false)
     expect(yakitNotify).toHaveBeenCalledWith('error', 'AIBashGuardRules.globalSaveFailed')
-    view.rerender(<AIInputSettingPopover visible />)
+    if (!switched) view.rerender(<AIInputSettingPopover key="session-id" visible />)
     expect(screen.getByRole('switch', { name: switchName })).toHaveProperty('checked', !switched)
   })
 

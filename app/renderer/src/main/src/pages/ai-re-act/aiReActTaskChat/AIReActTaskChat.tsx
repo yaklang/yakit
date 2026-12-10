@@ -142,7 +142,7 @@ export default AIReActTaskChat
  */
 export const useCommandRulesSync = (autoSync = false) => {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const { onSend, setSetting, setActiveChat } = useAIAgentDispatcher()
+  const { onSend, setSetting, setSettingForSession, setActiveChat } = useAIAgentDispatcher()
   const sessionId = useCurrentSessionId()
   const store = useCurrentStore()
   const execute = useStore(store, (state) => state.execute)
@@ -194,7 +194,11 @@ export const useCommandRulesSync = (autoSync = false) => {
         yakitNotify('error', t('AIBashGuardRules.sessionSyncFailed'))
         return false
       }
-      if (target.sessionId === sessionId) setSetting?.((value) => ({ ...value, ...next }))
+      if (setSettingForSession) {
+        setSettingForSession(target.sessionId, (value) => ({ ...value, ...next }))
+      } else if (target.sessionId === sessionId) {
+        setSetting?.((value) => ({ ...value, ...next }))
+      }
       return true
     },
   )
@@ -406,7 +410,6 @@ export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React
     const defaults = {
       SingleModelMode: singleModelModeLocked ? effectiveSingleModelMode : !!AIAgentSettingDefault.SingleModelMode,
       SyncPerceptionTrigger: !!AIAgentSettingDefault.SyncPerceptionTrigger,
-      ...(!commandRulesDisabled ? { EnableCommandSecurityRules: !globalRulesDisabled } : {}),
       AIPresetPrompt: '',
       AIPlanPrompt: '',
     }

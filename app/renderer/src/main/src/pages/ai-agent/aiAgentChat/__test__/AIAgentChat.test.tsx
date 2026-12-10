@@ -202,7 +202,8 @@ describe('welcome submission', () => {
         </StrictMode>,
       )
       await act(async () => vi.runOnlyPendingTimersAsync())
-      expect(mocks.startChat).toHaveBeenCalledExactlyOnceWith({
+      expect(mocks.startChat).toHaveBeenCalledOnce()
+      expect(mocks.startChat.mock.calls[0][0]).toEqual({
         qs: 'first question',
         target: { kind: 'new', sessionId: 'welcome-session' },
       })
@@ -251,7 +252,8 @@ describe('welcome submission', () => {
     )
     await act(async () => vi.runOnlyPendingTimersAsync())
 
-    expect(mocks.startChat).toHaveBeenCalledExactlyOnceWith({
+    expect(mocks.startChat).toHaveBeenCalledOnce()
+    expect(mocks.startChat.mock.calls[0][0]).toEqual({
       qs: 'first question',
       target: { kind: 'new', sessionId: 'welcome-session' },
     })
@@ -294,7 +296,8 @@ describe('welcome submission', () => {
 
       guard.mockReturnValue(true)
       fireEvent.click(screen.getByRole('button', { name: 'retry-draft' }))
-      expect(mocks.startChat).toHaveBeenCalledExactlyOnceWith({
+      expect(mocks.startChat).toHaveBeenCalledOnce()
+      expect(mocks.startChat.mock.calls[0][0]).toEqual({
         qs: draft.markdown,
         focusMode: draft.focusMode,
         target: { kind: 'new', sessionId: 'welcome-session' },
@@ -325,13 +328,39 @@ describe('welcome submission', () => {
     expect(request).toEqual(AIAgentSettingDefault)
   })
 
+  it('等待全局配置失败时把首问放回欢迎页', async () => {
+    mocks.openChatInNewTab = true
+    mocks.activeChat = { SessionID: 'welcome-session', isDraftSession: true }
+    const draft: AIChatInputDraft = {
+      markdown: 'original first question',
+      selectedMaterials: [],
+      hiddenInlineKeys: [],
+      selectedResourceIds: { http: [], risk: [] },
+      focusMode: 'scene',
+    }
+    mocks.startChat.mockImplementation((_value, _onAccepted, onRejected) => {
+      onRejected?.()
+      return 'pending'
+    })
+    const { meta } = globalSessionEngine.ensureSession('welcome-session')
+    meta.pendingWelcomeInput = { qs: 'first question' }
+    meta.welcomeDraft = { status: 'pending', draft }
+    render(<AIAgentChat />)
+    await act(async () => vi.runOnlyPendingTimersAsync())
+
+    expect(meta.pendingWelcomeInput).toBeUndefined()
+    expect(meta.welcomeDraft).toEqual({ status: 'recovered', draft })
+    expect(screen.getByTestId('mode')).toHaveTextContent('welcome')
+    expect(screen.getByRole('button', { name: 'retry-draft' })).toBeInTheDocument()
+  })
+
   it('欢迎页纯文本首问使用预分配 ID 创建新会话', () => {
     mocks.activeChat = { SessionID: 'welcome-session', isDraftSession: true }
     render(<AIAgentChat />)
     expect(screen.getByTestId('mode')).toHaveTextContent('welcome')
     expect(onReStart).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'submit-text' }))
-    expect(mocks.startChat).toHaveBeenCalledWith(
+    expect(mocks.startChat.mock.calls[0][0]).toEqual(
       expect.objectContaining({ target: { kind: 'new', sessionId: 'welcome-session' } }),
     )
   })
@@ -339,7 +368,7 @@ describe('welcome submission', () => {
     mocks.activeChat = { SessionID: 'welcome-session', isDraftSession: true }
     render(<AIAgentChat />)
     fireEvent.click(screen.getByRole('button', { name: 'submit' }))
-    expect(mocks.startChat).toHaveBeenCalledWith(
+    expect(mocks.startChat.mock.calls[0][0]).toEqual(
       expect.objectContaining({ target: { kind: 'new', sessionId: 'welcome-session' } }),
     )
   })
@@ -354,7 +383,7 @@ describe('welcome submission', () => {
 
     fireEvent.click(screen.getByRole('button', { name: button }))
 
-    expect(mocks.startChat).toHaveBeenCalledWith(expect.objectContaining({ target: { kind: 'new', sessionId } }))
+    expect(mocks.startChat.mock.calls[0][0]).toEqual(expect.objectContaining({ target: { kind: 'new', sessionId } }))
   })
   it('达到多 Tab 并发上限时保持欢迎页，不丢弃输入去打开空白会话', () => {
     mocks.openChatInNewTab = true
@@ -376,7 +405,8 @@ describe('welcome submission', () => {
       const { unmount } = render(<AIAgentChat />)
       fireEvent.click(screen.getByRole('button', { name: 'submit' }))
       // 没有推进任何 timer，旧的 setTimeout + ref 转发会丢失这次提交。
-      expect(mocks.startChat).toHaveBeenCalledExactlyOnceWith({
+      expect(mocks.startChat).toHaveBeenCalledOnce()
+      expect(mocks.startChat.mock.calls[0][0]).toEqual({
         qs: 'first question',
         target: { kind: 'new', sessionId: 'image-draft' },
       })

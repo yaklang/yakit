@@ -9,7 +9,8 @@ import { getRemoteValue, setRemoteValue } from '@/utils/kv'
 import { yakitNotify } from '@/utils/notification'
 import emiter from '@/utils/eventBus/eventBus'
 import { persistAIAgentChatSetting, serializeAIAgentChatSetting } from '../utils/aiAgentChatSettingCache'
-import { AIAgentSettingDefault, createWelcomeChat } from '../defaultConstant'
+import { AIAgentSettingDefault, createWelcomeChat, defaultAIGlobalConfig } from '../defaultConstant'
+import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
 import cloneDeep from 'lodash/cloneDeep'
 import { AIAgent } from '../AIAgent'
 import { getCurrentWorkspace, setCurrentWorkspace, setWorkspaceNames } from '../aiWorkspace/currentWorkspace'
@@ -36,6 +37,10 @@ const ipc = vi.hoisted(() => ({
   prepareWelcomeStore: false,
   chatMounted: vi.fn(),
   chatUnmounted: vi.fn(),
+  setSettingForSessionBySession: new Map<
+    string,
+    (sessionId: string, action: (current: Record<string, unknown>) => Record<string, unknown>) => void
+  >(),
 }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
@@ -118,6 +123,9 @@ vi.mock('../aiAgentChat/AIAgentChat', async (importOriginal) => {
   return {
     AIAgentChat: (props: AIAgentChatProps) => {
       const { store, dispatcher } = useContext(AIAgentContext)
+      if (store.activeChat?.SessionID && dispatcher.setSettingForSession) {
+        ipc.setSettingForSessionBySession.set(store.activeChat.SessionID, dispatcher.setSettingForSession as never)
+      }
       if (ipc.prepareWelcomeStore && store.activeChat?.isDraftSession && store.activeChat.SessionID) {
         globalSessionEngine.ensureSession(store.activeChat.SessionID)
       }
@@ -265,7 +273,11 @@ vi.mock('../components/aiReActChatReview/AIReActChatReview', () => ({ AIReActCha
 vi.mock('../components/aiMilkdownInput/utils', () => ({ aiInputWithParamsTemplate: vi.fn() }))
 vi.mock('../aiToolList/utils', () => ({ grpcGetAIToolById: vi.fn() }))
 vi.mock('@/pages/plugins/utils', () => ({ apiCancelDebugPlugin: vi.fn() }))
-vi.mock('../aiModelList/utils', () => ({ isForcedSetAIModal: vi.fn() }))
+vi.mock('../aiModelList/utils', () => ({
+  isForcedSetAIModal: vi.fn(),
+  grpcGetAIGlobalConfig: vi.fn().mockResolvedValue({}),
+  grpcSetAIGlobalConfig: vi.fn().mockResolvedValue(null),
+}))
 vi.mock('@/pages/yakRunner/utils', () => ({ isYaklangScriptDeliveryPath: vi.fn() }))
 vi.mock('@/components/yakitUI/YakitModal/YakitModalConfirm', () => ({ YakitModalConfirm: vi.fn() }))
 vi.mock('../../KnowledgeBase/hooks/useMultipleHoldGRPCStream', () => ({
@@ -291,6 +303,12 @@ const deferred = <T,>() => {
 describe('AIAgent 配置广播', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useAIGlobalConfigStore.setState({
+      aiGlobalConfig: { ...defaultAIGlobalConfig },
+      persistedAiGlobalConfig: { ...defaultAIGlobalConfig },
+      configSavePending: false,
+    })
+    ipc.setSettingForSessionBySession.clear()
     ipc.prepareWelcomeStore = false
     ipc.renderRealChat = false
     ipc.pages.clear()
@@ -1828,5 +1846,57 @@ describe('AIAgent 配置广播', () => {
     expect(screen.getByTestId('goal')).toHaveTextContent('9')
 
     expect(setRemoteValueMock).not.toHaveBeenCalled()
+  })
+
+  it('按 key 切换卸载会话 A、挂载会话 B 后，A 的旧设置回滚不会改写 B 的设置与请求缓存', async () => {
+    const sessionA = {
+      SessionID: 'session-a',
+      Title: 'A',
+      StartParams: { DisableCommandSecurityRules: false, DisableBuiltinSyntaxFlowRules: true },
+    } as AISession
+    const sessionB = {
+      SessionID: 'history',
+      Title: 'B',
+      StartParams: { DisableCommandSecurityRules: true, DisableBuiltinSyntaxFlowRules: false },
+    } as AISession
+    querySessionMock.mockImplementation(async ({ Filter }) =>
+      sessionResponse([sessionA, sessionB].filter((item) => Filter?.SessionID?.includes(item.SessionID))),
+    )
+    render(<AIAgent pageId="switch-rollback" initialSession={sessionA} />)
+    await waitFor(() =>
+      expect(JSON.parse(screen.getByTestId('setting').textContent!).DisableCommandSecurityRules).toBe(false),
+    )
+    const staleUpdateForA = ipc.setSettingForSessionBySession.get('session-a')!
+    expect(staleUpdateForA).toBeTypeOf('function')
+
+    fireEvent.click(screen.getByText('select-history'))
+    await waitFor(() =>
+      expect(JSON.parse(screen.getByTestId('setting').textContent!).DisableCommandSecurityRules).toBe(true),
+    )
+    expect(ipc.chatUnmounted).toHaveBeenCalledTimes(1)
+    expect(ipc.chatMounted).toHaveBeenCalledTimes(2)
+    vi.mocked(globalSessionEngine.updateSessionConfig).mockClear()
+
+    act(() => {
+      staleUpdateForA('session-a', (current) => ({
+        ...current,
+        DisableCommandSecurityRules: false,
+        DisableBuiltinSyntaxFlowRules: true,
+      }))
+    })
+
+    expect(JSON.parse(screen.getByTestId('setting').textContent!)).toMatchObject({
+      DisableCommandSecurityRules: true,
+      DisableBuiltinSyntaxFlowRules: false,
+    })
+    expect(JSON.parse(screen.getByTestId('active-chat').textContent!).StartParams).toMatchObject({
+      DisableCommandSecurityRules: true,
+      DisableBuiltinSyntaxFlowRules: false,
+    })
+    expect(globalSessionEngine.updateSessionConfig).not.toHaveBeenCalled()
+    expect(globalSessionEngine.ensureSession('history').request).toMatchObject({
+      DisableCommandSecurityRules: true,
+      DisableBuiltinSyntaxFlowRules: false,
+    })
   })
 })
