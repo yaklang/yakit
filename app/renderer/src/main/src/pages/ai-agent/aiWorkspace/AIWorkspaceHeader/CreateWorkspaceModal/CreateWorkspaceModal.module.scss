@@ -1,74 +1,135 @@
-.folder-hint {
-  width: 100%;
-  color: var(--Colors-Use-Neutral-Text-4-Help-text);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 400;
+.modal {
+  :global(.ant-modal-content) {
+    border-radius: 14px;
+    overflow: hidden;
+  }
 }
 
-.folder-actions {
+.title {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+.submit {
+  border-radius: 6px;
+}
+
+.form {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.folder-list {
-  max-height: 240px;
-  margin-top: 8px;
+  gap: 20px;
+  max-height: 65vh;
+  padding: 14px 24px 8px;
   overflow: auto;
 }
 
-.folder-item {
+.field {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 8px;
+  flex-direction: column;
+  gap: 10px;
+}
 
-  &:hover {
-    background: var(--Colors-Use-Neutral-Bg-Hover);
+.fieldLabel {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.nameInput {
+  :global(.ant-input-affix-wrapper) {
+    height: 36px;
+    border-radius: 6px;
+  }
+  svg {
+    width: 16px;
+    height: 16px;
   }
 }
 
-.folder-path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.dropZone {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px dashed var(--Colors-Use-Neutral-Border);
+  border-radius: 8px;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
 }
 
-.folder-primary {
-  flex-shrink: 0;
-  padding: 0 6px;
-  border: 1px solid var(--Colors-Use-Neutral-Border);
-  border-radius: 4px;
-  color: var(--Colors-Use-Neutral-Text-3-Secondary);
-  font-size: 11px;
-  line-height: 18px;
+.dropActive {
+  border-color: var(--Colors-Use-Main-Primary);
+  background: var(--Colors-Use-Main-Bg);
 }
 
-.folder-set-primary {
-  flex-shrink: 0;
-}
-
-.folder-remove {
-  display: inline-flex;
-  flex-shrink: 0;
+.emptyFolders {
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--Colors-Use-Error-Primary);
-  cursor: pointer;
+  gap: 12px;
+  min-height: 112px;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 12px;
+}
 
-  &:hover {
-    color: var(--Colors-Use-Error-Hover);
+.directoryList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.directory {
+  padding: 10px 12px;
+  border: 1px solid var(--Colors-Use-Neutral-Border);
+  border-radius: 8px;
+  background: var(--Colors-Use-Neutral-Bg);
+}
+
+.directoryActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  margin-bottom: 6px;
+  > button {
+    height: 20px;
   }
+  .remove {
+    width: 20px;
+    min-width: 20px;
+    margin-left: auto;
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+}
+
+.primary {
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.directoryPath {
+  overflow-wrap: anywhere;
+  color: var(--Colors-Use-Neutral-Text-2-Primary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.addDirectories {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hint {
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 12px;
+  line-height: 18px;
 }

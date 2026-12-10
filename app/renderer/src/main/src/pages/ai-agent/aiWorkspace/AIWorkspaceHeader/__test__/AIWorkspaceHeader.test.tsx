@@ -222,7 +222,7 @@ describe('AIWorkspaceHeader', () => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'AIWorkspace.addWorkspace' }))
-    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'AIWorkspace.name' }), {
       target: { value: '新空间' },
     })
     await selectFolders(['/c'])
@@ -261,7 +261,7 @@ describe('AIWorkspaceHeader', () => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'AIWorkspace.addWorkspace' }))
-    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'AIWorkspace.name' }), {
       target: { value: '新空间' },
     })
     await selectFolders(['/c'])
@@ -407,7 +407,7 @@ describe('AIWorkspaceHeader', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Yak 联调开发' }))
     fireEvent.click(await screen.findByRole('button', { name: 'AIWorkspace.addWorkspace' }))
-    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'AIWorkspace.name' }), {
       target: { value: '新空间' },
     })
     await selectFolders(['C:/work', 'D:/docs'])
@@ -425,7 +425,7 @@ describe('AIWorkspaceHeader', () => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'AIWorkspace.addWorkspace' }))
-    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'AIWorkspace.name' }), {
       target: { value: '主目录测试' },
     })
     expect(screen.queryByText('AIWorkspace.primary')).not.toBeInTheDocument()
@@ -436,7 +436,7 @@ describe('AIWorkspaceHeader', () => {
     expect(screen.queryByRole('button', { name: 'AIWorkspace.setPrimary' })).not.toBeInTheDocument()
 
     await selectFolders(['/repo/docs', '/repo/assets'])
-    const row = (path: string) => within(screen.getByText(path).parentElement!)
+    const row = (path: string) => within(screen.getByText(path).closest('[role="listitem"]')!)
     expect(row('/repo/app').getByText('AIWorkspace.primary')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'AIWorkspace.setPrimary' })).toHaveLength(2)
     fireEvent.click(row('/repo/docs').getByRole('button', { name: 'AIWorkspace.setPrimary' }))
@@ -467,11 +467,11 @@ describe('AIWorkspaceHeader', () => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'AIWorkspace.addWorkspace' }))
-    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'AIWorkspace.name' }), {
       target: { value: '移除目录测试' },
     })
     await selectFolders(['/repo/app', '/repo/docs', '/repo/assets'])
-    const row = (path: string) => within(screen.getByText(path).parentElement!)
+    const row = (path: string) => within(screen.getByText(path).closest('[role="listitem"]')!)
     fireEvent.click(row('/repo/app').getByRole('button', { name: 'YakitButton.delete' }))
     expect(row('/repo/docs').getByText('AIWorkspace.primary')).toBeInTheDocument()
     expect(row('/repo/assets').getByRole('button', { name: 'AIWorkspace.setPrimary' })).toBeInTheDocument()
@@ -525,11 +525,11 @@ describe('AIWorkspaceHeader', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'AIWorkspace.addWorkspace' }))
-    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'AIWorkspace.name' }), {
       target: { value: '某项目代码审计' },
     })
-    expect(screen.getByTitle('AIWorkspace.addFolder')).toBeInTheDocument()
-    expect(screen.getByText('AIWorkspace.addFolderHint')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'AIWorkspace.sourceFolders' })).toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.localFolderTip')).toBeInTheDocument()
     await selectFolders(['C:/audit'])
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
     await waitFor(() =>
@@ -541,32 +541,28 @@ describe('AIWorkspaceHeader', () => {
     expect(onCreateWorkspace).toHaveBeenCalledWith('某项目代码审计')
   })
 
-  it('编辑工作空间会带上原有名称和文件夹并调用更新接口', async () => {
+  it('编辑工作空间回填名称和目录，支持修改主目录、增删目录并保存', async () => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
     const option = await screen.findByRole('option', { name: /红队演练/ })
     fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.editWorkspace' }))
 
-    const nameInput = await screen.findByPlaceholderText('AIWorkspace.namePlaceholder')
+    const nameInput = await screen.findByRole('textbox', { name: 'AIWorkspace.name' })
     expect(nameInput).toHaveValue('红队演练 · redhaze')
-    expect(screen.getByText('AIWorkspace.editWorkspaceName')).toBeInTheDocument()
-    expect(screen.queryByText('AIWorkspace.name')).not.toBeInTheDocument()
-    fireEvent.change(nameInput, { target: { value: '   ' } })
-    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
-    expect(await screen.findByText('AIWorkspace.nameRequired')).toBeInTheDocument()
-    expect(mocks.updateAIWorkSpace).not.toHaveBeenCalled()
-    expect(screen.queryByText('AIWorkspace.addFolder')).not.toBeInTheDocument()
-    expect(screen.queryByText('AIWorkspace.addFolderHint')).not.toBeInTheDocument()
-    expect(screen.queryByText('/a')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'AIWorkspace.selectFolder' })).not.toBeInTheDocument()
-
+    expect(screen.getByText('AIWorkspace.editWorkspace')).toBeInTheDocument()
+    expect(screen.getByText('/a')).toBeInTheDocument()
+    expect(screen.getByText('/b')).toBeInTheDocument()
+    const row = (path: string) => within(screen.getByText(path).closest('[role="listitem"]')!)
+    fireEvent.click(row('/b').getByRole('button', { name: 'AIWorkspace.setPrimary' }))
+    fireEvent.click(row('/a').getByRole('button', { name: 'YakitButton.delete' }))
+    await selectFolders(['/c'])
     fireEvent.change(nameInput, { target: { value: '红队演练' } })
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
     await waitFor(() =>
       expect(mocks.updateAIWorkSpace).toHaveBeenCalledWith({
         Id: 1,
         Name: '红队演练',
-        Directories: ['/a', '/b'],
+        Directories: ['/b', '/c'],
       }),
     )
   })
@@ -575,7 +571,7 @@ describe('AIWorkspaceHeader', () => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
     fireEvent.click(await screen.findByRole('button', { name: 'AIWorkspace.addWorkspace' }))
-    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'AIWorkspace.name' }), {
       target: { value: ' Yak 联调开发 ' },
     })
     await selectFolders(['C:/dup'])
@@ -587,7 +583,7 @@ describe('AIWorkspaceHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
     const option = await screen.findByRole('option', { name: /红队演练/ })
     fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.editWorkspace' }))
-    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'AIWorkspace.name' }), {
       target: { value: 'Yak 联调开发' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
@@ -599,7 +595,7 @@ describe('AIWorkspaceHeader', () => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
     fireEvent.click(await screen.findByRole('button', { name: 'AIWorkspace.addWorkspace' }))
-    const input = await screen.findByPlaceholderText('AIWorkspace.namePlaceholder')
+    const input = await screen.findByRole('textbox', { name: 'AIWorkspace.name' })
     fireEvent.change(input, { target: { value: name } })
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
     expect(await screen.findByText('AIWorkspace.nameReserved')).toBeInTheDocument()
@@ -617,7 +613,7 @@ describe('AIWorkspaceHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
     const option = await screen.findByRole('option', { name: /红队演练/ })
     fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.editWorkspace' }))
-    fireEvent.change(await screen.findByPlaceholderText('AIWorkspace.namePlaceholder'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'AIWorkspace.name' }), {
       target: { value: name },
     })
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
@@ -630,7 +626,7 @@ describe('AIWorkspaceHeader', () => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
     fireEvent.click(await screen.findByRole('button', { name: 'AIWorkspace.addWorkspace' }))
-    const createInput = await screen.findByPlaceholderText('AIWorkspace.namePlaceholder')
+    const createInput = await screen.findByRole('textbox', { name: 'AIWorkspace.name' })
     expect(createInput).toHaveAttribute('maxlength', '100')
     fireEvent.change(createInput, { target: { value: overLimit } })
     await selectFolders(['C:/limit'])
@@ -642,7 +638,7 @@ describe('AIWorkspaceHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
     const option = await screen.findByRole('option', { name: /红队演练/ })
     fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.editWorkspace' }))
-    const editInput = await screen.findByPlaceholderText('AIWorkspace.namePlaceholder')
+    const editInput = await screen.findByRole('textbox', { name: 'AIWorkspace.name' })
     expect(editInput).toHaveAttribute('maxlength', '100')
     fireEvent.change(editInput, { target: { value: overLimit } })
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
