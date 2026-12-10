@@ -25,11 +25,13 @@ let saveRollbackConfig: AIGlobalConfig | undefined
 let canonicalRead: { epoch: number; seq: number; promise: Promise<AIGlobalConfig> } | undefined
 let canonicalSeq = 0
 
-/** 放弃这次启动正在等的回读，让下一次点击重新向引擎读取。不改保存中的标记。 */
+/**
+ * 这次聊天不再等待当前回读，下次点击会重新向引擎读取。
+ * 回读结果仍然有效，直到出现更新的读取或写入。不改保存中的标记。
+ */
 export const dropCanonicalRead = (promise: Promise<AIGlobalConfig>) => {
   if (canonicalRead?.promise !== promise) return
   canonicalRead = undefined
-  canonicalSeq += 1
 }
 
 /** 等待配置保存完成，读取引擎确认的主模型。 */
@@ -41,7 +43,7 @@ export const getCanonicalAIGlobalConfig = (hiddenError = false): Promise<AIGloba
     .then(() => (epoch === saveEpoch ? grpcGetAIGlobalConfig(hiddenError) : getCanonicalAIGlobalConfig(hiddenError)))
     .then((config) => {
       if (epoch !== saveEpoch) return getCanonicalAIGlobalConfig(hiddenError)
-      // 启动等待超时后会换一次新的读取。旧请求晚到时不能把旧配置交给刷新等订阅者。
+      // 更新的读取已经替换这次结果。旧响应不能盖过新结果。
       if (seq !== canonicalSeq) {
         if (canonicalRead?.epoch === epoch) return canonicalRead.promise
         const current = useAIGlobalConfigStore.getState()
