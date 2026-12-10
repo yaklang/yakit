@@ -81,6 +81,18 @@ describe('StreamMarkdown file paths', () => {
     expect(openSpecifiedFile.mock.calls).toEqual([['/tmp/a.txt'], ['/tmp/b.txt']])
   })
 
+  it.each([
+    ['/tmp/report(1).md', '/tmp/report(1).md'],
+    ['C:/Users/me/(archive)/report.md', 'C:/Users/me/(archive)/report.md'],
+    ['(/tmp/report(v2(1))).', '/tmp/report(v2(1))'],
+    ['（/tmp/报告（终版）.md）', '/tmp/报告（终版）.md'],
+  ])('keeps parentheses inside the click target in %s', (content, path) => {
+    const { container } = render(<StreamMarkdown content={content} mode="static" />)
+    expect(container.textContent).toBe(content)
+    fireEvent.click(screen.getByRole('button', { name: path }))
+    expect(openSpecifiedFile).toHaveBeenCalledExactlyOnceWith(path)
+  })
+
   it('reveals a plain absolute path only after clicking', async () => {
     render(<StreamMarkdown content="文件 /tmp/report.md。" mode="static" />)
     const button = await screen.findByRole('button', { name: '/tmp/report.md' })

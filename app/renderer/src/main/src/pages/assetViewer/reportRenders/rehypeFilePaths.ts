@@ -24,18 +24,42 @@ const fileLink = (path: string, children: Element['children']): Element => ({
 
 // Quoted paths may include spaces. Bare paths need a boundary to avoid matching URL suffixes.
 const quotedPath = /(?=["'“‘](?:[a-zA-Z]:[\\/]|\/(?!\/)))("[^"\r\n]+"|'[^'\r\n]+'|“[^”\r\n]+”|‘[^’\r\n]+’)/
-const barePath =
-  /(^|[\s（(【\[：，,。；;“"‘'])((?:[a-zA-Z]:[\\/]|\/(?!\/))(?:(?!,(?:[a-zA-Z]:[\\/]|\/))[^\s<>"'`“”‘’，。；！？、（）【】\[\]()])+)/
-const pathPattern = new RegExp(quotedPath.source + '|' + barePath.source, 'g')
+const barePathStart = /(^|[\s（(【\[：，,。；;“"‘'])([a-zA-Z]:[\\/]|\/(?!\/))/
+const barePathToken = /(?:(?!,(?:[a-zA-Z]:[\\/]|\/))[^\s<>"'`“”‘’，。；！？、（）【】\[\]()])+|[()（）]/y
+
+// Only balanced parentheses belong to a bare path; an outer closing delimiter stays in the prose.
+const findBarePathEnd = (value: string, afterRoot: number): number => {
+  const closers: string[] = []
+  let end = afterRoot
+  barePathToken.lastIndex = afterRoot
+  let token: RegExpExecArray | null
+  while ((token = barePathToken.exec(value)) !== null) {
+    const part = token[0]
+    if (part === '(' || part === '（') {
+      closers.push(part === '(' ? ')' : '）')
+    } else if ((part === ')' || part === '）') && closers.pop() !== part) {
+      break
+    }
+    if (closers.length === 0) end = barePathToken.lastIndex
+  }
+  return end
+}
 
 const splitPaths = (value: string): Array<Text | Element> => {
   const nodes: Array<Text | Element> = []
   let offset = 0
-  for (const match of value.matchAll(pathPattern)) {
-    const [, quoted, boundary, bare] = match
-    const path = quoted ? quoted.slice(1, -1) : bare.replace(/[.,;:!?]+$/, '')
-    if (!isAbsolutePath(path) || path === '/') continue
+  const pathPattern = new RegExp(quotedPath.source + '|' + barePathStart.source, 'g')
+  let match: RegExpExecArray | null
+  while ((match = pathPattern.exec(value)) !== null) {
+    const [, quoted, boundary] = match
     const start = match.index + (quoted ? 1 : boundary.length)
+    if (!quoted) {
+      const afterRoot = pathPattern.lastIndex
+      pathPattern.lastIndex = findBarePathEnd(value, afterRoot)
+      if (pathPattern.lastIndex === afterRoot) continue
+    }
+    const path = quoted ? quoted.slice(1, -1) : value.slice(start, pathPattern.lastIndex).replace(/[.,;:!?]+$/, '')
+    if (!isAbsolutePath(path) || path === '/') continue
     if (start > offset) nodes.push({ type: 'text', value: value.slice(offset, start) })
     nodes.push(fileLink(path, [{ type: 'text', value: path }]))
     offset = start + path.length

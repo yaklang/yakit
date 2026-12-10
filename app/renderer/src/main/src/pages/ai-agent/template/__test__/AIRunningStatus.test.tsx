@@ -16,6 +16,9 @@ const { onSend, setSetting, currentSessionId } = vi.hoisted(() => ({
 }))
 vi.mock('@/pages/ai-agent/useContext/useDispatcher', () => ({ default: () => ({ onSend, setSetting }) }))
 vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: currentSessionId }))
+vi.mock('../AIRunningStatus/AIRunningStatus.module.scss', () => ({
+  default: { round: 'round', time: 'time' },
+}))
 const serverTime = 1795413600
 const initialPolicy = {
   server_time: serverTime,
