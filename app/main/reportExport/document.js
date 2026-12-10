@@ -38,8 +38,11 @@ const COLORS = {
   warning: 'FFF4E8',
 }
 const PORTRAIT_TABLE_WIDTH = 9638
-const LANDSCAPE_TABLE_WIDTH = 14570
 const DIRECT_OOXML_TABLE_CELLS = 20_000
+const TABLE_RECORD_HEADER = '记录编号'
+const TABLE_KEY_PATTERN = /^(?:序号|编号|id|ID|主机|目标|地址|名称|标题|漏洞|资产(?:标识|名称)?)$/
+const TABLE_DETAIL_PATTERN =
+  /描述|详情|证据|请求|响应|修复|建议|内容|代码|报文|payload|request|response|detail|description/i
 // 超大表格改为直接注入 OOXML，避免创建海量 docx 对象导致内存峰值过高。
 const CELL_MARGINS = { top: 80, bottom: 80, left: 100, right: 100 }
 const TABLE_BORDERS = {
@@ -218,6 +221,71 @@ const columnWidthsFor = (headers, rows, tableWidth) => {
   return widths
 }
 
+const normalizeTableShape = (headers, rows) => {
+  const sourceRows = Array.isArray(rows) ? rows.map((row) => (Array.isArray(row) ? row : [row])) : []
+  const columnCount = sourceRows.reduce(
+    (maximum, row) => Math.max(maximum, row.length),
+    Math.max(Array.isArray(headers) ? headers.length : 0, 1),
+  )
+  const safeHeaders = Array.from(
+    { length: columnCount },
+    (_, index) => safeText(headers?.[index]) || `字段${index + 1}`,
+  )
+  const normalizedRows = sourceRows.map((row) => Array.from({ length: columnCount }, (_, index) => row[index]))
+  return { headers: safeHeaders, rows: normalizedRows }
+}
+
+// 按内容长度估算列宽需求，只用于选择布局，不缩小字号或截断单元格内容。
+const tableColumnProfiles = (headers, rows) =>
+  headers.map((header, index) => {
+    const lengths = rows.reduce(
+      (result, row) => {
+        const length = cellValue(row[index]).text.length
+        return { maximum: Math.max(result.maximum, length), total: result.total + length }
+      },
+      { maximum: safeText(header).length, total: 0 },
+    )
+    const maximum = lengths.maximum
+    const average = rows.length ? lengths.total / rows.length : 0
+    const desiredWidth = maximum <= 8 ? 820 : maximum <= 18 ? 1150 : maximum <= 36 ? 1550 : maximum <= 90 ? 2250 : 3200
+    return { index, maximum, average, desiredWidth }
+  })
+
+const tableKeyIndex = (headers, excludedIndexes = []) => {
+  const index = headers.findIndex(
+    (header, columnIndex) => !excludedIndexes.includes(columnIndex) && TABLE_KEY_PATTERN.test(safeText(header).trim()),
+  )
+  if (index >= 0) return index
+  const fallback = headers.findIndex((_, columnIndex) => !excludedIndexes.includes(columnIndex))
+  return fallback >= 0 ? fallback : 0
+}
+
+const tableColumnGroups = (headers, rows, tableWidth, keyIndexOverride) => {
+  const profiles = tableColumnProfiles(headers, rows)
+  const desiredWidth = profiles.reduce((sum, profile) => sum + profile.desiredWidth, 0)
+  if (desiredWidth <= tableWidth) return null
+
+  const keyIndex = keyIndexOverride ?? tableKeyIndex(headers)
+  const repeatedWidth = 900 + Math.min(1800, profiles[keyIndex]?.desiredWidth || 1200)
+  const availableWidth = Math.max(2400, tableWidth - repeatedWidth)
+  const remaining = profiles.filter((profile) => profile.index !== keyIndex)
+  const groups = []
+  let current = []
+  let currentWidth = 0
+  for (const profile of remaining) {
+    const width = Math.min(profile.desiredWidth, availableWidth)
+    if (current.length && currentWidth + width > availableWidth) {
+      groups.push(current)
+      current = []
+      currentWidth = 0
+    }
+    current.push(profile.index)
+    currentWidth += width
+  }
+  if (current.length) groups.push(current)
+  return { keyIndex, groups: groups.length ? groups : [[]] }
+}
+
 const registerDirectTable = (headers, rows, options, columnWidths) => {
   const placeholder = `YAKIT-DIRECT-TABLE-${options.context.largeTables.length}-${Date.now()}`
   options.context.largeTables.push({ placeholder, headers, rows, options, columnWidths })
@@ -235,7 +303,7 @@ const nativeTable = (headers, rows, options = {}) => {
     return Array.from({ length: columnCount }, (_, index) => cellValue(values[index]))
   })
   const columnWidths = columnWidthsFor(safeHeaders, normalizedRows, tableWidth)
-  if (options.context && normalizedRows.length * columnCount > DIRECT_OOXML_TABLE_CELLS) {
+  if (options.context && (options.forceDirect || normalizedRows.length * columnCount > DIRECT_OOXML_TABLE_CELLS)) {
     return registerDirectTable(safeHeaders, normalizedRows, { ...options, tableWidth }, columnWidths)
   }
   const tableRows = [
@@ -291,6 +359,102 @@ const nativeTable = (headers, rows, options = {}) => {
   })
 }
 
+const adaptiveNativeTable = (headers, rows, options = {}) => {
+  const shaped = normalizeTableShape(headers, rows)
+  const profiles = tableColumnProfiles(shaped.headers, shaped.rows)
+  const originalCellCount = shaped.rows.length * shaped.headers.length
+  const detailIndexes = profiles
+    .filter(
+      (profile) =>
+        (TABLE_DETAIL_PATTERN.test(shaped.headers[profile.index]) && (profile.maximum > 100 || profile.average > 60)) ||
+        profile.maximum > 280,
+    )
+    .map((profile) => profile.index)
+  const desiredTableWidth = profiles.reduce((sum, profile) => sum + profile.desiredWidth, 0)
+  const needsDetailLayout =
+    shaped.headers.length > 2 &&
+    (desiredTableWidth > (options.tableWidth || PORTRAIT_TABLE_WIDTH) * 0.75 ||
+      detailIndexes.some((index) => profiles[index].maximum > 180))
+
+  // 漏洞类长文本优先保留紧凑汇总，再按原记录顺序输出完整字段值，避免纵向页内横向挤压。
+  if (options.preferDetails && !options.mergeFirstColumn && detailIndexes.length && needsDetailLayout) {
+    const summaryIndexes = profiles.map(({ index }) => index).filter((index) => !detailIndexes.includes(index))
+    const blocks = []
+    if (summaryIndexes.length) {
+      blocks.push(
+        ...adaptiveNativeTable(
+          [TABLE_RECORD_HEADER, ...summaryIndexes.map((index) => shaped.headers[index])],
+          shaped.rows.map((row, rowIndex) => [String(rowIndex + 1), ...summaryIndexes.map((index) => row[index])]),
+          { ...options, preferDetails: false, recordNumberIndex: 0 },
+        ),
+      )
+    }
+    blocks.push(titleParagraph('记录明细', 4))
+    const detailRows = shaped.rows.flatMap((row, rowIndex) =>
+      shaped.headers.map((header, index) => [String(rowIndex + 1), header, row[index]]),
+    )
+    blocks.push(
+      nativeTable([TABLE_RECORD_HEADER, '字段', '内容'], detailRows, {
+        context: options.context,
+        mergeFirstColumn: true,
+        tableWidth: options.tableWidth,
+      }),
+    )
+    return blocks
+  }
+
+  const recordNumberIndex = Number.isInteger(options.recordNumberIndex) ? options.recordNumberIndex : -1
+  const groupingKeyIndex = options.mergeFirstColumn
+    ? 0
+    : tableKeyIndex(shaped.headers, recordNumberIndex >= 0 ? [recordNumberIndex] : [])
+  const grouping = tableColumnGroups(
+    shaped.headers,
+    shaped.rows,
+    options.tableWidth || PORTRAIT_TABLE_WIDTH,
+    groupingKeyIndex,
+  )
+  if (!grouping) return [nativeTable(shaped.headers, shaped.rows, options)]
+
+  // 每个字段组重复稳定的记录编号和关键标识；合并表仍把业务主键放在首列以保留纵向合并语义。
+  return grouping.groups.flatMap((indexes, groupIndex) => {
+    const dataIndexes = indexes.filter((index) => index !== grouping.keyIndex && index !== recordNumberIndex)
+    const generatedRecordHeader = shaped.headers.includes(TABLE_RECORD_HEADER) ? '导出记录编号' : TABLE_RECORD_HEADER
+    const groupedHeaders = options.mergeFirstColumn
+      ? [shaped.headers[grouping.keyIndex], generatedRecordHeader, ...dataIndexes.map((index) => shaped.headers[index])]
+      : recordNumberIndex >= 0
+        ? [
+            shaped.headers[recordNumberIndex],
+            shaped.headers[grouping.keyIndex],
+            ...dataIndexes.map((index) => shaped.headers[index]),
+          ]
+        : [
+            generatedRecordHeader,
+            shaped.headers[grouping.keyIndex],
+            ...dataIndexes.map((index) => shaped.headers[index]),
+          ]
+    const groupedRows = shaped.rows.map((row, rowIndex) =>
+      options.mergeFirstColumn
+        ? [row[grouping.keyIndex], String(rowIndex + 1), ...dataIndexes.map((index) => row[index])]
+        : recordNumberIndex >= 0
+          ? [row[recordNumberIndex], row[grouping.keyIndex], ...dataIndexes.map((index) => row[index])]
+          : [String(rowIndex + 1), row[grouping.keyIndex], ...dataIndexes.map((index) => row[index])],
+    )
+    return [
+      paragraph(`字段组 ${groupIndex + 1}/${grouping.groups.length}`, {
+        bold: true,
+        color: COLORS.secondary,
+        before: groupIndex ? 120 : 40,
+        after: 40,
+        keepNext: true,
+      }),
+      nativeTable(groupedHeaders, groupedRows, {
+        ...options,
+        forceDirect: originalCellCount > DIRECT_OOXML_TABLE_CELLS,
+      }),
+    ]
+  })
+}
+
 const orderedFields = (record) =>
   Object.entries(record && typeof record === 'object' ? record : {})
     .filter(([, value]) => value && typeof value === 'object')
@@ -298,9 +462,18 @@ const orderedFields = (record) =>
 
 const structuredRows = (content, merge = false) => {
   const source = Array.isArray(content?.data) ? content.data : []
-  const headers = source[0] ? orderedFields(source[0]).map(([name]) => name) : []
+  // 汇总所有记录的字段并按字段名取值，避免后续记录新增或缺失字段时丢失内容、错列。
+  const fieldOrder = new Map()
+  source.forEach((record, recordIndex) => {
+    orderedFields(record).forEach(([name, field], fieldIndex) => {
+      if (!fieldOrder.has(name)) fieldOrder.set(name, [Number(field?.sort || 0), recordIndex, fieldIndex])
+    })
+  })
+  const headers = Array.from(fieldOrder)
+    .sort((left, right) => left[1][0] - right[1][0] || left[1][1] - right[1][1] || left[1][2] - right[1][2])
+    .map(([name]) => name)
   let rows = source.map((record) =>
-    orderedFields(record).map(([, cell]) => ({ text: safeText(cell?.value), color: cell?.color })),
+    headers.map((name) => ({ text: safeText(record?.[name]?.value), color: record?.[name]?.color })),
   )
   if (merge) {
     const grouped = new Map()
@@ -445,12 +618,26 @@ const inlineTokens = async (tokens, context, inherited = {}) => {
   return children
 }
 
-const markdownTable = async (token, context) => {
+const markdownTableBlock = async (token, context, columnIndexes, grouping) => {
   const tableWidth = context.tableWidth || PORTRAIT_TABLE_WIDTH
-  const columnCount = Math.max(1, token.header.length)
-  const tableRows = token.rows.map((row) => row.map((cell) => ({ text: cell.text })))
+  const plainCell = (text) => ({ text, tokens: [{ type: 'text', text }], align: 'left' })
+  const headers = grouping
+    ? [
+        plainCell(grouping.recordHeader),
+        token.header[grouping.keyIndex],
+        ...columnIndexes.map((index) => token.header[index]),
+      ]
+    : columnIndexes.map((index) => token.header[index])
+  const sourceRows = grouping
+    ? token.rows.map((row, rowIndex) => [
+        plainCell(String(rowIndex + 1)),
+        row[grouping.keyIndex],
+        ...columnIndexes.map((index) => row[index]),
+      ])
+    : token.rows.map((row) => columnIndexes.map((index) => row[index]))
+  const tableRows = sourceRows.map((row) => row.map((cell) => ({ text: cell?.text })))
   const columnWidths = columnWidthsFor(
-    token.header.map((cell) => cell.text),
+    headers.map((cell) => cell?.text),
     tableRows,
     tableWidth,
   )
@@ -473,14 +660,14 @@ const markdownTable = async (token, context) => {
     new TableRow({
       tableHeader: true,
       cantSplit: true,
-      children: await Promise.all(token.header.map((cell, index) => buildCell(cell, index, true))),
+      children: await Promise.all(headers.map((cell, index) => buildCell(cell || plainCell(''), index, true))),
     }),
   ]
-  for (const row of token.rows) {
-    const rowText = row.map((cell) => cell.text || '').join('\n')
+  for (const row of sourceRows) {
+    const rowText = row.map((cell) => cell?.text || '').join('\n')
     rows.push(
       new TableRow({
-        children: await Promise.all(row.map((cell, index) => buildCell(cell, index))),
+        children: await Promise.all(row.map((cell, index) => buildCell(cell || plainCell(''), index))),
         cantSplit: rowText.length <= 500 && rowText.split('\n').length <= 10,
       }),
     )
@@ -492,6 +679,31 @@ const markdownTable = async (token, context) => {
     layout: TableLayoutType.FIXED,
     borders: TABLE_BORDERS,
   })
+}
+
+const markdownTable = async (token, context) => {
+  const allIndexes = token.header.map((_, index) => index)
+  const plainRows = token.rows.map((row) => row.map((cell) => ({ text: cell.text })))
+  const headerTexts = token.header.map((cell) => cell.text)
+  const keyIndex = tableKeyIndex(headerTexts)
+  const grouping = tableColumnGroups(headerTexts, plainRows, context.tableWidth || PORTRAIT_TABLE_WIDTH, keyIndex)
+  if (!grouping) return [await markdownTableBlock(token, context, allIndexes)]
+  grouping.recordHeader = headerTexts.includes(TABLE_RECORD_HEADER) ? '导出记录编号' : TABLE_RECORD_HEADER
+
+  const blocks = []
+  for (let index = 0; index < grouping.groups.length; index += 1) {
+    blocks.push(
+      paragraph(`字段组 ${index + 1}/${grouping.groups.length}`, {
+        bold: true,
+        color: COLORS.secondary,
+        before: index ? 120 : 40,
+        after: 40,
+        keepNext: true,
+      }),
+    )
+    blocks.push(await markdownTableBlock(token, context, grouping.groups[index], grouping))
+  }
+  return blocks
 }
 
 const markdownBlocks = async (source, context, listDepth = 0) => {
@@ -597,7 +809,7 @@ const markdownBlocks = async (source, context, listDepth = 0) => {
       continue
     }
     if (token.type === 'table') {
-      blocks.push(await markdownTable(token, context))
+      blocks.push(...(await markdownTable(token, context)))
       continue
     }
     if (token.type === 'hr') {
@@ -746,11 +958,15 @@ const renderRawItem = async (item, context) => {
     case 'risk-list':
     case 'potential-risks-list': {
       const { headers, rows } = structuredRows(content)
-      return [nativeTable(headers, rows, { context, tableWidth: context.tableWidth })]
+      return adaptiveNativeTable(headers, rows, { context, tableWidth: context.tableWidth, preferDetails: true })
     }
     case 'search-json-table': {
       const { headers, rows } = structuredRows(content, true)
-      return [nativeTable(headers, rows, { context, mergeFirstColumn: true, tableWidth: context.tableWidth })]
+      return adaptiveNativeTable(headers, rows, {
+        context,
+        mergeFirstColumn: true,
+        tableWidth: context.tableWidth,
+      })
     }
     case 'card': {
       const title = content.name_verbose || content.name || '统计卡片'
@@ -793,7 +1009,11 @@ const renderItem = async (item, context) => {
     case 'json-table': {
       try {
         const content = parseJson(item.content)
-        return [nativeTable(content.header, content.data, { context, tableWidth: context.tableWidth })]
+        return adaptiveNativeTable(content.header, content.data, {
+          context,
+          tableWidth: context.tableWidth,
+          preferDetails: true,
+        })
       } catch (error) {
         context.warn(`json-table 解析失败：${error?.message || error}`)
         return [warningParagraph('表格数据无法解析，已保留原文'), codeParagraph(item.content)]
@@ -819,44 +1039,6 @@ const renderItem = async (item, context) => {
       ]
   }
 }
-
-const markdownHasWideTable = (source) => {
-  try {
-    const visit = (tokens) =>
-      (tokens || []).some((token) => {
-        if (token.type === 'table' && token.header?.length > 6) return true
-        if (token.tokens && visit(token.tokens)) return true
-        if (token.items && token.items.some((item) => visit(item.tokens))) return true
-        return false
-      })
-    return visit(marked.lexer(safeText(source), { gfm: true }))
-  } catch (_) {
-    return false
-  }
-}
-
-// 宽表在生成文档前统一切换横向页面，避免同一节中局部宽度不一致。
-const reportNeedsLandscape = (items) =>
-  items.some((item) => {
-    if (item?.type === 'markdown') return markdownHasWideTable(item.content)
-    if (item?.type === 'json-table') {
-      try {
-        return (parseJson(item.content)?.header?.length || 0) > 6
-      } catch (_) {
-        return false
-      }
-    }
-    if (item?.type !== 'raw') return false
-    try {
-      const content = parseJson(item.content)
-      if (!['info-risk-list', 'risk-list', 'potential-risks-list', 'search-json-table'].includes(content?.type)) {
-        return false
-      }
-      return orderedFields(content?.data?.[0]).length > 6
-    } catch (_) {
-      return false
-    }
-  })
 
 const isTableBlock = (block) => block instanceof Table || block?.__yakitDirectTable === true
 
@@ -983,7 +1165,7 @@ const injectDirectTables = (buffer, tables) => {
 }
 
 const buildReportDocument = async (report, options = {}) => {
-  // JsonRaw 是正式导出的唯一内容源；先完整解析再决定纸张方向，避免预览分页截断导出范围。
+  // JsonRaw 是正式导出的唯一内容源；纵向 A4 内通过表格分组和详情布局承载全部数据。
   options.onProgress?.({ stage: 'parsing' })
   const warnings = []
   const context = {
@@ -1002,8 +1184,7 @@ const buildReportDocument = async (report, options = {}) => {
   } catch (error) {
     throw new Error(`报告数据无法解析：${error?.message || error}`)
   }
-  const landscape = reportNeedsLandscape(items)
-  context.tableWidth = landscape ? LANDSCAPE_TABLE_WIDTH : PORTRAIT_TABLE_WIDTH
+  context.tableWidth = PORTRAIT_TABLE_WIDTH
 
   const children = [
     new Paragraph({
@@ -1057,10 +1238,10 @@ const buildReportDocument = async (report, options = {}) => {
         properties: {
           page: {
             size: {
-              // docx 会按横向标记交换宽高，始终传入纵向 A4 尺寸，避免宽表超出实际正文宽度。
+              // 所有报告统一使用 A4 纵向，宽表在内容层完成分组，不改变整份文档的阅读方向。
               width: 11906,
               height: 16838,
-              orientation: landscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
+              orientation: PageOrientation.PORTRAIT,
             },
             margin: { top: 1134, right: 1134, bottom: 1134, left: 1134, header: 567, footer: 567 },
           },

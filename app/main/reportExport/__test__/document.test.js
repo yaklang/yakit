@@ -173,7 +173,7 @@ describe('native report DOCX builder', () => {
     const margins = xml.match(/<w:pgMar\b[^>]*\/>/)?.[0]
     const contentWidth = pageWidth - attribute(margins, 'left') - attribute(margins, 'right')
     const tableWidth = attribute(xml.match(/<w:tblW\b[^>]*\/>/)?.[0], 'w')
-    expect(tableWidth).toBe(columns > 6 ? 14570 : 9638)
+    expect(tableWidth).toBe(9638)
     const blocks = xml
       .match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)
       .filter((entry) => entry.includes(request.split('\n')[0]))
@@ -367,7 +367,7 @@ describe('native report DOCX builder', () => {
     expect(warnings).toContain('图表 custom生成失败：chart failed')
   })
 
-  it('uses landscape pages and weighted columns for wide tables', async () => {
+  it('keeps ordinary seven-column tables on portrait A4 with weighted columns', async () => {
     const headers = ['短', '说明文字很多的列', 'C', 'D', 'E', 'F', 'G']
     const report = {
       Title: '宽表',
@@ -383,11 +383,126 @@ describe('native report DOCX builder', () => {
     }
 
     const { document } = unzip((await buildReportDocument(report)).buffer)
-    expect(document).toContain('w:orient="landscape"')
+    expect(document).toContain('w:orient="portrait"')
+    expect(document).toContain('w:pgSz w:w="11906" w:h="16838"')
     const gridWidths = [...document.matchAll(/<w:gridCol w:w="(\d+)"\/>/g)].map((match) => Number(match[1]))
     expect(gridWidths).toHaveLength(7)
     expect(gridWidths[1]).toBeGreaterThan(gridWidths[0])
-    expect(gridWidths.reduce((sum, width) => sum + width, 0)).toBe(14570)
+    expect(gridWidths.reduce((sum, width) => sum + width, 0)).toBe(9638)
+  })
+
+  it('splits genuinely wide comparison tables into portrait column groups without losing values or order', async () => {
+    const headers = ['记录编号', '资产标识', ...Array.from({ length: 9 }, (_, index) => `比较字段${index + 1}`)]
+    const rows = [1, 2].map((record) => [
+      `BUSINESS-ID-${record}`,
+      `ASSET-${record}`,
+      ...Array.from({ length: 9 }, (_, index) => `ROW-${record}-FIELD-${index + 1}-${'长内容'.repeat(12)}`),
+    ])
+    const { document } = unzip(
+      (
+        await buildReportDocument({
+          Title: '纵向分组宽表',
+          JsonRaw: JSON.stringify([{ type: 'json-table', content: JSON.stringify({ header: headers, data: rows }) }]),
+        })
+      ).buffer,
+    )
+
+    expect(document).toContain('w:orient="portrait"')
+    expect(document.match(/记录编号/g).length).toBeGreaterThan(1)
+    expect(document.match(/导出记录编号/g).length).toBeGreaterThan(1)
+    expect(document.match(/资产标识/g).length).toBeGreaterThan(1)
+    expect(document).toContain('BUSINESS-ID-1')
+    expect(document).toContain('BUSINESS-ID-2')
+    for (let field = 1; field <= 9; field += 1) {
+      expect(document).toContain(`ROW-1-FIELD-${field}-`)
+      expect(document).toContain(`ROW-2-FIELD-${field}-`)
+    }
+    expect(document.indexOf('ROW-1-FIELD-1-')).toBeLessThan(document.indexOf('ROW-2-FIELD-1-'))
+  })
+
+  it('keeps Markdown table rich text when portrait column grouping is required', async () => {
+    const markdown = [
+      `| 标识 | ${Array.from({ length: 8 }, (_, index) => `字段${index + 1}`).join(' | ')} |`,
+      `| --- | ${Array.from({ length: 8 }, () => '---').join(' | ')} |`,
+      `| MD-ID | ${Array.from({ length: 8 }, (_, index) => (index === 7 ? '**富文本哨兵** [完整链接](https://example.test/portrait) `行内代码`' : `长内容${index + 1}`.repeat(12))).join(' | ')} |`,
+    ].join('\n')
+    const { document, relationships } = unzip(
+      (
+        await buildReportDocument({
+          Title: 'Markdown 宽表',
+          JsonRaw: JSON.stringify([{ type: 'markdown', content: markdown }]),
+        })
+      ).buffer,
+    )
+
+    expect(document).toContain('w:orient="portrait"')
+    expect(document).toContain('富文本哨兵')
+    const richRun = [...document.matchAll(/<w:r[ >][\s\S]*?<\/w:r>/g)]
+      .map(([run]) => run)
+      .find((run) => run.includes('>富文本哨兵</w:t>'))
+    expect(richRun).toContain('<w:b/>')
+    expect(relationships).toContain('https://example.test/portrait')
+    expect(document).toContain('<w:hyperlink')
+    expect(document).toContain('行内代码')
+  })
+
+  it('uses a summary plus complete field-value details for long vulnerability records', async () => {
+    const report = {
+      Title: '漏洞详情',
+      JsonRaw: JSON.stringify([
+        raw({
+          type: 'risk-list',
+          data: [
+            {
+              目标: cell(1, 'https://risk.example/1'),
+              漏洞: cell(2, 'SQL 注入'),
+              等级: cell(3, '严重', '#ff0000'),
+              风险描述: cell(4, `DETAIL-FIRST-${'风险详情'.repeat(90)}`),
+              修复建议: cell(5, `FIX-FIRST-${'修复建议'.repeat(70)}`),
+            },
+            {
+              目标: cell(1, 'https://risk.example/2'),
+              漏洞: cell(2, '弱口令'),
+              等级: cell(3, '低危', '#00aa00'),
+              风险描述: cell(4, `DETAIL-SECOND-${'第二条详情'.repeat(80)}`),
+              额外字段: cell(6, 'LATE-FIELD-SENTINEL'),
+            },
+          ],
+        }),
+      ]),
+    }
+    const { document } = unzip((await buildReportDocument(report)).buffer)
+
+    expect(document).toContain('记录明细')
+    expect(document).toContain('DETAIL-FIRST-')
+    expect(document).toContain('FIX-FIRST-')
+    expect(document).toContain('DETAIL-SECOND-')
+    expect(document).toContain('额外字段')
+    expect(document).toContain('LATE-FIELD-SENTINEL')
+    expect(document.indexOf('DETAIL-FIRST-')).toBeLessThan(document.indexOf('DETAIL-SECOND-'))
+    expect(document).toContain('w:color w:val="FF0000"')
+    expect(document).toContain('w:color w:val="00AA00"')
+  })
+
+  it('keeps readable two-column long-text tables in their original structure', async () => {
+    const report = {
+      Title: '风险等级说明',
+      JsonRaw: JSON.stringify([
+        {
+          type: 'json-table',
+          content: JSON.stringify({
+            header: ['风险等级', '等级划分依据'],
+            data: [['严重', `原始双列表格-${'这是较长的等级划分说明。'.repeat(80)}`]],
+          }),
+        },
+      ]),
+    }
+    const { document } = unzip((await buildReportDocument(report)).buffer)
+
+    expect(document.match(/<w:tbl>/g)).toHaveLength(1)
+    expect(document).not.toContain('记录明细')
+    expect(document).not.toContain('记录编号')
+    expect(document).toContain('原始双列表格-')
   })
 
   it('serializes large merged tables directly as complete native OOXML', async () => {
@@ -402,7 +517,7 @@ describe('native report DOCX builder', () => {
               : '分组B'
             : columnIndex === 7 && rowIndex === 2500
               ? "REPLACE-$&-$'-$`-$$-\u0001-END <&"
-              : `DIRECT-${rowIndex + 1}-${columnIndex + 1}`,
+              : `DIRECT-${rowIndex + 1}-${columnIndex + 1}-${'LONG-COMPARISON-'.repeat(4)}`,
           columnIndex === 1 && rowIndex === 2500 ? '#123456' : undefined,
         )
       }
@@ -421,7 +536,56 @@ describe('native report DOCX builder', () => {
     expect(document).toContain('<w:vMerge w:val="restart"/>')
     expect(document).toContain('<w:vMerge/>')
     expect(document).toContain('<w:cantSplit/>')
-    expect(document.match(/<w:tr(?:>|\s)/g)).toHaveLength(2502)
+    const directTableCount = document.match(/<w:tbl>/g).length
+    expect(directTableCount).toBeGreaterThan(1)
+    expect(document.match(/<w:tr(?:>|\s)/g)).toHaveLength(directTableCount * 2502)
+    expect(document.match(/记录编号/g)).toHaveLength(directTableCount)
+    expect(document.match(/分组&lt;&amp;A/g).length).toBeGreaterThan(1)
+  })
+
+  it('keeps a very tall two-column table as one portrait direct-OOXML table', async () => {
+    const data = Array.from({ length: 10_001 }, (_, index) => [`ROW-${index + 1}`, `VALUE-${index + 1}`])
+    const report = {
+      Title: '纵向大表',
+      JsonRaw: JSON.stringify([{ type: 'json-table', content: JSON.stringify({ header: ['编号', '数值'], data }) }]),
+    }
+    const { document } = unzip((await buildReportDocument(report)).buffer)
+
+    expect(document).toContain('w:orient="portrait"')
+    expect(document.match(/<w:tbl>/g)).toHaveLength(1)
+    expect(document).not.toContain('记录编号')
+    expect(document).toContain('ROW-10001')
+    expect(document).not.toContain('YAKIT-DIRECT-TABLE')
+  })
+
+  it('keeps the original first column as the merge key after portrait grouping', async () => {
+    const rows = [
+      {
+        分组: cell(1, 'GROUP-A'),
+        主机: cell(2, 'host-a'),
+        长字段一: cell(3, 'A'.repeat(180)),
+        长字段二: cell(4, 'B'.repeat(180)),
+        长字段三: cell(5, 'E'.repeat(180)),
+      },
+      {
+        分组: cell(1, 'GROUP-A'),
+        主机: cell(2, 'host-b'),
+        长字段一: cell(3, 'C'.repeat(180)),
+        长字段二: cell(4, 'D'.repeat(180)),
+        长字段三: cell(5, 'F'.repeat(180)),
+      },
+    ]
+    const report = {
+      Title: '合并键',
+      JsonRaw: JSON.stringify([raw({ type: 'search-json-table', data: rows })]),
+    }
+    const { document } = unzip((await buildReportDocument(report)).buffer)
+
+    expect(document.match(/<w:tbl>/g).length).toBeGreaterThan(1)
+    expect(document.match(/<w:vMerge w:val="restart"\/>/g).length).toBeGreaterThan(1)
+    expect(document.match(/<w:vMerge(?: w:val="continue")?\/>/g).length).toBeGreaterThan(1)
+    expect(document).toContain('host-a')
+    expect(document).toContain('host-b')
   })
 
   it('rejects an invalid report envelope before packing', async () => {
