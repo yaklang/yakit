@@ -1141,6 +1141,7 @@ export const NewCodecMiddleRunList: React.FC<NewCodecMiddleRunListProps> = forwa
       .invoke('UpdateCodecFlow', codecParams)
       .then(() => {
         info(t('YakitNotification.updated'))
+        onMitmSaveFilter()
       })
       .catch((e) => {
         failed(`UpdateCodecFlow failed ${e}`)
