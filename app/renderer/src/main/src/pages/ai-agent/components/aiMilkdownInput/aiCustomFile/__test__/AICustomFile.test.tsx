@@ -6,7 +6,6 @@ import { AICustomFile } from '../AICustomFile'
 
 const mocks = vi.hoisted(() => ({
   editable: false,
-  selected: false,
   setAttrs: vi.fn(),
   src: '/test-images/ai/session/image.png',
   alt: 'test.png',
@@ -29,7 +28,6 @@ vi.mock('@prosemirror-adapter/react', () => {
             },
           },
         },
-        selected: mocks.selected,
         setAttrs: mocks.setAttrs,
       }
     },
@@ -81,7 +79,6 @@ vi.mock('../AICustomFile.module.scss', () => ({
   default: {
     'ai-custom-file': 'ai-custom-file',
     'ai-custom-file-readonly': 'ai-custom-file-readonly',
-    'ai-custom-file-selected': 'ai-custom-file-selected',
     'ai-custom-file-update': 'ai-custom-file-update',
     'image-preview-trigger': 'image-preview-trigger',
     progress: 'progress',
@@ -92,7 +89,6 @@ const renderFile = () => render(<AICustomFile sessionId="session" chatDataStoreK
 
 beforeEach(() => {
   mocks.editable = false
-  mocks.selected = false
   mocks.setAttrs.mockClear()
 })
 

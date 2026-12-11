@@ -352,6 +352,63 @@ describe('aiSingleItem handlers', () => {
     expect(tool.data.tool.images?.map((image) => image.resourceId)).toEqual(['obs-first', 'content-second'])
   })
 
+  it('upgrades an attached content-id image when the authoritative registration arrives later', async () => {
+    const req = makeHandlerRequest({
+      res: makeGrpcJsonRes('tool_call_start', { call_tool_id: 'read-1', tool: { name: 'read_image' } }),
+    })
+    aiToolResultDataHandlers.tool_call_start(req)
+    await aiToolResultDataHandlers.tool_call_done({
+      ...req,
+      res: makeGrpcJsonRes('tool_call_done', { call_tool_id: 'read-1' }),
+    })
+    const tool = req.rawData.contents.get('read-1')
+    if (tool?.type !== AIChatQSDataTypeEnum.TOOL_RESULT) throw new Error('missing tool fixture')
+
+    // attached 先到：只能用图片内容 ID 兜底，作用域暂记为会话
+    await aiSingleItemDataHandlers.image_context({
+      ...req,
+      res: makeGrpcJsonRes('structured', {
+        state: 'attached',
+        images: [{ image_id: 'content-first', source: { tool_call_id: 'read-1', original_name: 'first.png' } }],
+      }),
+    })
+    expect(tool.data.tool.images).toEqual([
+      {
+        sessionId: req.sessionId,
+        scope: req.sessionId,
+        resourceId: 'content-first',
+        imageId: 'content-first',
+        originalName: 'first.png',
+      },
+    ])
+    const afterAttached = req.store.getState().items['read-1']?.renderNum
+    expect(afterAttached).toBeTypeOf('number')
+
+    // registered 后到：用权威作用域与资源 ID 升级同一条引用，终态卡片需要再刷新一次
+    await aiSingleItemDataHandlers.image_context({
+      ...req,
+      res: makeGrpcJsonRes('structured', {
+        state: 'registered',
+        scope: 'child-scope',
+        observation: {
+          id: 'obs-first',
+          image: { id: 'content-first', source: { tool_call_id: 'read-1', original_name: 'first.png' } },
+        },
+      }),
+    })
+
+    expect(req.store.getState().items['read-1']?.renderNum).toBe(afterAttached! + 1)
+    expect(tool.data.tool.images).toEqual([
+      {
+        sessionId: req.sessionId,
+        scope: 'child-scope',
+        resourceId: 'obs-first',
+        imageId: 'content-first',
+        originalName: 'first.png',
+      },
+    ])
+  })
+
   it('D5: result inserts when not after_stream', () => {
     const req = makeHandlerRequest({
       res: makeGrpcJsonRes('result', { result: 'ok', after_stream: false }),

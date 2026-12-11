@@ -15,7 +15,7 @@ const { ipcRenderer } = window.require('electron')
 
 export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
   const { sessionId, chatDataStoreKey } = props
-  const { node, contentRef, view, selected, setAttrs } = useNodeViewContext()
+  const { node, contentRef, view, setAttrs } = useNodeViewContext()
   const { t } = useI18nNamespaces(['aiAgent'])
 
   const [showSrc, setShowSrc] = useState<string>('')
@@ -120,7 +120,6 @@ export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
     <div
       className={classNames(styles['ai-custom-file'], {
         [styles['ai-custom-file-readonly']]: !editable,
-        [styles['ai-custom-file-selected']]: selected,
         [styles['ai-custom-file-update']]: isUpdate,
       })}
       ref={contentRef}
