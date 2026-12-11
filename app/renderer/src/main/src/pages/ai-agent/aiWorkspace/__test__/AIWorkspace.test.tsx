@@ -8,6 +8,8 @@ import emiter from '@/utils/eventBus/eventBus'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import type { AISession } from '../../type/aiChat'
 import { AITabsEnum } from '../../defaultConstant'
+import { setCurrentWorkspace } from '../currentWorkspace'
+import { UNBOUND_WORKSPACE } from '../defaultWorkspace'
 import AIWorkspace from '../AIWorkspace'
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
@@ -138,41 +140,55 @@ const showSession = (pageId: string, sessionId: string) => {
   } as PageNodeItemProps)
 }
 
+const bindWorkspace = () => setCurrentWorkspace({ id: '11', name: 'Yak 联调开发', directories: ['/tmp'] })
+
 beforeEach(() => {
   usePageInfo.getState().clearAllData()
   usePageInfo.getState().setCurrentPageTabRouteKey(YakitRoute.AI_Agent)
   showSession('page-a', 'session-1')
   usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-a')
+  setCurrentWorkspace(UNBOUND_WORKSPACE)
 })
 
 afterEach(() => {
   usePageInfo.getState().clearAllData()
+  setCurrentWorkspace(undefined)
   globalSessionEngine.updateDraftMaterials('session-1', 'files', [])
   globalSessionEngine.updateDraftMaterials('session-2', 'files', [])
 })
 
 describe('AIWorkspace', () => {
-  it('上半区直接渲染用户打开的文件夹，下半区为会话', () => {
+  it('未绑定工作区不展示文件系统，只展示会话', () => {
     render(<AIWorkspace />)
     expect(screen.getByRole('button', { name: 'AIWorkspace.unboundName' })).toBeInTheDocument()
+    expect(screen.queryByText('FileTreeSystem.fileSystem')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('workspace-split')).not.toBeInTheDocument()
+    expect(screen.getByText('Session')).toBeInTheDocument()
+  })
+
+  it('绑定工作区上半区渲染文件系统，下半区为会话', () => {
+    bindWorkspace()
+    render(<AIWorkspace />)
     expect(screen.getByText('FileTreeSystem.fileSystem')).toBeInTheDocument()
     expect(screen.getByText('Session')).toBeInTheDocument()
     expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([1, 3]))
   })
 
   it('标题搜索把整个侧栏翻到内容搜索，关闭后回到工作空间', () => {
+    bindWorkspace()
     render(<AIWorkspace />)
     fireEvent.click(screen.getByRole('button', { name: 'title-search' }))
     expect(screen.getByTestId('ai-workspace-view-track')).toHaveAttribute('data-show-second', 'true')
     expect(screen.getByTestId('workspace-search')).toHaveAttribute('data-active', 'true')
     expect(screen.getByTestId('workspace-search')).toHaveAttribute('data-scope', 'all')
-    expect(screen.queryByRole('button', { name: 'AIWorkspace.unboundName' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'title-search' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.close' }))
     expect(screen.getByTestId('ai-workspace-view-track')).toHaveAttribute('data-show-second', 'false')
-    expect(screen.getByRole('button', { name: 'AIWorkspace.unboundName' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'title-search' })).toBeInTheDocument()
   })
 
   it('当前页点击文件直接打开预览，非 AI 页先切回 AI 页', () => {
+    bindWorkspace()
     render(<AIWorkspace />)
     const emit = vi.spyOn(emiter, 'emit')
     fireEvent.click(screen.getByRole('button', { name: 'open-file' }))
@@ -193,6 +209,7 @@ describe('AIWorkspace', () => {
     globalSessionEngine.updateDraftMaterials('session-1', 'files', [{ path: 'a.txt', isFolder: false }])
     globalSessionEngine.updateDraftMaterials('session-2', 'files', [{ path: 'b.txt', isFolder: false }])
     showSession('page-b', 'session-2')
+    bindWorkspace()
     render(<AIWorkspace />)
     expect(screen.getByTestId('added-files')).toHaveTextContent('a.txt')
 
@@ -206,6 +223,7 @@ describe('AIWorkspace', () => {
 
   it('draftMaterialsUpdate 变化后刷新已添加文件', () => {
     globalSessionEngine.updateDraftMaterials('session-1', 'files', [{ path: 'a.txt', isFolder: false }])
+    bindWorkspace()
     render(<AIWorkspace />)
     expect(screen.getByTestId('added-files')).toHaveTextContent('a.txt')
     act(() => {

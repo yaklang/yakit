@@ -20,6 +20,8 @@ import {
 } from '../aiChatWelcome/FileTreeList/FileTreeSearchView/constants'
 import { openSidebarFilePreview } from '../aiChatWelcome/FileTreeList/sidebarFilePreview'
 import AIWorkspaceHeader from './AIWorkspaceHeader/AIWorkspaceHeader'
+import { useCurrentWorkspace } from './currentWorkspace'
+import { UNBOUND_WORKSPACE_ID } from './defaultWorkspace'
 import { addToCurrentWorkspace, removeFromCurrentWorkspace, useWorkspaceDirectories } from './workspaceSelection'
 import SessionSpace from './SessionSpace/SessionSpace'
 import styles from './AIWorkspace.module.scss'
@@ -31,6 +33,8 @@ const AIWorkspace: FC = () => {
   const [searchScope, setSearchScope] = useState<FileTreeSearchScopeValue>(FileTreeSearchScope.All)
   const [searchScopePath, setSearchScopePath] = useState<string>()
   const { sessionId, sessionStore, renderStore } = useSidebarSession()
+  const currentWorkspace = useCurrentWorkspace()
+  const isUnboundWorkspace = (currentWorkspace?.id ?? UNBOUND_WORKSPACE_ID) === UNBOUND_WORKSPACE_ID
   const workspaceDirectories = useWorkspaceDirectories()
   const draftMaterialsUpdate = useStore(renderStore, (state) => state.draftMaterialsUpdate)
   const addedFilePaths = useCreation(() => {
@@ -72,44 +76,48 @@ const AIWorkspace: FC = () => {
         showSecond={isSearchView}
         data-testid="ai-workspace-view-track"
         first={
-          <SplitView
-            isVertical
-            minWidth={0}
-            minHeight={80}
-            defaultSizes={[1, 3]}
-            className={styles['ai-workspace-split']}
-            sashClassName={styles['ai-workspace-sash']}
-            elements={[
-              {
-                element: (
-                  <FileTreeDrop className={styles['folder-pane']}>
-                    {({ setDragSource }) => (
-                      <FileTreeSystemListWrapper
-                        variant="sidebar"
-                        isOpen
-                        title={t('FileTreeSystem.fileSystem')}
-                        path={workspaceDirectories}
-                        onOpenFolder={() => addToCurrentWorkspace(true)}
-                        onTitleSearch={() => openSearch(FileTreeSearchScope.All)}
-                        onRootSearch={(path) => openSearch(FileTreeSearchScope.UserFolder, path)}
-                        onRemoveRoot={removeFromCurrentWorkspace}
-                        removeRootLabel={t('AIWorkspace.removeFromWorkspace')}
-                        selected={selected}
-                        setSelected={onSelect}
-                        addedFilePaths={addedFilePaths}
-                        onRemoveAddedFile={onRemoveAddedFile}
-                        onTreeDragStart={() => setDragSource('AIRreeToChat')}
-                        onTreeDragEnd={() => setDragSource(null)}
-                      />
-                    )}
-                  </FileTreeDrop>
-                ),
-              },
-              {
-                element: <SessionSpace />,
-              },
-            ]}
-          />
+          isUnboundWorkspace ? (
+            <SessionSpace />
+          ) : (
+            <SplitView
+              isVertical
+              minWidth={0}
+              minHeight={80}
+              defaultSizes={[1, 3]}
+              className={styles['ai-workspace-split']}
+              sashClassName={styles['ai-workspace-sash']}
+              elements={[
+                {
+                  element: (
+                    <FileTreeDrop className={styles['folder-pane']}>
+                      {({ setDragSource }) => (
+                        <FileTreeSystemListWrapper
+                          variant="sidebar"
+                          isOpen
+                          title={t('FileTreeSystem.fileSystem')}
+                          path={workspaceDirectories}
+                          onOpenFolder={() => addToCurrentWorkspace(true)}
+                          onTitleSearch={() => openSearch(FileTreeSearchScope.All)}
+                          onRootSearch={(path) => openSearch(FileTreeSearchScope.UserFolder, path)}
+                          onRemoveRoot={removeFromCurrentWorkspace}
+                          removeRootLabel={t('AIWorkspace.removeFromWorkspace')}
+                          selected={selected}
+                          setSelected={onSelect}
+                          addedFilePaths={addedFilePaths}
+                          onRemoveAddedFile={onRemoveAddedFile}
+                          onTreeDragStart={() => setDragSource('AIRreeToChat')}
+                          onTreeDragEnd={() => setDragSource(null)}
+                        />
+                      )}
+                    </FileTreeDrop>
+                  ),
+                },
+                {
+                  element: <SessionSpace />,
+                },
+              ]}
+            />
+          )
         }
         second={
           <FileTreeSearchView
