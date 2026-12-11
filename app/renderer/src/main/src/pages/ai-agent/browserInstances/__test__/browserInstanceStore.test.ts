@@ -151,9 +151,89 @@ describe('browser instance presentation', () => {
     }
     const instances = normalizeBrowserInstances(snapshot)
 
-    expect(instances.find((item) => item.id === 'device-c')).toMatchObject({ identity: 'C' })
+    expect(instances.find((item) => item.id === 'device-c')).toMatchObject({
+      identity: 'C',
+      managedInstanceId: 'ytray-instance-c',
+    })
     expect(instances.find((item) => item.id === 'device-external')?.identity).toBeUndefined()
     expect(browserInstanceMentionName(instances.find((item) => item.id === 'device-c')!)).toBe('C')
+  })
+
+  it('keeps ytray identity and instance id after the connection drops', () => {
+    const online = normalizeBrowserInstances({
+      pending: [],
+      devices: [
+        {
+          id: 'device-a',
+          installationId: 'install-a',
+          name: '浏览器 A',
+          client: 'Microsoft Edge',
+          clientVersion: '158',
+          origin: 'chrome-extension://a',
+          createdAt: 1,
+          lastSeenAt: 2,
+        },
+      ],
+      status: {
+        revision: 1,
+        running: true,
+        connected: true,
+        protocolVersion: 3,
+        engineIdentityId: 'engine',
+        engineInstanceId: 'engine-instance',
+        connections: [
+          {
+            deviceId: 'device-a',
+            installationId: 'install-a',
+            client: 'Microsoft Edge',
+            clientVersion: '158',
+            capabilities: [],
+            sessionId: 'session-a',
+            connectionId: 'connection-a',
+            connectedAt: 3,
+            managedInstance: {
+              manager: 'ytray',
+              instanceId: '00000000-0000-4000-8000-000000000001',
+              badge: 'A',
+            },
+          },
+        ],
+      },
+    })
+    const offline = normalizeBrowserInstances(
+      {
+        pending: [],
+        devices: [
+          {
+            id: 'device-a',
+            installationId: 'install-a',
+            name: '浏览器 A',
+            client: 'Microsoft Edge',
+            clientVersion: '158',
+            origin: 'chrome-extension://a',
+            createdAt: 1,
+            lastSeenAt: 2,
+          },
+        ],
+        status: {
+          revision: 2,
+          running: true,
+          connected: true,
+          protocolVersion: 3,
+          engineIdentityId: 'engine',
+          engineInstanceId: 'engine-instance',
+          connections: [],
+        },
+      },
+      {},
+      [],
+      online,
+    )
+    expect(offline[0]).toMatchObject({
+      online: false,
+      identity: 'A',
+      managedInstanceId: '00000000-0000-4000-8000-000000000001',
+    })
   })
 
   it('does not request a thumbnail for a background tab', async () => {

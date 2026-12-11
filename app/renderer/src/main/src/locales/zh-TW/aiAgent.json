@@ -634,6 +634,7 @@
     "restore": "恢復",
     "restoreStarted": "正在恢復「{{name}}」",
     "restoreFailed": "恢復瀏覽器例項失敗: {{error}}",
+    "restoreNotFound": "找不到可恢復的歷史例項",
     "ytrayUnavailable": "YTray 已退出或未啟動",
     "ytrayUnavailableHint": "啟動 YTray 後將自動重新連線，期間無法恢復歷史例項。",
     "retry": "重試",

@@ -634,6 +634,7 @@
     "restore": "恢复",
     "restoreStarted": "正在恢复“{{name}}”",
     "restoreFailed": "恢复浏览器实例失败: {{error}}",
+    "restoreNotFound": "未找到可恢复的历史实例",
     "ytrayUnavailable": "YTray 已退出或未启动",
     "ytrayUnavailableHint": "启动 YTray 后将自动重新连接，期间无法恢复历史实例。",
     "retry": "重试",

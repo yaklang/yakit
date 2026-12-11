@@ -40,6 +40,8 @@ export interface AIBrowserInstance {
   online: boolean
   running: boolean
   identity?: string
+  /** YTray / 托管实例 ID，离线后仍用于恢复历史 */
+  managedInstanceId?: string
   connection?: BrowserBridgeConnection
   tab?: AIBrowserTabPreview
 }
@@ -144,14 +146,17 @@ export const normalizeBrowserInstances = (
   snapshot: BrowserExtensionSnapshot,
   previews: Record<string, AIBrowserTabPreview | undefined> = {},
   profiles: YakitManagedBrowserProfile[] = [],
+  previous: AIBrowserInstance[] = [],
 ): AIBrowserInstance[] => {
   const connections = connectionByDevice(snapshot)
+  const previousById = new Map(previous.map((item) => [item.id, item]))
   const profilesByInstallation = new Map(
     profiles.filter((profile) => profile.installationId).map((profile) => [profile.installationId!, profile]),
   )
   return snapshot.devices
     .map((device) => {
       const connection = connections.get(device.id)
+      const previousInstance = previousById.get(device.id)
       const profile = profilesByInstallation.get(device.installationId)
       return {
         ...device,
@@ -161,7 +166,10 @@ export const normalizeBrowserInstances = (
         online: Boolean(connection),
         running: Boolean(connection?.taskId),
         identity:
-          connection?.managedInstance?.badge || (profile ? (profile.slotHint === 'left' ? 'A' : 'B') : undefined),
+          connection?.managedInstance?.badge ||
+          previousInstance?.identity ||
+          (profile ? (profile.slotHint === 'left' ? 'A' : 'B') : undefined),
+        managedInstanceId: connection?.managedInstance?.instanceId || previousInstance?.managedInstanceId,
         connection,
         tab: previews[device.id],
       }
@@ -202,7 +210,7 @@ export const refreshBrowserInstances = async (quiet = false) => {
     const connected = snapshot.status?.connections || []
     if (sequence !== refreshSequence) return
     const previews = Object.fromEntries(state.instances.map((instance) => [instance.id, instance.tab]))
-    const instances = normalizeBrowserInstances(snapshot, previews, profiles)
+    const instances = normalizeBrowserInstances(snapshot, previews, profiles, state.instances)
     const selectedId = resolveSelectedId(instances)
     if (selectedId) persistSelectedId(selectedId)
     updateState({

@@ -634,6 +634,7 @@
     "restore": "Restore",
     "restoreStarted": "Restoring “{{name}}”",
     "restoreFailed": "Failed to restore browser instance: {{error}}",
+    "restoreNotFound": "No restorable history instance found",
     "ytrayUnavailable": "YTray is not running",
     "ytrayUnavailableHint": "Start YTray to reconnect automatically and restore history.",
     "retry": "Retry",

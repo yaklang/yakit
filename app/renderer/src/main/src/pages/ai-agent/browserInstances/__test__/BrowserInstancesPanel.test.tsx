@@ -134,9 +134,25 @@ import {
   BrowserInstanceCard,
   BrowserInstancesPanel,
   browserProductLabel,
+  matchBrowserHistory,
   openPairingWindow,
   pairingSubtitle,
 } from '../BrowserInstancesPanel'
+
+const emptyBrowserState = () => ({
+  instances: [],
+  history: [] as YTrayBrowserHistoryInstance[],
+  pending: [],
+  selectedId: '',
+  loading: false,
+  error: '',
+  historyError: '',
+  autoApprovalErrors: {},
+})
+
+beforeEach(() => {
+  mocks.useBrowserInstances.mockReturnValue(emptyBrowserState())
+})
 
 const baseInstance = (
   partial: Partial<AIBrowserInstance> & Pick<AIBrowserInstance, 'id' | 'online'>,
@@ -236,6 +252,31 @@ describe('BrowserInstancesPanel helpers', () => {
       'Chrome for Testing 152',
     )
     expect(browserProductLabel({ client: '', clientVersion: '1.0.0' })).toBe('1.0.0')
+  })
+
+  it('matchBrowserHistory prefers managedInstanceId, then id, badge, name, and 浏览器 A', () => {
+    const byManaged = historyInstance({ id: 'ytray-uuid', badge: 'Z', name: 'Other' })
+    const byId = historyInstance({ id: 'device-1', badge: 'B', name: 'Other' })
+    const byBadge = historyInstance({ id: 'hist-badge', badge: 'A', name: 'Other' })
+    const byName = historyInstance({ id: 'hist-name', badge: 'C', name: 'Saved Browser' })
+    expect(
+      matchBrowserHistory(baseInstance({ id: 'device-x', online: false, managedInstanceId: 'ytray-uuid' }), [
+        byManaged,
+      ]),
+    ).toBe(byManaged)
+    expect(matchBrowserHistory(baseInstance({ id: 'device-1', online: false }), [byId])).toBe(byId)
+    expect(
+      matchBrowserHistory(baseInstance({ id: 'device-2', online: false, identity: 'A', name: 'Saved Browser' }), [
+        byBadge,
+        byName,
+      ]),
+    ).toBe(byBadge)
+    expect(matchBrowserHistory(baseInstance({ id: 'device-3', online: false, name: 'Saved Browser' }), [byName])).toBe(
+      byName,
+    )
+    expect(matchBrowserHistory(baseInstance({ id: 'device-4', online: false, name: '浏览器 A' }), [byBadge])).toBe(
+      byBadge,
+    )
   })
 
   it('pairingSubtitle uses browser version and appends managed manager', () => {
@@ -378,6 +419,22 @@ describe('BrowserInstancesPanel interactions', () => {
     render(<BrowserInstancesPanel />)
 
     expect(screen.getByText('BrowserInstances.autoApprovalDisabled')).toBeInTheDocument()
+  })
+
+  it('offline instance cards show restore and call YTray history restore', async () => {
+    mocks.useBrowserInstances.mockReturnValue({
+      ...emptyBrowserState(),
+      history: [historyInstance({ id: 'hist-1', name: 'Saved Browser', badge: 'A' })],
+    })
+    render(<BrowserInstanceCard instance={baseInstance({ id: 'device-1', online: false, name: '浏览器 A' })} />)
+    const restore = screen.getByLabelText('BrowserInstances.restore')
+    expect(restore).not.toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'BrowserInstances.focus' })).not.toBeInTheDocument()
+    fireEvent.click(restore)
+    await waitFor(() => {
+      expect(mocks.restoreBrowserHistory).toHaveBeenCalledWith('hist-1')
+      expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining('restoreStarted'))
+    })
   })
 
   it('restores the selected YTray history instance', async () => {
