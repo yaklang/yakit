@@ -1743,6 +1743,8 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
 
   startMcpExecutionRef.current = () => {
     if (!mcpExecutionSlotRef.current.tryStart(props.id, loadingRef.current)) return
+    // 后台执行可能早于首次进入视口，不能随后恢复旧历史覆盖本次请求/响应。
+    restoreOpRef.current += 1
     // validate 可能异步；在真正 setLoading 前先占 busy，防止 duplex 再入同 token
     loadingRef.current = true
     setNewCurrentPageRef.current = true
@@ -2424,6 +2426,8 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
     if (autoSelectHistoryRef.current) return
     if (!inViewport) return
     autoSelectHistoryRef.current = true
+    // 新任务或手动历史操作已开始时，首次显示也不再自动恢复旧选中记录。
+    if (restoreOpRef.current !== 0) return
 
     const last = initWebFuzzerPageInfo().lastSelectedHistory
     if (!last) return

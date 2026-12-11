@@ -953,6 +953,7 @@ const setupAutoSelect = (
     lastSelectedHistory?: any
     invokeImpl?: (channel: string) => Promise<any>
     inViewport?: boolean
+    priorOperations?: number
   } = {},
 ) => {
   const invoke = vi.fn(
@@ -981,7 +982,7 @@ const setupAutoSelect = (
     YakitRoute: { HTTPFuzzer: 'fuzzer' },
     props: { id: 'page' },
     inViewport: overrides.inViewport ?? true,
-    restoreOpRef: { current: 0 },
+    restoreOpRef: { current: overrides.priorOperations ?? 0 },
   }
   new Function(...Object.keys(bindings), `${autoSelectCode}`)(...Object.values(bindings))
   return { bindings, invoke }
@@ -992,6 +993,18 @@ describe('auto-select history on initial load', () => {
   afterEach(() => {
     vi.clearAllTimers()
     vi.useRealTimers()
+  })
+
+  it('keeps a background execution when the tab enters the viewport for the first time', async () => {
+    const { bindings, invoke } = setupAutoSelect({
+      lastSelectedHistory: { id: 5, showAll: false },
+      priorOperations: 1,
+    })
+    await vi.runAllTimersAsync()
+    expect(invoke).not.toHaveBeenCalled()
+    expect(bindings.loadHistory).not.toHaveBeenCalled()
+    expect(bindings.setShowAll).not.toHaveBeenCalled()
+    expect(bindings.updatePagesDataCacheById).not.toHaveBeenCalled()
   })
 
   it('restores the last selected history when the record still exists', async () => {
