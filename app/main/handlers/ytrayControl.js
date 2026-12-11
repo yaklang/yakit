@@ -6,6 +6,7 @@ const path = require('path')
 
 const WINDOWS_PIPE = '\\\\.\\pipe\\ytray-control-v1'
 const MAX_RESPONSE_BYTES = 1024 * 1024
+const INSTALLATION_PROBE_TTL = 10_000
 const INSTANCE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const CONTROL_CHARACTER_PATTERN = /[\x00-\x1f\x7f]/
 const MCP_SERVICES = new Set(['instances', 'browser', 'computer'])
@@ -125,6 +126,7 @@ async function requestYTrayControl(payload, socketPath, timeoutMs) {
 }
 
 let installProgress
+let installationProbe
 
 async function getYTrayStatus() {
   const { currentYTrayInstallerTarget, findInstalledYTray, isWSL } = require('./ytrayInstaller')
@@ -153,7 +155,18 @@ async function getYTrayStatus() {
   } catch (error) {
     if (error.message === '不支持的原生控制命令') return { state: 'running', protocolVersion: 0, ...platform }
   }
-  const installed = await findInstalledYTray().catch(() => undefined)
+  if (!installationProbe || Date.now() >= installationProbe.expiresAt) {
+    const probe = {
+      expiresAt: Infinity,
+      result: findInstalledYTray()
+        .catch(() => undefined)
+        .finally(() => {
+          probe.expiresAt = Date.now() + INSTALLATION_PROBE_TTL
+        }),
+    }
+    installationProbe = probe
+  }
+  const installed = await installationProbe.result
   return { state: installed ? 'stopped' : 'missing', ...platform }
 }
 
@@ -166,6 +179,7 @@ async function installYTray() {
       installProgress = progress
     })
   } finally {
+    installationProbe = undefined
     installProgress = undefined
   }
 }

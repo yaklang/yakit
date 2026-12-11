@@ -4,14 +4,17 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { callBrowserExtensionCapability } from '@/pages/browserExtension/browserExtensionClient'
 import type { BrowserHandoffCardData } from '../../hooks/aiRender'
+import { browserHandoffPageLabel } from '../../interactive-ui/browserHandoff'
 import styles from './QuestionCard.module.scss'
 
 interface HandoffPresentation {
   state: 'waiting_for_user' | 'not_found' | 'page_changed' | 'completed' | 'cancelled'
   dataUrl?: string
+  title?: string
+  url?: string
 }
 
-const QR_IMAGE = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/
+const QR_IMAGE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i
 
 export function BrowserHandoffDetails({ handoff, disabled }: { handoff: BrowserHandoffCardData; disabled: boolean }) {
   const { t } = useI18nNamespaces(['aiAgent'])
@@ -36,7 +39,12 @@ export function BrowserHandoffDetails({ handoff, disabled }: { handoff: BrowserH
         )
         if (!active) return
         setQrError('')
-        setPresentation({ state: next.state, dataUrl: QR_IMAGE.test(next.dataUrl || '') ? next.dataUrl : undefined })
+        setPresentation({
+          state: next.state,
+          title: next.title,
+          url: next.url,
+          dataUrl: QR_IMAGE.test(next.dataUrl || '') ? next.dataUrl : undefined,
+        })
         if (next.state === 'completed' || next.state === 'cancelled') return
       } catch (error) {
         if (!active) return
@@ -71,9 +79,18 @@ export function BrowserHandoffDetails({ handoff, disabled }: { handoff: BrowserH
         ? t('AIBrowserHandoffCard.notFound')
         : t('AIBrowserHandoffCard.locating')
   const qrPending = reason === 'qr_code' && presentation?.state !== 'completed' && presentation?.state !== 'cancelled'
+  const page =
+    qrPending && presentation
+      ? browserHandoffPageLabel({
+          title: presentation.title || handoff.title,
+          url: presentation.url || handoff.url,
+          origin: handoff.origin,
+        })
+      : ''
 
   return (
     <div className={styles.browserHandoffDetails}>
+      {page && page !== browserHandoffPageLabel(handoff) && <div className={styles.prompt}>{page}</div>}
       {qrPending && !qrError && (
         <div className={styles.browserHandoffQr}>
           {presentation?.dataUrl ? (

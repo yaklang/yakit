@@ -35,6 +35,7 @@ function loadControlInvoke(endpoint, { installer, assertTrustedAppSender = vi.fn
     module: { exports: {} },
     process: { platform: 'darwin' },
     Buffer,
+    Date,
     require(name) {
       if (name === 'net') return { createConnection: () => net.createConnection(endpoint) }
       if (name === './ytrayInstaller' && installer) return installer
@@ -274,6 +275,38 @@ describe('YTray installation and status IPC', () => {
     })
     expect(calls).toEqual([{ action: 'get_status' }])
     expect(installer.findInstalledYTray).not.toHaveBeenCalled()
+  })
+
+  it('shares a recent installation probe and checks again after its cache expires', async () => {
+    ;({ directory, socketPath } = createControlEndpoint())
+    const installer = installerMock()
+    const invoke = loadControlInvoke(socketPath, { installer })
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    try {
+      const statuses = await Promise.all([invoke('GetYTrayStatus'), invoke('GetYTrayStatus')])
+      expect(statuses.map(({ state }) => state)).toEqual(['missing', 'missing'])
+      expect(installer.findInstalledYTray).toHaveBeenCalledOnce()
+      installer.findInstalledYTray.mockResolvedValue('/Applications/YTray.app')
+      now.mockReturnValue(11_001)
+
+      await expect(invoke('GetYTrayStatus')).resolves.toMatchObject({ state: 'stopped' })
+      expect(installer.findInstalledYTray).toHaveBeenCalledTimes(2)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('refreshes a cached installation probe after the installer has opened', async () => {
+    ;({ directory, socketPath } = createControlEndpoint())
+    const installer = installerMock()
+    const invoke = loadControlInvoke(socketPath, { installer })
+
+    await expect(invoke('GetYTrayStatus')).resolves.toMatchObject({ state: 'missing' })
+    installer.findInstalledYTray.mockResolvedValue('/Applications/YTray.app')
+    await invoke('InstallYTray')
+
+    await expect(invoke('GetYTrayStatus')).resolves.toMatchObject({ state: 'stopped' })
+    expect(installer.findInstalledYTray).toHaveBeenCalledTimes(2)
   })
 
   it.each(['missing', 'stopped', 'running'])('clears download progress and returns to %s', async (state) => {

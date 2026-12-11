@@ -1,5 +1,7 @@
 import type React from 'react'
 import type * as AhooksModule from 'ahooks'
+import type * as ElectronBridgeModule from '@/services/electronBridge'
+import { SystemInfo } from '@/constants/hardware'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../ai-re-act/hooks/__test__/setupElectron'
@@ -10,6 +12,20 @@ import styles from '../AIMCP.module.scss'
 import { getMCPServersById, grpcDeleteMCPServer, grpcGetAllMCPServers, grpcUpdateMCPServer } from '../utils'
 import { showYakitModal, YakitModalConfirm } from '@/components/yakitUI/YakitModal/YakitModalConfirm'
 import type { AddMCPServerRequest, GetAllMCPServersRequest, MCPServer, UpdateMCPServerRequest } from '../../type/aiMCP'
+
+const ytray = vi.hoisted(() => ({
+  useStatus: vi.fn(() => ({ data: undefined as YTrayStatus | undefined, refresh: vi.fn(), mutate: vi.fn() })),
+  getConfiguration: vi.fn(),
+}))
+
+vi.mock('../../ytray/YTraySetup', () => ({ useYTrayStatus: ytray.useStatus }))
+vi.mock('@/services/electronBridge', async (importOriginal) => {
+  const actual = await importOriginal<typeof ElectronBridgeModule>()
+  return {
+    ...actual,
+    yakitManagedBrowser: { ...actual.yakitManagedBrowser, getYTrayMcpConfiguration: ytray.getConfiguration },
+  }
+})
 
 vi.mock('../utils', () => ({
   grpcGetAllMCPServers: vi.fn(),
@@ -474,6 +490,46 @@ describe('AIMCP 服务器列表', () => {
     })
     expect(grpcGetAllMCPServers).toHaveBeenCalledTimes(1)
     expect(screen.getByText(server.Name)).toBeInTheDocument()
+  })
+
+  it('MCP 搜索不改变已接入的 YTray 状态', async () => {
+    vi.stubEnv('YAKIT_EDITION', 'memfit')
+    const previousMode = SystemInfo.mode
+    SystemInfo.mode = 'local'
+    const installed: MCPServer = {
+      ...server,
+      Name: 'ytray-browser',
+      Type: 'streamable_http',
+      URL: 'http://127.0.0.1:51374/browser/mcp',
+    }
+    ytray.useStatus.mockReturnValue({
+      data: {
+        state: 'running',
+        canInstall: true,
+        services: [{ id: 'browser', enabled: true, ready: true }],
+      },
+      refresh: vi.fn(),
+      mutate: vi.fn(),
+    })
+    ytray.getConfiguration.mockResolvedValue(
+      JSON.stringify({ mcpServers: { 'ytray-browser': { type: 'http', url: installed.URL } } }),
+    )
+    vi.mocked(grpcGetAllMCPServers).mockImplementation(async ({ Keyword }) =>
+      responseFor(Keyword === 'sqlite' ? [] : [installed]),
+    )
+
+    try {
+      render(<AIMCP />)
+      const panel = await screen.findByRole('region', { name: 'YTray.localYTray' })
+      expect(await within(panel).findByText('YTray.mcpConnected')).toBeVisible()
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'sqlite' } })
+      await screen.findByText('YakitEmpty.noData')
+
+      expect(within(panel).getByText('YTray.mcpConnected')).toBeVisible()
+      expect(within(panel).queryByRole('button', { name: 'YTray.connectMcp' })).not.toBeInTheDocument()
+    } finally {
+      SystemInfo.mode = previousMode
+    }
   })
 
   it('Memfit 在同一个新增弹窗切换手动填写和导入预览，保存后刷新列表', async () => {

@@ -270,6 +270,30 @@ describe('YTray installer orchestration', () => {
     await expect(fs.readdir(root)).resolves.toEqual([])
   })
 
+  it('reclaims old installers after opening a new one and retains recent or unrelated files', async () => {
+    const { installer, fetch, openPath } = loadInstaller()
+    const asset = mockManifest(fetch)
+    fetch.mockResolvedValueOnce(new Response(payload))
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
+    const staleDirectory = await fs.mkdtemp(path.join(root, 'memfit-ytray-'))
+    const recentDirectory = await fs.mkdtemp(path.join(root, 'memfit-ytray-'))
+    const unrelatedDirectory = await fs.mkdtemp(path.join(root, 'memfit-ytray-'))
+    const recentFile = path.join(recentDirectory, asset.filename)
+    const unrelatedFile = path.join(unrelatedDirectory, 'notes.txt')
+    await fs.writeFile(path.join(staleDirectory, asset.filename), payload)
+    await fs.utimes(path.join(staleDirectory, asset.filename), old, old)
+    await fs.writeFile(recentFile, payload)
+    await fs.writeFile(unrelatedFile, payload)
+    await fs.utimes(unrelatedFile, old, old)
+
+    await installer.downloadYTrayInstaller(vi.fn())
+
+    await expect(fs.stat(staleDirectory)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(fs.readFile(recentFile, 'utf8')).resolves.toBe(payload)
+    await expect(fs.readFile(unrelatedFile, 'utf8')).resolves.toBe(payload)
+    await expect(fs.readFile(openPath.mock.calls[0][0], 'utf8')).resolves.toBe(payload)
+  })
+
   it('starts the installed macOS application bundle', async () => {
     const { installer, openPath } = loadInstaller({ platform: 'darwin' })
     const app = path.join(root, 'Applications', 'YTray.app')

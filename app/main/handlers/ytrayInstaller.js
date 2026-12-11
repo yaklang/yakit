@@ -10,6 +10,10 @@ const { promisify } = require('node:util')
 
 const RELEASE_BASE = 'https://aliyun-oss.yaklang.com/ytray'
 const MAX_INSTALLER_SIZE = 128 * 1024 * 1024
+const INSTALLER_TEMP_PREFIX = 'memfit-ytray-'
+const INSTALLER_TEMP_DIRECTORY = /^memfit-ytray-[a-zA-Z0-9]{6}$/
+const INSTALLER_FILENAME = /^YTray-\d+\.\d+\.\d+-(?:windows-(?:amd64|386)-setup\.exe|darwin-(?:amd64|arm64)\.dmg)$/
+const INSTALLER_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 const run = promisify(execFile)
 
 function isWSL() {
@@ -156,6 +160,26 @@ async function writeVerifiedYTrayInstaller(body, asset, installer, onProgress) {
   if (received !== asset.size || hash.digest('hex') !== asset.sha256) throw new Error('YTray 安装包校验失败')
 }
 
+async function removeStaleInstallers(temporaryRoot) {
+  const cutoff = Date.now() - INSTALLER_RETENTION_MS
+  const entries = await fs.readdir(temporaryRoot, { withFileTypes: true }).catch(() => [])
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !INSTALLER_TEMP_DIRECTORY.test(entry.name)) continue
+    const directory = path.join(temporaryRoot, entry.name)
+    const files = await fs.readdir(directory, { withFileTypes: true }).catch(() => [])
+    const [file] = files
+    if (files.length !== 1 || !file.isFile() || !INSTALLER_FILENAME.test(file.name)) continue
+    const installer = path.join(directory, file.name)
+    const stat = await fs.lstat(installer).catch(() => undefined)
+    if (stat?.isFile() && stat.mtimeMs < cutoff) {
+      await fs
+        .unlink(installer)
+        .then(() => fs.rmdir(directory))
+        .catch(() => undefined)
+    }
+  }
+}
+
 async function downloadYTrayInstaller(onProgress) {
   const target = currentYTrayInstallerTarget()
   if (!target) throw new Error('当前系统没有可用的 YTray 安装包')
@@ -171,7 +195,7 @@ async function downloadYTrayInstaller(onProgress) {
   const temporaryRoot = isWSL()
     ? await convertWSLPath('-u', await readWindowsValue('[IO.Path]::GetTempPath()'))
     : os.tmpdir()
-  const directory = await fs.mkdtemp(path.join(temporaryRoot, 'memfit-ytray-'))
+  const directory = await fs.mkdtemp(path.join(temporaryRoot, INSTALLER_TEMP_PREFIX))
   const installer = path.join(directory, asset.filename)
   try {
     await writeVerifiedYTrayInstaller(response.body, asset, installer, onProgress)
@@ -180,6 +204,7 @@ async function downloadYTrayInstaller(onProgress) {
     await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined)
     throw error
   }
+  await removeStaleInstallers(temporaryRoot)
 }
 
 module.exports = {

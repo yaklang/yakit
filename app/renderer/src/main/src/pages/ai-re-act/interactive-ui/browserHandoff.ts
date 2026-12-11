@@ -3,6 +3,23 @@ import { callBrowserExtensionCapability } from '@/pages/browserExtension/browser
 import { AIChatQSDataTypeEnum, type BrowserHandoffCardData, type ChatBrowserHandoff } from '../hooks/aiRender'
 import type { PanelQuestion } from './questionPanel'
 
+function handoffHost(url?: string) {
+  try {
+    return new URL(url || '').host
+  } catch {
+    return undefined
+  }
+}
+
+export function browserHandoffPageLabel({
+  title,
+  url,
+  origin,
+}: Pick<BrowserHandoffCardData, 'title' | 'url' | 'origin'>) {
+  const pageTitle = typeof title === 'string' ? title.trim() : undefined
+  return [pageTitle, handoffHost(url) || handoffHost(origin)].filter(Boolean).join(' · ')
+}
+
 export function browserHandoffQuestion(item: ChatBrowserHandoff, sessionId: string): PanelQuestion {
   const handoff = item.data
   const t = (key: string) => i18n.t(`AIBrowserHandoffCard.${key}`, { ns: 'aiAgent' })
@@ -11,12 +28,13 @@ export function browserHandoffQuestion(item: ChatBrowserHandoff, sessionId: stri
   if (handoff.reason === 'captcha')
     titleKey = /滑块|滑塊|\bslider\b/i.test(handoff.message || '') ? 'slider' : 'verification'
   const state = handoff.state === 'completed' ? 'submitted' : handoff.state === 'cancelled' ? 'cancelled' : 'pending'
-  let host: string | undefined
-  try {
-    host = new URL(handoff.url || handoff.origin || '').host
-  } catch {
-    // Older events can omit the page URL.
-  }
+  const instruction = typeof handoff.message === 'string' ? handoff.message.trim() : ''
+  const prompt = [
+    browserHandoffPageLabel(handoff),
+    instruction || t(handoff.reason === 'qr_code' ? 'scanPrompt' : 'confirmPrompt'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return {
     ...item,
     type: AIChatQSDataTypeEnum.UI_QUESTION,
@@ -34,9 +52,7 @@ export function browserHandoffQuestion(item: ChatBrowserHandoff, sessionId: stri
           {
             id: handoff.handoffId,
             title: t(titleKey),
-            prompt: [host, t(handoff.reason === 'qr_code' ? 'scanPrompt' : 'confirmPrompt')]
-              .filter(Boolean)
-              .join(' · '),
+            prompt,
             multiple: false,
             allowFreeText: false,
             options: [{ id: 'completed', label: t('done') }],

@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { failed } from '@/utils/notification'
 
+vi.mock('@/utils/notification', () => ({ failed: vi.fn() }))
 vi.mock('@/services/electronBridge', () => ({
   yakitManagedBrowser: {
     list: vi.fn(async () => []),
@@ -22,11 +24,14 @@ import {
   onYTrayBrowserConnected,
   readBrowserThumbnail,
   refreshBrowserInstances,
+  selectBrowserInstance,
   useBrowserInstances,
+  waitForYTrayBrowserConnection,
 } from '../browserInstanceStore'
 import {
   callBrowserExtensionCapability,
   getBrowserExtensionSnapshot,
+  type BrowserExtensionSnapshot,
 } from '@/pages/browserExtension/browserExtensionClient'
 
 describe('browser instance presentation', () => {
@@ -363,5 +368,100 @@ describe('browser instance presentation', () => {
       hook.unmount()
       vi.useRealTimers()
     }
+  })
+})
+
+describe('waiting for a YTray browser connection', () => {
+  const snapshot = (restored: boolean): BrowserExtensionSnapshot => {
+    const devices = ['existing', 'restored'].map((id) => ({
+      id,
+      installationId: id,
+      name: id,
+      client: 'Chrome',
+      clientVersion: '1',
+      origin: 'chrome-extension://test',
+      createdAt: 1,
+      lastSeenAt: 1,
+    }))
+    return {
+      pending: [],
+      devices,
+      status: {
+        revision: 1,
+        running: true,
+        connected: true,
+        protocolVersion: 3,
+        engineIdentityId: 'engine',
+        engineInstanceId: 'engine-instance',
+        connections: (restored ? devices : devices.slice(0, 1)).map((device) => ({
+          deviceId: device.id,
+          installationId: device.installationId,
+          client: 'Chrome',
+          clientVersion: '1',
+          capabilities: [],
+          sessionId: 'session',
+          connectionId: device.id,
+          connectedAt: 1,
+          managedInstance: { manager: 'ytray', instanceId: device.id + '-instance', badge: 'A' },
+        })),
+      },
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.mocked(failed).mockClear()
+    vi.mocked(getBrowserExtensionSnapshot).mockResolvedValue(snapshot(false))
+  })
+
+  afterEach(async () => {
+    await act(async () => vi.advanceTimersByTimeAsync(45_000))
+    vi.useRealTimers()
+  })
+
+  it('keeps polling after the sidebar unmounts and selects the matching browser', async () => {
+    const sidebar = renderHook(() => useBrowserInstances())
+    await act(async () => refreshBrowserInstances(true))
+    act(() => selectBrowserInstance('existing'))
+    await act(async () => waitForYTrayBrowserConnection('restored-instance'))
+    expect(sidebar.result.current).toMatchObject({ selectedId: 'existing', connectingId: 'restored-instance' })
+    sidebar.unmount()
+
+    vi.mocked(getBrowserExtensionSnapshot).mockResolvedValue(snapshot(true))
+    await act(async () => vi.advanceTimersByTimeAsync(5_000))
+
+    const reopened = renderHook(() => useBrowserInstances(false))
+    expect(reopened.result.current).toMatchObject({ selectedId: 'restored', connectingId: undefined })
+    await act(async () => vi.advanceTimersByTimeAsync(45_000))
+    expect(failed).not.toHaveBeenCalled()
+  })
+
+  it('times out at the original deadline even with no mounted sidebar', async () => {
+    const sidebar = renderHook(() => useBrowserInstances())
+    await act(async () => refreshBrowserInstances(true))
+    await act(async () => waitForYTrayBrowserConnection('restored-instance'))
+    expect(sidebar.result.current.connectingId).toBe('restored-instance')
+    sidebar.unmount()
+
+    await act(async () => vi.advanceTimersByTimeAsync(44_999))
+    expect(failed).not.toHaveBeenCalled()
+    await act(async () => vi.advanceTimersByTimeAsync(1))
+
+    expect(failed).toHaveBeenCalledExactlyOnceWith('YTray.connectionTimedOut')
+    expect(renderHook(() => useBrowserInstances(false)).result.current.connectingId).toBeUndefined()
+  })
+
+  it('lets a manual selection replace the pending automatic selection', async () => {
+    const observer = renderHook(() => useBrowserInstances(false))
+    await act(async () => refreshBrowserInstances(true))
+    await act(async () => waitForYTrayBrowserConnection('restored-instance'))
+    act(() => selectBrowserInstance('existing'))
+
+    vi.mocked(getBrowserExtensionSnapshot).mockResolvedValue(snapshot(true))
+    await act(async () => refreshBrowserInstances(true))
+    await act(async () => vi.advanceTimersByTimeAsync(45_000))
+
+    expect(observer.result.current).toMatchObject({ selectedId: 'existing', connectingId: undefined })
+    expect(failed).not.toHaveBeenCalled()
   })
 })

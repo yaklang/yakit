@@ -135,11 +135,18 @@ describe('browser handoff in the clarification panel', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('displays the local QR code and opens the tab only on request', async () => {
+  it.each(['png', 'WebP'])('displays a local %s QR code and opens the tab only on request', async (format) => {
     vi.useFakeTimers()
-    const qr = 'data:image/png;base64,AA=='
+    const qr = 'data:image/' + format + ';base64,AA=='
     vi.mocked(callBrowserExtensionCapability).mockImplementation(async (_id, method) =>
-      method === 'browser.handoff.presentation.get' ? { state: 'waiting_for_user', dataUrl: qr } : undefined,
+      method === 'browser.handoff.presentation.get'
+        ? {
+            state: 'waiting_for_user',
+            dataUrl: qr,
+            title: 'Current sign-in page',
+            url: 'https://login.example.test:8443/continue',
+          }
+        : undefined,
     )
     const data = handoffItem('qr_code')
     const view = render(<QuestionCard item={data} floating />)
@@ -147,6 +154,7 @@ describe('browser handoff in the clarification panel', () => {
       await vi.advanceTimersByTimeAsync(6_000)
     })
     expect(screen.getByRole('img', { name: /登录二维码/ })).toHaveAttribute('src', qr)
+    expect(screen.getByText('Current sign-in page · login.example.test:8443')).toBeVisible()
     expect(JSON.stringify(data)).not.toContain(qr)
     expect(
       vi

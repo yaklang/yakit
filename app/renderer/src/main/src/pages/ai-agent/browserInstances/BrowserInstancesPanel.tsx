@@ -40,7 +40,7 @@ import type { AIMentionCommandParams } from '../components/aiMilkdownInput/aiMil
 import {
   browserInstanceMentionName,
   formatLastSeen,
-  onYTrayBrowserConnected,
+  waitForYTrayBrowserConnection,
   readBrowserThumbnail,
   refreshBrowserInstances,
   restoreBrowserHistory,
@@ -433,8 +433,8 @@ const BrowserHistoryRow: React.FC<{
     setRestoring(true)
     try {
       await restoreBrowserHistory(instance.id)
-      onRestored?.(instance.id)
-      await refreshBrowserInstances(true)
+      if (onRestored) onRestored(instance.id)
+      else await refreshBrowserInstances(true)
       success(t('BrowserInstances.restoreStarted', { name: instance.name }))
     } catch (error) {
       failed(t('BrowserInstances.restoreFailed', { error: `${error}` }))
@@ -600,35 +600,22 @@ const BrowserPairingCard: React.FC<{
 export const BrowserInstancesPanel: React.FC = () => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const memfit = isMemfit()
-  const { instances, history, historyError, pending, loading, error, autoApprovalErrors } = useBrowserInstances()
+  const { instances, history, historyError, pending, loading, error, autoApprovalErrors, connectingId } =
+    useBrowserInstances()
   const { data: ytray, loading: checkingYTray, refresh: refreshYTray } = useYTrayStatus(memfit)
   const [onlineExpanded, setOnlineExpanded] = useState(true)
   const [pendingExpanded, setPendingExpanded] = useState(true)
   const [historyExpanded, setHistoryExpanded] = useState(false)
   const [manualVisible, setManualVisible] = useState(false)
-  const [connectingId, setConnectingId] = useState<string>()
   const online = useMemo(() => instances.filter((instance) => instance.online), [instances])
   const showSetup = memfit && ytray !== undefined && ytray.state !== 'unsupported'
   const awaitingYTray = memfit && !ytray && checkingYTray
   const showHistoryError = Boolean(historyError && !awaitingYTray && (!showSetup || ytray.state === 'running'))
   const hasContent = Boolean(online.length || pending.length || history.length || showHistoryError)
-  useEffect(() => {
-    if (!connectingId) return
-    const stopWaiting = onYTrayBrowserConnected(connectingId, (deviceId) => {
-      selectBrowserInstance(deviceId)
-      setOnlineExpanded(true)
-      setConnectingId(undefined)
-    })
-    const timer = window.setTimeout(() => {
-      stopWaiting()
-      setConnectingId(undefined)
-      failed(t('YTray.connectionTimedOut'))
-    }, 45_000)
-    return () => {
-      stopWaiting()
-      window.clearTimeout(timer)
-    }
-  }, [connectingId, t])
+  const awaitInstance = (instanceId: string) => {
+    setOnlineExpanded(true)
+    waitForYTrayBrowserConnection(instanceId)
+  }
   return (
     <AIAgentSideBox
       className={styles['browser-instances-panel']}
@@ -656,16 +643,7 @@ export const BrowserInstancesPanel: React.FC = () => {
         />
       }
     >
-      {showSetup && (
-        <YTraySetup
-          status={ytray}
-          onRefresh={refreshYTray}
-          onLaunch={(instanceId) => {
-            setConnectingId(instanceId)
-            void refreshBrowserInstances(true)
-          }}
-        />
-      )}
+      {showSetup && <YTraySetup status={ytray} onRefresh={refreshYTray} onLaunch={awaitInstance} />}
       <YakitSpin spinning={loading && !hasContent} wrapperClassName={styles['panel-spin']}>
         <div className={styles['panel-body']}>
           {connectingId && (
@@ -786,7 +764,7 @@ export const BrowserInstancesPanel: React.FC = () => {
                           key={instance.id}
                           instance={instance}
                           disabled={Boolean(historyError)}
-                          onRestored={isMemfit() ? setConnectingId : undefined}
+                          onRestored={memfit ? awaitInstance : undefined}
                         />
                       ))}
                     </div>

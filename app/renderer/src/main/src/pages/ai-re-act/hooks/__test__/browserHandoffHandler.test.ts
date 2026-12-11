@@ -1,14 +1,29 @@
-import { describe, expect, it, vi } from 'vitest'
-import { AIChatQSDataTypeEnum } from '../aiRender'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AIChatQSDataTypeEnum, type AIChatQSData } from '../aiRender'
 import { aiSingleItemDataHandlers } from '../grpcStreamHandler/aiSingleItem'
+import aiChatPersistStore from '../persist/aiChatPersistStore'
+import { drainSessionContentWrites } from '../persist/contentPersistHelper'
 import { makeGrpcJsonRes, makeHandlerRequest } from './fixtures'
 
-vi.mock('../persist/contentPersistHelper', () => ({
-  persistGetSessionContent: vi.fn().mockResolvedValue(undefined),
-  persistIndependentItem: vi.fn().mockResolvedValue(undefined),
+vi.mock('../persist/aiChatPersistStore', () => ({
+  default: { getSessionContent: vi.fn(), setSessionContent: vi.fn() },
 }))
 
 describe('browser handoff event', () => {
+  beforeEach(() => {
+    const records = new Map<string, AIChatQSData>()
+    const key = (sessionId: string, token: string) => JSON.stringify([sessionId, token])
+    vi.mocked(aiChatPersistStore.getSessionContent).mockImplementation(async (sessionId, token) =>
+      records.get(key(sessionId, token)),
+    )
+    vi.mocked(aiChatPersistStore.setSessionContent).mockImplementation(async (sessionId, token, update) => {
+      const recordKey = key(sessionId, token)
+      const saved = structuredClone(update(records.get(recordKey)))
+      records.set(recordKey, saved)
+      return saved
+    })
+  })
+
   it('queues a blocking clarification and closes the same question on resolution', async () => {
     const request = makeHandlerRequest({
       res: makeGrpcJsonRes('browser_handoff', {
@@ -36,7 +51,7 @@ describe('browser handoff event', () => {
           {
             id: 'handoff-1',
             title: 'AIBrowserHandoffCard.login',
-            prompt: 'login.example.test · AIBrowserHandoffCard.scanPrompt',
+            prompt: 'Sign in · login.example.test · AIBrowserHandoffCard.scanPrompt',
           },
         ],
       },
@@ -44,6 +59,10 @@ describe('browser handoff event', () => {
     })
     expect(JSON.stringify(created)).not.toContain('data:image')
     expect(request.store.getState().questionPanelTokens).toEqual(['handoff-1'])
+    await drainSessionContentWrites(request.sessionId)
+    const saved = await aiChatPersistStore.getSessionContent(request.sessionId, 'handoff-1')
+    expect(saved?.data).toMatchObject({ request: { state: 'pending' } })
+    expect(JSON.stringify(saved)).not.toContain('data:image')
 
     await aiSingleItemDataHandlers.browser_handoff({
       ...request,
@@ -58,6 +77,7 @@ describe('browser handoff event', () => {
     })
     const completed = request.rawData.contents.get('handoff-1')
     expect(completed?.data).toMatchObject({
+      browserHandoff: { title: 'Sign in' },
       request: {
         state: 'submitted',
         answers: [{ questionId: 'handoff-1', selected: ['completed'], text: '' }],
@@ -68,6 +88,13 @@ describe('browser handoff event', () => {
 
     await aiSingleItemDataHandlers.browser_handoff(request)
     expect(request.rawData.contents.get('handoff-1')?.data).toMatchObject({ request: { state: 'submitted' } })
+    expect(request.store.getState().questionPanelTokens).toEqual([])
+
+    await drainSessionContentWrites(request.sessionId)
+    await expect(aiChatPersistStore.getSessionContent(request.sessionId, 'handoff-1')).resolves.toEqual(completed)
+    request.rawData.contents.delete('handoff-1')
+    await aiSingleItemDataHandlers.browser_handoff(request)
+    expect(request.rawData.contents.has('handoff-1')).toBe(false)
     expect(request.store.getState().questionPanelTokens).toEqual([])
   })
 
@@ -97,7 +124,7 @@ describe('browser handoff event', () => {
         questions: [
           {
             title: 'AIBrowserHandoffCard.' + title,
-            prompt: 'accounts.example.test:8443 · AIBrowserHandoffCard.confirmPrompt',
+            prompt: 'accounts.example.test:8443 · ' + message,
           },
         ],
       },

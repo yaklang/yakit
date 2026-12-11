@@ -399,7 +399,7 @@ const handleBrowserHandoff: AIMessageHandler = async (requestInfo) => {
     tabId: Number(payload.tabId) || 0,
     frameId: Number(payload.frameId) || 0,
     documentId: payload.documentId,
-    title: payload.title,
+    title: payload.title ?? previous?.title,
     url: payload.url ?? previous?.url,
     origin: payload.origin ?? previous?.origin,
   }
