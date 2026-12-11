@@ -58,6 +58,9 @@ const ToolImage: FC<{
 /** 当前图的原图状态；失败时回退到缩略图，与单图预览保持一致 */
 type PreviewStatus = { src?: string; failed?: boolean }
 
+/** 当前图加载中且没有可用缩略图时的占位，保持预览挂载而不是闪关 */
+const LOADING_PREVIEW_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+
 const ToolImageGallery: FC<{ images: AIToolImageReference[] }> = ({ images }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const [activeIndex, setActiveIndex] = useState<number>()
@@ -76,10 +79,10 @@ const ToolImageGallery: FC<{ images: AIToolImageReference[] }> = ({ images }) =>
     return original?.src || thumbnailSrcs[key] || ''
   }
   const previewItems = images.map((image) => ({
-    src: getPreviewSrc(image),
+    src: getPreviewSrc(image) || LOADING_PREVIEW_SRC,
     alt: image.originalName || fallbackName,
   }))
-  const previewSrc = activeIndex === undefined ? '' : previewItems[activeIndex]?.src || ''
+  const previewSrc = activeIndex === undefined ? '' : getPreviewSrc(images[activeIndex])
 
   const closePreview = useMemoizedFn(() => {
     setActiveIndex(undefined)
@@ -147,19 +150,17 @@ const ToolImageGallery: FC<{ images: AIToolImageReference[] }> = ({ images }) =>
               setOriginals((old) => (old[activeKey]?.failed ? old : { ...old, [activeKey]: { failed: true } }))
             }
           />
-          {previewSrc && (
-            <Image.PreviewGroup
-              items={previewItems}
-              preview={{
-                visible: true,
-                current: activeIndex,
-                onChange: onChangePreview,
-                onVisibleChange: (visible) => {
-                  if (!visible) closePreview()
-                },
-              }}
-            />
-          )}
+          <Image.PreviewGroup
+            items={previewItems}
+            preview={{
+              visible: true,
+              current: activeIndex,
+              onChange: onChangePreview,
+              onVisibleChange: (visible) => {
+                if (!visible) closePreview()
+              },
+            }}
+          />
         </div>
       )}
     </>

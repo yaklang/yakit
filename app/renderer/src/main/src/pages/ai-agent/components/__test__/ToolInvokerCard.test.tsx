@@ -413,6 +413,53 @@ it('switches between multiple tool images in the preview group', async () => {
   }
 })
 
+it('keeps the multi-image preview open while switching to an image whose thumbnail is unavailable', async () => {
+  const { createObjectURL, revokeObjectURL } = URL
+  let blobCount = 0
+  URL.createObjectURL = vi.fn(() => `blob:image-${++blobCount}`)
+  URL.revokeObjectURL = vi.fn()
+  let resolveSecondOriginal: (value: { Data: Uint8Array; MIMEType: string }) => void = () => undefined
+  const read = vi.mocked(grpcReadAIImage)
+  read.mockReset().mockImplementation((request) => {
+    if (request.ImageID === toolImage.resourceId) {
+      return Promise.resolve({ Data: new Uint8Array([1, 2, 3]), MIMEType: 'image/png' })
+    }
+    if (request.Variant === 'thumbnail') {
+      return Promise.reject(new Error('thumbnail unavailable'))
+    }
+    return new Promise((resolve) => {
+      resolveSecondOriginal = resolve
+    })
+  })
+  const item = createItem('result')
+  item.data.tool.images = [toolImage, secondToolImage]
+  const unavailable = 'ToolInvokerCard.imagePreview.unavailable'
+
+  const view = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+  try {
+    const first = screen.getByRole('button', { name: toolImage.originalName })
+    const second = screen.getByRole('button', { name: secondToolImage.originalName })
+    await waitFor(() => expect(first.querySelector('img')).toHaveAttribute('src', 'blob:image-1'))
+    expect(await within(second).findByText(unavailable)).toBeVisible()
+
+    fireEvent.click(first)
+    let dialog = await screen.findByRole('dialog', { hidden: true })
+    await waitFor(() => expect(dialog.querySelector('img')).toHaveAttribute('src', 'blob:image-2'))
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '下一张', hidden: true }))
+    // 第二张缩略图失败、原图仍在加载：预览应保持挂载，而不是卸载后重开
+    dialog = screen.getByRole('dialog', { hidden: true })
+    expect(dialog.querySelector('img')).toHaveAttribute('src', expect.stringContaining('data:image/gif'))
+
+    await act(async () => resolveSecondOriginal({ Data: new Uint8Array([1, 2, 3]), MIMEType: 'image/png' }))
+    await waitFor(() => expect(dialog.querySelector('img')).toHaveAttribute('src', 'blob:image-3'))
+  } finally {
+    view.unmount()
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL = revokeObjectURL
+  }
+})
+
 it('closes a multi-image preview when both the thumbnail and original read fail', async () => {
   const { createObjectURL, revokeObjectURL } = URL
   const createBlobURL = vi.fn()
