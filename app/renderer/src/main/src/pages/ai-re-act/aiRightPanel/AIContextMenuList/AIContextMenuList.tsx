@@ -160,12 +160,11 @@ export const MenuItem: FC<MenuItemProps> = React.memo(
 export interface AIContextMenuListProps {
   menus: MenuItemDef[]
   small: boolean
-  dataCards?: ReactNode
   onMenuClick: (key: AIRightPanelMenuKey) => void
 }
 
-/** 主菜单区容器：panel-top + menu-group，两种模式共用；dataCards 为菜单上方的数据卡片区 */
-const AIContextMenuList: FC<AIContextMenuListProps> = ({ menus, small, dataCards, onMenuClick }) => {
+/** 主菜单区容器：panel-top + menu-group，两种模式共用 */
+const AIContextMenuList: FC<AIContextMenuListProps> = ({ menus, small, onMenuClick }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const renderMenuSuffix = ({ total }: MenuItemDef) => {
     if (!total) return null
@@ -179,7 +178,6 @@ const AIContextMenuList: FC<AIContextMenuListProps> = ({ menus, small, dataCards
   return (
     <div className={classNames(styles['panel-top'], { [styles['panel-top-small']]: small })}>
       <div className={styles['menu-group']}>
-        {dataCards}
         {menus.map((item) => (
           <MenuItem
             key={item.key}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { TaskListPane } from '@/pages/ai-agent/chatTemplate/historyTaskTree/TaskListPane'
 import { AIBackgroundTaskPane } from './AIBackgroundTaskPane/AIBackgroundTaskPane'
 import useRunningAsyncTaskCount from '@/pages/ai-agent/chatTemplate/historyTaskTree/useRunningAsyncTaskCount'
@@ -14,19 +14,9 @@ import useCurrentSessionId from '../hooks/useCurrentSessionId'
 import useCurrentTaskData from '../hooks/useCurrentTaskData/useCurrentTaskData'
 import classNames from 'classnames'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import {
-  isSessionSnapshotClockActive,
-  useSessionSnapshotExecutionDuration,
-} from '../hooks/useSessionSnapshotExecutionDuration'
 import { AIInputEventSyncTypeEnum, AISourceEnum, AISkillLoadStateEnum } from '../hooks/grpcApi'
-import type { AIAgentGrpcApi } from '../hooks/grpcApi'
 import type { AISkillLoadState } from './AISkillLoadingPane/type'
 import emiter from '@/utils/eventBus/eventBus'
-import { useStore as useUserStore } from '@/store'
-import { NetWorkApi } from '@/services/fetch'
-import type { API } from '@/services/swagger/resposeType'
-import { isCommunityEdition } from '@/utils/envfile'
-import { CeUserTokenQuota } from '@/components/CeUserMenu/CeUserTokenQuota'
 import { AIAgentTabListEnum, AITabsEnum, SwitchAIAgentTabEventEnum } from '@/pages/ai-agent/defaultConstant'
 import { countPinnedFiles } from '@/pages/ai-agent/components/aiFileSystemList/countPinnedFiles'
 import { useBrowserInstances } from '@/pages/ai-agent/browserInstances/browserInstanceStore'
@@ -34,12 +24,7 @@ import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
 import useAIAgentDispatcher from '@/pages/ai-agent/useContext/useDispatcher'
 import { useCasualTaskTab } from '@/pages/ai-agent/aiChatContent/hooks/useCasualTaskTab'
 import { randomString } from '@/utils/randomUtil'
-import {
-  ChevronDoubleDownOutlined,
-  ChevronDoubleUpOutlined,
-  UserCircleOutlined,
-  XOutlined,
-} from '@yakit-libs/yakit-ui-icons/outline'
+import { ChevronDoubleDownOutlined, ChevronDoubleUpOutlined, XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import styles from './AIRightPanel.module.scss'
 import AIContextMenuList, {
   MAIN_MENUS,
@@ -47,61 +32,18 @@ import AIContextMenuList, {
   SMALL_OUTPUT_MENUS,
   MenuItem,
 } from './AIContextMenuList/AIContextMenuList'
-import { AIContextCollapse } from './AIContextCollapse/AIContextCollapse'
-import type { AIRightPanelMenuKey, AIRightPanelPaneKey, AIRightPanelProps } from './type'
+import { AIContextResourceInspect } from './AIContextResourceInspect/AIContextResourceInspect'
+import type { ToolCallInspectFilter } from './AIContextResourceInspect/pickSnapshotResourceData'
+import type { AILoadedResourceKey, AIRightPanelMenuKey, AIRightPanelPaneKey, AIRightPanelProps } from './type'
 import { AI_RIGHT_PANEL_INPUT_MAX_WIDTH, AI_RIGHT_PANEL_NORMAL_SLOT_WIDTH } from './type'
-import { AIContextOutput } from './AIContextOutput/AIContextOutput'
+import { AIContextSummaries } from './AIContextSummaries/AIContextSummaries'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
-import AIMainModelTokens from '@/pages/ai-agent/aiChatContent/AIContextToken/AIMainModelTokens'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitSegmented } from '@/components/yakitUI/YakitSegmented/YakitSegmented'
-import { Flex } from 'antd'
+import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 
 /** 产物树会经 FileTreeSystem 拉到编辑器 / lottie，按需加载以免拖垮 AIRightPanel 依赖图 */
 const AIFilesPane = React.lazy(() => import('./AIFilesPane/AIFilesPane').then((m) => ({ default: m.AIFilesPane })))
-
-/** 执行时长、工具调用统计等数据缺失时的占位符 */
-const PLACEHOLDER = '—'
-
-const shownApiKeyDetail = (res?: API.ApiKeysResponse): API.ApiKeyDetail | undefined => {
-  const detail = res?.data
-  if (!detail) return undefined
-  const keys = detail.apiKey
-  if (!Array.isArray(keys) || keys.length === 0) return undefined
-  return detail
-}
-
-/** 网络失败返回 null；成功但无 body 返回 undefined，空列表才会继续建 key */
-const fetchCommunityApiKeys = async (): Promise<API.ApiKeysResponse | null | undefined> => {
-  let failed = false
-  let res: API.ApiKeysResponse | undefined
-  try {
-    res = await NetWorkApi<API.ApiKeysRequest, API.ApiKeysResponse>({
-      method: 'post',
-      url: 'apikeys',
-      data: { page: 1, pageSize: 5 },
-    })
-  } catch {
-    failed = true
-  }
-  if (failed) return null
-  return res
-}
-
-const createCommunityApiKey = async (): Promise<API.ActionSucceeded | undefined> => {
-  let failed = false
-  let created: API.ActionSucceeded | undefined
-  try {
-    created = await NetWorkApi<null, API.ActionSucceeded>({
-      method: 'post',
-      url: 'apikey',
-    })
-  } catch {
-    failed = true
-  }
-  if (failed) return undefined
-  return created
-}
 
 const emitToggleAIAgentTab = (active: AIAgentTabListEnum) => {
   emiter.emit(
@@ -112,191 +54,6 @@ const emitToggleAIAgentTab = (active: AIAgentTabListEnum) => {
     }),
   )
 }
-
-const DataCards: React.FC<{ executionData?: AIAgentGrpcApi.SessionSnapshot['execution'] }> = React.memo(
-  ({ executionData }) => {
-    const { t } = useI18nNamespaces(['aiAgent', 'layout'])
-    const { userInfo } = useUserStore()
-    const isLogin = !!userInfo.isLogin
-    const store = useCurrentStore()
-    const currentRound = useStore(store, (state) => state.sessionSnapshot?.current_round)
-    const waitingReview = useStore(store, (state) => !!state.currentReviewDetail?.token)
-    const execute = useStore(store, (state) => state.execute)
-    const pendingReply = useStore(store, (state) => state.pendingReply)
-    const chatStatus = useStore(store, (state) => state.currentChatStatus?.status)
-    const [apiKeys, setApiKeys] = useState<API.ApiKeyDetail>()
-    // 已展示过的额度：刷新为空/失败时保留，避免 CeUserTokenQuota 卸载闪烁
-    const apiKeysRef = useRef<API.ApiKeyDetail>()
-    useEffect(() => {
-      apiKeysRef.current = apiKeys
-    }, [apiKeys])
-
-    useEffect(() => {
-      if (!isLogin || !isCommunityEdition()) {
-        apiKeysRef.current = undefined
-        setApiKeys(undefined)
-        return
-      }
-      let cancelled = false
-      // 轮询可能重叠：只采纳最新一次请求的结果，避免慢响应覆盖新余额
-      let requestId = 0
-      const applyApiKeys = (id: number, res?: API.ApiKeysResponse) => {
-        if (cancelled || id !== requestId) return
-        const shown = shownApiKeyDetail(res)
-        if (shown) setApiKeys(shown)
-        // 空列表不 set undefined：保留上次展示
-      }
-      /** 与 useUserMenu 一致：新 CE 账号可能尚无 key，创建后再回拉，避免配额区一直空白 */
-      const ensureApiKeys = async () => {
-        requestId = requestId + 1
-        const id = requestId
-        const res = await fetchCommunityApiKeys()
-        if (cancelled || id !== requestId || res === null) return
-        const shown = shownApiKeyDetail(res)
-        if (shown) {
-          setApiKeys(shown)
-          return
-        }
-        // 已有展示数据时不卸载、不重复建 key；仅首次无 key 才创建
-        if (apiKeysRef.current) return
-        const created = await createCommunityApiKey()
-        if (cancelled || id !== requestId || !created?.ok) return
-        const again = await fetchCommunityApiKeys()
-        if (again === null) return
-        applyApiKeys(id, again)
-      }
-      /** 轮询只刷新，不再创建，避免执行中每 10s 重复建 key */
-      const refreshApiKeys = () => {
-        requestId = requestId + 1
-        const id = requestId
-        fetchCommunityApiKeys().then((res) => {
-          if (res === null) return
-          applyApiKeys(id, res)
-        })
-      }
-      ensureApiKeys()
-      // 兑换/充值成功后立即刷新（含 idle，不依赖轮询）
-      const onRefreshCommunityApiKeys = () => {
-        refreshApiKeys()
-      }
-      emiter.on('onRefreshCommunityApiKeys', onRefreshCommunityApiKeys)
-      // 执行中每 10 秒刷新配额，结束后停止轮询
-      if (!execute) {
-        return () => {
-          cancelled = true
-          emiter.off('onRefreshCommunityApiKeys', onRefreshCommunityApiKeys)
-        }
-      }
-      const timer = window.setInterval(refreshApiKeys, 10_000)
-      return () => {
-        cancelled = true
-        window.clearInterval(timer)
-        emiter.off('onRefreshCommunityApiKeys', onRefreshCommunityApiKeys)
-      }
-    }, [isLogin, execute])
-
-    const onLoginClick = useMemoizedFn(() => {
-      emiter.emit('onOpenLogin', '')
-    })
-
-    const onRechargeClick = useMemoizedFn(() => {
-      emiter.emit('onOpenRecharge', '')
-    })
-
-    const onOpenStatisticsClick = useMemoizedFn(() => {
-      emiter.emit('onOpenUsageStatistics', '')
-    })
-
-    const sessionId = useCurrentSessionId()
-    const questionID = useStore(store, (state) => state.currentChatStatus.questionID)
-    const runtimeStatus = waitingReview
-      ? 'review'
-      : isSessionSnapshotClockActive({ execute, pendingReply, chatStatus })
-        ? 'running'
-        : undefined
-    const executionDuration = useSessionSnapshotExecutionDuration(
-      executionData,
-      {
-        empty: PLACEHOLDER,
-        running: t('AIRightPanel.running'),
-      },
-      `${sessionId}:${questionID}:${executionData?.started_at ?? ''}:${executionData?.execution_seconds ?? ''}`,
-      isSessionSnapshotClockActive({ execute, pendingReply, chatStatus }),
-    )
-
-    return (
-      <AIContextCollapse title={t('AIRightPanel.runtimeData')}>
-        <Flex vertical gap={4}>
-          <Flex vertical className={styles['runtime-summary']}>
-            <Flex align="center" justify="space-between" gap={8} className={styles['runtime-summary-head']}>
-              <span className={styles['runtime-summary-title']}>
-                {runtimeStatus ? (
-                  <span
-                    className={classNames(
-                      styles['runtime-summary-dot'],
-                      styles[`runtime-summary-dot-${runtimeStatus}`],
-                    )}
-                  />
-                ) : null}
-                {t('AIRightPanel.totalDuration')}
-              </span>
-              <Flex align="center" gap={8} className={styles['runtime-summary-aside']}>
-                <span className={styles['runtime-summary-duration']}>{executionDuration ?? PLACEHOLDER}</span>
-                {runtimeStatus ? (
-                  <YakitTag
-                    size="small"
-                    color={runtimeStatus === 'review' ? 'yellow' : 'green'}
-                    fullRadius
-                    className={styles['runtime-summary-tag']}
-                  >
-                    {t(runtimeStatus === 'review' ? 'AIRightPanel.waitingReview' : 'AIRightPanel.runtimeRunning')}
-                  </YakitTag>
-                ) : null}
-              </Flex>
-            </Flex>
-            <Flex gap={8}>
-              <div className={styles['runtime-metric']}>
-                <span className={styles['runtime-metric-label']}>{t('AIRightPanel.currentRound')}</span>
-                <span className={styles['runtime-metric-value']}>{currentRound ?? PLACEHOLDER}</span>
-              </div>
-              <div className={styles['runtime-metric']}>
-                <span className={styles['runtime-metric-label']}>{t('AIRightPanel.roundSteps')}</span>
-                <span className={styles['runtime-metric-value']}>{executionData?.execution_rounds ?? 0}</span>
-              </div>
-            </Flex>
-          </Flex>
-          <div className={styles['main-model-token']}>
-            <AIMainModelTokens className={styles['main-model-token-content']} />
-            {/* CE 专属额度/登录入口；非社区版不展示，与拉取逻辑一致 */}
-            {isCommunityEdition() ? (
-              isLogin ? (
-                apiKeys ? (
-                  <CeUserTokenQuota
-                    apiKeys={apiKeys}
-                    className={styles['main-model-token-quota']}
-                    onClick={onOpenStatisticsClick}
-                    onRecharge={onRechargeClick}
-                  />
-                ) : null
-              ) : (
-                <div className={styles['main-model-token-login']}>
-                  <YakitButton
-                    type="text"
-                    icon={<UserCircleOutlined />}
-                    aria-label={t('AIRightPanel.loginToViewBalance')}
-                    onClick={onLoginClick}
-                  >
-                    {t('AIRightPanel.loginToViewBalance')}
-                  </YakitButton>
-                </div>
-              )
-            ) : null}
-          </div>
-        </Flex>
-      </AIContextCollapse>
-    )
-  },
-)
 
 // #region 面板共享内核（首页 / 会话两种模式复用）
 /**
@@ -366,6 +123,8 @@ const PaneSlot: React.FC<{
   const { running: asyncTaskCount } = useRunningAsyncTaskCount()
   const [skillLoadState, setSkillLoadState] = useState<AISkillLoadState>(AISkillLoadStateEnum.Loaded)
   const [skillTotal, setSkillTotal] = useState(0)
+  const [toolCallFilter, setToolCallFilter] = useState<ToolCallInspectFilter>('success')
+  const [toolCallTotal, setToolCallTotal] = useState(0)
 
   const renderTitle = () => {
     switch (pane) {
@@ -413,6 +172,28 @@ const PaneSlot: React.FC<{
         )
       case 'ai-files':
         return t('AIRightPanel.aiFiles')
+      case 'tool-calls':
+        return (
+          <div className={styles['skill-pane-title']}>
+            <span>{t('AIRightPanel.toolCalls')}</span>
+            <YakitSegmented
+              size="small"
+              value={toolCallFilter}
+              options={[
+                { label: t('AIRightPanel.toolCallSuccess'), value: 'success' },
+                { label: t('AIRightPanel.toolCallFailed'), value: 'failed' },
+              ]}
+              onChange={(value) => setToolCallFilter(value as ToolCallInspectFilter)}
+            />
+            <YakitTag size="small" fullRadius border={false} className={styles['skill-total']}>
+              {toolCallTotal}
+            </YakitTag>
+          </div>
+        )
+      case 'knowledge-bases':
+        return t('AIRightPanel.knowledgeBases')
+      case 'mention-files':
+        return t('AIRightPanel.mentionFiles')
       default:
         return ''
     }
@@ -430,10 +211,21 @@ const PaneSlot: React.FC<{
         return <AISkillLoadingPane loadState={skillLoadState} onTotalChange={setSkillTotal} />
       case 'ai-files':
         return (
-          <React.Suspense fallback={null}>
+          <React.Suspense
+            fallback={
+              <div className={styles['files-pane-loading']}>
+                <YakitSpin spinning />
+              </div>
+            }
+          >
             <AIFilesPane />
           </React.Suspense>
         )
+      case 'tool-calls':
+        return <AIContextResourceInspect pane={pane} toolCallFilter={toolCallFilter} onTotalChange={setToolCallTotal} />
+      case 'knowledge-bases':
+      case 'mention-files':
+        return <AIContextResourceInspect pane={pane} />
       default:
         return null
     }
@@ -529,6 +321,8 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
     const showTaskBoard = !!currentChatStatusQuestionID && getSetting().Source === AISourceEnum.aiAgent
     const menus = MAIN_MENUS.filter((item) => {
       if (!showTaskBoard && item.key === 'task-board') return false
+      // 宽屏已加载资源卡片可进技能面板，菜单不再重复入口
+      if (item.key === 'load-skills') return panel.isSmall
       // 小屏时间线收进「更多」，与查看日志 / 导出日志 / 设置一起
       if (item.key === 'timeline') return !panel.isSmall
       // 浏览器实例、后台任务、异步任务没有数据时不占菜单位
@@ -595,6 +389,28 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
     }
   })
 
+  const handleOpenResource = useMemoizedFn((key: AILoadedResourceKey) => {
+    switch (key) {
+      case 'skills':
+        panel.openPane('load-skills')
+        break
+      case 'browsers':
+        emitToggleAIAgentTab(AIAgentTabListEnum.Browser)
+        break
+      case 'tools':
+        panel.openPane('tool-calls')
+        break
+      case 'knowledge':
+        panel.openPane('knowledge-bases')
+        break
+      case 'files':
+        panel.openPane('mention-files')
+        break
+      default:
+        break
+    }
+  })
+
   const renderMoreToggle = () => (
     <MenuItem
       icon={moreOpen ? <ChevronDoubleUpOutlined /> : <ChevronDoubleDownOutlined />}
@@ -613,19 +429,15 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
       })}
     >
       {!panel.isSmall && <AIContextHeader actions={headerActions} />}
-      <AIContextMenuList
-        menus={menus}
-        small={panel.isSmall}
-        dataCards={
-          !panel.isSmall ? (
-            <>
-              <DataCards executionData={executionData} />
-              <AIContextOutput executionData={outputExecution} onOpenAIFiles={() => panel.openPane('ai-files')} />
-            </>
-          ) : undefined
-        }
-        onMenuClick={handleMenuClick}
-      />
+      {!panel.isSmall && (
+        <AIContextSummaries
+          executionData={executionData}
+          outputExecution={outputExecution}
+          onOpenAIFiles={() => panel.openPane('ai-files')}
+          onOpenResource={handleOpenResource}
+        />
+      )}
+      <AIContextMenuList menus={menus} small={panel.isSmall} onMenuClick={handleMenuClick} />
       {panel.isSmall && (
         <>
           <div className={styles['divider']} />

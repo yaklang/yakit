@@ -1,4 +1,8 @@
 .file-tree-system-list {
+  &-loading {
+    min-height: 80px;
+  }
+
   &-fill {
     flex: 1 1 0;
     min-height: 80px;

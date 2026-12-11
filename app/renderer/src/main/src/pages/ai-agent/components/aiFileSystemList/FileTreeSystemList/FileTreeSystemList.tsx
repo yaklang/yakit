@@ -11,6 +11,7 @@ import type { FileTreeSystemListProps, FileTreeSystemListRef } from '../type'
 import { TREE_DRAG_KEY } from '@/pages/ai-agent/aiChatWelcome/hooks/useAIChatDrop'
 import { useControllableValue, useMemoizedFn, useMount, useSize } from 'ahooks'
 import emiter from '@/utils/eventBus/eventBus'
+import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 
 const { ipcRenderer } = window.require('electron')
 
@@ -93,6 +94,7 @@ const FileTreeSystemList = forwardRef<FileTreeSystemListRef, FileTreeSystemListP
     : expandedKeys
   const expandedKeySet = useMemo(() => new Set(visibleExpandedKeys), [visibleExpandedKeys])
   const [_, startTransition] = useTransition()
+  const [initialized, setInitialized] = useState(false)
   const [fileTree, { onLoadFolderChildren, onResetTree, getDetailMap }] = useFileTree({
     target: { path, isFolder },
     onRefreshTreeData: () => {
@@ -102,6 +104,7 @@ const FileTreeSystemList = forwardRef<FileTreeSystemListRef, FileTreeSystemListP
       updateWatchTokenFun?.(fileTree.watchToken.current!)
       const tree = fileTree.treeData.current
       setData(tree ? [cloneDeep(tree)] : [])
+      setInitialized(true)
     },
     onTreeNodeDel: (path, isFolder) => {
       if (selected?.path && isAncestor(path, selected.path)) {
@@ -229,50 +232,56 @@ const FileTreeSystemList = forwardRef<FileTreeSystemListRef, FileTreeSystemListP
         [styles['file-tree-system-list-fill']]: fillHeight,
       })}
     >
-      <Tree.DirectoryTree
-        draggable
-        height={treeHeight}
-        itemHeight={TREE_ITEM_HEIGHT}
-        switcherIcon={<ChevronDownOutlined color="currentColor" />}
-        expandedKeys={visibleExpandedKeys}
-        fieldNames={{ title: 'name', key: 'path', children: 'children' }}
-        treeData={searchResult?.data ?? data}
-        showIcon={false}
-        selectedKeys={selected?.path ? [selected.path] : []}
-        onExpand={(keys) => {
-          if (searchResult) setSearchExpansion({ query: searchQuery, keys: keys as string[] })
-          else setExpandedKeys(keys as string[])
-        }}
-        onSelect={(_, { node }) => {
-          if (node.isFolder) return
-          setSelected(node)
-          if (node.isLeaf) {
-            const checked = !!checkedKeys?.find((ele) => ele?.path === node.path)
-            setCheckedKeys?.(!checked, node)
-          }
-        }}
-        onDragStart={(info) => {
-          onTreeDragStart?.()
-          const node = info.node
+      <YakitSpin spinning={!initialized}>
+        {!initialized ? (
+          <div className={styles['file-tree-system-list-loading']} />
+        ) : (
+          <Tree.DirectoryTree
+            draggable
+            height={treeHeight}
+            itemHeight={TREE_ITEM_HEIGHT}
+            switcherIcon={<ChevronDownOutlined color="currentColor" />}
+            expandedKeys={visibleExpandedKeys}
+            fieldNames={{ title: 'name', key: 'path', children: 'children' }}
+            treeData={searchResult?.data ?? data}
+            showIcon={false}
+            selectedKeys={selected?.path ? [selected.path] : []}
+            onExpand={(keys) => {
+              if (searchResult) setSearchExpansion({ query: searchQuery, keys: keys as string[] })
+              else setExpandedKeys(keys as string[])
+            }}
+            onSelect={(_, { node }) => {
+              if (node.isFolder) return
+              setSelected(node)
+              if (node.isLeaf) {
+                const checked = !!checkedKeys?.find((ele) => ele?.path === node.path)
+                setCheckedKeys?.(!checked, node)
+              }
+            }}
+            onDragStart={(info) => {
+              onTreeDragStart?.()
+              const node = info.node
 
-          if (!info.event?.dataTransfer) return
+              if (!info.event?.dataTransfer) return
 
-          info.event.dataTransfer.effectAllowed = 'copy'
-          info.event.dataTransfer.setData(
-            TREE_DRAG_KEY,
-            JSON.stringify({
-              path: node.path,
-              isFolder: node.isFolder,
-            }),
-          )
-        }}
-        onDragEnd={() => {
-          onTreeDragEnd?.()
-        }}
-        loadedKeys={loadedKeys}
-        loadData={searchResult ? undefined : loadData}
-        titleRender={titleRender}
-      />
+              info.event.dataTransfer.effectAllowed = 'copy'
+              info.event.dataTransfer.setData(
+                TREE_DRAG_KEY,
+                JSON.stringify({
+                  path: node.path,
+                  isFolder: node.isFolder,
+                }),
+              )
+            }}
+            onDragEnd={() => {
+              onTreeDragEnd?.()
+            }}
+            loadedKeys={loadedKeys}
+            loadData={searchResult ? undefined : loadData}
+            titleRender={titleRender}
+          />
+        )}
+      </YakitSpin>
     </div>
   )
 })

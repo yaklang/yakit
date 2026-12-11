@@ -1,7 +1,18 @@
 import type React from 'react'
 
 /** 右侧可打开的内容面板标识 */
-export type AIRightPanelPaneKey = 'background-tasks' | 'task-list' | 'timeline' | 'load-skills' | 'ai-files'
+export type AIRightPanelPaneKey =
+  | 'background-tasks'
+  | 'task-list'
+  | 'timeline'
+  | 'load-skills'
+  | 'ai-files'
+  | 'tool-calls'
+  | 'knowledge-bases'
+  | 'mention-files'
+
+/** 已加载资源卡片入口 */
+export type AILoadedResourceKey = 'tools' | 'skills' | 'knowledge' | 'files' | 'browsers'
 
 /** 右侧面板菜单项标识 */
 export type AIRightPanelMenuKey =

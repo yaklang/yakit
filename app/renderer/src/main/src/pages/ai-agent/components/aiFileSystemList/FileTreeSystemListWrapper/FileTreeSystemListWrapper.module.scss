@@ -3,6 +3,9 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  &-loading {
+    min-height: 80px;
+  }
   &-body {
     overflow: auto;
     &-virtual {
@@ -91,6 +94,7 @@
     flex-shrink: 0;
     margin-inline-end: 0;
   }
+
   .file-tree-system-body {
     padding: 4px 8px;
     :global(.ant-tree-treenode) {

@@ -2,6 +2,7 @@ import type React from 'react'
 import type * as OutlineIcons from '@yakit-libs/yakit-ui-icons/outline'
 import { createContext, useContext, useEffect } from 'react'
 import { render, screen, fireEvent, waitFor, act, cleanup, within } from '@testing-library/react'
+import { VirtuosoMockContext } from 'react-virtuoso'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStore as useUserStore } from '@/store'
@@ -59,7 +60,23 @@ interface MockTaskStoreState {
   asyncExecutionUpdate: number
   planHistoryList?: { records: { coordinator_id: string }[]; total?: number }
   planHistoryCount?: number
-  sessionSnapshot?: { current_round?: number; execution: Record<string, unknown> }
+  sessionSnapshot?: {
+    current_round?: number
+    execution: Record<string, unknown>
+    capabilities?: { name: string; description?: string; type: string; stage: string; position: string }[]
+    attached_resources?: {
+      files?: { path: string }[]
+      knowledge_bases?: { name?: string }[]
+      browsers?: { device_id: string }[]
+    }
+    background_processes?: {
+      type: string
+      process_id: string
+      process_name: string
+      status: string
+      started_at: number
+    }[]
+  }
   currentReviewDetail?: { token?: string }
   grpcFolders: { path: string; isFolder: boolean }[]
   riskTabUpdate: number
@@ -75,6 +92,8 @@ const mockRawData: {
   httpRunTimeIDs: string[]
   riskRunTimeIDs: string[]
   aiPerfData: Record<string, never>
+  contents: Map<string, { id: string; type: string; data: Record<string, unknown> }>
+  loadedSkills: { skills: unknown[]; total: number }
   asyncExecution?: {
     revision: number
     running_count: number
@@ -86,6 +105,8 @@ const mockRawData: {
   httpRunTimeIDs: [],
   riskRunTimeIDs: [],
   aiPerfData: {},
+  contents: new Map(),
+  loadedSkills: { skills: [], total: 0 },
 }
 const mockRunningTaskStore = createStore<{ total: number; running: number | undefined }>(() => ({
   total: 0,
@@ -126,6 +147,8 @@ const resetMockStore = () => {
   })
   mockRawData.asyncExecution = undefined
   mockRawData.riskRunTimeIDs = []
+  mockRawData.contents.clear()
+  mockRawData.loadedSkills = { skills: [], total: 0 }
   mockTaskDetailsMap.clear()
   casualTaskState.questionID = ''
 }
@@ -362,10 +385,18 @@ vi.mock('i18next-resources-to-backend', () => {
           waitingReview: '等待审核',
           runtimeRunning: '运行中',
           loginToViewBalance: '登录查看余额',
+          loadedResources: '已加载资源',
           sessionOutput: '本次产出',
           foundRisks: '发现 {{count}} 个漏洞',
           trafficStats: '流量统计',
           total: '总数',
+          toolCalls: '工具调用',
+          toolCallSuccess: '成功',
+          toolCallFailed: '失败',
+          skills: '技能',
+          knowledgeBases: '知识库',
+          mentionFiles: '@文件',
+          browsers: '浏览器',
           aiFiles: 'AI 文件',
           riskLevelSerious: '严重',
           riskLevelHigh: '高危',
@@ -418,7 +449,13 @@ vi.mock('../AIFilesPane/AIFilesPane', () => ({
 }))
 
 const renderPanel = async (ui: React.ReactElement) => {
-  const renderResult = render(ui)
+  const renderResult = render(ui, {
+    wrapper: ({ children }) => (
+      <VirtuosoMockContext.Provider value={{ viewportHeight: 800, itemHeight: 58 }}>
+        {children}
+      </VirtuosoMockContext.Provider>
+    ),
+  })
   // 「任务详情」按条件渲染可能缺席，用常驻菜单「工作空间」作为就绪探针
   await waitFor(() => expect(screen.getByText('工作空间')).toBeInTheDocument())
   return renderResult
@@ -467,6 +504,8 @@ describe('AIRightPanel', () => {
     mockNetWorkApi.mockResolvedValue(undefined)
     mockOnSend.mockClear()
     mockRawData.asyncExecution = undefined
+    mockRawData.contents.clear()
+    mockRawData.loadedSkills = { skills: [], total: 0 }
   })
 
   afterEach(() => {
@@ -1089,10 +1128,10 @@ describe('AIRightPanel', () => {
     it('从会话模式切回 welcome 时关闭内容浮层', async () => {
       const result = await renderPanel(<AIRightPanel />)
       try {
-        fireEvent.click(screen.getByLabelText('加载技能'))
-        expect(screen.getByTestId('load-skills-pane')).toBeInTheDocument()
+        fireEvent.click(screen.getByLabelText('时间线'))
+        expect(screen.getByTestId('timeline-pane')).toBeInTheDocument()
         result.rerender(<AIRightPanel welcome layoutRef={{ current: null }} />)
-        await waitFor(() => expect(screen.queryByTestId('load-skills-pane')).not.toBeInTheDocument())
+        await waitFor(() => expect(screen.queryByTestId('timeline-pane')).not.toBeInTheDocument())
         expect(screen.queryByLabelText('工作空间')).not.toBeInTheDocument()
       } finally {
         result.unmount()
@@ -1229,10 +1268,7 @@ describe('AIRightPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
     expect(screen.queryByTestId('timeline-pane')).not.toBeInTheDocument()
   })
-  it.each([
-    ['异步任务', 'task-list-pane'],
-    ['加载技能', 'load-skills-pane'],
-  ])('正常态点击%s替换菜单，关闭后恢复菜单', async (label, testId) => {
+  it.each([['异步任务', 'task-list-pane']])('正常态点击%s替换菜单，关闭后恢复菜单', async (label, testId) => {
     mockRunningTaskStore.setState({ total: 1, running: 1 })
     await renderPanel(<AIRightPanel />)
     fireEvent.click(screen.getByLabelText(label))
@@ -1275,18 +1311,20 @@ describe('AIRightPanel', () => {
     expect(screen.queryByTestId('task-list-pane')).not.toBeInTheDocument()
   })
 
-  it.each([false, true])('加载技能位于工作空间和浏览器实例之间（小屏：%s）', (small) => {
+  it.each([false, true])('加载技能仅小屏菜单展示，宽屏跟在工作空间后是时间线（小屏：%s）', (small) => {
     browserInstancesMock.setInstances([{ id: 'browser-1', online: true }])
     try {
       render(<AIRightPanel small={small} />)
-      const loadSkills = screen.getByLabelText('加载技能')
-      expect(screen.getByLabelText('工作空间').nextElementSibling).toBe(loadSkills)
+      const workspace = screen.getByLabelText('工作空间')
       if (small) {
+        const loadSkills = screen.getByLabelText('加载技能')
+        expect(workspace.nextElementSibling).toBe(loadSkills)
         expect(loadSkills.nextElementSibling).toBe(screen.getByLabelText('浏览器实例'))
         expect(screen.queryByLabelText('时间线')).not.toBeInTheDocument()
       } else {
+        expect(screen.queryByLabelText('加载技能')).not.toBeInTheDocument()
         const timeline = screen.getByLabelText('时间线')
-        expect(loadSkills.nextElementSibling).toBe(timeline)
+        expect(workspace.nextElementSibling).toBe(timeline)
         expect(timeline.nextElementSibling).toBe(screen.getByLabelText('浏览器实例'))
       }
     } finally {
@@ -1405,8 +1443,16 @@ describe('AIRightPanel', () => {
   })
 
   it.each([false, true])('加载技能标题切换已加载和可加载列表（小屏：%s）', (small) => {
+    if (!small) {
+      mockTaskStore.setState({
+        sessionSnapshot: {
+          execution: {},
+          capabilities: [{ name: 's1', type: 'skill', stage: 'loaded', position: 'Dynamic' }],
+        },
+      })
+    }
     render(<AIRightPanel small={small} />)
-    fireEvent.click(screen.getByLabelText('加载技能'))
+    fireEvent.click(small ? screen.getByLabelText('加载技能') : screen.getByText('技能'))
     expect(screen.getByTestId('load-skills-pane')).toHaveAttribute('data-load-state', 'loaded')
     const pane = screen.getByTestId('load-skills-pane').closest('section')!
     expect(within(pane).getByText('2')).toBeInTheDocument()
@@ -1618,6 +1664,102 @@ describe('AIRightPanel', () => {
       expectTrafficCount(15)
       expectAIFilesCount(3)
       expect(screen.getByText('发现 3 个漏洞').parentElement).toHaveTextContent('1｜2')
+    } finally {
+      result.unmount()
+      resetMockStore()
+    }
+  })
+
+  it('摘要区独立滚动，顺序为运行数据、本次产出、已加载资源', async () => {
+    mockTaskStore.setState({
+      sessionSnapshot: {
+        execution: { tool_call_total: 17, tool_call_success: 16, tool_call_failed: 1, http_flow_count: 1 },
+        capabilities: [
+          { name: 's1', type: 'skill', stage: 'loaded', position: 'Dynamic' },
+          { name: 's2', type: 'skill', stage: 'loaded', position: 'Dynamic' },
+        ],
+        attached_resources: {
+          knowledge_bases: [{ name: 'kb' }],
+          files: [{ path: '/a' }, { path: '/b' }],
+          browsers: [{ device_id: 'd1' }],
+        },
+      },
+    })
+    const result = await renderPanel(<AIRightPanel />)
+    try {
+      const summaries = screen.getByTestId('ai-context-summaries')
+      expect(summaries).toContainElement(screen.getByLabelText('运行数据'))
+      expect(summaries).toContainElement(screen.getByLabelText('本次产出'))
+      expect(summaries).toContainElement(screen.getByLabelText('已加载资源'))
+      expect(summaries).not.toContainElement(screen.getByLabelText('工作空间'))
+      expect(screen.getByLabelText('运行数据').compareDocumentPosition(screen.getByLabelText('本次产出'))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+      expect(screen.getByLabelText('本次产出').compareDocumentPosition(screen.getByLabelText('已加载资源'))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+      expect(screen.getByText('工具调用').parentElement).toHaveTextContent('17')
+      expect(screen.getByText('成功').parentElement).toHaveTextContent('16')
+      expect(screen.getByText('失败').parentElement).toHaveTextContent('1')
+      expect(screen.getByText('技能').parentElement).toHaveTextContent('2')
+      expect(screen.getByText('知识库').parentElement).toHaveTextContent('1')
+      expect(screen.getByText('@文件').parentElement).toHaveTextContent('2')
+      expect(screen.getByText('浏览器').parentElement).toHaveTextContent('1')
+    } finally {
+      result.unmount()
+      resetMockStore()
+    }
+  })
+
+  it('已加载资源卡片：技能打开加载面板，浏览器切左侧页，工具/知识库/@文件打开数据面板', async () => {
+    mockTaskStore.setState({
+      sessionSnapshot: {
+        execution: { tool_call_total: 3, tool_call_success: 3, tool_call_failed: 0, http_flow_count: 1 },
+        capabilities: [
+          { name: 's1', type: 'skill', stage: 'loaded', position: 'Dynamic' },
+          { name: 'http', description: 'http tool', type: 'aitool', stage: 'loaded', position: 'Dynamic' },
+        ],
+        attached_resources: {
+          knowledge_bases: [{ name: 'kb' }],
+          files: [{ path: '/a' }],
+          browsers: [{ device_id: 'd1' }],
+        },
+      },
+    })
+    mockRawData.contents.set('call-http', {
+      id: 'call-http',
+      type: 'tool_result',
+      data: {
+        toolName: 'http',
+        toolDescription: 'http tool',
+        verboseName: { Zh: '', En: '' },
+        tool: { status: 'success', summary: '', execError: '' },
+      },
+    })
+    const result = await renderPanel(<AIRightPanel />)
+    try {
+      fireEvent.click(screen.getByText('技能'))
+      expect(screen.getByTestId('load-skills-pane')).toBeVisible()
+      fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
+
+      mockEmit.mockClear()
+      fireEvent.click(screen.getByText('浏览器'))
+      expect(mockEmit).toHaveBeenCalledWith(
+        'switchAIAgentTab',
+        JSON.stringify({ type: 'setTabActive', params: { active: 'browser', show: true, toggle: true } }),
+      )
+
+      fireEvent.click(screen.getByText('工具调用'))
+      expect(screen.getByTestId('resource-inspect')).toHaveTextContent('http')
+      expect(screen.getByTestId('resource-inspect')).toHaveTextContent('http tool')
+      fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
+
+      fireEvent.click(screen.getByText('知识库'))
+      expect(screen.getByTestId('resource-inspect')).toHaveTextContent('kb')
+      fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
+
+      fireEvent.click(screen.getByText('@文件'))
+      expect(screen.getByTestId('resource-inspect')).toHaveTextContent('/a')
     } finally {
       result.unmount()
       resetMockStore()
