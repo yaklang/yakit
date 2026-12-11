@@ -85,6 +85,37 @@
                 },
                 "maxItems": 30
               },
+              "format": {
+                "enum": ["email", "uri", "date", "date-time"]
+              },
+              "oneOf": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 30,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "const": {
+                      "type": "string",
+                      "maxLength": 256
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 256
+                    }
+                  },
+                  "required": ["const", "title"],
+                  "additionalProperties": false
+                }
+              },
+              "enumNames": {
+                "type": "array",
+                "maxItems": 30,
+                "items": {
+                  "type": "string",
+                  "maxLength": 256
+                }
+              },
               "minimum": {
                 "type": "number"
               },
@@ -121,6 +152,26 @@
                   "type": {
                     "const": "string"
                   },
+                  "anyOf": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 30,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "const": {
+                          "type": "string",
+                          "maxLength": 256
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 256
+                        }
+                      },
+                      "required": ["const", "title"],
+                      "additionalProperties": false
+                    }
+                  },
                   "enum": {
                     "type": "array",
                     "items": {
@@ -130,7 +181,14 @@
                     "maxItems": 30
                   }
                 },
-                "required": ["type"],
+                "anyOf": [
+                  {
+                    "required": ["type"]
+                  },
+                  {
+                    "required": ["anyOf"]
+                  }
+                ],
                 "additionalProperties": false
               }
             },

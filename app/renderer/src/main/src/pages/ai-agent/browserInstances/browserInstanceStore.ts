@@ -1,5 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import emiter from '@/utils/eventBus/eventBus'
+import i18n from '@/i18n/i18n'
+import { failed } from '@/utils/notification'
 import { yakitManagedBrowser } from '@/services/electronBridge'
 import {
   autoApproveYTrayPairings,
@@ -58,6 +60,7 @@ interface BrowserInstanceState {
   history: YTrayBrowserHistoryInstance[]
   pending: BrowserPairingRequest[]
   selectedId: string
+  connectingId?: string
   loading: boolean
   error: string
   historyError: string
@@ -66,6 +69,7 @@ interface BrowserInstanceState {
 
 const BROWSER_INSTANCE_SELECTION_KEY = 'ai-agent.browser-instance.current'
 const REFRESH_INTERVAL = 5_000
+const YTRAY_CONNECTION_TIMEOUT = 45_000
 
 let state: BrowserInstanceState = {
   instances: [],
@@ -81,6 +85,7 @@ let refreshSequence = 0
 const pendingPreviews = new Map<string, string>()
 let consumerCount = 0
 let refreshTimer: number | undefined
+let stopYTrayConnection: (() => void) | undefined
 const listeners = new Set<() => void>()
 
 const emitChange = () => listeners.forEach((listener) => listener())
@@ -259,8 +264,9 @@ export const readBrowserThumbnail = async (instance: AIBrowserInstance) => {
 
 export const selectBrowserInstance = (id: string) => {
   if (!state.instances.some((instance) => instance.id === id)) return
+  stopYTrayConnection?.()
   persistSelectedId(id)
-  updateState({ selectedId: id })
+  updateState({ selectedId: id, connectingId: undefined })
 }
 
 const onBrowserExtensionChanged = () => void refreshBrowserInstances(true)
@@ -284,6 +290,49 @@ const stop = () => {
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+export const onYTrayBrowserConnected = (id: string, onConnected: (deviceId: string) => void) => {
+  const instanceId = id.toLowerCase()
+  let active = true
+  const checkConnection = () => {
+    if (!active) return
+    const connected = state.instances.find(({ online, connection }) => {
+      const managed = connection?.managedInstance
+      return online && managed?.manager === 'ytray' && managed.instanceId.toLowerCase() === instanceId
+    })
+    if (!connected) return
+    stopWaiting()
+    onConnected(connected.id)
+  }
+  const unsubscribe = subscribe(checkConnection)
+  const stopWaiting = () => {
+    active = false
+    unsubscribe()
+  }
+  queueMicrotask(checkConnection)
+  return stopWaiting
+}
+
+export const waitForYTrayBrowserConnection = (id: string) => {
+  stopYTrayConnection?.()
+  const wasRefreshing = consumerCount > 0
+  start()
+
+  const unsubscribe = onYTrayBrowserConnected(id, selectBrowserInstance)
+  const timer = window.setTimeout(() => {
+    stopYTrayConnection?.()
+    updateState({ connectingId: undefined })
+    failed(i18n.t('YTray.connectionTimedOut', { ns: 'aiAgent' }))
+  }, YTRAY_CONNECTION_TIMEOUT)
+  stopYTrayConnection = () => {
+    unsubscribe()
+    window.clearTimeout(timer)
+    stopYTrayConnection = undefined
+    stop()
+  }
+  updateState({ connectingId: id })
+  if (wasRefreshing && state.connectingId === id) void refreshBrowserInstances(true)
 }
 
 const getSnapshot = () => state

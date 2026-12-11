@@ -20,6 +20,13 @@ const { mocks, t } = vi.hoisted(() => {
   return {
     t,
     mocks: {
+      isMemfit: vi.fn(() => false),
+      getYTrayStatus: vi.fn<() => Promise<YTrayStatus>>(),
+      installYTray: vi.fn(async () => {}),
+      startYTray: vi.fn(async () => {}),
+      launchYTrayBrowser: vi.fn<(runtimeId?: string) => Promise<string>>(),
+      selectBrowserInstance: vi.fn(),
+      waitForYTrayBrowserConnection: vi.fn(),
       requestBrowserExtensionSnapshot: vi.fn(),
       approveBrowserExtensionPairing: vi.fn(),
       refreshBrowserInstances: vi.fn(),
@@ -73,6 +80,7 @@ vi.mock('@/utils/notification', () => ({
   success: mocks.success,
   failed: mocks.failed,
 }))
+vi.mock('@/utils/envfile', () => ({ isMemfit: mocks.isMemfit }))
 vi.mock('@/store/pageInfo', async () => {
   const { create } = await import('zustand')
   return {
@@ -95,6 +103,10 @@ vi.mock('@/services/electronBridge', () => ({
     listYTrayHistory: vi.fn(async () => []),
     claimYTrayApproval: vi.fn(),
     restoreYTray: vi.fn(),
+    getYTrayStatus: mocks.getYTrayStatus,
+    installYTray: mocks.installYTray,
+    startYTray: mocks.startYTray,
+    launchYTrayBrowser: mocks.launchYTrayBrowser,
   },
 }))
 vi.mock('../browserInstanceStore', async () => {
@@ -105,7 +117,8 @@ vi.mock('../browserInstanceStore', async () => {
     refreshBrowserInstances: mocks.refreshBrowserInstances,
     restoreBrowserHistory: mocks.restoreBrowserHistory,
     readBrowserThumbnail: vi.fn(async () => undefined),
-    selectBrowserInstance: vi.fn(),
+    selectBrowserInstance: mocks.selectBrowserInstance,
+    waitForYTrayBrowserConnection: mocks.waitForYTrayBrowserConnection,
   }
 })
 vi.mock('@/utils/openWebsite', () => ({
@@ -282,6 +295,7 @@ describe('openPairingWindow', () => {
 describe('BrowserInstancesPanel interactions', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.isMemfit.mockReturnValue(false)
     mocks.requestBrowserExtensionSnapshot.mockResolvedValue({ pending: [], devices: [] })
     mocks.refreshBrowserInstances.mockResolvedValue(undefined)
     mocks.restoreBrowserHistory.mockResolvedValue(undefined)
@@ -290,6 +304,84 @@ describe('BrowserInstancesPanel interactions', () => {
       void props.onOk?.()
       return modal
     })
+  })
+
+  it.each([
+    { state: 'missing', label: 'YTray.install', method: mocks.installYTray },
+    { state: 'stopped', label: 'YTray.start', method: mocks.startYTray },
+  ] as const)('offers the right YTray action in Memfit when $state', async ({ state, label, method }) => {
+    mocks.isMemfit.mockReturnValue(true)
+    mocks.getYTrayStatus.mockResolvedValue({ state, canInstall: true })
+    mocks.useBrowserInstances.mockReturnValue({
+      instances: [],
+      history: [historyInstance()],
+      pending: [],
+      loading: false,
+      error: '',
+      historyError: '',
+      autoApprovalErrors: {},
+    })
+    render(<BrowserInstancesPanel />)
+
+    const button = await screen.findByRole('button', { name: label })
+    mocks.getYTrayStatus.mockResolvedValue({ state: 'running', canInstall: true, protocolVersion: 1 })
+    fireEvent.click(button)
+    expect(method).toHaveBeenCalledOnce()
+    expect(await screen.findByText('YTray.running')).toBeVisible()
+  })
+
+  it('makes installing YTray the first action on a new WSL setup', async () => {
+    mocks.isMemfit.mockReturnValue(true)
+    mocks.getYTrayStatus.mockResolvedValue({ state: 'missing', canInstall: true, windowsHost: true })
+    mocks.useBrowserInstances.mockReturnValue({
+      instances: [],
+      history: [],
+      pending: [],
+      loading: false,
+      error: '',
+      historyError: 'YTray is unavailable',
+      autoApprovalErrors: {},
+    })
+    render(<BrowserInstancesPanel />)
+
+    expect(await screen.findByText('YTray.setupTitle')).toBeVisible()
+    expect(screen.getByText('YTray.installWindowsDescription')).toBeVisible()
+    expect(screen.queryByText('BrowserInstances.ytrayUnavailable')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'YTray.install' }))
+    expect(mocks.installYTray).toHaveBeenCalledOnce()
+    expect(await screen.findByText('YTray.finishInstallation')).toBeVisible()
+  })
+
+  it('waits for the launched YTray browser through the shared instance store', async () => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    const state = {
+      instances: [],
+      history: [],
+      pending: [],
+      loading: false,
+      error: '',
+      historyError: '',
+      autoApprovalErrors: {},
+    }
+    mocks.isMemfit.mockReturnValue(true)
+    mocks.getYTrayStatus.mockResolvedValue({
+      state: 'running',
+      canInstall: true,
+      protocolVersion: 1,
+      defaultRuntimeId: id,
+      runtimes: [{ id, name: 'Chrome' }],
+    })
+    mocks.launchYTrayBrowser.mockResolvedValue(id)
+    mocks.useBrowserInstances.mockReturnValue(state)
+    const view = render(<BrowserInstancesPanel />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'YTray.launchBrowser' }))
+    await waitFor(() => expect(mocks.waitForYTrayBrowserConnection).toHaveBeenCalledExactlyOnceWith(id))
+    expect(mocks.launchYTrayBrowser).toHaveBeenCalledWith(id)
+    expect(mocks.selectBrowserInstance).not.toHaveBeenCalled()
+    mocks.useBrowserInstances.mockReturnValue({ ...state, connectingId: id })
+    view.rerender(<BrowserInstancesPanel />)
+    expect(screen.getByText('YTray.connectingBrowser')).toBeVisible()
   })
 
   it('shows the Browser Bridge error and retries', async () => {

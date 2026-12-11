@@ -1,0 +1,249 @@
+import { useState } from 'react'
+import { useRequest } from 'ahooks'
+import { DesktopComputerOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
+import { YakitSwitch } from '@/components/yakitUI/YakitSwitch/YakitSwitch'
+import { SystemInfo } from '@/constants/hardware'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { yakitManagedBrowser } from '@/services/electronBridge'
+import { failed } from '@/utils/notification'
+import { parseMCPImportConfig } from '../aiMCP/mcpImportConfig'
+import { grpcAddMCPServer, grpcGetAllMCPServers, grpcUpdateMCPServer } from '../aiMCP/utils'
+import type { MCPServer } from '../type/aiMCP'
+import { useYTrayStatus } from './YTraySetup'
+import styles from './YTraySetup.module.scss'
+
+const serverNames: Record<YTrayMcpServiceId, string> = {
+  instances: 'ytray',
+  browser: 'ytray-browser',
+  computer: 'ytray-system',
+}
+
+const servicePaths: Record<YTrayMcpServiceId, string[]> = {
+  instances: ['/mcp'],
+  browser: ['/mcp', '/browser/mcp'],
+  computer: ['/system/mcp'],
+}
+
+const serviceLabels = {
+  instances: 'YTray.mcpInstances',
+  browser: 'YTray.mcpBrowser',
+  computer: 'YTray.mcpComputer',
+} as const
+
+function isLocalYTrayEndpoint(url: string, id: YTrayMcpServiceId) {
+  try {
+    const endpoint = new URL(url)
+    return (
+      endpoint.protocol === 'http:' &&
+      endpoint.hostname === '127.0.0.1' &&
+      !!endpoint.port &&
+      !endpoint.username &&
+      !endpoint.password &&
+      !endpoint.search &&
+      !endpoint.hash &&
+      servicePaths[id].includes(endpoint.pathname)
+    )
+  } catch {
+    return false
+  }
+}
+
+function localMcpAddress(raw: string) {
+  try {
+    const url = new URL(raw)
+    if (['http:', 'https:'].includes(url.protocol) && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+      return url.origin + url.pathname
+    }
+  } catch {
+    return undefined
+  }
+}
+
+const getYTrayMcpServers = async () => {
+  const { MCPServers } = await grpcGetAllMCPServers(
+    {
+      Keyword: 'ytray',
+      Pagination: { Page: 1, Limit: 10000, Order: 'desc', OrderBy: 'updated_at' },
+      IsShowToolList: false,
+    },
+    true,
+  )
+  return MCPServers ?? []
+}
+
+const sameEndpoint = (left: Pick<MCPServer, 'URL' | 'Type'>, right: Pick<MCPServer, 'URL' | 'Type'>) =>
+  left.URL === right.URL && left.Type === right.Type
+
+const authorization = (server: Pick<MCPServer, 'Headers'>) =>
+  server.Headers?.find(({ Key }) => Key.toLowerCase() === 'authorization')?.Value
+
+interface PortReplacement {
+  service: YTrayMcpServiceId
+  recordId: number
+  oldURL: string
+  newURL: string
+}
+
+export function YTrayMCPPanel({ onRefresh }: { onRefresh: () => Promise<void> }) {
+  const { t } = useI18nNamespaces(['aiAgent'])
+  const { data, mutate, refresh } = useYTrayStatus()
+  const [busyId, setBusyId] = useState<YTrayMcpServiceId>()
+  const [replacement, setReplacement] = useState<PortReplacement>()
+  const services = data?.state === 'running' ? data.services : undefined
+  const readyIds = services?.filter(({ ready }) => ready).map(({ id }) => id) ?? []
+  const canConnect = SystemInfo.mode === 'local'
+
+  const readConfiguration = async (id: YTrayMcpServiceId) => {
+    const configuration = parseMCPImportConfig(await yakitManagedBrowser.getYTrayMcpConfiguration(id))
+    const entry =
+      'entries' in configuration && configuration.entries.length === 1 ? configuration.entries[0] : undefined
+    if (!entry || !('server' in entry) || !isLocalYTrayEndpoint(entry.server.URL, id)) {
+      throw new Error(t('YTray.invalidMcpConfiguration'))
+    }
+    return { ...entry.server, Name: serverNames[id] }
+  }
+
+  const { data: connectedIds, refresh: refreshConnections } = useRequest(
+    async () => {
+      const servers = await getYTrayMcpServers()
+      const matches = await Promise.all(
+        readyIds.map(async (id) => {
+          const server = servers.find((item) => item.Name === serverNames[id])
+          if (!server?.Enable || server.ErrorMsg || !isLocalYTrayEndpoint(server.URL, id)) return
+          const current = await readConfiguration(id).catch(() => undefined)
+          if (current && sameEndpoint(server, current) && authorization(server) === authorization(current)) return id
+        }),
+      )
+      return matches
+    },
+    {
+      ready: canConnect && readyIds.length > 0,
+      refreshDeps: [readyIds.join(',')],
+      pollingInterval: 5000,
+      pollingWhenHidden: false,
+      onError: () => {},
+    },
+  )
+
+  if (!data || !services?.length) return null
+
+  const connect = async (id: YTrayMcpServiceId, approved?: PortReplacement) => {
+    if (SystemInfo.mode !== 'local') return
+    const params = await readConfiguration(id)
+    if (SystemInfo.mode !== 'local') return
+    const servers = await getYTrayMcpServers()
+    const existing = servers.find((server) => server.Name === params.Name)
+    if (SystemInfo.mode !== 'local') return
+    if (existing && (!sameEndpoint(existing, params) || authorization(existing) !== authorization(params))) {
+      if (existing.Type !== params.Type || !localMcpAddress(existing.URL)) {
+        throw new Error(t('YTray.mcpNameConflict', { name: params.Name }))
+      }
+      const token = authorization(params)
+      const sameService =
+        isLocalYTrayEndpoint(existing.URL, id) &&
+        !!token &&
+        /^Bearer \S+$/i.test(token) &&
+        authorization(existing) === token
+      const confirmed =
+        approved?.recordId === existing.ID && approved.oldURL === existing.URL && approved.newURL === params.URL
+      if (!sameService && !confirmed) {
+        setReplacement({ service: id, recordId: existing.ID, oldURL: existing.URL, newURL: params.URL })
+        return
+      }
+    }
+    const result = existing
+      ? await grpcUpdateMCPServer({ ...params, ID: existing.ID }, true)
+      : await grpcAddMCPServer(params, true)
+    if (!result.Ok) throw new Error(result.Reason || t('YTray.invalidMcpConfiguration'))
+    await onRefresh()
+  }
+
+  const run = async (id: YTrayMcpServiceId, enabled?: boolean, approved?: PortReplacement) => {
+    if (busyId) return
+    setBusyId(id)
+    try {
+      if (enabled === undefined) {
+        await connect(id, approved)
+      } else {
+        const services = await yakitManagedBrowser.setYTrayMcpEnabled(id, enabled)
+        mutate({ ...data, services })
+        if (enabled && services.some((service) => service.id === id && service.ready)) {
+          await connect(id)
+        }
+      }
+    } catch (error) {
+      failed(t('YTray.actionFailed', { error: String(error) }))
+    } finally {
+      setBusyId(undefined)
+      refresh()
+      refreshConnections()
+    }
+  }
+
+  return (
+    <section className={styles['ytray-mcp']} aria-label={t('YTray.localYTray')}>
+      <header className={styles['ytray-mcp-header']}>
+        <DesktopComputerOutlined size={15} color="currentColor" />
+        {t('YTray.localYTray')}
+      </header>
+      {services.map(({ id, enabled, ready }) => {
+        const label = t(serviceLabels[id])
+        const connected = ready && canConnect && connectedIds?.includes(id)
+        return (
+          <div key={id} className={styles['ytray-mcp-row']}>
+            <div className={styles['details']}>
+              <strong>{label}</strong>
+              <span>
+                {t(
+                  connected
+                    ? 'YTray.mcpConnected'
+                    : ready
+                      ? 'YTray.running'
+                      : enabled
+                        ? 'YTray.mcpStarting'
+                        : 'YTray.mcpOff',
+                )}
+              </span>
+            </div>
+            <div className={styles['ytray-mcp-actions']}>
+              {ready && !connected && canConnect && (
+                <YakitButton size="small" type="text2" disabled={!!busyId} onClick={() => void run(id)}>
+                  {t('YTray.connectMcp')}
+                </YakitButton>
+              )}
+              <YakitSwitch
+                aria-label={label}
+                checked={enabled}
+                loading={busyId === id}
+                disabled={!!busyId}
+                onChange={(checked) => void run(id, checked)}
+              />
+            </div>
+          </div>
+        )
+      })}
+      {replacement && canConnect && (
+        <YakitModal
+          open
+          title={t('YTray.replaceMcpTitle', { name: serverNames[replacement.service] })}
+          okText={t('YTray.replaceMcp')}
+          onCancel={() => setReplacement(undefined)}
+          onOk={() => {
+            setReplacement(undefined)
+            void run(replacement.service, undefined, replacement)
+          }}
+        >
+          <p>{t('YTray.replaceMcpHint')}</p>
+          <dl>
+            <dt>{t('YTray.oldMcpAddress')}</dt>
+            <dd>{localMcpAddress(replacement.oldURL)}</dd>
+            <dt>{t('YTray.newMcpAddress')}</dt>
+            <dd>{replacement.newURL}</dd>
+          </dl>
+        </YakitModal>
+      )}
+    </section>
+  )
+}

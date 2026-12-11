@@ -203,6 +203,24 @@
 .freeText {
   margin-top: 12px;
 }
+.browserHandoffDetails {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+.browserHandoffQr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  img {
+    width: 144px;
+    height: 144px;
+    object-fit: contain;
+    background: #fff;
+  }
+}
 .answers {
   margin: 12px 0 0;
   display: grid;

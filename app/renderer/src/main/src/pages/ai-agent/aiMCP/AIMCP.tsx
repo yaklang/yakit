@@ -55,6 +55,8 @@ import emiter from '@/utils/eventBus/eventBus'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { ToolSolid } from '@yakit-libs/yakit-ui-icons/solid'
 import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
+import { isMemfit } from '@/utils/envfile'
+import { YTrayMCPPanel } from '../ytray/YTrayMCPPanel'
 import { AIMCPAddModal } from './aiMCPForm/AIMCPAddModal'
 
 const AIMCP: React.FC<AIMCPProps> = React.memo((props) => {
@@ -432,6 +434,7 @@ const AIMCPList: React.FC<AIMCPListProps> = React.memo((props) => {
         </>
       }
     >
+      {isMemfit() && <YTrayMCPPanel onRefresh={getList} />}
       <div className={styles['ai-mcp-list-search']}>
         <YakitInput
           prefix={<SearchOutlined className={styles['search-icon']} color="currentColor" />}
