@@ -1,4 +1,5 @@
 import { AISkillLoadStateEnum, type AIAgentGrpcApi } from '../../hooks/grpcApi'
+import { pickSessionBrowserInstances } from '../AIContextBrowserInspect/pickSessionBrowserInstances'
 
 export type SessionResourceStatsSnapshot = {
   execution?: Partial<AIAgentGrpcApi.SessionSnapshot['execution']>
@@ -29,8 +30,6 @@ export const countSessionResourceStats = (
   loadedSkillTotal?: number,
 ): SessionResourceStats => {
   const execution = snapshot?.execution
-  const attachedBrowsers = snapshot?.attached_resources?.browsers?.length ?? 0
-  const processBrowsers = snapshot?.background_processes?.filter((item) => item.type === 'browser').length ?? 0
   return {
     toolCallTotal: execution?.tool_call_total ?? 0,
     toolCallSuccess: execution?.tool_call_success ?? 0,
@@ -38,7 +37,7 @@ export const countSessionResourceStats = (
     skills: loadedSkillTotal ?? snapshot?.capabilities?.filter(isLoadedSkill).length ?? 0,
     knowledgeBases: snapshot?.attached_resources?.knowledge_bases?.length ?? 0,
     files: snapshot?.attached_resources?.files?.length ?? 0,
-    browsers: attachedBrowsers + processBrowsers,
+    browsers: pickSessionBrowserInstances(snapshot).length,
   }
 }
 

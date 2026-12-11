@@ -70,4 +70,15 @@ describe('countSessionResourceStats', () => {
     })
     expect(stats.browsers).toBe(3)
   })
+
+  it('同一浏览器同时在挂载和后台进程里时按 id 去重', () => {
+    const stats = countSessionResourceStats({
+      attached_resources: { browsers: [{ device_id: 'p1' }] },
+      background_processes: [
+        { type: 'browser', process_id: 'p1', process_name: 'rod', status: 'running', started_at: 1 },
+        { type: 'browser', process_id: 'p2', process_name: 'rod-2', status: 'running', started_at: 2 },
+      ],
+    })
+    expect(stats.browsers).toBe(2)
+  })
 })

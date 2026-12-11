@@ -20,10 +20,10 @@ export const RISK_TAG_ORDER: Array<keyof AIRightPanelRiskCounts> = ['serious', '
  * 首页全量统计侧的多别名归并见 useWelcomePanelStats.getRiskCounts，语义不同未合并。
  */
 export const mapSessionRiskLevelCount = (levelCount: SessionRiskLevelCount): AIRightPanelRiskCounts => ({
-  serious: levelCount.critical,
-  high: levelCount.high,
-  medium: levelCount.warning,
-  low: levelCount.low,
+  serious: levelCount.critical ?? 0,
+  high: levelCount.high ?? 0,
+  medium: levelCount.warning ?? 0,
+  low: levelCount.low ?? 0,
   info: (levelCount.info ?? 0) + (levelCount.other ?? 0),
 })
 

@@ -28,6 +28,20 @@ describe('riskLevelCount', () => {
     })
   })
 
+  it('缺 total 且部分等级缺失时缺失档按 0，避免求和得到 NaN', () => {
+    expect(mapSessionRiskLevelCount({ critical: 2, warning: 1 })).toEqual({
+      serious: 2,
+      high: 0,
+      medium: 1,
+      low: 0,
+      info: 0,
+    })
+    expect(getSessionRiskTagEntries({ critical: 2, warning: 1 })).toEqual([
+      { field: 'serious', value: 2 },
+      { field: 'medium', value: 1 },
+    ])
+  })
+
   it('getRiskTagEntries：按 RISK_TAG_ORDER 过滤 0 值', () => {
     expect(RISK_TAG_ORDER).toEqual(['serious', 'high', 'medium', 'low', 'info'])
     expect(

@@ -13,7 +13,8 @@ import {
 import { useCurrentRawData, useCurrentStore } from '../../hooks/useCurrentDataBySession'
 import { AIContextCollapse } from '../AIContextCollapse/AIContextCollapse'
 import type { AILoadedResourceKey } from '../type'
-import { countSessionResourceStats } from './countSessionResourceStats'
+import { countSkillGroup } from '../AISkillLoadingPane/utils'
+import { countSessionResourceStats, hasSessionResourceStats } from './countSessionResourceStats'
 import styles from './AIContextResourceStats.module.scss'
 
 const ResourceRow: React.FC<{ icon: ReactNode; title: string; count: number }> = ({ icon, title, count }) => (
@@ -37,14 +38,19 @@ export const AIContextResourceStats: React.FC<AIContextResourceStatsProps> = Rea
     store,
     (state) => (state as { loadedSkillsUpdate?: number }).loadedSkillsUpdate ?? 0,
   )
-  const loadedSkillTotal =
-    loadedSkillsUpdate > 0
-      ? (rawData as { loadedSkills?: { total?: number } } | undefined)?.loadedSkills?.total
-      : undefined
-  const stats = useCreation(() => countSessionResourceStats(snapshot, loadedSkillTotal), [snapshot, loadedSkillTotal])
+  const loadedSkills = (rawData as { loadedSkills?: { total?: number; skills?: unknown[] } } | undefined)?.loadedSkills
+  // 订阅列表更新。列表有条目时按条数和 total 的较大值；空列表不要把快照里已加载的技能盖成 0
+  const syncedSkillCount = countSkillGroup(loadedSkills)
+  const loadedSkillTotal = syncedSkillCount > 0 ? syncedSkillCount : undefined
+  const stats = useCreation(
+    () => countSessionResourceStats(snapshot, loadedSkillTotal),
+    [snapshot, loadedSkillTotal, loadedSkillsUpdate],
+  )
   const gridCards = useCreation(() => {
     const cards: { key: AILoadedResourceKey; icon: ReactNode; title: string; count: number }[] = []
-    cards.push({ key: 'skills', icon: <ColorsSkillIcon />, title: t('AIRightPanel.skills'), count: stats.skills })
+    if (stats.skills > 0) {
+      cards.push({ key: 'skills', icon: <ColorsSkillIcon />, title: t('AIRightPanel.skills'), count: stats.skills })
+    }
     if (stats.knowledgeBases > 0) {
       cards.push({
         key: 'knowledge',
@@ -77,6 +83,7 @@ export const AIContextResourceStats: React.FC<AIContextResourceStatsProps> = Rea
   }, [stats, t])
 
   const showTools = stats.toolCallTotal > 0
+  if (!hasSessionResourceStats(stats)) return null
 
   return (
     <AIContextCollapse title={t('AIRightPanel.loadedResources')}>

@@ -1,16 +1,18 @@
 import type { ReactNode } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
 import { AIContextResourceStats } from '../AIContextResourceStats'
 
 const snapshotStore = createStore(() => ({
   sessionSnapshot: undefined as Record<string, unknown> | undefined,
+  loadedSkillsUpdate: 0,
 }))
+const rawData = { loadedSkills: { skills: [] as { name: string }[], total: 0 } }
 
 vi.mock('../../../hooks/useCurrentDataBySession', () => ({
   useCurrentStore: () => snapshotStore,
-  useCurrentRawData: () => ({ loadedSkills: { skills: [], total: 0 } }),
+  useCurrentRawData: () => rawData,
 }))
 
 vi.mock('../AIContextResourceStats.module.scss', () => ({
@@ -61,14 +63,26 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 }))
 
 describe('AIContextResourceStats', () => {
-  it('快照全空时仍展示技能入口，计数为 0', () => {
+  beforeEach(() => {
+    rawData.loadedSkills = { skills: [], total: 0 }
+    snapshotStore.setState({ sessionSnapshot: undefined, loadedSkillsUpdate: 0 })
+  })
+
+  it('快照和已加载列表都为空时不展示已加载资源', () => {
     snapshotStore.setState({ sessionSnapshot: undefined })
-    const onOpenResource = vi.fn()
-    render(<AIContextResourceStats onOpenResource={onOpenResource} />)
-    expect(screen.getByText('已加载资源')).toBeInTheDocument()
-    expect(screen.getByText('技能').parentElement).toHaveTextContent('0')
-    fireEvent.click(screen.getByText('技能'))
-    expect(onOpenResource).toHaveBeenCalledWith('skills')
+    render(<AIContextResourceStats onOpenResource={vi.fn()} />)
+    expect(screen.queryByText('已加载资源')).not.toBeInTheDocument()
+    expect(screen.queryByText('技能')).not.toBeInTheDocument()
+  })
+
+  it('已加载列表有技能但 total 为 0 时，外面按列表条数展示', () => {
+    rawData.loadedSkills = { skills: [{ name: 'review' }, { name: 'scan' }], total: 0 }
+    snapshotStore.setState({
+      loadedSkillsUpdate: 1,
+      sessionSnapshot: { capabilities: [] },
+    })
+    render(<AIContextResourceStats onOpenResource={vi.fn()} />)
+    expect(screen.getByText('技能').parentElement).toHaveTextContent('2')
   })
 
   it('按 session_snapshot 展示工具/技能/知识库/@文件/浏览器计数', () => {
@@ -113,7 +127,22 @@ describe('AIContextResourceStats', () => {
     ])
   })
 
-  it('工具/知识库/@文件/浏览器为 0 时不展示，技能为 0 仍保留入口', () => {
+  it('技能同步为空时仍展示快照里的已加载技能', () => {
+    rawData.loadedSkills = { skills: [], total: 0 }
+    snapshotStore.setState({
+      loadedSkillsUpdate: 1,
+      sessionSnapshot: {
+        capabilities: [
+          { name: 's1', type: 'skill', stage: 'loaded', position: 'Dynamic' },
+          { name: 's2', type: 'skill', stage: 'loaded', position: 'Dynamic' },
+        ],
+      },
+    })
+    render(<AIContextResourceStats onOpenResource={vi.fn()} />)
+    expect(screen.getByText('技能').parentElement).toHaveTextContent('2')
+  })
+
+  it('工具/知识库/@文件/浏览器/技能为 0 时不展示', () => {
     snapshotStore.setState({
       sessionSnapshot: {
         execution: { tool_call_total: 0, tool_call_success: 0, tool_call_failed: 0 },
@@ -122,11 +151,10 @@ describe('AIContextResourceStats', () => {
       },
     })
     const { rerender } = render(<AIContextResourceStats onOpenResource={vi.fn()} />)
-    expect(screen.getByText('已加载资源')).toBeInTheDocument()
-    expect(screen.getByText('技能').parentElement).toHaveTextContent('0')
+    expect(screen.queryByText('已加载资源')).not.toBeInTheDocument()
+    expect(screen.queryByText('技能')).not.toBeInTheDocument()
     expect(screen.queryByText('工具调用')).not.toBeInTheDocument()
     expect(screen.queryByText('知识库')).not.toBeInTheDocument()
-    expect(screen.getByText('技能').closest('.card')).toHaveClass('card-span')
 
     snapshotStore.setState({
       sessionSnapshot: {

@@ -283,6 +283,22 @@ describe('BrowserInstancesPanel helpers', () => {
     ).toBeUndefined()
   })
 
+  it('history 缺失或历史项 badge 为空时不抛错，并继续按名称匹配', () => {
+    const byName = historyInstance({ id: 'hist-name', badge: '', name: 'Saved Browser' })
+    expect(
+      matchBrowserHistory(baseInstance({ id: 'device-7', online: false, identity: 'A', name: 'Saved Browser' }), [
+        historyInstance({ id: 'blank-badge', badge: undefined as unknown as string, name: 'Other' }),
+        byName,
+      ]),
+    ).toBe(byName)
+    expect(
+      matchBrowserHistory(
+        baseInstance({ id: 'device-8', online: false, name: '浏览器 A' }),
+        null as unknown as YTrayBrowserHistoryInstance[],
+      ),
+    ).toBeUndefined()
+  })
+
   it('pairingSubtitle uses browser version and appends managed manager', () => {
     expect(pairingSubtitle(pairingRequest({ origin: 'chrome-extension://a' }))).toBe('Chrome 131.0.0')
     expect(

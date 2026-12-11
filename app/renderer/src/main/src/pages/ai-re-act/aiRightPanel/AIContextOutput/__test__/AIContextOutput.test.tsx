@@ -143,6 +143,11 @@ describe('AIContextOutput', () => {
     }
   })
 
+  it('total 缺失且部分等级缺失时仍按等级之和展示风险卡片', () => {
+    render(<AIContextOutput executionData={{ risk_level_count: { critical: 2, warning: 1 } }} />)
+    expect(screen.getByText('发现 3 个漏洞')).toBeInTheDocument()
+  })
+
   it('没有漏洞、流量或 AI 文件时不展示本次产出', () => {
     fileStore.setState({ grpcFolders: [] })
     render(<AIContextOutput executionData={{ http_flow_count: 0, risk_level_count: { total: 0 } }} />)

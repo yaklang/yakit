@@ -112,7 +112,7 @@ export const matchBrowserHistory = (
   return (
     (instance.managedInstanceId ? items.find((item) => item.id === instance.managedInstanceId) : undefined) ||
     items.find((item) => item.id === instance.id) ||
-    (badge ? items.find((item) => item.badge.toUpperCase() === badge) : undefined) ||
+    (badge ? items.find((item) => item.badge?.toUpperCase() === badge) : undefined) ||
     (instance.name ? items.find((item) => item.name === instance.name) : undefined)
   )
 }

@@ -59,7 +59,8 @@ export const AIContextOutput: React.FC<AIContextOutputProps> = React.memo(({ exe
     if (!levelCount) return undefined
     return mapSessionRiskLevelCount(levelCount)
   }, [levelCount])
-  const riskTotal = levelCount?.total ?? Object.values(riskCounts ?? {}).reduce((total, count) => total + count, 0)
+  const riskTotal =
+    levelCount?.total ?? Object.values(riskCounts ?? {}).reduce((total, count) => total + (Number(count) || 0), 0)
   const runtimeIds = useCreation(
     () => [...new Set(rawData.riskRunTimeIDs ?? [])],
     [rawData.riskRunTimeIDs, riskTabUpdate],

@@ -414,6 +414,9 @@ export const YakitRiskTable: React.FC<YakitRiskTableProps> = React.memo((props) 
   const tableBodyHeightRef = useRef<number>(0)
   const isInitRequestRef = useRef<boolean>(true)
   const listQueryEpochRef = useRef<number>(0)
+  /** 当前筛选下至少完成过一次列表请求；未完成前缺行只是还没加载，不能当成定位失败 */
+  const listSettledRef = useRef(false)
+  const missedFocusRiskIdRef = useRef<string>()
   const incrementInFlightRef = useRef<boolean>(false)
   const mountedRef = useRef<boolean>(true)
   const loadingTimerRef = useRef<ReturnType<typeof setTimeout>>()
@@ -1460,6 +1463,7 @@ export const YakitRiskTable: React.FC<YakitRiskTableProps> = React.memo((props) 
       .then((res) => {
         if (epoch !== listQueryEpochRef.current) return
         if (!mountedRef.current) return
+        listSettledRef.current = true
         const resData = getResData(res.Data)
         const d = isInit ? mergeRisksById(resData, [], 'append') : mergeRisksById(resData, getResponse().Data, 'append')
         prePage.current += 1
@@ -1477,7 +1481,10 @@ export const YakitRiskTable: React.FC<YakitRiskTableProps> = React.memo((props) 
           setIsRefresh(!isRefresh)
           setSelectList([])
           setAllCheck(false)
-          setCurrentSelectItem(undefined)
+          // 首屏刷新会跟着聚焦一起发生。已经打开的风险还在新数据里时保持详情，避免先打开再被清掉。
+          const current = getCurrentSelectItem()
+          const next = current ? d.find((item) => String(item.Id) === String(current.Id)) : undefined
+          setCurrentSelectItem(next)
         } else {
           if (allCheck) {
             setSelectList(d)
@@ -1601,7 +1608,17 @@ export const YakitRiskTable: React.FC<YakitRiskTableProps> = React.memo((props) 
   useEffect(() => {
     if (focusRiskId == null || focusRiskId === '') return
     const row = tableData.find((item) => String(item.Id) === String(focusRiskId))
-    if (!row) return
+    if (!row) {
+      // 列表已按当前视图返回，行仍不在其中：消费掉，避免切回全部/翻页/清筛选后突然弹详情
+      if (!listSettledRef.current) return
+      const missedId = String(focusRiskId)
+      if (missedFocusRiskIdRef.current !== missedId) {
+        missedFocusRiskIdRef.current = missedId
+        yakitNotify('warning', t('YakitRiskTable.focus_risk_not_in_view'))
+      }
+      onFocusRiskIdConsumed?.()
+      return
+    }
     if (String(getCurrentSelectItem()?.Id) !== String(row.Id)) {
       onSetCurrentRow(row)
     }

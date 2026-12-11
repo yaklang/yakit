@@ -39,6 +39,7 @@
     "retest": "複測",
     "false_positive_feedback": "誤報反饋",
     "please_login_first": "請先登入賬號",
+    "focus_risk_not_in_view": "目前清單裡沒有這條風險，無法定位",
     "feedback_success": "反饋成功",
     "vulnerability_not_scanned_by_plugin": "該漏洞未經外掛掃描",
     "select_export_fields": "選擇匯出欄位",

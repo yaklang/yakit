@@ -1227,6 +1227,8 @@ describe('YakitRiskTable focusRiskId', () => {
 
   beforeEach(() => {
     mocks.sendToChild.mockReset()
+    mocks.queryRiskTypes.mockResolvedValue([])
+    mocks.queryRiskTags.mockResolvedValue({ RiskTags: [] })
     mocks.queryRisks.mockResolvedValue({
       Data: rows,
       Total: 100,
@@ -1246,15 +1248,33 @@ describe('YakitRiskTable focusRiskId', () => {
       data: expect.objectContaining({ Id: 11 }),
     })
     expect(onFocusRiskIdConsumed).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'load-table' }))
+    await waitFor(() => expect(mocks.queryRisks.mock.calls.length).toBeGreaterThan(1))
+    await waitFor(() => expect(screen.getByTestId('loaded-count')).toHaveTextContent('2'))
+    expect(mocks.sendToChild).toHaveBeenCalledTimes(1)
   })
 
-  it('Id 不存在时不选中也不开窗', async () => {
+  it('当前列表没有该 Id 时提示并消费 focus，之后数据里出现也不再开窗', async () => {
+    mocks.notify.mockClear()
     const onFocusRiskIdConsumed = vi.fn()
-    render(<YakitRiskTable {...tableProps} focusRiskId="99" onFocusRiskIdConsumed={onFocusRiskIdConsumed} />)
+    const { rerender } = render(
+      <YakitRiskTable {...tableProps} focusRiskId="99" onFocusRiskIdConsumed={onFocusRiskIdConsumed} />,
+    )
+    expect(onFocusRiskIdConsumed).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'load-table' }))
     await waitFor(() => expect(screen.getByTestId('loaded-count')).toHaveTextContent('2'))
     expect(mocks.sendToChild).not.toHaveBeenCalled()
-    expect(onFocusRiskIdConsumed).not.toHaveBeenCalled()
+    expect(mocks.notify).toHaveBeenCalledWith('warning', 'YakitRiskTable.focus_risk_not_in_view')
+    expect(onFocusRiskIdConsumed).toHaveBeenCalled()
+    rerender(<YakitRiskTable {...tableProps} onFocusRiskIdConsumed={onFocusRiskIdConsumed} />)
+    mocks.queryRisks.mockResolvedValue({
+      Data: [...rows, { ...rows[0], Id: 99, Hash: 'risk-99', Title: 'risk 99' }],
+      Total: 100,
+      Pagination: { Page: 1, Limit: 20, OrderBy: 'id', Order: 'desc' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'load-table' }))
+    await waitFor(() => expect(screen.getByTestId('loaded-count')).toHaveTextContent('3'))
+    expect(mocks.sendToChild).not.toHaveBeenCalled()
   })
 
   it('消费 focusRiskId 后列表刷新不再打开详情窗', async () => {
