@@ -924,6 +924,8 @@ declare global {
       launchYTrayBrowser: (runtimeId?: string) => Promise<string>
       setYTrayMcpEnabled: (service: YTrayMcpServiceId, enabled: boolean) => Promise<YTrayMcpService[]>
       getYTrayMcpConfiguration: (service: YTrayMcpServiceId) => Promise<string>
+      isYTrayBrowserEndpoint: (endpointSha256: string) => Promise<boolean>
+      openYTrayBrowserHandoff: (id: string, endpointSha256: string) => Promise<void>
     }
     browserExtension: {
       requestYakURL: (params: YakitBrowserExtensionYakURLRequest) => Promise<unknown>

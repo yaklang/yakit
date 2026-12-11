@@ -171,6 +171,8 @@ process.on('loaded', function () {
       launchYTrayBrowser: (runtimeId) => invoke('LaunchYTrayBrowser', { runtimeId }),
       setYTrayMcpEnabled: (service, enabled) => invoke('SetYTrayMcpEnabled', { service, enabled }),
       getYTrayMcpConfiguration: (service) => invoke('GetYTrayMcpConfiguration', { service }),
+      isYTrayBrowserEndpoint: (endpointSha256) => invoke('IsYTrayBrowserEndpoint', { endpointSha256 }),
+      openYTrayBrowserHandoff: (id, endpointSha256) => invoke('OpenYTrayBrowserHandoff', { id, endpointSha256 }),
     },
     browserExtension: {
       requestYakURL: (params) => invoke('RequestYakURL', params),

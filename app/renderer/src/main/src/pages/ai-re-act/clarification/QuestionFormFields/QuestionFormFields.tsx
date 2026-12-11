@@ -24,16 +24,28 @@ function fieldId(instanceId: string, key: string) {
   return `memfit-question-${encodeURIComponent(instanceId)}_${key}`
 }
 
-type JsonEnum = string | number | boolean
+type Choice = { value: string | number; label: string }
 
-function jsonEnumValues(values: unknown[] | undefined): JsonEnum[] {
-  return (values || []).filter(
-    (value): value is JsonEnum => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean',
+function fieldChoices(schema: RJSFSchema | undefined): Choice[] {
+  if (!schema) return []
+  const titled = schema.oneOf || schema.anyOf
+  if (titled) {
+    return titled.flatMap((choice) =>
+      typeof choice === 'object' && typeof choice.const === 'string'
+        ? [{ value: choice.const, label: choice.title ?? choice.const }]
+        : [],
+    )
+  }
+  const labels = schema.enumNames
+  return (schema.enum || []).flatMap((value, index) =>
+    typeof value === 'string' || typeof value === 'number'
+      ? [{ value, label: Array.isArray(labels) ? (labels[index] ?? String(value)) : String(value) }]
+      : [],
   )
 }
 
 function isStringList(schema: RJSFSchema) {
-  return schema.type === 'array' && jsonEnumValues((schema.items as RJSFSchema | undefined)?.enum).length === 0
+  return schema.type === 'array' && fieldChoices(schema.items as RJSFSchema | undefined).length === 0
 }
 
 export function filledStrings(value: unknown) {
@@ -208,7 +220,7 @@ function EnumCheckboxes({
 }: {
   id: string
   label: string
-  options: unknown[]
+  options: Choice[]
   disabled?: boolean
   value?: unknown[]
   onChange?: (value: unknown[]) => void
@@ -216,16 +228,16 @@ function EnumCheckboxes({
   const selected = value || []
   return (
     <div id={id} role="group" aria-label={label} className={styles.checkboxes}>
-      {options.map((option, index) => (
+      {options.map(({ value, label }) => (
         <YakitCheckbox
-          key={index}
-          checked={selected.includes(option)}
+          key={value}
+          checked={selected.includes(value)}
           disabled={disabled}
           onChange={(event) =>
-            onChange?.(event.target.checked ? [...selected, option] : selected.filter((entry) => entry !== option))
+            onChange?.(event.target.checked ? [...selected, value] : selected.filter((entry) => entry !== value))
           }
         >
-          {String(option)}
+          {label}
         </YakitCheckbox>
       ))}
     </div>
@@ -249,7 +261,7 @@ function FieldControl({
     return <YakitSwitch id={id} disabled={disabled} aria-label={title} {...(rest as object)} />
   }
   if (schema.type === 'array') {
-    const options = jsonEnumValues((schema.items as RJSFSchema | undefined)?.enum)
+    const options = fieldChoices(schema.items as RJSFSchema | undefined)
     if (options.length) {
       return <EnumCheckboxes id={id} label={title} options={options} disabled={disabled} {...(rest as object)} />
     }
@@ -264,17 +276,15 @@ function FieldControl({
       />
     )
   }
-  if (schema.enum) {
-    const options = jsonEnumValues(schema.enum).filter(
-      (option): option is string | number => typeof option !== 'boolean',
-    )
+  const options = fieldChoices(schema)
+  if (options.length) {
     return (
       <YakitSelect<string | number>
         id={id}
         disabled={disabled}
         wrapperStyle={{ width: '100%' }}
         style={{ width: '100%' }}
-        options={options.map((option) => ({ label: String(option), value: option }))}
+        options={options}
         {...(rest as object)}
       />
     )
@@ -292,7 +302,10 @@ function FieldControl({
       />
     )
   }
-  return <YakitInput id={id} disabled={disabled} wrapperClassName={styles.control} {...(rest as object)} />
+  const inputType = { date: 'date', email: 'email', uri: 'url' }[schema.format || '']
+  return (
+    <YakitInput id={id} type={inputType} disabled={disabled} wrapperClassName={styles.control} {...(rest as object)} />
+  )
 }
 
 function FieldItem({

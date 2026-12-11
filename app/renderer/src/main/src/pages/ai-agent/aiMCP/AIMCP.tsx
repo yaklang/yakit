@@ -434,7 +434,7 @@ const AIMCPList: React.FC<AIMCPListProps> = React.memo((props) => {
         </>
       }
     >
-      {isMemfit() && <YTrayMCPPanel servers={response.MCPServers} onRefresh={getList} />}
+      {isMemfit() && <YTrayMCPPanel onRefresh={getList} />}
       <div className={styles['ai-mcp-list-search']}>
         <YakitInput
           prefix={<SearchOutlined className={styles['search-icon']} color="currentColor" />}

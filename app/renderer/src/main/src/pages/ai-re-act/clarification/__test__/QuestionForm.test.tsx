@@ -7,7 +7,16 @@ import { readQuestionForm } from '../formValidation'
 import { groupFields, stringListIssue, sanitizeFormValues } from '../QuestionFormFields/QuestionFormFields'
 import { matchesSchema } from '../../interactive-ui/validate'
 import { AIChatQSDataTypeEnum } from '../../hooks/aiRender'
+import { SystemInfo } from '@/constants/hardware'
 const send = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const native = vi.hoisted(() => ({
+  isYTrayBrowserEndpoint: vi.fn(),
+  openYTrayBrowserHandoff: vi.fn(),
+}))
+vi.mock('@/services/electronBridge', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/electronBridge')>()),
+  yakitManagedBrowser: native,
+}))
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
@@ -32,7 +41,9 @@ vi.mock('@/i18n/useI18nNamespaces', async () => {
   return {
     useI18nNamespaces: () => ({
       t: (key: string, options?: Record<string, unknown>) => {
-        const label = (locale.InteractiveUI as Record<string, string>)[key.replace('InteractiveUI.', '')] || key
+        const [namespace, id] = key.split('.')
+        const labels = locale[namespace as 'InteractiveUI' | 'AIBrowserHandoffCard']
+        const label = (labels as Record<string, string>)?.[id] || key
         return label.replace(/\{\{(\w+)\}\}/g, (_, name) => String(options?.[name] ?? ''))
       },
     }),
@@ -95,6 +106,82 @@ describe('form field rows', () => {
 })
 
 describe('forms use the clarification channel', () => {
+  it('displays the registered recipient and submits values behind titled MCP choices', async () => {
+    const data = item()
+    data.data.request.replyTo = { kind: 'tool', serverName: 'calendar-local' }
+    data.data.request._meta = { serverName: 'forged-name' }
+    const form = data.data.request.form!
+    form.schema = {
+      type: 'object',
+      required: ['day', 'shift'],
+      properties: {
+        day: { type: 'string', title: '日期', format: 'date' },
+        shift: {
+          type: 'string',
+          title: '时段',
+          oneOf: [
+            { const: 'am', title: '上午' },
+            { const: 'pm', title: '下午' },
+          ],
+        },
+        extras: { type: 'array', title: '提醒', items: { anyOf: [{ const: 'alarm', title: '响铃提醒' }] } },
+      },
+    }
+    expect(readQuestionForm(form)).toBeDefined()
+    expect(matchesSchema(form.schema, { day: '2025-02-30', shift: 'am' })).toBe(false)
+    render(<QuestionCard item={data} />)
+    expect(screen.getByText('答复将发送给 calendar-local')).toBeInTheDocument()
+    expect(screen.queryByText(/forged-name/)).toBeNull()
+    fireEvent.change(screen.getByLabelText(/日期/), { target: { value: '2025-02-28' } })
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    fireEvent.click(screen.getByText('下午', { selector: '.ant-select-item-option-content' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '响铃提醒' }))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '提交' })))
+    expect(answers()).toHaveLength(1)
+    expect(answers()[0][1].FreeInput).toBe('')
+    expect(JSON.parse(answers()[0][1].UserInteraction).values).toEqual({
+      day: '2025-02-28',
+      shift: 'pm',
+      extras: ['alarm'],
+    })
+  })
+
+  it('offers target-tab focus only for a verified local YTray form and keeps submission separate', async () => {
+    const data = item()
+    const request = data.data.request
+    const id = '0123456789abcdef0123456789abcdef'
+    const endpoint = 'a'.repeat(64)
+    request._meta = { 'com.yaklang/ytray-browser-handoff': { id } }
+    request.replyTo = { kind: 'tool', serverName: 'fixture', endpointSha256: endpoint }
+    const previous = SystemInfo.mode
+    try {
+      native.isYTrayBrowserEndpoint.mockResolvedValue(false)
+      SystemInfo.mode = 'remote'
+      let view = render(<QuestionCard item={data} />)
+      expect(native.isYTrayBrowserEndpoint).not.toHaveBeenCalled()
+      expect(screen.queryByRole('button', { name: /打开.*浏览器/ })).toBeNull()
+      view.unmount()
+      SystemInfo.mode = 'local'
+      await act(async () => {
+        view = render(<QuestionCard item={data} />)
+      })
+      expect(native.isYTrayBrowserEndpoint).toHaveBeenCalledWith(endpoint)
+      expect(screen.queryByRole('button', { name: /打开.*浏览器/ })).toBeNull()
+      view.unmount()
+      native.isYTrayBrowserEndpoint.mockResolvedValue(true)
+      render(<QuestionCard item={data} />)
+      const open = await screen.findByRole('button', { name: /打开.*浏览器/ })
+      expect(native.openYTrayBrowserHandoff).not.toHaveBeenCalled()
+      await act(async () => {
+        fireEvent.click(open)
+      })
+      expect(native.openYTrayBrowserHandoff).toHaveBeenCalledWith(id, endpoint)
+      expect(answers()).toHaveLength(0)
+      expect(screen.getByRole('button', { name: '提交' })).toBeEnabled()
+    } finally {
+      SystemInfo.mode = previous
+    }
+  })
   it('preserves drafts across rerender/remount and submits only once after validation', async () => {
     const data = item()
     const view = render(<QuestionCard item={data} floating />)

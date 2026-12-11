@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SystemInfo } from '@/constants/hardware'
+import type { MCPServer } from '../../type/aiMCP'
 import { YTrayMCPPanel } from '../YTrayMCPPanel'
 
 const mocks = vi.hoisted(() => ({
@@ -76,7 +77,7 @@ describe('Memfit YTray MCP controls', () => {
 
   it('discovers three switches and connects a newly started service to the local engine', async () => {
     const refresh = vi.fn(async () => {})
-    render(<YTrayMCPPanel servers={[]} onRefresh={refresh} />)
+    render(<YTrayMCPPanel onRefresh={refresh} />)
 
     expect(screen.getAllByRole('switch')).toHaveLength(3)
     expect(screen.getByRole('switch', { name: 'YTray.mcpInstances' })).toBeChecked()
@@ -97,7 +98,7 @@ describe('Memfit YTray MCP controls', () => {
 
   it('keeps the YTray service switch available with a remote engine without forwarding credentials', async () => {
     SystemInfo.mode = 'remote'
-    render(<YTrayMCPPanel servers={[]} onRefresh={async () => {}} />)
+    render(<YTrayMCPPanel onRefresh={async () => {}} />)
     fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
 
     await waitFor(() => expect(mocks.refreshStatus).toHaveBeenCalledOnce())
@@ -106,9 +107,95 @@ describe('Memfit YTray MCP controls', () => {
     expect(mocks.addMcp).not.toHaveBeenCalled()
   })
 
+  const connectedServer = (url: string): MCPServer => ({
+    ID: 23,
+    Name: 'ytray-browser',
+    Type: 'streamable_http',
+    URL: url,
+    Enable: true,
+    ErrorMsg: '',
+    Command: '',
+    Envs: [],
+    Headers: [{ Key: 'Authorization', Value: 'Bearer test' }],
+    Tools: [],
+  })
+
+  it('shows a connect action for an old YTray port and updates the existing row when clicked', async () => {
+    const old = connectedServer('http://127.0.0.1:51370/browser/mcp')
+    const url = 'http://127.0.0.1:51374/browser/mcp'
+    const refresh = vi.fn(async () => {})
+    mocks.status.mockReturnValue({ state: 'running', services: [{ id: 'browser', enabled: true, ready: true }] })
+    mocks.getMcpServers.mockResolvedValue({ MCPServers: [old] })
+    mocks.updateMcp.mockImplementation(async () => {
+      mocks.getMcpServers.mockResolvedValue({ MCPServers: [connectedServer(url)] })
+      return { Ok: true }
+    })
+    render(<YTrayMCPPanel onRefresh={refresh} />)
+
+    await waitFor(() => expect(mocks.getConfiguration).toHaveBeenCalledWith('browser'))
+    expect(screen.queryByText('YTray.mcpConnected')).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'YTray.connectMcp' }))
+
+    await waitFor(() =>
+      expect(mocks.updateMcp).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ ID: old.ID, Name: old.Name, URL: url }),
+        true,
+      ),
+    )
+    expect(await screen.findByText('YTray.mcpConnected')).toBeVisible()
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(mocks.addMcp).not.toHaveBeenCalled()
+  })
+
+  it('preserves an unrelated same-name entry when asked to reconnect', async () => {
+    const remote = connectedServer('https://mcp.example.test/browser/mcp')
+    mocks.status.mockReturnValue({ state: 'running', services: [{ id: 'browser', enabled: true, ready: true }] })
+    mocks.getMcpServers.mockResolvedValue({ MCPServers: [remote] })
+    render(<YTrayMCPPanel onRefresh={async () => {}} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'YTray.connectMcp' }))
+
+    await waitFor(() => expect(mocks.notifyFailure).toHaveBeenCalledWith('YTray.actionFailed'))
+    expect(mocks.updateMcp).not.toHaveBeenCalled()
+    expect(mocks.addMcp).not.toHaveBeenCalled()
+  })
+
+  it('shows both addresses, preserves a cancelled replacement and rechecks a changed row before saving', async () => {
+    const old = { ...connectedServer('http://localhost:51370/custom?token=private'), Headers: [] }
+    const next = 'http://127.0.0.1:51374/browser/mcp'
+    const changed = { ...old, ID: 24, URL: 'http://127.0.0.1:51371/mcp' }
+    mocks.status.mockReturnValue({ state: 'running', services: [{ id: 'browser', enabled: true, ready: true }] })
+    mocks.getMcpServers.mockResolvedValue({ MCPServers: [old] })
+    mocks.updateMcp.mockResolvedValue({ Ok: true })
+    render(<YTrayMCPPanel onRefresh={async () => {}} />)
+    const connect = await screen.findByRole('button', { name: 'YTray.connectMcp' })
+    fireEvent.click(connect)
+    await waitFor(() => expect(screen.getByText('http://localhost:51370/custom')).toBeVisible())
+    expect(screen.queryByText(/token=private/)).toBeNull()
+    expect(screen.getByText(next)).toBeVisible()
+    expect(mocks.updateMcp).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /取消|Cancel|YakitButton.cancel/i }))
+    expect(mocks.updateMcp).not.toHaveBeenCalled()
+    fireEvent.click(connect)
+    let replace = await screen.findByRole('button', { name: 'YTray.replaceMcp' })
+    mocks.getMcpServers.mockResolvedValue({ MCPServers: [changed] })
+    fireEvent.click(replace)
+    await waitFor(() => expect(screen.getByText(changed.URL)).toBeVisible())
+    expect(mocks.updateMcp).not.toHaveBeenCalled()
+    replace = screen.getByRole('button', { name: 'YTray.replaceMcp' })
+    fireEvent.click(replace)
+    await waitFor(() =>
+      expect(mocks.updateMcp).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ ID: changed.ID, URL: next }),
+        true,
+      ),
+    )
+    expect(mocks.addMcp).not.toHaveBeenCalled()
+  })
+
   it('rejects a connection configuration that is not a loopback endpoint', async () => {
     mocks.getConfiguration.mockResolvedValue(configuration('http://example.test:51374/browser/mcp'))
-    render(<YTrayMCPPanel servers={[]} onRefresh={async () => {}} />)
+    render(<YTrayMCPPanel onRefresh={async () => {}} />)
     fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
 
     await waitFor(() => expect(mocks.notifyFailure).toHaveBeenCalledWith('YTray.actionFailed'))

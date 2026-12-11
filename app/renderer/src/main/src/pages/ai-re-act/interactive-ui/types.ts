@@ -24,6 +24,8 @@ export interface QuestionRequest {
   id: string
   taskId: string
   mode: 'async' | 'blocking'
+  replyTo?: { kind: 'conversation' | 'tool'; toolCallId?: string; serverName?: string; endpointSha256?: string }
+  _meta?: Record<string, unknown>
   questions?: UserQuestion[]
   form?: QuestionForm
   values?: Record<string, unknown>

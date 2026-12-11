@@ -5,12 +5,14 @@ import os from 'os'
 import path from 'path'
 import vm from 'node:vm'
 import { createRequire } from 'node:module'
+import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   claimYTrayLaunchApproval,
   getYTrayMcpConfiguration,
   launchYTrayBrowser,
   listYTrayBrowserHistory,
+  openYTrayBrowserHandoff,
   restoreYTrayBrowserInstance,
   setYTrayMcpEnabled,
 } from '../handlers/ytrayControl'
@@ -203,12 +205,20 @@ describe('YTray native companion actions', () => {
       { id: 'browser', enabled: true, ready: true },
     ])
     await expect(getYTrayMcpConfiguration('browser', socketPath)).resolves.toContain('127.0.0.1')
+    const handoffId = '0123456789abcdef0123456789abcdef'
+    const endpoint = createHash('sha256').update('http://127.0.0.1:51374/browser/mcp').digest('hex')
+    await expect(openYTrayBrowserHandoff('bad', endpoint, socketPath)).rejects.toThrow('交接 ID')
+    await expect(openYTrayBrowserHandoff(handoffId, '0'.repeat(64), socketPath)).rejects.toThrow('来自本机')
+    await expect(openYTrayBrowserHandoff(handoffId, endpoint, socketPath)).resolves.toBeUndefined()
     await expect(launchYTrayBrowser('bad', socketPath)).rejects.toThrow('运行时 ID')
     await expect(setYTrayMcpEnabled('other', true, socketPath)).rejects.toThrow('MCP 请求无效')
     expect(calls).toEqual([
       { action: 'launch_browser', runtimeId: id },
       { action: 'set_mcp_enabled', service: 'browser', enabled: true },
       { action: 'get_mcp_configuration', service: 'browser' },
+      { action: 'get_mcp_configuration', service: 'browser' },
+      { action: 'get_mcp_configuration', service: 'browser' },
+      { action: 'open_browser_handoff', id: handoffId },
     ])
   })
 })

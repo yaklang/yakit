@@ -27,6 +27,7 @@ import { readQuestionForm } from '../formValidation'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { QuestionQueue, type QuestionQueueItem } from '../QuestionQueue/QuestionQueue'
 import { BrowserHandoffDetails } from './BrowserHandoffDetails'
+import { YTrayHandoffButton } from './YTrayHandoffButton'
 
 export function QuestionCard({
   item,
@@ -156,7 +157,7 @@ export function QuestionCard({
           sessionId,
           {
             IsFreeInput: true,
-            FreeInput: text,
+            FreeInput: request.replyTo?.kind === 'tool' ? '' : text,
             UserInteraction: JSON.stringify({
               id,
               source: 'questionnaire',
@@ -350,6 +351,11 @@ export function QuestionCard({
           </YakitButton>
         </div>
       </div>
+      {request.replyTo?.kind === 'tool' && request.replyTo.serverName && (
+        <div className={styles.secondary}>
+          {t('InteractiveUI.mcpRecipient', { server: request.replyTo.serverName })}
+        </div>
+      )}
       {error && !terminal && <YakitAlert type="error" message={error} />}
       {!draft.collapsed && terminal && !form && (
         <dl className={styles.answers}>
@@ -386,6 +392,7 @@ export function QuestionCard({
         <>
           {form ? (
             <div ref={formContainer}>
+              <YTrayHandoffButton key={request.id} request={request} />
               <QuestionFormFields
                 form={form}
                 values={draft.values}

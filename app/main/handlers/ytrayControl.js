@@ -1,4 +1,5 @@
 const childProcess = require('child_process')
+const { createHash } = require('crypto')
 const net = require('net')
 const os = require('os')
 const path = require('path')
@@ -200,6 +201,35 @@ async function getYTrayMcpConfiguration(service, socketPath) {
   return configuration
 }
 
+async function isYTrayBrowserEndpoint(endpointSha256, socketPath) {
+  if (typeof endpointSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(endpointSha256)) return false
+  // The current native handoff action is available on Windows, including its WSL bridge.
+  if (!socketPath && process.platform !== 'win32' && !require('./ytrayInstaller').isWSL()) return false
+  try {
+    const config = JSON.parse(await getYTrayMcpConfiguration('browser', socketPath))
+    const endpoint = new URL(config.mcpServers['ytray-browser'].url)
+    return (
+      endpoint.protocol === 'http:' &&
+      endpoint.hostname === '127.0.0.1' &&
+      !!endpoint.port &&
+      !endpoint.username &&
+      !endpoint.password &&
+      !endpoint.search &&
+      !endpoint.hash &&
+      ['/mcp', '/browser/mcp'].includes(endpoint.pathname) &&
+      createHash('sha256').update(endpoint.href).digest('hex') === endpointSha256
+    )
+  } catch {
+    return false
+  }
+}
+
+async function openYTrayBrowserHandoff(id, endpointSha256, socketPath) {
+  if (typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) throw new Error('YTray 浏览器交接 ID 无效')
+  if (!(await isYTrayBrowserEndpoint(endpointSha256, socketPath))) throw new Error('无法确认此表单来自本机 YTray 浏览器')
+  await requestYTrayControl({ action: 'open_browser_handoff', id }, socketPath)
+}
+
 function normalizeInstance(value) {
   if (!value || typeof value !== 'object' || !INSTANCE_ID_PATTERN.test(`${value.id || ''}`)) return undefined
   return {
@@ -268,12 +298,15 @@ function registerYTrayControlHandlers({ ipcMain, assertTrustedAppSender }) {
   handle('LaunchYTrayBrowser', (input) => launchYTrayBrowser(input?.runtimeId))
   handle('SetYTrayMcpEnabled', (input) => setYTrayMcpEnabled(input?.service, input?.enabled))
   handle('GetYTrayMcpConfiguration', (input) => getYTrayMcpConfiguration(input?.service))
+  handle('IsYTrayBrowserEndpoint', (input) => isYTrayBrowserEndpoint(input?.endpointSha256))
+  handle('OpenYTrayBrowserHandoff', (input) => openYTrayBrowserHandoff(input?.id, input?.endpointSha256))
 }
 
 module.exports = {
   claimYTrayLaunchApproval,
   launchYTrayBrowser,
   getYTrayMcpConfiguration,
+  openYTrayBrowserHandoff,
   listYTrayBrowserHistory,
   registerYTrayControlHandlers,
   restoreYTrayBrowserInstance,
