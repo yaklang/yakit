@@ -432,6 +432,8 @@ export const YakitRiskTable: React.FC<YakitRiskTableProps> = React.memo((props) 
   useEffect(() => {
     if (!aiRiskSelection) return
     listQueryEpochRef.current += 1
+    // 视图切换会先清空列表。旧的 settled 不能拿来判定这次聚焦失败
+    listSettledRef.current = false
     setResponse((current) => ({
       ...current,
       Data: aiRiskSelection.selectedOnly ? current.Data.filter((risk) => aiSelectedIds.has(String(risk.Id))) : [],
@@ -1449,6 +1451,7 @@ export const YakitRiskTable: React.FC<YakitRiskTableProps> = React.memo((props) 
     }
     if (isInit) {
       listQueryEpochRef.current += 1
+      listSettledRef.current = false
       prePage.current = 0
       afterId.current = 0
       beforeId.current = 0

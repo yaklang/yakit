@@ -1911,8 +1911,14 @@ describe('AIRightPanel', () => {
       } else {
         expect(screen.queryByText('发现 0 个漏洞')).not.toBeInTheDocument()
       }
-    } finally {
       result.unmount()
+      render(<AIRightPanel small />)
+      if (expected) {
+        expect(screen.getByLabelText(`漏洞 ${expected}`)).toBeInTheDocument()
+      } else {
+        expect(screen.queryByLabelText('漏洞 0')).not.toBeInTheDocument()
+      }
+    } finally {
       resetMockStore()
     }
   })

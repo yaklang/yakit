@@ -19,6 +19,7 @@ import type { AISkillLoadState } from './AISkillLoadingPane/type'
 import emiter from '@/utils/eventBus/eventBus'
 import { AIAgentTabListEnum, AITabsEnum, SwitchAIAgentTabEventEnum } from '@/pages/ai-agent/defaultConstant'
 import { countPinnedFiles } from '@/pages/ai-agent/components/aiFileSystemList/countPinnedFiles'
+import { countSessionRiskTotal } from './riskLevelCount'
 import { useBrowserInstances } from '@/pages/ai-agent/browserInstances/browserInstanceStore'
 import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
 import useAIAgentDispatcher from '@/pages/ai-agent/useContext/useDispatcher'
@@ -327,7 +328,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
   const showTaskList = asyncTaskTotal > 0 || planHistoryCount > 0
   const grpcFolders = useStore(store, (state) => state.grpcFolders)
   const trafficCount = outputExecution?.http_flow_count ?? 0
-  const riskTotal = outputExecution?.risk_level_count?.total ?? 0
+  const riskTotal = countSessionRiskTotal(outputExecution?.risk_level_count)
   const aiFileCount = countPinnedFiles(grpcFolders)
   const mainMenus = useCreation(() => {
     // 无 questionID 或非 ai-agent 来源时不展示「任务详情」入口

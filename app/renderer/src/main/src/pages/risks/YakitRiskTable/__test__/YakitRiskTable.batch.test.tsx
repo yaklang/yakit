@@ -1277,6 +1277,61 @@ describe('YakitRiskTable focusRiskId', () => {
     expect(mocks.sendToChild).not.toHaveBeenCalled()
   })
 
+  it('只看已选切回全部后，新列表返回前不把聚焦当成定位失败', async () => {
+    mocks.notify.mockClear()
+    const onFocusRiskIdConsumed = vi.fn()
+    const pagination = { Page: 1, Limit: 20, OrderBy: 'id', Order: 'desc' }
+    mocks.queryRisks.mockResolvedValueOnce({
+      Data: [rows[0]],
+      Total: 1,
+      Pagination: pagination,
+    })
+    let resolveNext: (value: QueryRisksResponse) => void = () => undefined
+    const pending = new Promise<QueryRisksResponse>((resolve) => {
+      resolveNext = resolve
+    })
+    mocks.queryRisks.mockReturnValueOnce(pending)
+    const { rerender } = render(
+      <YakitRiskTable
+        {...tableProps}
+        aiRiskSelection={{ ids: ['11'], selectedOnly: true, onChange: vi.fn(), renderCount: () => null }}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'load-table' }))
+    await waitFor(() => expect(screen.getByTestId('loaded-count')).toHaveTextContent('1'))
+
+    rerender(
+      <YakitRiskTable
+        {...tableProps}
+        focusRiskId="22"
+        onFocusRiskIdConsumed={onFocusRiskIdConsumed}
+        aiRiskSelection={{ ids: ['11'], selectedOnly: false, onChange: vi.fn(), renderCount: () => null }}
+      />,
+    )
+    await act(async () => {})
+    expect(mocks.notify).not.toHaveBeenCalled()
+    expect(onFocusRiskIdConsumed).not.toHaveBeenCalled()
+    expect(mocks.sendToChild).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'load-table' }))
+    await act(async () => {})
+    expect(mocks.notify).not.toHaveBeenCalled()
+    expect(onFocusRiskIdConsumed).not.toHaveBeenCalled()
+
+    resolveNext({
+      Data: rows,
+      Total: 2,
+      Pagination: pagination,
+    })
+    await waitFor(() => expect(mocks.sendToChild).toHaveBeenCalledTimes(1))
+    expect(mocks.sendToChild).toHaveBeenCalledWith({
+      type: 'openRiskNewWindow',
+      data: expect.objectContaining({ Id: 22 }),
+    })
+    expect(onFocusRiskIdConsumed).toHaveBeenCalled()
+    expect(mocks.notify).not.toHaveBeenCalled()
+  })
+
   it('消费 focusRiskId 后列表刷新不再打开详情窗', async () => {
     const onFocusRiskIdConsumed = vi.fn()
     const { rerender } = render(

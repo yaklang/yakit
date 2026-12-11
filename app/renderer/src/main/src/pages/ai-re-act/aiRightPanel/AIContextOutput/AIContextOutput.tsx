@@ -13,7 +13,7 @@ import { AITabsEnum } from '@/pages/ai-agent/defaultConstant'
 import emiter from '@/utils/eventBus/eventBus'
 import { useCurrentRawData, useCurrentStore } from '../../hooks/useCurrentDataBySession'
 import { AIContextCollapse } from '../AIContextCollapse/AIContextCollapse'
-import { mapRiskSeverityToLevel, mapSessionRiskLevelCount } from '../riskLevelCount'
+import { countSessionRiskTotal, mapRiskSeverityToLevel, mapSessionRiskLevelCount } from '../riskLevelCount'
 import { RiskLevelCountTags } from '../RiskLevelCountTags'
 import type { AIRightPanelRiskCounts } from '../type'
 import type { AIContextOutputProps, AIContextOutputRiskLevel } from './type'
@@ -59,8 +59,7 @@ export const AIContextOutput: React.FC<AIContextOutputProps> = React.memo(({ exe
     if (!levelCount) return undefined
     return mapSessionRiskLevelCount(levelCount)
   }, [levelCount])
-  const riskTotal =
-    levelCount?.total ?? Object.values(riskCounts ?? {}).reduce((total, count) => total + (Number(count) || 0), 0)
+  const riskTotal = countSessionRiskTotal(levelCount)
   const runtimeIds = useCreation(
     () => [...new Set(rawData.riskRunTimeIDs ?? [])],
     [rawData.riskRunTimeIDs, riskTabUpdate],
