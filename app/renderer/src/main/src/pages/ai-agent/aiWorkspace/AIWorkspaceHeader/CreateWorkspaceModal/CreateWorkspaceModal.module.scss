@@ -1,59 +1,37 @@
-.folder-hint {
-  width: 100%;
-  color: var(--Colors-Use-Neutral-Text-4-Help-text);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 400;
+.modal {
+  :global(.ant-modal-content) {
+    border-radius: 14px;
+    overflow: hidden;
+  }
 }
 
-.folder-actions {
+.title {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+.submit {
+  border-radius: 6px;
+}
+
+.form {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.folder-list {
-  max-height: 240px;
-  margin-top: 8px;
+  gap: 20px;
+  max-height: 65vh;
+  padding: 14px 24px 8px;
   overflow: auto;
 }
 
-.folder-item {
+.field {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 8px;
-
-  &:hover {
-    background: var(--Colors-Use-Neutral-Bg-Hover);
-  }
+  flex-direction: column;
+  gap: 10px;
 }
 
-.folder-path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.folder-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--Colors-Use-Error-Primary);
-  cursor: pointer;
-
-  &:hover {
-    color: var(--Colors-Use-Error-Hover);
-  }
+.fieldLabel {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
 }

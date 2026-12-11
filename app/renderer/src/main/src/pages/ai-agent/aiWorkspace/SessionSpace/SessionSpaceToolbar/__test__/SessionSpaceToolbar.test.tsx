@@ -6,7 +6,7 @@ import SessionSpaceToolbar from '../SessionSpaceToolbar'
 const widths = { toolbar: 400, radio: 120, source: 80, actions: 140 }
 const layout = { paddingLeft: '0px', paddingRight: '0px', gap: '0px', marginLeft: '0px' }
 
-const { clearState, clearProps } = vi.hoisted(() => ({
+const { clearState, clearProps, workspace } = vi.hoisted(() => ({
   clearState: {
     disabled: false,
     menuData: [{ key: '1', label: 'HistoryChat.oneDay' }],
@@ -16,10 +16,12 @@ const { clearState, clearProps } = vi.hoisted(() => ({
       | {
           clearTarget?: string
           workSpaceId?: number
+          includeUnboundWorkspace?: boolean
           preciseSessionImages?: boolean
         }
       | undefined,
   },
+  workspace: { id: '11', name: '213', directories: [] as string[] },
 }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
@@ -38,7 +40,7 @@ vi.mock('../../../../historyChat/ClearHistoryChatsButton', () => ({
   },
 }))
 vi.mock('../../../currentWorkspace', () => ({
-  useCurrentWorkspace: () => ({ id: '11', name: '213', directories: [] }),
+  useCurrentWorkspace: () => workspace,
   useWorkspaceNames: () => ({}),
 }))
 
@@ -107,6 +109,9 @@ const renderToolbar = (
 
 beforeEach(() => {
   clearProps.current = undefined
+  workspace.id = '11'
+  workspace.name = '213'
+  workspace.directories = []
   clearState.disabled = false
   widths.toolbar = 400
   widths.actions = 140
@@ -193,13 +198,31 @@ describe('SessionSpaceToolbar', () => {
   it('本空间传工作空间 id，飞书清空不限定工作空间', () => {
     const { unmount } = renderToolbar({ scope: 'space', sourceFilter: 'local' })
     expect(clearProps.current).toEqual(
-      expect.objectContaining({ clearTarget: 'workspace', workSpaceId: 11, preciseSessionImages: true }),
+      expect.objectContaining({
+        clearTarget: 'workspace',
+        workSpaceId: 11,
+        includeUnboundWorkspace: false,
+        preciseSessionImages: true,
+      }),
     )
     unmount()
 
     renderToolbar({ scope: 'space', sourceFilter: 'feishu' })
     expect(clearProps.current).toEqual(
       expect.objectContaining({ clearTarget: 'all', workSpaceId: undefined, preciseSessionImages: true }),
+    )
+  })
+
+  it('未绑定本空间清空传 workSpaceId=0 且 includeUnboundWorkspace', () => {
+    workspace.id = '0'
+    renderToolbar({ scope: 'space', sourceFilter: 'local' })
+    expect(clearProps.current).toEqual(
+      expect.objectContaining({
+        clearTarget: 'workspace',
+        workSpaceId: 0,
+        includeUnboundWorkspace: true,
+        preciseSessionImages: true,
+      }),
     )
   })
 

@@ -5,13 +5,21 @@ import { yakitNotify } from '@/utils/notification'
 import {
   grpcCreateAIWorkSpace,
   grpcDeleteAIWorkSpace,
+  grpcCountUnboundWorkspaceSessions,
   grpcListWorkspaceSessionIds,
   grpcQueryAISession,
   grpcQueryAIWorkSpace,
 } from '../grpc'
 
+const engineMocks = vi.hoisted(() => ({
+  supportsOnlyUnbound: true,
+}))
+
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('../../ai-re-act/hooks/utils', () => ({ genBaseAIChatData: vi.fn(), isToolExecStream: vi.fn() }))
+vi.mock('../historyChat/engineOnlyUnboundWorkspace', () => ({
+  engineSupportsOnlyUnboundWorkspace: () => Promise.resolve(engineMocks.supportsOnlyUnbound),
+}))
 
 const sessionPage = (sessions: Array<{ SessionID: string; IsRunning?: boolean }>, total = sessions.length) => ({
   Data: sessions.map((session) => ({ ...session, WorkSpaceId: 1 })),
@@ -22,6 +30,7 @@ const sessionPage = (sessions: Array<{ SessionID: string; IsRunning?: boolean }>
 beforeEach(() => {
   resetIpcMocks()
   vi.mocked(yakitNotify).mockClear()
+  engineMocks.supportsOnlyUnbound = true
 })
 
 describe('grpcQueryAISession WorkSpaceId', () => {
@@ -71,7 +80,7 @@ describe('grpc AI 工作空间长整型', () => {
     expect(queried.Data[0]).toMatchObject({ Id: 7, CreatedAt: 1, UpdatedAt: 2 })
 
     ipcRendererMock.invoke.mockResolvedValueOnce({ EffectRows: '1', CreateID: '9', TableName: '', Operation: '' })
-    const created = await grpcCreateAIWorkSpace({ Name: 'default', Directories: [] })
+    const created = await grpcCreateAIWorkSpace({ Name: 'default-project', Directories: [] })
     expect(created.CreateID).toBe(9)
     expect(created.EffectRows).toBe(1)
   })
@@ -131,6 +140,26 @@ describe('grpcDeleteAIWorkSpace 运行中保护', () => {
     await expect(grpcDeleteAIWorkSpace({ Id: [1] })).rejects.toThrow('offline')
     expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('DeleteAIWorkSpace', expect.anything())
     expect(yakitNotify).toHaveBeenCalledWith('error', expect.stringContaining('offline'))
+  })
+})
+
+describe('grpcCountUnboundWorkspaceSessions', () => {
+  it('用 OnlyUnboundWorkspace 与 Source 查询并返回 Total', async () => {
+    ipcRendererMock.invoke.mockResolvedValueOnce({
+      Data: [{ SessionID: 'unbound', WorkSpaceId: 0 }],
+      Total: 6,
+    })
+    await expect(grpcCountUnboundWorkspaceSessions()).resolves.toBe(6)
+    expect(ipcRendererMock.invoke).toHaveBeenCalledWith('QueryAISession', {
+      Pagination: { Page: 1, Limit: 1, OrderBy: 'id', Order: 'asc' },
+      Filter: { OnlyUnboundWorkspace: true, Source: ['ai', ''] },
+    })
+  })
+
+  it('旧引擎不查询，避免把全部本地会话数当成未绑定数', async () => {
+    engineMocks.supportsOnlyUnbound = false
+    await expect(grpcCountUnboundWorkspaceSessions()).resolves.toBeUndefined()
+    expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('QueryAISession', expect.anything())
   })
 })
 

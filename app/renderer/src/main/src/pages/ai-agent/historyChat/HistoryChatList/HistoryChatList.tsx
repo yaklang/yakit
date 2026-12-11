@@ -21,7 +21,7 @@ import useAIAgentDispatcher from '../../useContext/useDispatcher'
 import { yakitNotify } from '@/utils/notification'
 import { onNewChat, openAIAgentChatTab } from '../HistoryChat'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import { isDefaultWorkspaceName, resolveWorkspaceGroupKey } from '@/pages/ai-agent/aiWorkspace/defaultWorkspace'
+import { UNBOUND_WORKSPACE_ID, resolveWorkspaceGroupKey } from '@/pages/ai-agent/aiWorkspace/defaultWorkspace'
 import type { SessionListDispatcher } from './hook/useSessionList'
 import { AITaskStatus, type AISource } from '@/pages/ai-re-act/hooks/grpcApi'
 import { getHistorySessionIconMeta, getSessionDisplayTitle } from '../source'
@@ -230,10 +230,10 @@ const HistoryChatList: FC<{
     showHistory.forEach((item) => {
       const key = resolveWorkspaceGroupKey(item.WorkSpaceId, workspaceNames)
       const rawName = workspaceNames?.[key] || ''
-      const isDefault = key === 'default' || isDefaultWorkspaceName(rawName)
+      const isDefault = key === UNBOUND_WORKSPACE_ID
       const current = groupMap.get(key) ?? {
         key,
-        label: isDefault ? 'AIWorkspace.defaultName' : rawName || key,
+        label: isDefault ? 'AIWorkspace.unboundName' : rawName || key,
         translate: isDefault,
         list: [],
       }

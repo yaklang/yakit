@@ -38,6 +38,7 @@ import type {
   QueryAIWorkSpaceRequest,
   QueryAIWorkSpaceResponse,
 } from './type/aiWorkSpace'
+import { engineSupportsOnlyUnboundWorkspace } from './historyChat/engineOnlyUnboundWorkspace'
 import { fromServerAIStartParams } from '../ai-re-act/hooks/grpcApi'
 import type { AIModelContextResponse, GetAIModelContextRequest, SetAIModelContextRequest } from './type/modelContext'
 import type {
@@ -585,6 +586,18 @@ export const grpcListWorkspaceSessionIds = async (workSpaceId: number) => {
     page += 1
   }
   return [...new Set(ids)]
+}
+
+/** 未绑定工作区的会话数。旧引擎忽略 OnlyUnboundWorkspace，不展示该计数以免变成全部本地会话数。 */
+export const grpcCountUnboundWorkspaceSessions = async () => {
+  if (!(await engineSupportsOnlyUnboundWorkspace())) return undefined
+  const request: QueryAISessionRequest = {
+    Pagination: { Page: 1, Limit: 1, OrderBy: 'id', Order: 'asc' },
+    Filter: { OnlyUnboundWorkspace: true, Source: ['ai', ''] },
+  }
+  const response = await grpcQueryAISession(request, true)
+  const total = Number(response.Total)
+  return Number.isFinite(total) && total >= 0 ? total : (response.Data ?? []).length
 }
 
 /** @name 删除 AI 工作区。必须指定 Id；绑定到该工作区的会话默认一并删除。运行中的会话会阻止删除。 */

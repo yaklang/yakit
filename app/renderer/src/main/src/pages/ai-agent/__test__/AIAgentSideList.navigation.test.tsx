@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VirtuosoMockContext } from 'react-virtuoso'
 import { createStore } from 'zustand/vanilla'
@@ -57,9 +57,10 @@ vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
 vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: () => '' }))
 
 beforeEach(() => {
-  setCurrentWorkspace({ id: '1', name: 'default', directories: ['/tmp'] })
+  setCurrentWorkspace({ id: '0', name: '', directories: [] })
 })
 afterEach(() => {
+  cleanup()
   setCurrentWorkspace(undefined)
   vi.restoreAllMocks()
 })

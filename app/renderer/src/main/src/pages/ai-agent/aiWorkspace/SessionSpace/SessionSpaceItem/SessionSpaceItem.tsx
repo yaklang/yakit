@@ -15,7 +15,7 @@ import {
 } from '@/pages/ai-re-act/hooks/useSessionSnapshotExecutionDuration'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useCurrentWorkspace, useWorkspaceNames } from '../../currentWorkspace'
-import { DEFAULT_WORKSPACE_NAME, isDefaultWorkspaceName, resolveWorkspaceGroupKey } from '../../defaultWorkspace'
+import { UNBOUND_WORKSPACE_ID, resolveWorkspaceGroupKey } from '../../defaultWorkspace'
 import type { SessionItemKind, SessionSpaceView } from '../type'
 import styles from './SessionSpaceItem.module.scss'
 
@@ -160,7 +160,7 @@ const workspaceNameOf = (
   currentId?: string,
 ) => {
   const key = resolveWorkspaceGroupKey(item.WorkSpaceId, names)
-  if (key === 'default' || isDefaultWorkspaceName(names[key])) return DEFAULT_WORKSPACE_NAME
+  if (key === UNBOUND_WORKSPACE_ID) return ''
   return names[key] || (key === currentId ? currentName : '')
 }
 
@@ -175,7 +175,10 @@ const ActiveSessionSubtitle: FC<{ item: SessionSpaceView; kind: SessionItemKind 
   const current = useCurrentWorkspace()
   const sessionStore = useStore(globalSessionEngine.sessionStores, (stores) => stores.get(item.SessionID))
   const rawWorkspaceName = workspaceNameOf(item, names, current?.name ?? '', current?.id)
-  const workspaceName = isDefaultWorkspaceName(rawWorkspaceName) ? t('AIWorkspace.defaultName') : rawWorkspaceName
+  const workspaceName =
+    resolveWorkspaceGroupKey(item.WorkSpaceId) === UNBOUND_WORKSPACE_ID
+      ? t('AIWorkspace.unboundName')
+      : rawWorkspaceName
   if (kind === 'review') {
     return <SubtitleText text={[t('SessionSpace.waitingReview'), workspaceName].filter(Boolean).join(' · ')} />
   }

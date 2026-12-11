@@ -5,13 +5,13 @@ export const positiveWorkSpaceId = (value: number | string | null | undefined) =
   return Number.isInteger(id) && id > 0 ? id : undefined
 }
 
-/** 与会话列表同一套归属：默认空间可把未绑定会话算进来。 */
+/** 与会话列表保持一致，0 只匹配未绑定会话。 */
 export const sessionBelongsToWorkspace = (
   workSpaceId: number | string | null | undefined,
   targetId: number,
   options?: { includeUnbound?: boolean; names?: Record<string, string> },
 ) => {
-  if (options?.includeUnbound) return resolveWorkspaceGroupKey(workSpaceId, options.names) === String(targetId)
+  if (targetId === 0) return resolveWorkspaceGroupKey(workSpaceId, options?.names) === '0'
   return positiveWorkSpaceId(workSpaceId) === targetId
 }
 

@@ -1,14 +1,14 @@
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { setRemoteValue } from '@/utils/kv'
 import { getCurrentWorkspace, getWorkspaceCatalog, getWorkspaceNames, setCurrentWorkspace } from './currentWorkspace'
-import { resolveWorkspaceGroupKey } from './defaultWorkspace'
+import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE, UNBOUND_WORKSPACE_ID } from './defaultWorkspace'
 
 /** 目录还没加载时先记住，加载完成后再切，避免随后的默认选择把它盖掉。 */
 let pendingWorkSpaceId: number | string | null | undefined
 
 /** 打开已有会话时，把文件树和 @ 面板切到该会话所属的工作空间。 */
 export const alignCurrentWorkspace = (workSpaceId: number | string | null | undefined) => {
-  pendingWorkSpaceId = workSpaceId
+  pendingWorkSpaceId = workSpaceId ?? 0
   applyPendingWorkspaceAlignment()
 }
 
@@ -16,12 +16,12 @@ export const alignCurrentWorkspace = (workSpaceId: number | string | null | unde
 export const applyPendingWorkspaceAlignment = () => {
   if (pendingWorkSpaceId === undefined) return false
   const names = getWorkspaceNames()
-  if (Object.keys(names).length === 0) return false
   const key = resolveWorkspaceGroupKey(pendingWorkSpaceId, names)
-  pendingWorkSpaceId = undefined
-  if (key === 'default' || key === getCurrentWorkspace()?.id) return true
-  const target = getWorkspaceCatalog().find((workspace) => workspace.id === key)
+  const target =
+    key === UNBOUND_WORKSPACE_ID ? UNBOUND_WORKSPACE : getWorkspaceCatalog().find((workspace) => workspace.id === key)
   if (!target) return false
+  pendingWorkSpaceId = undefined
+  if (key === getCurrentWorkspace()?.id) return true
   setCurrentWorkspace(target)
   setRemoteValue(RemoteAIAgentGV.AIAgentSelectedWorkSpace, target.id)
   return true

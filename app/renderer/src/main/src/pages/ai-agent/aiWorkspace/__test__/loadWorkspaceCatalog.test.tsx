@@ -35,6 +35,7 @@ beforeEach(() => {
   alignCurrentWorkspace(undefined)
   setCurrentWorkspace(undefined)
   kv.getRemoteValue.mockResolvedValue('')
+  kv.setRemoteValue.mockClear()
   queryAIWorkSpace.mockResolvedValue(catalogResponse)
 })
 
@@ -43,7 +44,7 @@ describe('useEnsureWorkspaceCatalog', () => {
     kv.getRemoteValue.mockResolvedValue('2')
     renderHook(() => useEnsureWorkspaceCatalog())
     await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/b'] }))
-    expect(getWorkspaceNames()).toEqual({ '1': 'default', '2': 'space-b' })
+    expect(getWorkspaceNames()).toEqual({ '0': '', '1': 'default', '2': 'space-b' })
     expect(kv.getRemoteValue).toHaveBeenCalledWith(RemoteAIAgentGV.AIAgentSelectedWorkSpace)
     expect(kv.setRemoteValue).not.toHaveBeenCalled()
     expect(queryAIWorkSpace).toHaveBeenCalled()
@@ -57,7 +58,7 @@ describe('useEnsureWorkspaceCatalog', () => {
       }),
     )
     renderHook(() => useEnsureWorkspaceCatalog())
-    await waitFor(() => expect(getWorkspaceNames()).toEqual({ '1': 'default', '2': 'space-b' }))
+    await waitFor(() => expect(getWorkspaceNames()).toEqual({ '0': '', '1': 'default', '2': 'space-b' }))
     expect(getCurrentWorkspace()).toBeUndefined()
     alignCurrentWorkspace(2)
     expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/b'] })
@@ -66,10 +67,10 @@ describe('useEnsureWorkspaceCatalog', () => {
     expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/b'] })
   })
 
-  it('偏好读取失败时显示默认空间但不写回保存值', async () => {
+  it('偏好读取失败时显示未绑定入口但不写回保存值', async () => {
     kv.getRemoteValue.mockRejectedValue(new Error('kv down'))
     renderHook(() => useEnsureWorkspaceCatalog())
-    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '1', name: 'default' }))
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '0', name: '' }))
     expect(kv.setRemoteValue).not.toHaveBeenCalled()
   })
 
@@ -83,7 +84,7 @@ describe('useEnsureWorkspaceCatalog', () => {
     })
     kv.getRemoteValue.mockRejectedValueOnce(new Error('kv down'))
     const first = renderHook(() => useEnsureWorkspaceCatalog())
-    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '1', name: 'default' }))
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '0', name: '' }))
     expect(kv.setRemoteValue).not.toHaveBeenCalled()
     kv.getRemoteValue.mockResolvedValue('9')
     first.unmount()
@@ -94,10 +95,10 @@ describe('useEnsureWorkspaceCatalog', () => {
     expect(kv.setRemoteValue).not.toHaveBeenCalled()
   })
 
-  it('没有保存值时选中默认空间并记下来', async () => {
+  it('没有保存值时选中未绑定入口', async () => {
     renderHook(() => useEnsureWorkspaceCatalog())
-    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '1', name: 'default', directories: ['/a'] }))
-    expect(getWorkspaceNames()).toEqual({ '1': 'default', '2': 'space-b' })
-    expect(kv.setRemoteValue).toHaveBeenCalledWith(RemoteAIAgentGV.AIAgentSelectedWorkSpace, '1')
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '0', name: '', directories: [] }))
+    expect(getWorkspaceNames()).toEqual({ '0': '', '1': 'default', '2': 'space-b' })
+    expect(kv.setRemoteValue).toHaveBeenCalledWith(RemoteAIAgentGV.AIAgentSelectedWorkSpace, '0')
   })
 })

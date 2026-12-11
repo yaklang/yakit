@@ -74,7 +74,6 @@ export const useActiveSessionCountByWorkspace = () => {
         globalSessionEngine.getSession(sessionId)?.request.WorkSpaceId,
       )
       const key = resolveWorkspaceGroupKey(workSpaceId, names)
-      if (key === 'default') continue
       counts[key] = (counts[key] ?? 0) + 1
     }
     return counts

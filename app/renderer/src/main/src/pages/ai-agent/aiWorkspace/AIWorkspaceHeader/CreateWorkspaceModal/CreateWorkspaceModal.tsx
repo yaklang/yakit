@@ -1,14 +1,12 @@
-import { useEffect, useState, type FC } from 'react'
-import { Form } from 'antd'
-import { useMemoizedFn } from 'ahooks'
+import { useEffect, useRef, useState, type DragEvent, type FC } from 'react'
+import { Alert } from 'antd'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
-import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
-import { FolderAddOutlined, FolderOutlined, TrashOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { handleOpenFileSystemDialog } from '@/utils/fileSystemDialog'
-import { mergeOnePath } from '@/pages/ai-agent/components/aiFileSystemList/utils'
-import { onFileNotify } from '@/pages/ai-agent/components/aiFileSystemList/utils'
+import { getPathBaseName } from '@/utils/str'
+import { appendWorkspaceDirectories } from '../../workspaceSelection'
+import SourceFolderField from './SourceFolderField/SourceFolderField'
 import styles from './CreateWorkspaceModal.module.scss'
 
 export const WORKSPACE_NAME_MAX_LENGTH = 100
@@ -18,67 +16,9 @@ export interface CreateWorkspaceValue {
   directories: string[]
 }
 
-interface CreateWorkspaceForm {
-  name: string
-  directories: string[]
-}
-
-const FolderSelect: FC<{ value?: string[]; onChange?: (value: string[]) => void }> = ({ value = [], onChange }) => {
-  const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
-
-  const openDialog = useMemoizedFn(() => {
-    handleOpenFileSystemDialog({
-      title: t('AIWorkspace.selectFolder'),
-      buttonLabel: t('AIWorkspace.selectFolder'),
-      properties: ['openDirectory', 'multiSelections'],
-    }).then(async ({ canceled, filePaths }) => {
-      if (canceled || !filePaths.length) return
-      let current = value.map((path) => ({ path, isFolder: true }))
-      for (const path of filePaths) {
-        const item = { path, isFolder: true }
-        await onFileNotify({
-          uniquePaths: current,
-          incoming: item,
-          label: t('AIWorkspace.directory'),
-          path,
-        })
-        current = await mergeOnePath(current, item)
-      }
-      onChange?.(current.map((item) => item.path))
-    })
-  })
-
-  return (
-    <div>
-      <div className={styles['folder-actions']}>
-        <YakitButton type="outline2" icon={<FolderAddOutlined color="currentColor" />} onClick={openDialog}>
-          {t('AIWorkspace.selectFolder')}
-        </YakitButton>
-        <div className={styles['folder-hint']}>{t('AIWorkspace.addFolderHint')}</div>
-      </div>
-      <div className={styles['folder-list']}>
-        {value.map((dir) => (
-          <div key={dir} className={styles['folder-item']}>
-            <FolderOutlined size={16} />
-            <span className={styles['folder-path']}>{dir}</span>
-            <button
-              type="button"
-              className={styles['folder-remove']}
-              aria-label={t('YakitButton.delete')}
-              onClick={() => onChange?.(value.filter((item) => item !== dir))}
-            >
-              <TrashOutlined size={16} />
-            </button>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 export interface CreateWorkspaceModalProps {
   open: boolean
-  /** 传入时为编辑，名称会回填，文件夹保持原值 */
+  /** 编辑时回填名称及有序目录列表。 */
   workspace?: Pick<CreateWorkspaceValue, 'name' | 'directories'>
   /** 已有工作空间名称。编辑时当前名称除外。 */
   names?: string[]
@@ -86,98 +26,203 @@ export interface CreateWorkspaceModalProps {
   onCreate?: (value: CreateWorkspaceValue) => void | Promise<void>
 }
 
-const CreateWorkspaceModal: FC<CreateWorkspaceModalProps> = ({ open, workspace, names = [], onCancel, onCreate }) => {
+const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
+  workspace,
+  names = [],
+  onCancel,
+  onCreate,
+}) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
-  const [form] = Form.useForm<CreateWorkspaceForm>()
-  const [submitting, setSubmitting] = useState(false)
-  const editing = !!workspace
-
+  const [name, setName] = useState(workspace?.name ?? '')
+  const [paths, setPaths] = useState<string[]>(() => [...(workspace?.directories ?? [])])
+  const [saving, setSaving] = useState(false)
+  const [readingFolders, setReadingFolders] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [error, setError] = useState('')
+  const dragDepth = useRef(0)
+  const operationPending = useRef(false)
+  const alive = useRef(true)
   useEffect(() => {
-    if (!open) return
-    form.setFieldsValue({
-      name: workspace?.name ?? '',
-      directories: workspace?.directories ?? [],
-    })
-  }, [open, form, workspace])
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
 
-  const handleOk = useMemoizedFn(() => {
-    form
-      .validateFields()
-      .then(async ({ name, directories }) => {
-        setSubmitting(true)
-        try {
-          await onCreate?.({
-            name: name.trim(),
-            directories: editing ? (workspace?.directories ?? []) : directories,
-          })
-          onCancel()
-        } finally {
-          setSubmitting(false)
-        }
+  const busy = saving || readingFolders
+  const primaryPath = paths[0] ?? ''
+  const defaultName = Array.from((getPathBaseName(primaryPath.replace(/[\\/]+$/, '')) || primaryPath).trim())
+    .slice(0, WORKSPACE_NAME_MAX_LENGTH)
+    .join('')
+  const appendPaths = (incoming: string[]) => setPaths((current) => appendWorkspaceDirectories(current, incoming))
+
+  const handleOk = async () => {
+    if (operationPending.current) return
+    const effectiveName = name.trim() || defaultName
+    if (!effectiveName) {
+      setError(t('AIWorkspace.nameRequired'))
+      return
+    }
+    if (Array.from(effectiveName).length > WORKSPACE_NAME_MAX_LENGTH) {
+      setError(t('AIWorkspace.nameMaxLength'))
+      return
+    }
+    if (names.some((item) => item !== workspace?.name && item === effectiveName)) {
+      setError(t('AIWorkspace.nameDuplicated'))
+      return
+    }
+    operationPending.current = true
+    setSaving(true)
+    setError('')
+    try {
+      await onCreate?.({ name: effectiveName, directories: paths })
+      if (alive.current) onCancel()
+    } catch (err) {
+      if (alive.current) setError(String(err))
+    } finally {
+      operationPending.current = false
+      if (alive.current) setSaving(false)
+    }
+  }
+
+  const chooseFolders = async () => {
+    if (operationPending.current) return
+    operationPending.current = true
+    setReadingFolders(true)
+    setError('')
+    try {
+      const { canceled, filePaths } = await handleOpenFileSystemDialog({
+        title: t('AIWorkspace.selectFolder'),
+        buttonLabel: t('AIWorkspace.selectFolder'),
+        properties: ['openDirectory', 'multiSelections'],
       })
-      .catch(() => undefined)
-  })
+      if (alive.current && !canceled && filePaths.length) appendPaths(filePaths)
+    } catch (err) {
+      if (alive.current) setError(String(err))
+    } finally {
+      operationPending.current = false
+      if (alive.current) setReadingFolders(false)
+    }
+  }
+
+  const dropFolders = async (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    dragDepth.current = 0
+    setDragging(false)
+    if (operationPending.current) return
+    // Native paths must be read while the drop event still owns the data store.
+    const files = Array.from(event.dataTransfer.files)
+    if (!files.length) return
+    const incoming = [...new Set(files.map((file) => (file as File & { path?: string }).path || ''))]
+    operationPending.current = true
+    setReadingFolders(true)
+    setError('')
+    try {
+      const { ipcRenderer } = window.require('electron')
+      const directories = await Promise.all(
+        incoming.map(async (path) =>
+          path && (await ipcRenderer.invoke('fetch-file-is-dir-by-path', path)) ? path : '',
+        ),
+      )
+      if (!alive.current) return
+      appendPaths(directories.filter(Boolean))
+      if (directories.some((path) => !path)) setError(t('AIWorkspace.dropFoldersOnly'))
+    } catch (err) {
+      if (alive.current) setError(String(err))
+    } finally {
+      operationPending.current = false
+      if (alive.current) setReadingFolders(false)
+    }
+  }
 
   return (
     <YakitModal
+      open
       type="white"
-      title={t(editing ? 'AIWorkspace.editWorkspaceName' : 'AIWorkspace.addWorkspace')}
+      size="large"
+      title={
+        <span className={styles.title}>{t(workspace ? 'AIWorkspace.editWorkspace' : 'AIWorkspace.addWorkspace')}</span>
+      }
       width={480}
       centered
       maskClosable={false}
-      destroyOnHidden
-      open={open}
-      okText={t(editing ? 'YakitButton.save' : 'AIWorkspace.create')}
+      className={styles.modal}
+      headerStyle={{ padding: '20px 24px 4px' }}
+      bodyStyle={{ padding: 0 }}
+      footerStyle={{ padding: '12px 24px 20px' }}
+      okText={t(workspace ? 'YakitButton.save' : 'AIWorkspace.create')}
       cancelText={t('YakitButton.cancel')}
-      confirmLoading={submitting}
+      confirmLoading={saving}
+      okButtonProps={{ disabled: busy, className: styles.submit }}
+      cancelButtonProps={{ type: 'text2', disabled: saving }}
       onOk={handleOk}
-      onCancel={onCancel}
+      onCancel={() => {
+        if (!saving) onCancel()
+      }}
     >
-      <Form form={form} layout="vertical">
-        <Form.Item
-          label={editing ? undefined : t('AIWorkspace.name')}
-          name="name"
-          rules={[
-            { required: true, whitespace: true, message: t('AIWorkspace.nameRequired') },
-            { max: WORKSPACE_NAME_MAX_LENGTH, message: t('AIWorkspace.nameMaxLength') },
-            {
-              validator: (_, value: string) => {
-                const name = value?.trim() ?? ''
-                const duplicated = names.some((item) => item !== workspace?.name && item === name)
-                return name && duplicated
-                  ? Promise.reject(new Error(t('AIWorkspace.nameDuplicated')))
-                  : Promise.resolve()
-              },
-            },
-          ]}
-        >
+      <div className={styles.form}>
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>{t('AIWorkspace.name')}</span>
           <YakitInput
-            placeholder={t('AIWorkspace.namePlaceholder')}
+            aria-label={t('AIWorkspace.name')}
+            placeholder={defaultName || t('AIWorkspace.namePlaceholder')}
+            autoFocus
             allowClear
-            showCount
             maxLength={WORKSPACE_NAME_MAX_LENGTH}
+            value={name}
+            disabled={busy}
+            onChange={(event) => {
+              setName(event.target.value)
+              setError('')
+            }}
           />
-        </Form.Item>
-        {!editing && (
-          <Form.Item
-            required
-            label={t('AIWorkspace.addFolder')}
-            name="directories"
-            rules={[
-              {
-                validator: (_, directories: string[]) =>
-                  directories?.length
-                    ? Promise.resolve()
-                    : Promise.reject(new Error(t('AIWorkspace.directoryRequired'))),
-              },
-            ]}
-          >
-            <FolderSelect />
-          </Form.Item>
-        )}
-      </Form>
+        </label>
+        <div className={styles.field}>
+          <span className={styles.fieldLabel}>{t('AIWorkspace.sourceFolders')}</span>
+          <SourceFolderField
+            paths={paths}
+            busy={busy}
+            dragging={dragging}
+            readingFolders={readingFolders}
+            onChoose={chooseFolders}
+            onDrop={dropFolders}
+            onDragEnter={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              if (operationPending.current || !Array.from(event.dataTransfer.types).includes('Files')) return
+              dragDepth.current += 1
+              setDragging(true)
+            }}
+            onDragOver={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              event.dataTransfer.dropEffect =
+                !operationPending.current && Array.from(event.dataTransfer.types).includes('Files') ? 'copy' : 'none'
+            }}
+            onDragLeave={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              dragDepth.current = Math.max(0, dragDepth.current - 1)
+              if (!dragDepth.current) setDragging(false)
+            }}
+            onSetPrimary={(path) => {
+              setPaths((current) => [path, ...current.filter((item) => item !== path)])
+              setError('')
+            }}
+            onRemove={(path) => {
+              setPaths((current) => current.filter((item) => item !== path))
+              setError('')
+            }}
+          />
+        </div>
+        {error && <Alert type="error" showIcon message={error} />}
+      </div>
     </YakitModal>
   )
 }
+
+const CreateWorkspaceModal: FC<CreateWorkspaceModalProps> = ({ open, ...props }) =>
+  open ? <WorkspaceEditor {...props} /> : null
 
 export default CreateWorkspaceModal

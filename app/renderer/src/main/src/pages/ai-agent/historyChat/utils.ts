@@ -41,6 +41,7 @@ const matchesDeleteScope = (session: AISession, request: DeleteAISessionRequest)
   if (filter.Platform?.length && !filter.Platform.includes((session.IMSourceMeta?.Platform ?? '').toLowerCase())) {
     return false
   }
+  if (filter.OnlyUnboundWorkspace && Number(session.WorkSpaceId ?? 0) > 0) return false
   if (filter.WorkSpaceId?.length) {
     const workspaceId = Number(session.WorkSpaceId)
     if (!filter.WorkSpaceId.some((id) => Number(id) === workspaceId)) return false
@@ -50,6 +51,7 @@ const matchesDeleteScope = (session: AISession, request: DeleteAISessionRequest)
     filter.Source?.length ||
     filter.Platform?.length ||
     filter.WorkSpaceId?.length ||
+    filter.OnlyUnboundWorkspace ||
     filter.BeforeTimestamp ||
     filter.AfterTimestamp
   )

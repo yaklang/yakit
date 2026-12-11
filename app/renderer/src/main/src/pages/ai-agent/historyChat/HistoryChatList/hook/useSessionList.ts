@@ -1,5 +1,5 @@
 import { grpcQueryAISession } from '@/pages/ai-agent/grpc'
-import type { AISession } from '@/pages/ai-agent/type/aiChat'
+import type { AISession, QueryAISessionRequest } from '@/pages/ai-agent/type/aiChat'
 import type { AISource } from '@/pages/ai-re-act/hooks/grpcApi'
 import useGetSetState from '@/pages/pluginHub/hooks/useGetSetState'
 import { useCreation, useMemoizedFn } from 'ahooks'
@@ -27,6 +27,11 @@ const initialHistoryPagination = {
   total: 0,
 }
 
+export type SessionWorkspaceQueryFilter = Pick<
+  NonNullable<QueryAISessionRequest['Filter']>,
+  'OnlyUnboundWorkspace' | 'WorkSpaceId'
+>
+
 const mergeUniqueChats = (prev: AISession[], next: AISession[]) => {
   if (!next.length) return prev
 
@@ -35,7 +40,11 @@ const mergeUniqueChats = (prev: AISession[], next: AISession[]) => {
   return uniqueNext.length ? [...prev, ...uniqueNext] : prev
 }
 
-const useSessionList = (aiSource: AISource[], platform: string[] = []) => {
+const useSessionList = (
+  aiSource: AISource[],
+  platform: string[] = [],
+  workspaceFilter?: SessionWorkspaceQueryFilter,
+) => {
   const [_, setPagination, getPagination] = useGetSetState(cloneDeep(initialHistoryPagination))
   const [sessions, setSessions, getSessions] = useGetSetState<AISession[]>([])
   const [historyListReady, setHistoryListReady] = useState(false)
@@ -43,17 +52,20 @@ const useSessionList = (aiSource: AISource[], platform: string[] = []) => {
   const requestSeqRef = useRef(0)
   const refreshPendingRef = useRef(false)
 
+  const sessionQueryFilter = (extra?: QueryAISessionRequest['Filter']): QueryAISessionRequest['Filter'] => ({
+    ...(aiSource.length ? { Source: aiSource } : {}),
+    ...(platform.length ? { Platform: platform } : {}),
+    ...workspaceFilter,
+    ...extra,
+  })
+
   const refreshSession = useMemoizedFn(async (sessionId: string) => {
     // 本来就在第一个，不需要重复请求
     if (getSessions().at(0)?.SessionID === sessionId) return
     try {
       const { Data } = await grpcQueryAISession({
         Pagination: initialHistoryPagination,
-        Filter: {
-          Source: aiSource,
-          SessionID: [sessionId],
-          Platform: platform,
-        },
+        Filter: sessionQueryFilter({ SessionID: [sessionId] }),
       })
       setSessions((prev) => {
         const filterData = prev.filter((item) => item.SessionID !== sessionId)
@@ -93,10 +105,7 @@ const useSessionList = (aiSource: AISource[], platform: string[] = []) => {
           ...currentPagination,
           Limit: -1,
         },
-        Filter: {
-          Source: aiSource,
-          Platform: platform,
-        },
+        Filter: sessionQueryFilter(),
       })
       if (mySeq !== requestSeqRef.current) {
         result = getPagination().total || 0

@@ -63,4 +63,17 @@ describe('useSessionList 刷新', () => {
     })
     expect(result.current[0].historyListReady).toBe(false)
   })
+
+  it('未绑定空间同时传 Source 与 OnlyUnboundWorkspace', async () => {
+    query.mockResolvedValueOnce({ Data: [{ SessionID: 'unbound-1' }], Total: 1 })
+    const { result } = renderHook(() => useSessionList(['ai', ''], [], { OnlyUnboundWorkspace: true }))
+    await act(async () => {
+      await result.current[1].loadHistoryData(true)
+    })
+    expect(query).toHaveBeenCalledWith({
+      Pagination: expect.objectContaining({ Limit: -1 }),
+      Filter: { Source: ['ai', ''], OnlyUnboundWorkspace: true },
+    })
+    expect(result.current[0].sessions.map((item) => item.SessionID)).toEqual(['unbound-1'])
+  })
 })

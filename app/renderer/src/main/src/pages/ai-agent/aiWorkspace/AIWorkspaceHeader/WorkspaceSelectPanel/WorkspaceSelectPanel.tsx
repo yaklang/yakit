@@ -10,7 +10,7 @@ import {
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import type { WorkspaceItem } from '../type'
-import { isDefaultWorkspaceName, workspaceDisplayName } from '../../defaultWorkspace'
+import { UNBOUND_WORKSPACE_ID, workspaceDisplayName } from '../../defaultWorkspace'
 import styles from './WorkspaceSelectPanel.module.scss'
 
 export interface WorkspaceSelectPanelProps {
@@ -45,13 +45,14 @@ const WorkspaceSelectPanel: FC<WorkspaceSelectPanelProps> = ({
         {workspaces.map((item) => {
           const selected = item.id === selectedId
           const displayName = workspaceDisplayName(item.name, t)
+          const isUnbound = item.id === UNBOUND_WORKSPACE_ID
           const subtitle = [
-            t('AIWorkspace.folderCount', { count: item.folderCount }),
-            (item.activeCount ?? 0) > 0
-              ? t('AIWorkspace.activeSessionCount', { count: item.activeCount })
-              : item.sessionCount != null
+            isUnbound
+              ? item.sessionCount != null
                 ? t('AIWorkspace.sessionCount', { count: item.sessionCount })
-                : '',
+                : ''
+              : t('AIWorkspace.folderCount', { count: item.folderCount }),
+            (item.activeCount ?? 0) > 0 ? t('AIWorkspace.activeSessionCount', { count: item.activeCount }) : '',
           ]
             .filter(Boolean)
             .join(' · ')
@@ -78,7 +79,7 @@ const WorkspaceSelectPanel: FC<WorkspaceSelectPanelProps> = ({
                 <div className={styles['item-subtitle']}>{subtitle}</div>
               </div>
               {selected && <CheckOutlined className={styles['item-check']} size={16} color="currentColor" />}
-              {!isDefaultWorkspaceName(item.name) && (
+              {item.id !== UNBOUND_WORKSPACE_ID && (
                 <div className={styles['item-actions']} onClick={(event) => event.stopPropagation()}>
                   <YakitButton
                     type="text2"

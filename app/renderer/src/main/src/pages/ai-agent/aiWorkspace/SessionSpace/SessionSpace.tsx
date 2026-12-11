@@ -30,7 +30,8 @@ import { MessageCirclePlusOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useCurrentWorkspace, useWorkspaceNames } from '../currentWorkspace'
 import { alignCurrentWorkspace } from '../alignCurrentWorkspace'
-import { isDefaultWorkspaceName, resolveWorkspaceGroupKey } from '../defaultWorkspace'
+import { engineSupportsOnlyUnboundWorkspace } from '../../historyChat/engineOnlyUnboundWorkspace'
+import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE_ID } from '../defaultWorkspace'
 import { useSessionItemKinds } from './sessionActivity'
 import SessionSpaceItem from './SessionSpaceItem/SessionSpaceItem'
 import SessionSpaceToolbar from './SessionSpaceToolbar/SessionSpaceToolbar'
@@ -59,12 +60,29 @@ const SessionSpace: FC = () => {
     [sourceFilter],
   )
   const queryPlatform = useMemo(() => getHistorySourceQueryPlatform(sourceFilter), [sourceFilter])
-  const [{ sessions, historyListReady }, dispatcher] = useSessionList(querySources, queryPlatform)
   const currentWorkspace = useCurrentWorkspace()
   const workspaceId = currentWorkspace?.id
   const workspaceNames = useWorkspaceNames()
-  const viewingDefault = isDefaultWorkspaceName(currentWorkspace?.name)
   const [scope, setScope] = useState<SessionScope>('space')
+  const [supportsOnlyUnbound, setSupportsOnlyUnbound] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    void engineSupportsOnlyUnboundWorkspace().then((ok) => {
+      if (!cancelled) setSupportsOnlyUnbound(ok)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  const workspaceQueryFilter = useMemo(() => {
+    if (sourceFilter !== 'local' || scope !== 'space' || !workspaceId) return undefined
+    if (workspaceId === UNBOUND_WORKSPACE_ID) {
+      return supportsOnlyUnbound ? { OnlyUnboundWorkspace: true as const } : undefined
+    }
+    const id = Number(workspaceId)
+    return Number.isInteger(id) && id > 0 ? { WorkSpaceId: [id] } : undefined
+  }, [sourceFilter, scope, workspaceId, supportsOnlyUnbound])
+  const [{ sessions, historyListReady }, dispatcher] = useSessionList(querySources, queryPlatform, workspaceQueryFilter)
   const handleScopeChange = useMemoizedFn((next: SessionScope) => {
     setScope(next)
     if (sourceFilter !== 'local') setSourceFilter('local')
@@ -115,7 +133,13 @@ const SessionSpace: FC = () => {
     dispatcher.setSessions([])
     dispatcher.resetPagination()
     dispatcher.loadHistoryData(true)
-  }, [sourceFilter])
+  }, [sourceFilter, workspaceId, scope])
+
+  useUpdateEffect(() => {
+    if (!supportsOnlyUnbound) return
+    dispatcher.resetPagination()
+    dispatcher.loadHistoryData(true)
+  }, [supportsOnlyUnbound])
 
   const spaceSessions = useMemo<SessionSpaceView[]>(() => sessions, [sessions])
 
@@ -127,14 +151,9 @@ const SessionSpace: FC = () => {
     return spaceSessions.filter((item) => {
       const source = item.Source ?? item.StartParams?.Source ?? ''
       if (source !== 'ai' && source !== '') return false
-      const id = Number(item.WorkSpaceId)
-      if (viewingDefault) {
-        const key = resolveWorkspaceGroupKey(item.WorkSpaceId, workspaceNames)
-        if (key === workspaceId || key === 'default') return true
-      }
-      return Number.isInteger(id) && id > 0 && String(id) === String(workspaceId)
+      return resolveWorkspaceGroupKey(item.WorkSpaceId, workspaceNames) === workspaceId
     })
-  }, [spaceSessions, scope, sourceFilter, workspaceId, viewingDefault, workspaceNames])
+  }, [spaceSessions, scope, sourceFilter, workspaceId, workspaceNames])
 
   const sessionKinds = useSessionItemKinds(scopedSessions.map((item) => item.SessionID))
   const sessionsWithKind = useMemo(

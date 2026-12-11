@@ -1,22 +1,14 @@
-/** 后端默认工作空间的名称。界面展示走国际化，不直接显示这个值。 */
-export const DEFAULT_WORKSPACE_NAME = 'default'
+/** 仅用于界面分组，不是后端 Workspace 记录。 */
+export const UNBOUND_WORKSPACE_ID = '0'
+export const UNBOUND_WORKSPACE = { id: UNBOUND_WORKSPACE_ID, name: '', directories: [], folderCount: 0 }
 
-export const isDefaultWorkspaceName = (name?: string) => name === DEFAULT_WORKSPACE_NAME
+export const workspaceDisplayName = (name: string, t: (key: string) => string) => name || t('AIWorkspace.unboundName')
 
-export const workspaceDisplayName = (name: string, t: (key: string) => string) =>
-  isDefaultWorkspaceName(name) ? t('AIWorkspace.defaultName') : name
-
-export const findDefaultWorkspaceId = (names?: Record<string, string>) =>
-  Object.entries(names ?? {}).find(([, name]) => isDefaultWorkspaceName(name))?.[0]
-
-/** 未绑定（空、0）和默认工作空间 ID 都归到默认空间。 */
+/** WorkSpaceId 为 0/空表示未绑定；已有工作区按 ID 分组，不根据名称推断归属。 */
 export const resolveWorkspaceGroupKey = (
   workspaceId: number | string | null | undefined,
-  names?: Record<string, string>,
+  _names?: Record<string, string>,
 ) => {
-  const defaultId = findDefaultWorkspaceId(names)
   const id = Number(workspaceId)
-  const unbound = workspaceId == null || workspaceId === '' || !Number.isInteger(id) || id <= 0
-  if (unbound || (defaultId != null && String(id) === defaultId)) return defaultId ?? 'default'
-  return String(id)
+  return Number.isSafeInteger(id) && id > 0 ? String(id) : UNBOUND_WORKSPACE_ID
 }

@@ -1,12 +1,20 @@
+import emiter from '@/utils/eventBus/eventBus'
+import { usePageInfo } from '@/store/pageInfo'
+import { selectSidebarTab } from '../hooks/useSidebarSession'
 import { useEffect } from 'react'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
-import { grpcQueryAIWorkSpace } from '@/pages/ai-agent/grpc'
+import { grpcQueryAISession, grpcQueryAIWorkSpace } from '@/pages/ai-agent/grpc'
 import type { AIWorkSpace } from '@/pages/ai-agent/type/aiWorkSpace'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
-import { applyPendingWorkspaceAlignment, workspaceChosenDuringRead } from './alignCurrentWorkspace'
+import {
+  alignCurrentWorkspace,
+  applyPendingWorkspaceAlignment,
+  workspaceChosenDuringRead,
+} from './alignCurrentWorkspace'
 import { getCurrentWorkspace, setCurrentWorkspace, setWorkspaceNames } from './currentWorkspace'
-import { isDefaultWorkspaceName } from './defaultWorkspace'
+import { UNBOUND_WORKSPACE } from './defaultWorkspace'
 import type { WorkspaceItem } from './AIWorkspaceHeader/type'
+import { normalizeSessionWorkSpaceId, sessionWorkSpaceIndex } from '../sessionWorkSpaceIndex'
 
 const WORKSPACE_PAGE_SIZE = 100
 
@@ -14,7 +22,7 @@ let nextCatalogSeq = 0
 let lastPublishedSeq = 0
 let preferenceFallbackId: string | undefined
 
-const freshCatalog = (seq?: number) => seq === undefined || seq >= lastPublishedSeq
+export const isWorkspaceCatalogLoadCurrent = (seq?: number) => seq === undefined || seq >= lastPublishedSeq
 
 /** 侧栏和聊天页各自取号。只有不早于已发布结果的响应才能写目录、当前空间和偏好。 */
 export const beginWorkspaceCatalogLoad = () => ++nextCatalogSeq
@@ -62,7 +70,7 @@ export const queryWorkspaceItems = async () => {
     if (added === 0 || batch.length < WORKSPACE_PAGE_SIZE || items.length >= total) break
     page += 1
   }
-  return items
+  return [UNBOUND_WORKSPACE, ...items]
 }
 
 /**
@@ -76,7 +84,7 @@ const refreshLiveWorkspace = (items: WorkspaceItem[]) => {
 }
 
 export const publishWorkspaceCatalog = async (items: WorkspaceItem[], seq?: number) => {
-  if (!freshCatalog(seq)) return
+  if (!isWorkspaceCatalogLoadCurrent(seq)) return
   setWorkspaceNames(items)
   noteWorkspaceCatalogPublished(seq)
   if (applyPendingWorkspaceAlignment() && refreshLiveWorkspace(items)) return
@@ -93,7 +101,7 @@ export const publishWorkspaceCatalog = async (items: WorkspaceItem[], seq?: numb
   } catch {
     preferenceOk = false
   }
-  if (!freshCatalog(seq)) return
+  if (!isWorkspaceCatalogLoadCurrent(seq)) return
   if (applyPendingWorkspaceAlignment() && refreshLiveWorkspace(items)) return
   const chosen = workspaceChosenDuringRead(liveBefore)
   if (chosen && items.some((item) => item.id === chosen.id)) {
@@ -101,8 +109,8 @@ export const publishWorkspaceCatalog = async (items: WorkspaceItem[], seq?: numb
     return
   }
   const saved = preferenceOk ? items.find((item) => item.id === preferred) : undefined
-  const next = saved ?? items.find((item) => isDefaultWorkspaceName(item.name))
-  if (!next || !freshCatalog(seq)) return
+  const next = saved ?? UNBOUND_WORKSPACE
+  if (!isWorkspaceCatalogLoadCurrent(seq)) return
   preferenceFallbackId = preferenceOk ? undefined : next.id
   setCurrentWorkspace(next)
   if (preferenceOk && !saved) setRemoteValue(RemoteAIAgentGV.AIAgentSelectedWorkSpace, next.id)
@@ -126,4 +134,68 @@ export const useEnsureWorkspaceCatalog = () => {
       cancelled = true
     }
   }, [])
+}
+
+// Changes are invalidations: reload the durable binding, never infer it from old StartParams.
+const workspaceRefreshes = new Map<string, Promise<void>>()
+const pendingWorkspaceRefreshes = new Set<string>()
+export const refreshSessionWorkspace = (sessionId: string): Promise<void> => {
+  pendingWorkspaceRefreshes.add(sessionId)
+  const running = workspaceRefreshes.get(sessionId)
+  if (running) return running
+  const task = (async () => {
+    while (pendingWorkspaceRefreshes.delete(sessionId)) {
+      const seq = beginWorkspaceCatalogLoad()
+      const previousWorkspaceId = sessionWorkSpaceIndex.getState().ids[sessionId]
+      const [items, response] = await Promise.all([
+        queryWorkspaceItems(),
+        grpcQueryAISession(
+          { Pagination: { Page: 1, Limit: 1, OrderBy: 'id', Order: 'asc' }, Filter: { SessionID: [sessionId] } },
+          true,
+        ),
+      ])
+      const session = response.Data?.find((item) => item.SessionID === sessionId)
+      if (isWorkspaceCatalogLoadCurrent(seq)) {
+        setWorkspaceNames(items)
+        noteWorkspaceCatalogPublished(seq)
+      }
+      if (session) {
+        if (
+          selectSidebarTab(usePageInfo.getState()).sessionId === sessionId &&
+          previousWorkspaceId !== normalizeSessionWorkSpaceId(session.WorkSpaceId)
+        ) {
+          alignCurrentWorkspace(session.WorkSpaceId)
+        }
+        emiter.emit('sessionData', JSON.stringify({ type: 'updateSession', sessionId, updates: session }))
+      }
+      await publishWorkspaceCatalog(items, seq)
+    }
+  })().finally(() => workspaceRefreshes.delete(sessionId))
+  workspaceRefreshes.set(sessionId, task)
+  return task
+}
+
+// Duplex invalidates the catalog even when no AI stream or chat page is mounted.
+// Keep a trailing refresh if another write lands while an RPC is in flight.
+let workspaceCatalogRefresh: Promise<void> | undefined
+let workspaceCatalogRefreshPending = false
+export const refreshWorkspaceCatalog = (): Promise<void> => {
+  workspaceCatalogRefreshPending = true
+  if (workspaceCatalogRefresh) return workspaceCatalogRefresh
+  workspaceCatalogRefresh = (async () => {
+    while (workspaceCatalogRefreshPending) {
+      workspaceCatalogRefreshPending = false
+      const sessionId = selectSidebarTab(usePageInfo.getState()).sessionId
+      if (sessionId) {
+        await refreshSessionWorkspace(sessionId)
+      } else {
+        const seq = beginWorkspaceCatalogLoad()
+        await publishWorkspaceCatalog(await queryWorkspaceItems(), seq)
+      }
+      emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
+    }
+  })().finally(() => {
+    workspaceCatalogRefresh = undefined
+  })
+  return workspaceCatalogRefresh
 }
