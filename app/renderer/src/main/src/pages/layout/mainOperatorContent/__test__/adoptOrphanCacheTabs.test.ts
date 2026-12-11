@@ -61,6 +61,36 @@ describe('adoptOrphanCacheTabs', () => {
     expect(result.find((ele) => ele.id === '[child]-9-group')?.groupId).toBe('0')
   })
 
+  it('reuses the existing group metadata instead of a synthetic name', () => {
+    // 截断恢复时分组本体丢失，但 pageCache 里仍有同 id 的真实分组
+    const cache = [tab('orphan-1', '[g]-1-group', 1), tab('orphan-2', '[g]-1-group', 2)]
+    const currentGroups = [
+      {
+        ...tab('[g]-1-group', '0', 9, '漏洞复测'),
+        expand: false,
+        color: 'blue',
+        groupChildren: [tab('stale-child', '[g]-1-group', 1)],
+      },
+    ]
+    const result = adoptOrphanCacheTabs(cache, currentGroups)
+
+    const group = result.find((ele) => ele.id === '[g]-1-group')
+    // 复用真实分组名/颜色/排序/展开状态，groupChildren 由恢复流程重新挂载
+    expect(group).toMatchObject({ verbose: '漏洞复测', sortFieId: 9, expand: false, color: 'blue', groupChildren: [] })
+    expect(result.some((ele) => String(ele.verbose).includes('未命名'))).toBe(false)
+    // 子标签仍只挂一次
+    expect(result.filter((ele) => ele.id === 'orphan-1')).toHaveLength(1)
+    expect(result).toHaveLength(3)
+  })
+
+  it('only reuses metadata for groups present in pageCache and numbers the rest', () => {
+    const cache = [tab('a', '[g1]-1-group', 1), tab('b', '[g2]-1-group', 2)]
+    const result = adoptOrphanCacheTabs(cache, [{ ...tab('[g1]-1-group', '0', 5, '真实分组') }])
+
+    expect(result.find((ele) => ele.id === '[g1]-1-group')?.verbose).toBe('真实分组')
+    expect(result.find((ele) => ele.id === '[g2]-1-group')?.verbose).toBe('未命名[恢复1]')
+  })
+
   it('handles empty cache', () => {
     expect(adoptOrphanCacheTabs([])).toEqual([])
   })

@@ -17,6 +17,15 @@ import emiter from '@/utils/eventBus/eventBus'
 import { useConfigManagementTab } from '@/store'
 import { useHttpFlowStore } from '@/store/httpFlow'
 import { restoreAIAgentTabCache, serializeAIAgentTabCache } from '@/store/aiAgentTabCache'
+import { dedupeCacheNodesById, dedupeMultipleNodeTree, dedupePageNodesByPageId } from '../cacheNodeDedupe'
+import { getWebFuzzerNodeKind } from '../webFuzzerNode'
+import {
+  applyWebFuzzerTabMutation,
+  countWebFuzzerTabs,
+  filterMissingWebFuzzerNodes,
+  getChangedWebFuzzerTabIds,
+  getWebFuzzerFocusPageId,
+} from '../webFuzzerTabPush'
 
 const routeMenuI18n = vi.hoisted(() => ({ t: (key: string) => key }))
 const routeMenuSource = vi.hoisted(() => ({ getPublicRouteMenu: vi.fn<(mode?: unknown) => PublicRouteMenuProps[]>() }))
@@ -66,6 +75,13 @@ const effect = find(
     node.getText(source).includes('const aiReady ='),
 )[0].getText(source)
 const execute = (code: string, bindings: Record<string, unknown>) => {
+  bindings = {
+    getWebFuzzerNodeKind,
+    applyRemoteFuzzerCache: (apply: () => Promise<unknown>) => apply(),
+    fuzzerInitializationRef: { current: null },
+    webFuzzerFocusEpochRef: { current: 0 },
+    ...bindings,
+  }
   const js = ts.transpileModule(code, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
   }).outputText
@@ -1218,6 +1234,7 @@ describe('MainOperatorContent onUpdateSorting', () => {
       setPagesData,
       cloneDeep: (value: unknown) => JSON.parse(JSON.stringify(value)),
       defPage: { pageList: [], routeKey: '', singleNode: false, currentSelectPageId: '' },
+      dedupePageNodesByPageId,
     })
 
     onUpdateSorting(subPage, 'wf')
@@ -1389,7 +1406,15 @@ const setup = ({ mode = 'classic', savedKey = '', memfit = true, enterprise = fa
     YakitRouteToPageInfo: { ai: { label: 'AI' } },
     saveAIAgentCache: Object.assign(vi.fn(), { cancel: vi.fn(), flush: vi.fn() }),
     saveFuzzerCache: Object.assign(vi.fn(), { cancel: vi.fn() }),
-    getRemoteProjectValue: vi.fn(() => ai.promise),
+    // AI 恢复读 AIAgentTabs 走 deferred；WF 自愈读 FuzzerCache 直接返回空数组
+    getRemoteProjectValue: vi.fn((key: string) => (key === 'ai-tabs' ? ai.promise : Promise.resolve('[]'))),
+    setRemoteProjectValue: vi.fn(async () => {}),
+    FuzzerRemoteGV: { FuzzerCache: 'fuzzer-list-cache' },
+    safeParseFuzzerCache: JSON.parse,
+    dedupeCacheNodesById,
+    dedupePageNodesByPageId,
+    dedupeMultipleNodeTree,
+    debugToPrintLogs: vi.fn(),
     grpcQueryAISession: vi.fn().mockResolvedValue({ Data: [] }),
     mergeAIAgentPageTabs: vi.fn((current) => current),
     restoreAIAgentTabCache,
@@ -1720,7 +1745,7 @@ describe('MainOperatorContent initial cache loading', () => {
     expect(app.bindings.mergeAIAgentPageTabs).toHaveBeenLastCalledWith(expect.any(Array), { pageList: [local] })
     expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(6000)
-    expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledOnce()
+    expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledWith('ai-tabs')
     app.dispose()
   })
 
@@ -1751,7 +1776,7 @@ describe('MainOperatorContent initial cache loading', () => {
     const modal = app.bindings.showYakitModal.mock.calls[0][0]
     modal.onCancel()
     await modal.onOk()
-    expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledExactlyOnceWith('ai-tabs')
+    expect(app.bindings.getRemoteProjectValue.mock.calls.filter(([key]) => key === 'ai-tabs')).toHaveLength(1)
     expect(app.bindings.setPagesData).not.toHaveBeenCalled()
     expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
     expect(app.locked()).toBe(true)
@@ -1867,7 +1892,8 @@ describe('MainOperatorContent initial cache loading', () => {
     app.dispose()
     expect(modal.destroy).toHaveBeenCalled()
     await app.bindings.showYakitModal.mock.calls[1][0].onOk()
-    expect(app.bindings.getRemoteProjectValue).toHaveBeenCalledTimes(2)
+    // AI 恢复失败重试共 2 次；WF 缓存自愈的读取不计入
+    expect(app.bindings.getRemoteProjectValue.mock.calls.filter(([key]) => key === 'ai-tabs')).toHaveLength(2)
   })
 
   it('appends a new AI tab after surviving tabs with larger historical sort values', () => {
@@ -2019,7 +2045,8 @@ describe('MainOperatorContent initial cache loading', () => {
     app.mount()
     app.wf.resolve('[]')
     await settle()
-    expect(app.bindings.getRemoteProjectValue).not.toHaveBeenCalled()
+    // 仍会读一次 WF 缓存做自愈，但不应再读 AI 缓存
+    expect(app.bindings.getRemoteProjectValue).not.toHaveBeenCalledWith('ai-tabs')
     expect(app.bindings.saveAIAgentCache).toHaveBeenCalledExactlyOnceWith(page)
     expect(app.bindings.yakitNotify).not.toHaveBeenCalled()
     expect(app.locked()).toBe(false)
@@ -2072,7 +2099,7 @@ describe('MainOperatorContent initial cache loading', () => {
     const page = { pageList: [{ pageId: 'local', pageName: 'Local conversation' }] }
     sync(page)
     expect(app.bindings.mergeAIAgentPageTabs).toHaveBeenLastCalledWith(expect.any(Array), page)
-    expect(app.bindings.getRemoteProjectValue).not.toHaveBeenCalled()
+    expect(app.bindings.getRemoteProjectValue).not.toHaveBeenCalledWith('ai-tabs')
     expect(app.bindings.saveAIAgentCache).not.toHaveBeenCalled()
     expect(app.bindings.setPagesData).not.toHaveBeenCalled()
     expect(app.locked()).toBe(false)
@@ -2163,6 +2190,11 @@ describe('MainOperatorContent initial cache loading', () => {
           defPage: { pageList: [] },
           getCurrentSelectPageId: () => '',
           adoptOrphanCacheTabs: (value: unknown) => value,
+          dedupeCacheNodesById,
+          dedupePageNodesByPageId,
+          dedupeMultipleNodeTree,
+          debugToPrintLogs: vi.fn(),
+          saveFuzzerCache: vi.fn(),
           randomString: () => 'random',
           defaultAdvancedConfigValue: {},
           sanitizeFuzzerCachePageParams: (value: unknown) => value,
@@ -2191,6 +2223,63 @@ describe('MainOperatorContent initial cache loading', () => {
     },
   )
 
+  it('dedupes duplicated cache nodes and heals the project cache', async () => {
+    const groupId = '[dup]-1-group'
+    const cached = [
+      { id: groupId, groupId: '0', verbose: '漏洞328复测', sortFieId: 2, pageParams: {} },
+      { id: 'child-a', groupId, verbose: '328-对照', sortFieId: 1, pageParams: {} },
+      { id: 'child-b', groupId, verbose: '328-回读', sortFieId: 2, pageParams: {} },
+      { id: groupId, groupId: '0', verbose: '未命名[恢复1]', sortFieId: 1, pageParams: {} },
+      { id: groupId, groupId: '0', verbose: '未命名[恢复1]', sortFieId: 1, pageParams: {} },
+    ]
+    const setPagesData = vi.fn()
+    const saveFuzzerCache = vi.fn()
+    const restore = execute(`return (${declaration('fetchFuzzerList')!.initializer!.getText(source)})(cached, false)`, {
+      cached,
+      useMemoizedFn: (fn: unknown) => fn,
+      getFuzzerCacheData: async () => ({}),
+      clearDataByRoute: vi.fn(),
+      clearFuzzerSequence: vi.fn(),
+      YakitRoute: { HTTPFuzzer: 'wf' },
+      YakitRouteToPageInfo: { wf: { label: 'Web Fuzzer' } },
+      routeConvertKey: () => 'wf',
+      routeKeyToLabel: new Map(),
+      cloneDeep: structuredClone,
+      defPage: { pageList: [] },
+      getCurrentSelectPageId: () => '',
+      adoptOrphanCacheTabs: (value: unknown) => value,
+      dedupeCacheNodesById,
+      dedupePageNodesByPageId,
+      dedupeMultipleNodeTree,
+      debugToPrintLogs: vi.fn(),
+      saveFuzzerCache,
+      randomString: () => 'random',
+      defaultAdvancedConfigValue: {},
+      sanitizeFuzzerCachePageParams: (value: unknown) => value,
+      defaultPostTemplate: 'request',
+      HotPatchDefaultContent: '',
+      compareAsc: (a: any, b: any, key: string) => a[key] - b[key],
+      pageCache: [],
+      getPageCache: () => [],
+      setPagesData,
+      setPageCache: vi.fn(),
+      setCurrentTabKey: vi.fn(),
+      setSelectGroupId: vi.fn(),
+      isSecurityExpert: false,
+      yakitNotify: vi.fn(),
+      t: (key: string) => key,
+    })
+    await restore
+
+    const pageList = setPagesData.mock.calls[0][1].pageList as { pageId: string }[]
+    // 3 个同 id 分组去重成 1 个，子页签各挂一次
+    expect(pageList).toHaveLength(3)
+    expect(new Set(pageList.map((item) => item.pageId))).toEqual(new Set([groupId, 'child-a', 'child-b']))
+    // 检测到重复后立刻写回，不等 500ms 防抖
+    expect(saveFuzzerCache).toHaveBeenCalledTimes(1)
+    expect(saveFuzzerCache.mock.calls[0][0].pageList).toHaveLength(3)
+  })
+
   it('restores WF with the default page selection behavior', async () => {
     const fetchFuzzerList = vi.fn(async () => {})
     const code = `return (${declaration('onInitFuzzer')!.initializer!.getText(source)})(false)`
@@ -2212,6 +2301,36 @@ describe('MainOperatorContent initial cache loading', () => {
     })
     expect(fetchFuzzerList).toHaveBeenCalledExactlyOnceWith(cache, false)
     await vi.advanceTimersByTimeAsync(300)
+  })
+
+  it('shares an unfinished restore between startup and the first MCP push', async () => {
+    const read = deferred()
+    const getRemoteProjectValue = vi.fn(() => read.promise)
+    const fetchFuzzerList = vi.fn(async () => {})
+    let pages: unknown[] = []
+    const initialize = execute(`return ${declaration('onInitFuzzer')!.initializer!.getText(source)}`, {
+      useMemoizedFn: (fn: unknown) => fn,
+      isWFCacheEdition: () => true,
+      YakitRoute: { HTTPFuzzer: 'wf' },
+      FuzzerRemoteGV: { FuzzerCache: 'wf-cache' },
+      getPageCache: () => pages,
+      getRemoteProjectValue,
+      safeParseFuzzerCache: JSON.parse,
+      fetchFuzzerList,
+      getFuzzerSequenceCache: vi.fn(async () => {}),
+      setLoading: vi.fn(),
+      yakitNotify: vi.fn(),
+      onRestoreHistory: vi.fn(),
+    })
+    const startup = initialize(false)
+    const push = initialize(false)
+    expect(getRemoteProjectValue).toHaveBeenCalledTimes(1)
+    read.resolve('[]')
+    await Promise.all([startup, push])
+    expect(fetchFuzzerList).toHaveBeenCalledTimes(1)
+    pages = [{ route: 'wf' }]
+    await initialize(false)
+    expect(getRemoteProjectValue).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -2334,6 +2453,8 @@ describe('WebFuzzer sequence import hot patch defaults', () => {
       JSONParseLog: JSON.parse,
       yakitFailed,
       HotPatchDefaultContent: 'DEFAULT_HOT_PATCH',
+      dedupeCacheNodesById,
+      dedupePageNodesByPageId,
     }
     const onFuzzerSequenceImportUpdateMenu = execute(
       `return ${declaration('onFuzzerSequenceImportUpdateMenu')!.initializer!.getText(source)}`,
@@ -2366,5 +2487,440 @@ describe('WebFuzzer sequence import hot patch defaults', () => {
       hotPatchCode: 'DEFAULT_HOT_PATCH',
       advancedConfigValue: { disableHotPatch: true },
     })
+  })
+})
+
+const wfTab = (id: string, groupId: string, sortFieId = 1, verbose = id) => ({
+  id,
+  groupId,
+  verbose,
+  sortFieId,
+  pageParams: {},
+})
+const wfGroup = (id: string, sortFieId = 1, children: ReturnType<typeof wfTab>[] = []) => ({
+  id,
+  groupId: '0',
+  verbose: id,
+  sortFieId,
+  groupChildren: children,
+})
+
+describe('MainOperatorContent Web Fuzzer create push', () => {
+  const setupCreate = ({
+    openFlag = true,
+    pageCacheNodes = [] as ReturnType<typeof wfTab>[],
+    pageInfoPageList = [] as { pageId: string; pageGroupId: string; pageName: string; sortFieId: number }[],
+  } = {}) => {
+    const fetchFuzzerList = vi.fn(async () => {})
+    const setCurrentTabKey = vi.fn()
+    const emit = vi.fn()
+    const schedulePendingSubMenuItem = vi.fn()
+    const filterMissing = vi.fn(filterMissingWebFuzzerNodes)
+    const handler = execute(`return (${declaration('handleCreateWebFuzzerTabAction')!.initializer!.getText(source)})`, {
+      useMemoizedFn: (fn: unknown) => fn,
+      ensureHTTPFuzzerPageInitialized: vi.fn(async () => {}),
+      JSONParseLog: JSON.parse,
+      getPageCache: () => [{ route: YakitRoute.HTTPFuzzer, multipleNode: pageCacheNodes }],
+      YakitRoute,
+      usePageInfo: {
+        getState: () => ({ pages: new Map([[YakitRoute.HTTPFuzzer, { pageList: pageInfoPageList }]]) }),
+      },
+      filterMissingWebFuzzerNodes: filterMissing,
+      fetchFuzzerList,
+      isSecurityExpert: false,
+      setCurrentTabKey,
+      routeConvertKey: (route: string, key: string) => `${route}${key}`,
+      getWebFuzzerFocusPageId,
+      schedulePendingSubMenuItem,
+      emiter: { emit },
+    })
+    const push = (nodes: unknown[], flag = openFlag) =>
+      handler({ openFlag: flag, data: nodes.map((node) => ({ Config: JSON.stringify(node) })) })
+    return { push, fetchFuzzerList, setCurrentTabKey, emit, filterMissing, schedulePendingSubMenuItem }
+  }
+
+  it('dedupes against pageCache and pageInfo together, then focuses the created tab', async () => {
+    const ctx = setupCreate({
+      pageCacheNodes: [wfTab('existing-tab', '0', 1)],
+      pageInfoPageList: [{ pageId: 'group-1-group', pageGroupId: '0', pageName: '组1', sortFieId: 3 }],
+    })
+    await ctx.push([
+      wfTab('existing-tab', '0', 1),
+      wfTab('group-1-group', '0', 3, '组1'),
+      wfTab('new-tab', 'group-1-group', 5),
+    ])
+
+    // pageInfo.pageList 映射为节点后与 pageCache 一起参与过滤
+    expect(ctx.filterMissing.mock.calls[0][0]).toEqual([
+      wfTab('existing-tab', '0', 1),
+      { id: 'group-1-group', groupId: '0', verbose: '组1', sortFieId: 3 },
+    ])
+    // 只创建本地缺失的标签，并保留服务端 id
+    expect(ctx.fetchFuzzerList).toHaveBeenCalledExactlyOnceWith(
+      [expect.objectContaining({ id: 'new-tab', groupId: 'group-1-group' })],
+      true,
+      false,
+      true,
+    )
+    // 新标签在已有分组内，焦点也必须落在它上面
+    expect(ctx.schedulePendingSubMenuItem).toHaveBeenCalledExactlyOnceWith('new-tab')
+  })
+
+  it('does not focus an existing tab that the create push repeats', async () => {
+    const ctx = setupCreate({
+      pageInfoPageList: [{ pageId: 'existing-tab', pageGroupId: '0', pageName: '已有标签', sortFieId: 1 }],
+    })
+    await ctx.push([wfTab('existing-tab', '0', 1)])
+
+    expect(ctx.fetchFuzzerList).not.toHaveBeenCalled()
+    expect(ctx.setCurrentTabKey).toHaveBeenCalledExactlyOnceWith(YakitRoute.HTTPFuzzer)
+    // 全部节点已存在时只切到 Web Fuzzer 顶层页，不抢用户当前的二级选中
+    expect(ctx.schedulePendingSubMenuItem).not.toHaveBeenCalled()
+  })
+
+  it('focuses the newly created tab instead of an existing tab earlier in the batch', async () => {
+    const ctx = setupCreate({
+      pageInfoPageList: [{ pageId: 'existing-tab', pageGroupId: '0', pageName: '已有标签', sortFieId: 1 }],
+    })
+    await ctx.push([wfTab('existing-tab', '0', 1), wfTab('new-tab', '0', 2)])
+
+    expect(ctx.schedulePendingSubMenuItem).toHaveBeenCalledExactlyOnceWith('new-tab')
+  })
+
+  it('does not switch or focus tabs when openFlag is false', async () => {
+    const ctx = setupCreate({ openFlag: false })
+    await ctx.push([wfTab('new-tab', '0', 1)])
+
+    expect(ctx.fetchFuzzerList).toHaveBeenCalledExactlyOnceWith(
+      [expect.objectContaining({ id: 'new-tab' })],
+      true,
+      false,
+      true,
+    )
+    expect(ctx.setCurrentTabKey).not.toHaveBeenCalled()
+    expect(ctx.schedulePendingSubMenuItem).not.toHaveBeenCalled()
+    expect(ctx.emit).not.toHaveBeenCalled()
+  })
+})
+
+describe('Web Fuzzer execute wins over an older create awaiting IPC', () => {
+  const setup = () => {
+    const restore = deferred()
+    const idleCallbacks: (() => void)[] = []
+    const emit = vi.fn()
+    const fetchFuzzerList = vi.fn(() => restore.promise)
+    const names = [
+      'webFuzzerFocusEpochRef',
+      'pendingSubMenuItemCancelRef',
+      'schedulePendingSubMenuItem',
+      'cancelPendingSubMenuItem',
+      'handleCreateWebFuzzerTabAction',
+      'onServerPushExecuteWebFuzzerTab',
+    ]
+    const api = execute(
+      `return (() => { ${names.map((name) => `const ${name} = ${declaration(name)!.initializer!.getText(source)}`).join(';\n')};
+      return { create: handleCreateWebFuzzerTabAction, execute: onServerPushExecuteWebFuzzerTab } })()`,
+      {
+        useRef: (current: unknown) => ({ current }),
+        useMemoizedFn: (fn: unknown) => fn,
+        // 即使浏览器已取出回调、cancel 无法阻止它，执行时的代际检查仍要挡住。
+        scheduleIdleTask: (fn: () => void) => {
+          idleCallbacks.push(fn)
+          return vi.fn()
+        },
+        ensureHTTPFuzzerPageInitialized: async () => {},
+        JSONParseLog: JSON.parse,
+        getPageCache: () => [],
+        usePageInfo: { getState: () => ({ pages: new Map() }) },
+        YakitRoute,
+        filterMissingWebFuzzerNodes,
+        getWebFuzzerFocusPageId,
+        fetchFuzzerList,
+        isSecurityExpert: false,
+        setCurrentTabKey: vi.fn(),
+        routeConvertKey: (route: string) => route,
+        assertValidMcpWebFuzzerExecution: vi.fn(),
+        queueMcpWebFuzzerExecution: vi.fn(),
+        emiter: { emit },
+        yakitNotify: vi.fn(),
+        t: (key: string) => key,
+      },
+    )
+    return { ...api, restore, idleCallbacks, emit, fetchFuzzerList }
+  }
+
+  it.each(['during IPC', 'after scheduling'])('keeps execute focused when it arrives %s', async (timing) => {
+    const ctx = setup()
+    const payload = { openFlag: true, data: [{ Config: JSON.stringify(wfTab('new-tab', '0', 1)) }] }
+    const pending = ctx.create(payload)
+    await Promise.resolve()
+    expect(ctx.fetchFuzzerList).toHaveBeenCalled()
+    if (timing === 'after scheduling') {
+      ctx.restore.resolve(undefined)
+      await pending
+    }
+    ctx.execute(JSON.stringify({ pageId: 'executing-tab' }))
+    ctx.restore.resolve(undefined)
+    await pending
+    ctx.idleCallbacks.forEach((fn: () => void) => fn())
+    expect(ctx.emit.mock.calls.filter(([event]: string[]) => event === 'switchSubMenuItem')).toEqual([
+      ['switchSubMenuItem', JSON.stringify({ pageId: 'executing-tab' })],
+    ])
+    expect(ctx.fetchFuzzerList).toHaveBeenCalledWith(expect.any(Array), true, false, true)
+
+    // execute 之后新到达的用户命令仍可正常聚焦，并非永久锁定执行页。
+    await ctx.create(payload)
+    ctx.idleCallbacks.at(-1)!()
+    expect(ctx.emit).toHaveBeenLastCalledWith('switchSubMenuItem', JSON.stringify({ pageId: 'new-tab' }))
+  })
+})
+
+describe('MainOperatorContent Web Fuzzer update/delete push', () => {
+  const setupMutation = ({
+    multipleNode,
+    pageList,
+    currentSelectPageId = '',
+    sequenceData = [],
+  }: {
+    multipleNode: unknown[]
+    pageList: unknown[]
+    currentSelectPageId?: string
+    sequenceData?: unknown[]
+  }) => {
+    const removeFuzzerSequenceList = vi.fn()
+    const updateFuzzerSequenceCacheData = vi.fn()
+    const setPagesData = vi.fn()
+    const setPageCache = vi.fn()
+    const emit = vi.fn()
+    const schedulePendingSubMenuItem = vi.fn()
+    const handler = execute(
+      `return (${declaration('handleUpdateDeleteWebFuzzerTabAction')!.initializer!.getText(source)})`,
+      {
+        useMemoizedFn: (fn: unknown) => fn,
+        ensureHTTPFuzzerPageInitialized: vi.fn(async () => {}),
+        cloneDeep: structuredClone,
+        getPageCache: () => [{ route: YakitRoute.HTTPFuzzer, multipleNode }],
+        YakitRoute,
+        JSONParseLog: JSON.parse,
+        usePageInfo: {
+          getState: () => ({
+            pages: new Map([[YakitRoute.HTTPFuzzer, { pageList, currentSelectPageId }]]),
+          }),
+        },
+        getChangedWebFuzzerTabIds,
+        getWebFuzzerFocusPageId,
+        applyWebFuzzerTabMutation,
+        countWebFuzzerTabs,
+        useFuzzerSequence: {
+          getState: () => ({
+            fuzzerSequenceCacheData: sequenceData,
+            removeFuzzerSequenceList,
+            updateFuzzerSequenceCacheData,
+          }),
+        },
+        setPagesData,
+        setPageCache,
+        emiter: { emit },
+        isSecurityExpert: false,
+        setCurrentTabKey: vi.fn(),
+        routeConvertKey: (route: string, key: string) => `${route}${key}`,
+        schedulePendingSubMenuItem,
+      },
+    )
+    return {
+      handler,
+      removeFuzzerSequenceList,
+      updateFuzzerSequenceCacheData,
+      setPagesData,
+      setPageCache,
+      emit,
+      schedulePendingSubMenuItem,
+    }
+  }
+
+  const groupMembers = [
+    { pageId: 'child-a', pageGroupId: 'g1-group', pageName: 'child-a', sortFieId: 1, pageParamsInfo: {} },
+    { pageId: 'child-b', pageGroupId: 'g1-group', pageName: 'child-b', sortFieId: 2, pageParamsInfo: {} },
+    { pageId: 'g1-group', pageGroupId: '0', pageName: 'g1-group', sortFieId: 1, pageParamsInfo: {} },
+  ]
+
+  it('prunes deleted group members from the sequence', async () => {
+    const ctx = setupMutation({
+      multipleNode: [wfGroup('g1-group', 1, [wfTab('child-a', 'g1-group', 1), wfTab('child-b', 'g1-group', 2)])],
+      pageList: groupMembers,
+      currentSelectPageId: 'child-a',
+      sequenceData: [{ groupId: 'g1-group', cacheData: [{ pageId: 'child-a' }, { pageId: 'child-b' }] }],
+    })
+    await ctx.handler({ openFlag: false, pageIds: ['child-b'] })
+
+    expect(ctx.updateFuzzerSequenceCacheData).toHaveBeenCalledExactlyOnceWith('g1-group', [{ pageId: 'child-a' }])
+    expect(ctx.removeFuzzerSequenceList).not.toHaveBeenCalled()
+    // 裁剪后的标签树仍写回 pageCache 与 pageInfo
+    expect(ctx.setPagesData).toHaveBeenCalledOnce()
+    expect(ctx.setPageCache).toHaveBeenCalledOnce()
+  })
+
+  it('removes the whole sequence when the group loses every member', async () => {
+    const ctx = setupMutation({
+      multipleNode: [wfGroup('g1-group', 1, [wfTab('child-a', 'g1-group', 1), wfTab('child-b', 'g1-group', 2)])],
+      pageList: groupMembers,
+      sequenceData: [{ groupId: 'g1-group', cacheData: [{ pageId: 'child-a' }, { pageId: 'child-b' }] }],
+    })
+    await ctx.handler({ openFlag: false, pageIds: ['child-a', 'child-b'] })
+
+    expect(ctx.removeFuzzerSequenceList).toHaveBeenCalledExactlyOnceWith({ groupId: 'g1-group' })
+    expect(ctx.updateFuzzerSequenceCacheData).not.toHaveBeenCalled()
+  })
+
+  it('keeps the sequence untouched when only unrelated tabs change and preserves steps without pageId', async () => {
+    const ctx = setupMutation({
+      multipleNode: [
+        wfGroup('g1-group', 1, [wfTab('child-a', 'g1-group', 1)]),
+        wfTab('loose-a', '0', 2),
+        wfTab('loose-b', '0', 3),
+      ],
+      pageList: [
+        groupMembers[0],
+        groupMembers[2],
+        { pageId: 'loose-a', pageGroupId: '0', pageName: 'loose-a', sortFieId: 2, pageParamsInfo: {} },
+        { pageId: 'loose-b', pageGroupId: '0', pageName: 'loose-b', sortFieId: 3, pageParamsInfo: {} },
+      ],
+      sequenceData: [{ groupId: 'g1-group', cacheData: [{ pageId: 'child-a' }, { name: 'step-without-page' }] }],
+    })
+    await ctx.handler({ openFlag: false, pageIds: ['loose-b'] })
+
+    // 组内成员没有变化：不写序列；无 pageId 的步骤也不能被误删
+    expect(ctx.removeFuzzerSequenceList).not.toHaveBeenCalled()
+    expect(ctx.updateFuzzerSequenceCacheData).not.toHaveBeenCalled()
+  })
+
+  it('keeps the selected group when only its metadata changes', async () => {
+    const groupNode = wfGroup('g1-group', 1, [wfTab('child-a', 'g1-group', 1)])
+    const ctx = setupMutation({
+      multipleNode: [groupNode],
+      pageList: groupMembers.filter((item) => item.pageId !== 'child-b'),
+      currentSelectPageId: 'g1-group',
+    })
+    const renamed = { ...groupNode, verbose: '新组名', groupChildren: [] }
+    await ctx.handler({ openFlag: true, changedData: [{ Config: JSON.stringify(renamed) }] })
+
+    // 仅改分组属性时保持分组选中，不能把序列视图切到普通标签
+    expect(ctx.schedulePendingSubMenuItem).not.toHaveBeenCalled()
+    expect(ctx.setPagesData.mock.calls[0][1].currentSelectPageId).toBe('g1-group')
+  })
+
+  it.each([false, true])('keeps the member selection and view for group metadata (openFlag=%s)', async (openFlag) => {
+    const groupNode = wfGroup('g1-group', 1, [wfTab('child-a', 'g1-group', 1)])
+    const ctx = setupMutation({
+      multipleNode: [groupNode, wfTab('tail', '0', 2)],
+      pageList: [...groupMembers.filter((item) => item.pageId !== 'child-b')],
+      // 从成员侧栏进入序列/组并发后，currentSelectPageId 仍然是成员，而非 groupId。
+      currentSelectPageId: 'child-a',
+    })
+    await ctx.handler({
+      openFlag,
+      changedData: [{ Config: JSON.stringify({ ...groupNode, verbose: '新组名', groupChildren: [] }) }],
+    })
+    expect(ctx.setPagesData.mock.calls[0][1].currentSelectPageId).toBe('child-a')
+    expect(ctx.setPageCache.mock.calls[0][0][0]).toMatchObject({ openFlag: false, selectSubItem: false })
+    expect(ctx.schedulePendingSubMenuItem).not.toHaveBeenCalled()
+  })
+})
+
+describe('MainOperatorContent Web Fuzzer history restore', () => {
+  it('dedupes duplicated history tabs before regenerating ids', async () => {
+    let sequence = 0
+    const rebuildMultipleNodeTree = execute(
+      `return (${declaration('rebuildMultipleNodeTree')!.initializer!.getText(source)})`,
+      {
+        generateGroupId: () => `group-${++sequence}`,
+        generateTabIdentity: () => ({ tabId: `tab-${++sequence}` }),
+      },
+    )
+    const cached = [wfTab('dup-tab', '0', 1), wfTab('dup-tab', '0', 1), wfTab('tab-b', '0', 2)]
+    const setPagesData = vi.fn()
+    const saveFuzzerCache = vi.fn()
+    const restore = execute(
+      `return (${declaration('fetchFuzzerList')!.initializer!.getText(source)})(cached, true, false, false)`,
+      {
+        cached,
+        useMemoizedFn: (fn: unknown) => fn,
+        getFuzzerCacheData: async () => ({}),
+        clearDataByRoute: vi.fn(),
+        clearFuzzerSequence: vi.fn(),
+        YakitRoute,
+        YakitRouteToPageInfo: { [YakitRoute.HTTPFuzzer]: { label: 'Web Fuzzer' } },
+        routeConvertKey: () => YakitRoute.HTTPFuzzer,
+        routeKeyToLabel: new Map(),
+        cloneDeep: structuredClone,
+        defPage: { pageList: [] },
+        getCurrentSelectPageId: () => '',
+        adoptOrphanCacheTabs: (value: unknown) => value,
+        dedupeCacheNodesById,
+        dedupePageNodesByPageId,
+        dedupeMultipleNodeTree,
+        rebuildMultipleNodeTree,
+        debugToPrintLogs: vi.fn(),
+        saveFuzzerCache,
+        randomString: () => 'random',
+        defaultAdvancedConfigValue: {},
+        sanitizeFuzzerCachePageParams: (value: unknown) => value,
+        defaultPostTemplate: 'request',
+        HotPatchDefaultContent: '',
+        compareAsc: (a: Record<string, number>, b: Record<string, number>, key: string) => a[key] - b[key],
+        pageCache: [],
+        getPageCache: () => [],
+        setPagesData,
+        setPageCache: vi.fn(),
+        setCurrentTabKey: vi.fn(),
+        setSelectGroupId: vi.fn(),
+        isSecurityExpert: false,
+        yakitNotify: vi.fn(),
+        t: (key: string) => key,
+        usePageInfo: { getState: () => ({ pages: new Map() }) },
+        countWebFuzzerTabs,
+      },
+    )
+    await restore
+
+    const pageList = setPagesData.mock.calls[0][1].pageList as { pageId: string }[]
+    // 重复的历史 tab 只生成一个新标签，而不是原样复制成多个
+    expect(pageList).toHaveLength(2)
+    expect(new Set(pageList.map((item) => item.pageId)).size).toBe(2)
+    // 检测到重复后立刻写回，避免下次恢复继续放大
+    expect(saveFuzzerCache).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('MainOperatorContent add group reuses an existing page node', () => {
+  it('updates metadata for an existing group instead of adding a duplicate pageList entry', () => {
+    const existing = { id: 'page-1', pageId: 'group-1-group', pageName: '旧名', pageParamsInfo: {}, sortFieId: 1 }
+    const updatePagesDataCacheById = vi.fn()
+    const addPagesDataCache = vi.fn()
+    const onUpdateSorting = vi.fn()
+    const onAddGroupsAndThenSort = execute(
+      `return (${declaration('onAddGroupsAndThenSort')!.initializer!.getText(source)})`,
+      {
+        useMemoizedFn: (fn: unknown) => fn,
+        randomString: () => 'random',
+        queryPagesDataById: () => existing,
+        updatePagesDataCacheById,
+        addPagesDataCache,
+        onUpdateSorting,
+      },
+    )
+    const newGroup = { id: 'group-1-group', groupId: '0', verbose: '新名', sortFieId: 4, expand: true, color: 'blue' }
+    onAddGroupsAndThenSort(newGroup, [], 'wf')
+
+    expect(addPagesDataCache).not.toHaveBeenCalled()
+    expect(updatePagesDataCacheById).toHaveBeenCalledExactlyOnceWith('wf', {
+      ...existing,
+      pageName: '新名',
+      pageGroupId: '0',
+      sortFieId: 4,
+      expand: true,
+      color: 'blue',
+    })
+    expect(onUpdateSorting).toHaveBeenCalledExactlyOnceWith([], 'wf')
   })
 })

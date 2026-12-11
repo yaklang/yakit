@@ -2,11 +2,15 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
 import { adoptOrphanCacheTabs } from '../adoptOrphanCacheTabs'
+import { dedupeCacheNodesById, dedupeMultipleNodeTree, dedupePageNodesByPageId } from '../cacheNodeDedupe'
+import { getWebFuzzerNodeKind } from '../webFuzzerNode'
 import { safeParseFuzzerCache, sanitizeFuzzerCachePageParams } from '@/store/parseFuzzerCache'
 
 // Execute the production serialization and both restoration branches without mounting the application shell.
 const initializer = (path: string, name: string) => {
-  const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  // .ts 必须按 TS 解析：泛型箭头（如 async <T>(...)）在 TSX 下会被当成 JSX，导致后续声明解析不到
+  const scriptKind = path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, scriptKind)
   let result = ''
   const visit = (node: ts.Node) => {
     if (ts.isVariableDeclaration(node) && node.name.getText(source) === name) result = node.initializer!.getText(source)
@@ -54,6 +58,7 @@ const serialize = (pageList: ReturnType<typeof nodes>) =>
     pageList,
     defaultAdvancedConfigValue: {},
     defaultPostTemplate: 'template',
+    dedupePageNodesByPageId,
   })
 const restore = async (cache: unknown, add: boolean) => {
   let id = 0
@@ -74,6 +79,12 @@ const restore = async (cache: unknown, add: boolean) => {
     defPage: { pageList: [] },
     getCurrentSelectPageId: () => '',
     adoptOrphanCacheTabs,
+    dedupeCacheNodesById,
+    dedupePageNodesByPageId,
+    dedupeMultipleNodeTree,
+    getWebFuzzerNodeKind,
+    debugToPrintLogs: vi.fn(),
+    saveFuzzerCache: vi.fn(),
     randomString: () => `id-${id++}`,
     generateGroupId: () => `group-${id++}`,
     generateTabIdentity: () => ({ tabId: `tab-${id++}` }),
@@ -84,6 +95,7 @@ const restore = async (cache: unknown, add: boolean) => {
     compareAsc: (a: any, b: any, key: string) => a[key] - b[key],
     getPageCache: () => [],
     pages: new Map(),
+    usePageInfo: { getState: () => ({ pages: new Map() }) },
     setPagesData,
     setPageCache: vi.fn(),
     setSelectGroupId: vi.fn(),

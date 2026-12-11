@@ -27,6 +27,7 @@ import type { YakExecutorParam } from '@/pages/invoker/YakExecutorParams'
 import type { CodecResponseProps, RightItemsProps } from '@/pages/codec/NewCodec'
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
 import { omitAIAgentDraftSessionId, serializeAIAgentTabCache } from './aiAgentTabCache'
+import { dedupePageNodesByPageId } from '@/pages/layout/mainOperatorContent/cacheNodeDedupe'
 const tOriginal = i18n.getFixedT(null, 'store')
 
 /**
@@ -731,14 +732,19 @@ export const saveAIAgentCache = debounce(
   { leading: true },
 )
 
-export const saveFuzzerCache = debounce(
-  (selectedState: PageProps) => {
+let remoteFuzzerCacheDepth = 0
+let lastFuzzerCacheValue: string | undefined
+const serializeFuzzerCache = (page?: PageProps) => JSON.stringify(getFuzzerProcessedCacheData(page?.pageList || []))
+
+const writeFuzzerCache = debounce(
+  (selectedState: PageProps, force = false) => {
     try {
-      const { pageList = [] } = selectedState || {
-        pageList: [],
-      }
-      const cache = getFuzzerProcessedCacheData(pageList)
-      setRemoteProjectValue(FuzzerRemoteGV.FuzzerCache, JSON.stringify(cache)).catch((error) => {})
+      const value = serializeFuzzerCache(selectedState)
+      if (!force && value === lastFuzzerCacheValue) return
+      lastFuzzerCacheValue = value
+      setRemoteProjectValue(FuzzerRemoteGV.FuzzerCache, value).catch(() => {
+        if (lastFuzzerCacheValue === value) lastFuzzerCacheValue = undefined
+      })
     } catch (error) {
       yakitNotify('error', tOriginal('pageInfo.webFuzzerCacheFailed', { error: String(error) }))
     }
@@ -747,11 +753,39 @@ export const saveFuzzerCache = debounce(
   { leading: true },
 )
 
+/** 只保存内容变化；选中项等运行态变化不应重写整个工作区。force 用于修复损坏的历史缓存。 */
+export const saveFuzzerCache = Object.assign(
+  (selectedState: PageProps, force = false) => {
+    if (remoteFuzzerCacheDepth > 0 && !force) return
+    writeFuzzerCache(selectedState, force)
+  },
+  {
+    cancel: () => {
+      writeFuzzerCache.cancel()
+      lastFuzzerCacheValue = undefined
+    },
+    flush: () => writeFuzzerCache.flush(),
+  },
+)
+
+/** 恢复和 MCP 推送已经持久化，只应用到 UI，取消旧快照的延迟回写；不合并并发编辑。 */
+export const applyRemoteFuzzerCache = async <T>(apply: () => Promise<T>): Promise<T> => {
+  writeFuzzerCache.cancel()
+  remoteFuzzerCacheDepth++
+  try {
+    return await apply()
+  } finally {
+    remoteFuzzerCacheDepth--
+    lastFuzzerCacheValue = serializeFuzzerCache(usePageInfo.getState().pages.get(YakitRoute.HTTPFuzzer))
+  }
+}
+
 /**
  * 处理 WF 需要缓存的数据。
  */
-export const getFuzzerProcessedCacheData = (pageList) => {
-  const cache = pageList.map((ele) => {
+export const getFuzzerProcessedCacheData = (pageList: PageNodeItemProps[]) => {
+  // 兜底：任何保存路径都不允许把重复 pageId 写进项目库（旧版本残留、MCP 推送合并等）。
+  const cache = dedupePageNodesByPageId(pageList).map((ele) => {
     const advancedConfigValue = ele.pageParamsInfo?.webFuzzerPageInfo?.advancedConfigValue || defaultAdvancedConfigValue
     const hotPatchCode = ele.pageParamsInfo?.webFuzzerPageInfo?.hotPatchCode
     return {

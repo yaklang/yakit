@@ -1,3 +1,4 @@
+import { getWebFuzzerNodeKind } from './webFuzzerNode'
 import React, { useState, useEffect, useRef, useMemo, useImperativeHandle } from 'react'
 import { Layout, Form, Tooltip } from 'antd'
 import { ExclamationCircleOutlined } from '@ant-design/icons'
@@ -133,6 +134,7 @@ import {
   defPage,
   getFuzzerProcessedCacheData,
   saveFuzzerCache,
+  applyRemoteFuzzerCache,
   saveAIAgentCache,
   usePageInfo,
   type AIForgeEditorPageInfoProps,
@@ -143,6 +145,7 @@ import {
 } from '@/store/pageInfo'
 import { safeParseFuzzerCache, sanitizeFuzzerCachePageParams } from '@/store/parseFuzzerCache'
 import { adoptOrphanCacheTabs } from './adoptOrphanCacheTabs'
+import { dedupeCacheNodesById, dedupeMultipleNodeTree, dedupePageNodesByPageId } from './cacheNodeDedupe'
 import { useOpenAIAgentPage } from './useOpenAIAgentPage'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import { ReActChatEventEnum } from '@/pages/ai-agent/defaultConstant'
@@ -218,6 +221,7 @@ import {
   countWebFuzzerTabs,
   filterMissingWebFuzzerNodes,
   getChangedWebFuzzerTabIds,
+  getWebFuzzerFocusPageId,
   type WebFuzzerPushNode,
 } from './webFuzzerTabPush'
 import {
@@ -415,18 +419,12 @@ const rebuildMultipleNodeTree = (key: string, cache: MultipleNodeInfo[]): Multip
     }
   })
 
-  // 2. 收集所有 id
-  const allIds = new Set<string>()
-  cache.forEach((node) => {
-    allIds.add(node.id)
-  })
-
-  // 3. 生成新组id
+  // 2. 生成新组id
   allGroupIds.forEach((gid) => {
     groupIdMap.set(gid, generateGroupId())
   })
 
-  // 4. 递归更新
+  // 3. 递归更新
   const updateNode = (node: MultipleNodeInfo): MultipleNodeInfo => {
     let newId = node.id
     let newGroupId = node.groupId
@@ -461,6 +459,7 @@ const rebuildMultipleNodeTree = (key: string, cache: MultipleNodeInfo[]): Multip
     }
   }
 
+  // 4. 重建 id
   return cache.map(updateNode)
 }
 
@@ -3155,40 +3154,46 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       }
     },
   )
+  const fuzzerInitializationRef = useRef<Promise<void> | null>(null)
   const onInitFuzzer = useMemoizedFn(async (newOpen: boolean) => {
-    if (isWFCacheEdition()) {
-      // 如果路由中已经存在webFuzzer页面，则不需要再从缓存中初始化页面
-      const index = pageCache.findIndex((ele) => ele.route === YakitRoute.HTTPFuzzer)
-      if (index === -1 || newOpen) {
-        // 触发获取web-fuzzer的缓存
-        try {
-          setLoading(true)
-          const res = await getRemoteProjectValue(FuzzerRemoteGV.FuzzerCache)
-          const cache = safeParseFuzzerCache(res || '[]')
-          await fetchFuzzerList(cache, false)
-          await getFuzzerSequenceCache()
-        } catch (error) {
-          setLoading(false)
-          yakitNotify('error', `onInitFuzzer初始化WF数据失败:${error}`)
-          //进入webfuzzer页面,出现初始化数据失败报错时,弹窗【恢复标签页】,支持用户手动恢复
-          onRestoreHistory(YakitRoute.HTTPFuzzer)
-        } finally {
-          setTimeout(() => {
-            try {
-              const i = getPageCache().findIndex((ele) => ele.route === YakitRoute.HTTPFuzzer)
-              if (i >= 0) {
-                const len = getPageCache()[i].multipleNode.length
-                if (isSecurityExpert && newOpen && len === 0) {
-                  addFuzzer({ openFlag: false, selectSubItem: true })
-                }
+    if (!isWFCacheEdition()) return
+    // 自动恢复和首次推送可能同时进入；共用这一次读取，避免旧恢复结果覆盖已应用的推送。
+    if (fuzzerInitializationRef.current) return fuzzerInitializationRef.current
+    if (!newOpen && getPageCache().some((ele) => ele.route === YakitRoute.HTTPFuzzer)) return
+    const initialization = applyRemoteFuzzerCache(async () => {
+      try {
+        setLoading(true)
+        const res = await getRemoteProjectValue(FuzzerRemoteGV.FuzzerCache)
+        const cache = safeParseFuzzerCache(res || '[]')
+        await fetchFuzzerList(cache, false)
+        await getFuzzerSequenceCache()
+      } catch (error) {
+        setLoading(false)
+        yakitNotify('error', `onInitFuzzer初始化WF数据失败:${error}`)
+        //进入webfuzzer页面,出现初始化数据失败报错时,弹窗【恢复标签页】,支持用户手动恢复
+        onRestoreHistory(YakitRoute.HTTPFuzzer)
+      } finally {
+        setTimeout(() => {
+          try {
+            const i = getPageCache().findIndex((ele) => ele.route === YakitRoute.HTTPFuzzer)
+            if (i >= 0) {
+              const len = getPageCache()[i].multipleNode.length
+              if (isSecurityExpert && newOpen && len === 0) {
+                addFuzzer({ openFlag: false, selectSubItem: true })
               }
-            } catch (error) {
-            } finally {
-              setLoading(false)
             }
-          }, 300)
-        }
+          } catch (error) {
+          } finally {
+            setLoading(false)
+          }
+        }, 300)
       }
+    })
+    fuzzerInitializationRef.current = initialization
+    try {
+      await initialization
+    } finally {
+      fuzzerInitializationRef.current = null
     }
   })
   const getFuzzerSequenceCache = useMemoizedFn(() => {
@@ -3251,14 +3256,41 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         routeKey: YakitRoute.HTTPFuzzer,
       }
       let multipleNodeListLength: number = 0
-      const newCache = adoptOrphanCacheTabs(
-        add && !preserveIds ? rebuildMultipleNodeTree(key, cloneDeep(cache)) : cache,
+      // 缓存可能残留重复 id（合成分组与真实分组同时存在），先按 id 去重；
+      // 否则下面按 groupId 挂子标签时，会把同一批子标签挂到每个重复分组上（pageId 重复、标签成倍展开）。
+      // 新建恢复会重新生成 id，必须在重建前按原始 id 去重，否则每个重复项都会拿到不同的新 id，去重永远不会触发。
+      const restoredCache = add && !preserveIds ? dedupeCacheNodesById(cloneDeep(cache)) : cache
+      const restoredCacheHealed = add && !preserveIds && Array.isArray(cache) && restoredCache.length !== cache.length
+      const adoptedCache = adoptOrphanCacheTabs(
+        add && !preserveIds ? rebuildMultipleNodeTree(key, restoredCache) : cache,
+        add && preserveIds
+          ? getPageCache().find((page) => page.route === YakitRoute.HTTPFuzzer)?.multipleNode
+          : undefined,
       )
-      const multipleNodeList: MultipleNodeInfo[] = newCache.filter((ele) => ele.groupId === '0')
+      const newCache = dedupeCacheNodesById(adoptedCache)
+      const cacheHealed = newCache.length !== adoptedCache.length || restoredCacheHealed
+      if (cacheHealed) {
+        const inputLength = Array.isArray(cache) ? cache.length : 0
+        debugToPrintLogs({
+          page: 'MainOperatorContent',
+          fun: 'fetchFuzzerList',
+          status: 'WARN',
+          title: `Web Fuzzer 缓存存在重复 pageId，已去重（${inputLength} -> ${newCache.length}）`,
+          content: { before: inputLength, after: newCache.length, restoredCacheHealed },
+        })
+      }
+      const multipleNodeList: MultipleNodeInfo[] = dedupeCacheNodesById(newCache.filter((ele) => ele.groupId === '0'))
+      const childrenByParent = new Map<string, MultipleNodeInfo[]>()
+      newCache.forEach((node) => {
+        if (node.groupId === '0') return
+        const children = childrenByParent.get(node.groupId) || []
+        children.push(node)
+        childrenByParent.set(node.groupId, children)
+      })
       const pLength = multipleNodeList.length
       for (let index = 0; index < pLength; index++) {
         const parentItem: MultipleNodeInfo = multipleNodeList[index]
-        const childrenList = newCache.filter((ele) => ele.groupId === parentItem.id)
+        const childrenList = childrenByParent.get(parentItem.id) || []
         const cLength = childrenList.length
         const groupChildrenList: MultipleNodeInfo[] = []
 
@@ -3345,10 +3377,13 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       // console.log("multipleNodeList", multipleNodeList)
       // console.log("pageNodeInfo", pageNodeInfo)
 
+      let pageListHealed = false
       if (add) {
-        const oldPageNodeInfo = pages.get(YakitRoute.HTTPFuzzer)
+        const oldPageNodeInfo = usePageInfo.getState().pages.get(YakitRoute.HTTPFuzzer)
         if (oldPageNodeInfo) {
-          pageNodeInfo.pageList.unshift(...oldPageNodeInfo.pageList)
+          const mergedPageList = dedupePageNodesByPageId([...oldPageNodeInfo.pageList, ...pageNodeInfo.pageList])
+          pageListHealed = mergedPageList.length !== oldPageNodeInfo.pageList.length + pageNodeInfo.pageList.length
+          pageNodeInfo.pageList = mergedPageList
         }
       }
 
@@ -3360,7 +3395,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         pluginId: undefined,
         pluginName: undefined,
         singleNode: undefined,
-        multipleNode: multipleNodeList,
+        multipleNode: dedupeMultipleNodeTree(multipleNodeList),
         multipleLength: multipleNodeListLength,
         openFlag,
         selectSubItem: false,
@@ -3374,6 +3409,8 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         yakitNotify('info', t('MainOperatorContent.maxTabsReached'))
       }
       setPagesData(YakitRoute.HTTPFuzzer, pageNodeInfo)
+      // 存量脏数据自愈：去重后立刻写回项目 KV，不等 500ms 防抖。
+      if (cacheHealed || pageListHealed) saveFuzzerCache(pageNodeInfo, true)
       // 函数式合并保留同批次恢复、尚未渲染的 AI 标签。
       setPageCache((current) => {
         const next = cloneDeep(current)
@@ -3381,8 +3418,8 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         if (index === -1) {
           next.push(webFuzzerPage)
         } else if (add) {
-          next[index].multipleNode.push(...multipleNodeList)
-          next[index].multipleLength = (next[index].multipleLength || 0) + multipleNodeListLength
+          next[index].multipleNode = dedupeMultipleNodeTree([...next[index].multipleNode, ...multipleNodeList])
+          next[index].multipleLength = countWebFuzzerTabs(next[index].multipleNode)
           next[index].openFlag = openFlag
           next[index].selectSubItem = false
         } else {
@@ -3394,7 +3431,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         setCurrentTabKey(key)
       }
       const lastPage = multipleNodeList[multipleNodeList.length - 1]
-      if (lastPage && lastPage.id.includes('group')) {
+      if (lastPage && getWebFuzzerNodeKind(lastPage) === 'group') {
         // 最后一个是组的时候，需要设置当前选中组
         setSelectGroupId(YakitRoute.HTTPFuzzer, lastPage.id)
       }
@@ -3454,7 +3491,8 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       newGroupItem.verbose = `未命名[${getGroupLength(fuzzerMenuItem.multipleNode)}]`
       newGroupItem.sortFieId = fuzzerMenuItem.multipleNode.length + 1
       newGroupItem.color = pickWebFuzzerGroupColor(fuzzerMenuItem.multipleNode, theme)
-      fuzzerMenuItem.multipleNode.push(newGroupItem)
+      // 同 id 分组已存在时保留旧的，避免重复导入序列叠出重复分组
+      fuzzerMenuItem.multipleNode = dedupeCacheNodesById([...fuzzerMenuItem.multipleNode, newGroupItem])
       pageCache[index] = fuzzerMenuItem
       setPageCache([...pageCache])
 
@@ -3507,7 +3545,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
           pageList: oldPageList || [],
           routeKey: YakitRoute.HTTPFuzzer,
         }
-        pageNodeInfo.pageList = [...pageNodeInfo.pageList, ...pageList]
+        pageNodeInfo.pageList = dedupePageNodesByPageId([...(oldPageList || []), ...pageList])
 
         // console.table(pageNodeInfo.pageList)
         setPagesData(YakitRoute.HTTPFuzzer, pageNodeInfo)
@@ -3806,6 +3844,25 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     }
   })
 
+  // 推送后的聚焦要等二级菜单重渲染，只能延迟到空闲执行；execute 是用户直接操作，
+  // 到达时同时作废仍在等待 IPC 的推送和已注册的延迟聚焦。
+  const webFuzzerFocusEpochRef = useRef(0)
+  const pendingSubMenuItemCancelRef = useRef<(() => void) | null>(null)
+  const schedulePendingSubMenuItem = useMemoizedFn((pageId: string) => {
+    const epoch = webFuzzerFocusEpochRef.current
+    pendingSubMenuItemCancelRef.current?.()
+    pendingSubMenuItemCancelRef.current = scheduleIdleTask(() => {
+      if (epoch !== webFuzzerFocusEpochRef.current) return
+      pendingSubMenuItemCancelRef.current = null
+      emiter.emit('switchSubMenuItem', JSON.stringify({ pageId }))
+    })
+  })
+  const cancelPendingSubMenuItem = useMemoizedFn(() => {
+    webFuzzerFocusEpochRef.current += 1
+    pendingSubMenuItemCancelRef.current?.()
+    pendingSubMenuItemCancelRef.current = null
+  })
+
   /**
    * 处理服务端 create 推送：批量新建缺失的 Web Fuzzer 标签/分组。
    * 过滤本地已存在的节点，保留服务端分配的 id，然后追加到现有页面。
@@ -3813,6 +3870,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
   const handleCreateWebFuzzerTabAction = useMemoizedFn(async (payload: WebFuzzerTabPush) => {
     const { openFlag = true, data = [] } = payload
     if (!data.length) return
+    const focusEpoch = webFuzzerFocusEpochRef.current
 
     await ensureHTTPFuzzerPageInitialized()
 
@@ -3822,19 +3880,37 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         JSONParseLog(ele.Config, { page: 'MainOperatorContent', fun: 'onServerPushOpenWebFuzzerTab' }),
       ) || []
 
-    // 过滤掉本地已存在的 id，防止 live-cache 恢复后重复创建
+    // 过滤掉本地已存在的 id，防止 live-cache 恢复后重复创建。
+    // pageCache 与 pageInfo 是两套状态，初始化/切换项目时可能不同步，这里合并两边 id 一起过滤。
     const currentWebFuzzer = getPageCache().find((ele) => ele.route === YakitRoute.HTTPFuzzer)
+    const pageInfoNodes: WebFuzzerPushNode[] = (
+      usePageInfo.getState().pages.get(YakitRoute.HTTPFuzzer)?.pageList || []
+    ).map((item) => ({
+      id: item.pageId,
+      groupId: item.pageGroupId,
+      verbose: item.pageName,
+      sortFieId: item.sortFieId,
+    }))
     const missingPageList = filterMissingWebFuzzerNodes(
-      currentWebFuzzer?.multipleNode || [],
+      [...(currentWebFuzzer?.multipleNode || []), ...pageInfoNodes],
       pageList as WebFuzzerPushNode[],
     )
 
     if (missingPageList.length > 0) {
       // 保留服务端分配的 id，不经过 rebuildMultipleNodeTree 重新生成
-      await fetchFuzzerList(missingPageList, true, openFlag, true)
-    } else if (!isSecurityExpert && openFlag) {
-      // 无新增节点但 openFlag 为 true 时，切到 Web Fuzzer 顶层页
+      // 数据恢复与聚焦分开，避免 IPC 等待期间到达的 execute 被通用菜单 effect 覆盖。
+      await fetchFuzzerList(missingPageList, true, false, true)
+    }
+    if (focusEpoch !== webFuzzerFocusEpochRef.current) return
+    if (!isSecurityExpert && openFlag) {
       setCurrentTabKey(routeConvertKey(YakitRoute.HTTPFuzzer, ''))
+    }
+
+    // 新标签可能追加在中间的已有分组内，不能由通用菜单逻辑选中最后一个顶层节点。
+    // 只聚焦本次真正新建的节点：混合批次里已有节点可能排在前面，聚焦它们会抢走新标签的选中。
+    if (openFlag && missingPageList.length > 0) {
+      const preferredPageId = getWebFuzzerFocusPageId(missingPageList as WebFuzzerPushNode[], [])
+      if (preferredPageId) schedulePendingSubMenuItem(preferredPageId)
     }
   })
 
@@ -3847,6 +3923,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     const changedData = payload.changedData || []
     const deletedPageIds = payload.pageIds || []
     if (changedData.length === 0 && deletedPageIds.length === 0) return
+    const focusEpoch = webFuzzerFocusEpochRef.current
 
     await ensureHTTPFuzzerPageInitialized()
 
@@ -3861,9 +3938,16 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     const currentWebFuzzerPage = latestPageCache[webFuzzerIndex]
     const currentPageInfo = usePageInfo.getState().pages.get(YakitRoute.HTTPFuzzer)
 
-    // 当 openFlag 为 true 且仅单个标签变更时，将其作为 preferredPageId，使变更后自动聚焦该标签
+    // 聚焦这批变更的首个标签；分组属性变更则优先保留其组内选中项。
     const changedTabIds = getChangedWebFuzzerTabIds(changedNodes as WebFuzzerPushNode[])
-    const preferredPageId = openFlag && changedTabIds.length === 1 ? changedTabIds[0] : ''
+    const shouldFocus = openFlag && focusEpoch === webFuzzerFocusEpochRef.current
+    const preferredPageId = shouldFocus
+      ? getWebFuzzerFocusPageId(
+          changedNodes as WebFuzzerPushNode[],
+          currentWebFuzzerPage.multipleNode || [],
+          currentPageInfo?.currentSelectPageId,
+        )
+      : ''
 
     // 纯函数重建标签树与 page state，优先保留本地未覆盖的配置
     const result = applyWebFuzzerTabMutation(
@@ -3874,12 +3958,30 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       preferredPageId,
     )
 
+    // 删除/移出分组成员时同步清理序列中的引用。
+    const membersByGroup = new Map(
+      result.multipleNode
+        .filter((node) => getWebFuzzerNodeKind(node) === 'group')
+        .map((node) => [node.id, new Set((node.groupChildren || []).map((child) => child.id))]),
+    )
+    const sequence = useFuzzerSequence.getState()
+    sequence.fuzzerSequenceCacheData.forEach((group) => {
+      const members = membersByGroup.get(group.groupId)
+      if (!members) {
+        sequence.removeFuzzerSequenceList({ groupId: group.groupId })
+        return
+      }
+      const steps = group.cacheData.filter((step) => !step.pageId || members.has(step.pageId))
+      if (steps.length !== group.cacheData.length) sequence.updateFuzzerSequenceCacheData(group.groupId, steps)
+    })
+
     // 写回 pageCache 与 pageInfo store，触发二级菜单重渲染
     latestPageCache[webFuzzerIndex] = {
       ...currentWebFuzzerPage,
       multipleNode: result.multipleNode,
       multipleLength: countWebFuzzerTabs(result.multipleNode),
-      openFlag,
+      // 顶层切换与子页聚焦在下方显式处理，禁止通用 effect 先选中最后一个 tab。
+      openFlag: false,
       selectSubItem: false,
     }
     setPagesData(YakitRoute.HTTPFuzzer, result.page)
@@ -3887,16 +3989,18 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     emiter.emit('secondMenuTabDataChange', '')
     changedTabIds.forEach((pageId) => emiter.emit('onRefreshWebFuzzerPage', pageId))
 
-    if (!isSecurityExpert && openFlag) {
+    if (!isSecurityExpert && shouldFocus) {
       // 将 Web Fuzzer 切换为当前顶层页
       setCurrentTabKey(routeConvertKey(YakitRoute.HTTPFuzzer, ''))
     }
 
-    // 聚焦选中的子标签，使用 scheduleIdleTask 避免阻塞当前渲染帧
-    if (result.selectedPageId) {
-      scheduleIdleTask(() => {
-        emiter.emit('switchSubMenuItem', JSON.stringify({ pageId: result.selectedPageId }))
-      })
+    // 聚焦选中的子标签：等二级菜单重渲染后再切换，避免阻塞当前渲染帧
+    const preserveCurrentView =
+      changedTabIds.length === 0 &&
+      deletedPageIds.length === 0 &&
+      result.selectedPageId === currentPageInfo?.currentSelectPageId
+    if (result.selectedPageId && !preserveCurrentView && focusEpoch === webFuzzerFocusEpochRef.current) {
+      schedulePendingSubMenuItem(result.selectedPageId)
     }
   })
 
@@ -3906,18 +4010,19 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         page: 'MainOperatorContent',
         fun: 'onServerPushOpenWebFuzzerTab',
       })
-      const action = payload.action || 'create'
+      await applyRemoteFuzzerCache(async () => {
+        const action = payload.action || 'create'
+        // --- create：服务端要求新建一个或多个标签/分组 ---
+        if (action === 'create') {
+          await handleCreateWebFuzzerTabAction(payload)
+          return
+        }
 
-      // --- create：服务端要求新建一个或多个标签/分组 ---
-      if (action === 'create') {
-        await handleCreateWebFuzzerTabAction(payload)
-        return
-      }
-
-      // --- update / delete：服务端要求更新或删除已有标签/分组 ---
-      if (action === 'update' || action === 'delete') {
-        await handleUpdateDeleteWebFuzzerTabAction(payload)
-      }
+        // --- update / delete：服务端要求更新或删除已有标签/分组 ---
+        if (action === 'update' || action === 'delete') {
+          await handleUpdateDeleteWebFuzzerTabAction(payload)
+        }
+      })
     } catch (error) {
       yakitNotify('error', t('MainOperatorContent.openWFFailed', { error: `${error}` }))
     }
@@ -3939,7 +4044,9 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       assertValidMcpWebFuzzerExecution(execution)
       queueMcpWebFuzzerExecution(execution)
       // 立即切换一级/二级菜单并触发执行：queue 已覆盖挂载竞态；
-      // scheduleIdleTask 默认 2s 可能晚于 expiresAt / MCP timeoutSeconds，导致命令被丢且截图停在错误页
+      // scheduleIdleTask 默认 2s 可能晚于 expiresAt / MCP timeoutSeconds，导致命令被丢且截图停在错误页。
+      // 同时取消推送遗留的延迟聚焦，execute 是用户直接操作，必须最后生效。
+      cancelPendingSubMenuItem()
       emiter.emit('switchSubMenuItem', JSON.stringify({ pageId: execution.pageId }))
       emiter.emit('switchMenuItem', JSON.stringify({ route: YakitRoute.HTTPFuzzer }))
       emiter.emit('onExecuteWebFuzzerTab', execution.pageId)
@@ -3971,7 +4078,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     const wfPageInfo = pages.get(YakitRoute.HTTPFuzzer)?.pageList || []
     const pageData: FuzzerConfig[] = getFuzzerProcessedCacheData(wfPageInfo).map((item) => ({
       PageId: item.id,
-      Type: item.id.endsWith('group') ? 'pageGroup' : 'page',
+      Type: getWebFuzzerNodeKind(item) === 'group' ? 'pageGroup' : 'page',
       Config: JSON.stringify(item),
     }))
     const params: SaveFuzzerConfigRequest = {
@@ -6316,7 +6423,20 @@ const SubTabs: React.FC<SubTabsProps> = React.memo(
           expand: newGroup.expand,
           color: newGroup.color,
         }
-        addPagesDataCache(currentRouteKey, newPageGroupNode)
+        // 已存在同 id 分组时只更新元数据，避免重复分组节点落进 pageList
+        const existingGroupNode = queryPagesDataById(currentRouteKey, newGroup.id)
+        if (existingGroupNode) {
+          updatePagesDataCacheById(currentRouteKey, {
+            ...existingGroupNode,
+            pageName: newGroup.verbose,
+            pageGroupId: '0',
+            sortFieId: newGroup.sortFieId,
+            expand: newGroup.expand,
+            color: newGroup.color,
+          })
+        } else {
+          addPagesDataCache(currentRouteKey, newPageGroupNode)
+        }
         onUpdateSorting(subPage, currentRouteKey)
       },
     )
@@ -6342,7 +6462,8 @@ const SubTabs: React.FC<SubTabsProps> = React.memo(
       // 仅替换 pageList，保留 currentSelectPageId 等现有元数据；用 defPage 重建会清空选中页，导致后台推送刷新后回退到首个标签
       const pages: PageProps = {
         ...cloneDeep(usePageInfo.getState().pages.get(currentRouteKey) || defPage),
-        pageList: pageList,
+        // pageCache 若残留重复 id，按 pageId 回查会重复挂同一条，这里统一去重
+        pageList: dedupePageNodesByPageId(pageList),
         routeKey: currentRouteKey,
       }
       setPagesData(currentRouteKey, pages)
@@ -6550,7 +6671,7 @@ const SubTabs: React.FC<SubTabsProps> = React.memo(
       }, 20)
     })
     const onExpand = useMemoizedFn(() => {
-      const newSubPage = subPage.map((ele) => (ele.id.endsWith('group') ? { ...ele, expand: true } : ele))
+      const newSubPage = subPage.map((ele) => (getWebFuzzerNodeKind(ele) === 'group' ? { ...ele, expand: true } : ele))
       onUpdatePageCache(newSubPage)
       updateGroupExpandOrRetract(pageRouteKey, true)
       setTimeout(() => {
