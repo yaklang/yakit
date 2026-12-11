@@ -40,6 +40,23 @@
     "pages": "共 {{total}} 頁",
     "selectFolder": "請選擇資料夾",
     "exportSuccess": "報告匯出成功",
-    "emptyReportData": "報告資料為空，無法匯出"
+    "emptyReportData": "報告資料為空，無法匯出",
+    "wordWarnings": "報告已匯出，有 {{count}} 項內容使用了降級顯示，請檢查文件中的提示。",
+    "wordFailed": "Word 匯出失敗：{{error}}",
+    "wordSaveRecoveryTitle": "無法儲存 Word 報告",
+    "wordSaveRecoveryMessage": "目標檔案可能正在使用中，或資料夾沒有寫入權限。請關閉文件後重試，或另存至其他位置。",
+    "wordSaveRetry": "重試儲存",
+    "wordSaveAs": "另存新檔",
+    "wordSaveCancel": "取消",
+    "wordProgress": "正在匯出 Word：{{stage}}",
+    "cancelWord": "取消匯出",
+    "wordStage_selecting": "選擇儲存位置",
+    "wordStage_loading": "讀取報告",
+    "wordStage_parsing": "解析資料",
+    "wordStage_document": "建立文件",
+    "wordStage_assets": "產生圖表",
+    "wordStage_packing": "封裝文件",
+    "wordStage_saving": "儲存檔案",
+    "wordStage_saveBlocked": "等待處理儲存問題"
   }
 }

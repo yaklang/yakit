@@ -1610,6 +1610,7 @@ const Table = <T extends any>(props: TableVirtualResizeProps<T>) => {
               <div
                 ref={containerRef}
                 tabIndex={-1}
+                data-table-virtual-scroll="true"
                 onKeyDown={onTableKeyDown}
                 className={classNames(
                   styles['virtual-table-list-container'],

@@ -71,6 +71,16 @@ export const grpcGetAIModelContext: APIFunc<GetAIModelContextRequest, AIModelCon
 export const grpcSetAIModelContext: APIFunc<SetAIModelContextRequest, AIModelContextResponse> = (params, hiddenError) =>
   requestAIModelContext('SetAIModelContext', params, hiddenError)
 
+export const grpcReadAIImage: APIFunc<
+  {
+    SessionID: string
+    Scope: string
+    ImageID: string
+    Variant: 'thumbnail' | 'original'
+  },
+  { Data: Uint8Array; MIMEType: string }
+> = (params) => ipcRenderer.invoke('ReadAIImage', params)
+
 export const grpcGetAISessionCurrentResources: APIFunc<
   GetAISessionCurrentResourcesRequest,
   GetAISessionCurrentResourcesResponse

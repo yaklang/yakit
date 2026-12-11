@@ -40,6 +40,23 @@
     "pages": "共 {{total}} 页",
     "selectFolder": "请选择文件夹",
     "exportSuccess": "报告导出成功",
-    "emptyReportData": "报告数据为空，无法导出"
+    "emptyReportData": "报告数据为空，无法导出",
+    "wordWarnings": "报告已导出，有 {{count}} 项内容使用了降级显示，请检查文档中的提示。",
+    "wordFailed": "Word 导出失败：{{error}}",
+    "wordSaveRecoveryTitle": "无法保存 Word 报告",
+    "wordSaveRecoveryMessage": "目标文件可能正在使用，或目录没有写入权限。请关闭文档后重试，或另存为其他位置。",
+    "wordSaveRetry": "重试保存",
+    "wordSaveAs": "另存为",
+    "wordSaveCancel": "取消",
+    "wordProgress": "正在导出 Word：{{stage}}",
+    "cancelWord": "取消导出",
+    "wordStage_selecting": "选择保存位置",
+    "wordStage_loading": "读取报告",
+    "wordStage_parsing": "解析数据",
+    "wordStage_document": "构建文档",
+    "wordStage_assets": "生成图表",
+    "wordStage_packing": "打包文档",
+    "wordStage_saving": "保存文件",
+    "wordStage_saveBlocked": "等待处理保存问题"
   }
 }

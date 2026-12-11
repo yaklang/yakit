@@ -1,0 +1,38 @@
+.image-input-status {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--Colors-Use-Success-Primary);
+  background: var(--Colors-Use-Success-Bg-Hover);
+  cursor: help;
+
+  .glyph {
+    display: block;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--Colors-Use-Main-Primary);
+    outline-offset: 1px;
+  }
+}
+
+.details {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 16px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+  }
+}

@@ -1,5 +1,18 @@
 .fold-hole {
   font-size: 16px;
+  .card-content {
+    padding: 10px;
+    border: 1px solid var(--Colors-Use-Neutral-Border);
+    border-radius: 4px;
+    background-color: var(--Colors-Use-Neutral-Bg);
+    color: var(--Colors-Use-Neutral-Text-1-Title);
+    font-size: 14px;
+    :global {
+      .markdown-body {
+        font-size: 14px;
+      }
+    }
+  }
   .fold-hole-title {
     cursor: pointer;
     display: flex;
@@ -42,10 +55,24 @@
     }
   }
   .fold-hole-code {
-    margin-left: 24px;
+    // 代码区域使用父容器宽度，避免嵌套列表的重复缩进造成横向重叠。
+    min-width: 0;
+    margin: 12px 0;
     .content {
-      margin-left: 40px;
-      margin-top: 10px;
+      min-width: 0;
+      margin-top: 6px;
+      overflow: hidden;
+    }
+    .code-editor {
+      // 高度由 Monaco 内容驱动，CSS 上限负责保证长代码在区域内滚动。
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 72px;
+      max-height: 300px;
+      overflow: hidden;
+      border: 1px solid var(--Colors-Use-Neutral-Border);
+      border-radius: 4px;
+      background-color: var(--Colors-Use-Neutral-Bg-Hover);
     }
   }
 }
@@ -76,15 +103,16 @@
   }
   .rule-risk-content {
     margin-left: 24px;
-    .card-content {
-      background-color: rgb(243, 243, 243);
-      padding: 10px;
-      font-size: 14px;
-      :global {
-        .markdown-body {
-          font-size: 14px;
-        }
-      }
-    }
+  }
+  .rule-risk-virtual-list {
+    // 长详情使用独立滚动窗口，外层报告虚拟项无需挂载全部漏洞卡片。
+    height: clamp(320px, 65vh, 720px);
+    border: 1px solid var(--Colors-Use-Neutral-Border);
+    border-radius: 4px;
+    background-color: var(--Colors-Use-Basic-Background);
+  }
+  .rule-risk-item {
+    // Virtuoso 的高度测量不包含外边距，使用内边距分隔可变高卡片。
+    padding: 8px 12px;
   }
 }

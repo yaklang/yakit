@@ -125,4 +125,28 @@ describe('model vision gRPC contract', () => {
     expect(result.ImageInputStatus).toBe('rate_limited')
     expect(result).not.toHaveProperty('SupportsImageInput')
   })
+
+  it('opts in to model list capabilities while preserving the legacy names and optional booleans', () => {
+    const method = ypb.Yak.service.ListAiModel
+    const request = { Config: '{}', IncludeCapabilities: true }
+    expect(method.requestDeserialize(method.requestSerialize(request))).toEqual(request)
+
+    const ModelName = ['supported', 'unsupported', 'unknown']
+    expect(method.responseDeserialize(method.responseSerialize({ ModelName }))).toEqual({ ModelName, Models: [] })
+    const response = method.responseDeserialize(
+      method.responseSerialize({
+        ModelName,
+        Models: [
+          { ModelName: 'supported', SupportsImageInput: true, SupportsImageToolCalling: false },
+          { ModelName: 'unsupported', SupportsImageInput: false },
+          { ModelName: 'unknown' },
+        ],
+      }),
+    )
+    expect(response.ModelName).toEqual(ModelName)
+    expect(response.Models[0]).toMatchObject({ SupportsImageInput: true, SupportsImageToolCalling: false })
+    expect(response.Models[1].SupportsImageInput).toBe(false)
+    expect(response.Models[2]).not.toHaveProperty('SupportsImageInput')
+    expect(response.Models[2]).not.toHaveProperty('SupportsImageToolCalling')
+  })
 })
