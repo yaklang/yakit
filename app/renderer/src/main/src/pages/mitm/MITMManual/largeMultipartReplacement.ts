@@ -59,6 +59,7 @@ const isLargeRequestResourcePath = (path: string): boolean => {
   const parent = parts[parts.length - 2] || ''
   return (
     /^large-request-body-/.test(basename) ||
+    /^fuzztag-upload-/.test(basename) ||
     (/^large-request-body-.*-parts$/.test(parent) && /^part-\d+-/.test(basename))
   )
 }
@@ -196,6 +197,51 @@ export const parseLargeRequestReplacementMarkers = (packet: string): LargeReques
  * The standard file tag carries only a path. Multipart filename comes from
  * Content-Disposition; legacy markers retain their historical size display.
  */
+const displayColumns = (value: string): number => {
+  let columns = 0
+  for (const char of value) columns += char.charCodeAt(0) > 255 ? 2 : 1
+  return columns
+}
+
+/** 宽度不够时只缩短文件名，大小和操作文案保持完整。 */
+const limitFilename = (filename: string, limit?: number): string => {
+  if (!limit || limit < 1 || filename.length <= limit) return filename
+  const mark = '…'
+  const room = limit - mark.length
+  if (room < 2) return `${filename.slice(0, Math.max(1, limit - mark.length))}${mark}`
+  const head = Math.ceil(room / 2)
+  const tail = Math.floor(room / 2)
+  return `${filename.slice(0, head)}${mark}${filename.slice(filename.length - tail)}`
+}
+
+/** 演示页文件胶囊：FILE/BODY · 名称 · 大小，再接操作文案。filenameLimit 为文件名可用字符数。 */
+export const buildLargeRequestPillText = (
+  marker: LargeRequestReplacementMarker | LargeRequestReplacementLineMatch,
+  action: string,
+  filenameLimit?: number,
+): string => {
+  const text = (value: string) => value.replace(/ /g, '\u00a0')
+  const actionText = action ? `\u00a0${text(action)}` : ''
+  if (marker.kind === 'multipart') {
+    const size = marker.size === undefined ? '' : `\u00a0·\u00a0${formatFileResourceSize(marker.size)}`
+    return `FILE\u00a0·\u00a0${text(limitFilename(marker.filename, filenameLimit))}${size}${actionText}`
+  }
+  return `BODY\u00a0·\u00a0${text(marker.sizeVerbose)}${actionText}`
+}
+
+/** 按编辑器可视列数计算文件名还能占多少字符，给大小和操作文案留位。 */
+export const largeFileNameLimit = (
+  marker: LargeRequestReplacementMarker | LargeRequestReplacementLineMatch,
+  action: string,
+  viewportColumns?: number,
+): number | undefined => {
+  if (marker.kind !== 'multipart' || !viewportColumns) return undefined
+  let reserved = displayColumns('FILE · ') + 6
+  if (marker.size !== undefined) reserved += displayColumns(` · ${formatFileResourceSize(marker.size)}`)
+  if (action) reserved += displayColumns(` ${action}`)
+  return Math.max(8, viewportColumns - reserved)
+}
+
 export const buildLargeRequestResourceChipLabel = (
   marker: LargeRequestReplacementMarker | LargeRequestReplacementLineMatch,
   action: string,

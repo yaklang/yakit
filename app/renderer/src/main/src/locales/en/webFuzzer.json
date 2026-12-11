@@ -380,6 +380,7 @@
   "WebFuzzerNewEditor": {
     "insertTagOrDictionary": "Insert Tag/Dictionary",
     "insertEmptyByteTag": "Insert Empty Byte Tag: {{hexd(00)}}",
+    "insertEmptyHexTag": "Insert Empty HEX Tag: {{hexd()}}",
     "insertTempDictionary": "Insert Temporary Dictionary",
     "insertFuzzDictionaryTag": "Insert Fuzz Dictionary Tag",
     "insertHotReloadTag": "Insert Hot Reload Tag",

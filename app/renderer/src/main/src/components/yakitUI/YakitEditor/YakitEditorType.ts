@@ -6,6 +6,7 @@ import type { Selection } from '@/pages/yakRunner/RunnerTabs/RunnerTabsType'
 import { type Theme } from '@/hook/useTheme'
 import type { YakParamProps } from '@/pages/plugins/pluginsType'
 import type { ContextMenuHttpsState } from '@/pages/manageRightClickPlugins/types'
+import type { LargeRequestReplacementMarker } from '@/pages/mitm/MITMManual/largeMultipartReplacement'
 
 /** 右键插件(context-menu)数据包编辑器上下文：感知另一侧内容与来源信息 */
 export interface ContextMenuPacketEditorConfig {
@@ -127,10 +128,14 @@ export interface YakitEditorProps {
   privacy?: boolean
   /** @name 是否显示Host提示装饰器（WebFuzzer） */
   showHostHint?: boolean
-  /** @name 是否启用二进制 Fuzztag 折叠（unquote/hexdecode/base64decode/file 折叠为小块，点击可 HEX 编辑） */
+  /** @name 是否启用二进制 Fuzztag 折叠 */
   foldBinaryFuzztag?: boolean
-  /** @name 右键菜单切换二进制组件时回调（受控场景同步外部状态） */
-  onFoldBinaryFuzztagChange?: (enabled: boolean) => void
+  /** 指定字节阈值时，仅用装饰折叠单行标签。0 表示全部折叠。未传时，已开启二进制展示的编辑器默认 32。 */
+  binaryFoldThreshold?: number
+  /** 超大请求占位的替换结果，key 来自 getLargeRequestReplacementKey */
+  largeBinaryFileHints?: Record<string, string>
+  /** 可编辑时点击超大文件胶囊。只读编辑器不调用。 */
+  onReplaceLargeBinaryFile?: (marker: LargeRequestReplacementMarker) => void
   /** @name 外部接管解码后的操作，现用于history编解码呼出 */
   execAutoDecodeCallback?: () => void
   /** @name 是否显示 glyph 栏（默认关闭，避免其它编辑器多出一列 gutter） */

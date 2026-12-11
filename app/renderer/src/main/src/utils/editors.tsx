@@ -16,7 +16,11 @@ import ReactResizeDetector from 'react-resize-detector'
 import { useControllableValue, useDebounceFn, useMemoizedFn, useSize, useUpdateEffect } from 'ahooks'
 import { Buffer } from 'buffer'
 import { StringToUint8Array, Uint8ArrayToString } from './str'
-import { packetTextToRawBytes, rawBytesToPacketText } from '@/components/yakitUI/YakitEditor/binaryFuzztag'
+import {
+  originValueMatchesOriginalPackage,
+  packetTextToRawBytes,
+  rawBytesToPacketText,
+} from '@/components/yakitUI/YakitEditor/binaryFuzztag'
 const BinaryFuzztagHexEditor = React.lazy(() =>
   import('@/components/yakitUI/YakitEditor/BinaryFuzztagHexEditor').then((m) => ({
     default: m.BinaryFuzztagHexEditor,
@@ -488,8 +492,6 @@ export interface NewHTTPPacketEditorProp extends HTTPPacketFuzzable {
   extraEditorProps?: YakitEditorProps | any
   /** 是否启用二进制 Fuzztag 折叠（unquote/hexdecode/base64decode/file 折叠为小块，点击 HEX 编辑） */
   foldBinaryFuzztag?: boolean
-  /** 右键菜单切换二进制组件时回调 */
-  onFoldBinaryFuzztagChange?: (enabled: boolean) => void
 
   highLightText?: HighLightText[] | Selection[]
   highLightFind?: HighLightText[] | Selection[]
@@ -1119,7 +1121,15 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
     if (originValue) {
       if (type === undefined) {
         setRenderHTML(undefined)
-        setShowValue(originValue)
+        const packageBytes = originalPackage?.length ? new Uint8Array(originalPackage) : undefined
+        setShowValue(
+          props.readOnly &&
+            props.foldBinaryFuzztag &&
+            packageBytes &&
+            originValueMatchesOriginalPackage(originValue, packageBytes)
+            ? rawBytesToPacketText(packageBytes)
+            : originValue,
+        )
       } else if (type === 'beautify') {
         beautifyCode()
       } else if (type === 'render') {
@@ -1132,7 +1142,15 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
       setShowValue('')
     }
     return () => previewController.current?.abort()
-  }, [type, originValue, originalPackage, previewBaseUrl, props.previewResponseId])
+  }, [
+    type,
+    originValue,
+    originalPackage,
+    props.foldBinaryFuzztag,
+    props.readOnly,
+    previewBaseUrl,
+    props.previewResponseId,
+  ])
 
   const handleEditorMount = useMemoizedFn((editor: YakitIMonacoEditor) => {
     setMonacoEditor(editor)
@@ -1384,7 +1402,6 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
                     originalContentType={props.originalContentType}
                     fixContentTypeHoverMessage={props.fixContentTypeHoverMessage}
                     foldBinaryFuzztag={props.foldBinaryFuzztag}
-                    onFoldBinaryFuzztagChange={props.onFoldBinaryFuzztagChange}
                     contextMenuPacket={{
                       role: isResponse ? 'response' : 'request',
                       httpsState: props.defaultHttps === undefined ? undefined : props.defaultHttps ? 'https' : 'http',

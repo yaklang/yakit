@@ -1,6 +1,9 @@
 // Web Fuzzer 二进制 Fuzztag 折叠：识别 / collapse / expand / 编解码
 // 关键词: binary fuzztag fold, unquote, hexdecode, base64decode, placeholder
 
+/** 二进制 Fuzztag 折叠侧表的内存上限 */
+export const MAX_BINARY_FOLD_ENTRIES = 500
+
 // 延迟获取 electron ipcRenderer，避免纯函数在非 electron 环境（如单测）导入即报错
 const getIpcRenderer = (): any => (window as any).require('electron').ipcRenderer
 
@@ -9,6 +12,29 @@ const PLACEHOLDER_PREFIX = '#YBIN_'
 const PLACEHOLDER_SUFFIX = '#'
 
 export type BinaryTagKind = 'unquote' | 'hex' | 'base64'
+
+export const binaryTagNames: Record<BinaryTagKind, string> = {
+  hex: 'hexd',
+  base64: 'base64d',
+  unquote: 'unquote',
+}
+
+const BINARY_MAGIC_PREFIXES: [string, string][] = [
+  ['89504e47', 'PNG'],
+  ['ffd8ff', 'JPEG'],
+  ['504b0304', 'ZIP'],
+  ['25504446', 'PDF'],
+  ['47494638', 'GIF'],
+  ['1f8b', 'GZIP'],
+  ['7f454c46', 'ELF'],
+  ['aced0005', 'Java Ser'],
+]
+
+export const detectBinaryMagic = (hexPrefix: string): string | undefined =>
+  BINARY_MAGIC_PREFIXES.find(([prefix]) => hexPrefix.startsWith(prefix))?.[1]
+
+export const bytesToEscapedText = (bytes: Uint8Array): string =>
+  bytesToText(bytes).replace(/\r/g, '\\x0d').replace(/\n/g, '\\x0a').replace(/\t/g, '\\x09')
 
 export interface BinaryFuzztagEntry {
   id: string
@@ -31,6 +57,12 @@ export interface BinaryCollapseResult {
   text: string
   entries: Map<string, BinaryFuzztagEntry>
 }
+
+/** 保留原标签别名：切换类型时按新类型取默认标签名，同类型沿用原始 tagName */
+export const resolveBinaryTagName = (
+  entry: Pick<BinaryFuzztagEntry, 'kind' | 'tagName'>,
+  kind: BinaryTagKind,
+): string => (kind === entry.kind ? entry.tagName : binaryTagNames[kind])
 
 /** Ctrl+点击 file 只允许定位 GUI 本机真实文件；远程引擎路径不能交给本机 Finder/Explorer。 */
 export const canLocateFileReference = (
@@ -96,6 +128,15 @@ const rememberPreview = (id: string, value: { byteLength: number; previewHex: st
   }
 }
 
+// 除 \t \n \r 外的 C0 控制符。用码点判断，避免把控制字符写进正则。
+const hasNonDisplayableControl = (text: string): boolean => {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code <= 0x08 || code === 0x0b || code === 0x0c || (code >= 0x0e && code <= 0x1f)) return true
+  }
+  return false
+}
+
 // 字节 -> 可读文本：仅当解码为合法 UTF-8 且不含不可见控制符(允许 \t \n \r)时返回，否则返回 undefined
 // 用于 base64/hex 小块直观展示解码内容（如 Base64[asdf]）；二进制内容则回退到 0x..NB 字节预览
 const bytesToDisplayText = (bytes: Uint8Array): string | undefined => {
@@ -112,7 +153,7 @@ const bytesToDisplayText = (bytes: Uint8Array): string | undefined => {
       return undefined
     }
     // 含不可见控制符（除 \t \n \r 外）则视为二进制，不做文本预览
-    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) {
+    if (hasNonDisplayableControl(text)) {
       return undefined
     }
     return text
@@ -165,17 +206,18 @@ const buildPlaceholder = (tagName: string, id: string): string =>
 /**
  * 从 `{{` 开始解析标签，返回标签名、括号内内容及结束位置
  */
+const tagHead = /\s*([\w:]+)\s*\(/y
 function parseTag(raw: string, start: number): { tagName: string; content: string; endIndex: number } | null {
-  const afterOpen = start + 2
-  const parenIdx = raw.indexOf('(', afterOpen)
-  if (parenIdx === -1) return null
-
-  const tagName = raw.slice(afterOpen, parenIdx).trim()
-  if (!tagName) return null
+  tagHead.lastIndex = start + 2
+  const head = tagHead.exec(raw)
+  if (!head) return null
+  const tagName = head[1]
+  const parenIdx = tagHead.lastIndex - 1
 
   const lower = tagName.toLowerCase()
-  const kind = TAG_NAME_KIND[lower]
-  if (!kind) return null // 未知标签
+  // 未知标签（含 constructor 这类原型键）直接放弃
+  const kind = Object.hasOwn(TAG_NAME_KIND, lower) ? TAG_NAME_KIND[lower] : undefined
+  if (!kind) return null
 
   // 根据 kind 决定解析方式
   if (kind === 'unquote') {
@@ -266,10 +308,7 @@ const computePreview = (
     rememberPreview(id, cached)
     return cached
   }
-  let result: { byteLength: number; previewHex: string; previewText?: string } = {
-    byteLength: content.length,
-    previewHex: '',
-  }
+  let result: { byteLength: number; previewHex: string; previewText?: string }
   try {
     if (kind === 'hex') {
       const stripped = content.replace(/\s+/g, '')
@@ -295,76 +334,85 @@ const computePreview = (
         previewText = bytesToDisplayText(bytes)
       } catch (e) {}
       result = { byteLength, previewHex, previewText }
-    } else if (kind === 'unquote') {
+    } else {
       // 有界扫描：统计完整 byteLength，只保留头字节做 chip 预览（对齐 hex/base64 头切片）
       const { byteLength, preview } = goUnquotePreview(content, 4)
       result = { byteLength, previewHex: bytesToHex(preview) }
     }
-  } catch (e) {}
+  } catch (e) {
+    result = { byteLength: content.length, previewHex: '' }
+  }
   rememberPreview(id, result)
   return result
 }
 
-// 折叠：真实文本 -> 占位文本 + 侧表
-export const collapseBinaryFuzztag = (raw: string): BinaryCollapseResult => {
-  const entries = new Map<string, BinaryFuzztagEntry>()
-  if (!raw || !raw.includes('{{')) {
-    return { text: raw, entries }
-  }
-
-  const resultParts: string[] = []
-  let i = 0
-  const len = raw.length
-
-  while (i < len) {
-    const openIdx = raw.indexOf('{{', i)
-    if (openIdx === -1) {
-      resultParts.push(raw.slice(i))
-      break
-    }
-
-    // 保留 `{{` 之前的普通文本
-    resultParts.push(raw.slice(i, openIdx))
-
-    // 尝试解析标签
-    const parsed = parseTag(raw, openIdx)
+function* scanBinaryFuzztags(raw: string) {
+  let offset = 0
+  while (offset < raw.length) {
+    const start = raw.indexOf('{{', offset)
+    if (start < 0) return
+    const parsed = parseTag(raw, start)
     if (!parsed) {
-      // 无法解析，保留原 `{{` 作为普通文本
-      resultParts.push(raw.slice(openIdx, openIdx + 2))
-      i = openIdx + 2
+      offset = start + 2
       continue
     }
-
-    const { tagName, content, endIndex } = parsed
-    const fullTag = raw.slice(openIdx, endIndex)
-    const kind = TAG_NAME_KIND[tagName.toLowerCase()]
-    if (!kind) {
-      // 未知标签类型，保留原样
-      resultParts.push(fullTag)
-      i = endIndex
-      continue
-    }
-
-    // 折叠：生成占位符
-    const id = hashId(fullTag)
-    const preview = computePreview(kind, content, id)
-    const entry: BinaryFuzztagEntry = {
-      id,
-      tagName,
-      kind,
-      editable: true,
-      originalTagText: fullTag,
-      innerContent: content,
-      byteLength: preview.byteLength,
-      previewHex: preview.previewHex,
-      previewText: preview.previewText,
-    }
-    entries.set(id, entry)
-    resultParts.push(buildPlaceholder(tagName, id))
-
-    i = endIndex
+    yield { ...parsed, start }
+    offset = parsed.endIndex
   }
+}
 
+const makeEntry = (tagName: string, content: string, fullTag: string, id = hashId(fullTag)): BinaryFuzztagEntry => {
+  const kind = TAG_NAME_KIND[tagName.toLowerCase()]
+  return {
+    id,
+    tagName,
+    kind,
+    editable: true,
+    originalTagText: fullTag,
+    innerContent: content,
+    ...computePreview(kind, content, id),
+  }
+}
+
+const isValidBinaryContent = (kind: BinaryTagKind, content: string): boolean => {
+  if (kind === 'unquote') return true
+  const compact = content.replace(/\s+/g, '')
+  if (kind === 'hex') return compact.length % 2 === 0 && !/[^0-9a-f]/i.test(compact)
+  return (
+    /^[A-Za-z0-9+/]*={0,2}$/.test(compact) &&
+    (compact.includes('=') ? compact.length % 4 === 0 : compact.length % 4 !== 1)
+  )
+}
+
+export const findBinaryFuzztags = (raw: string, limit = MAX_BINARY_FOLD_ENTRIES) => {
+  const tags: { start: number; end: number; entry: BinaryFuzztagEntry }[] = []
+  for (const { start, endIndex, tagName, content } of scanBinaryFuzztags(raw)) {
+    if (tags.length >= limit) break
+    const fullTag = raw.slice(start, endIndex)
+    // Monaco 的行内装饰无法隐藏换行，跨行标签保留源码。
+    if (/[\r\n]/.test(fullTag) || !isValidBinaryContent(TAG_NAME_KIND[tagName.toLowerCase()], content)) continue
+    tags.push({ start, end: endIndex, entry: makeEntry(tagName, content, fullTag) })
+  }
+  return tags
+}
+
+// 折叠：真实文本 -> 占位文本 + 侧表
+export const collapseBinaryFuzztag = (raw: string, maxEntries = Number.POSITIVE_INFINITY): BinaryCollapseResult => {
+  const entries = new Map<string, BinaryFuzztagEntry>()
+  const resultParts: string[] = []
+  let previousEnd = 0
+  for (const { start, endIndex, tagName, content } of scanBinaryFuzztags(raw)) {
+    const fullTag = raw.slice(start, endIndex)
+    const id = hashId(fullTag)
+    const previous = entries.get(id)
+    if (previous ? previous.originalTagText !== fullTag : entries.size >= maxEntries) {
+      continue
+    }
+    entries.set(id, previous ?? makeEntry(tagName, content, fullTag, id))
+    resultParts.push(raw.slice(previousEnd, start), buildPlaceholder(tagName, id))
+    previousEnd = endIndex
+  }
+  resultParts.push(raw.slice(previousEnd))
   return { text: resultParts.join(''), entries }
 }
 
@@ -586,6 +634,26 @@ export const textToBytes = (text: string): Uint8Array => {
   return new Uint8Array(bytes)
 }
 
+export const readEncodedBytes = (format: 'hex' | 'base64', value: string): Uint8Array | null => {
+  const input = value.replace(/\s+/g, '')
+  if (format === 'hex') {
+    return input.length % 2 || /[^0-9a-f]/i.test(input) ? null : hexHeadToBytes(input, input.length)
+  }
+  try {
+    return Uint8Array.from(atob(input), (char) => char.charCodeAt(0))
+  } catch {
+    return null
+  }
+}
+
+export const bytesToBase64 = (bytes: Uint8Array): string => {
+  let binary = ''
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+  }
+  return btoa(binary)
+}
+
 // 文字 tab 字符前缀 -> 累计字节数映射（与 textToBytes 同一套解析规则）：
 // map[i] = 前 i 个字符对应的字节总数；转义单元内部字符映射到单元起始的字节数
 export const textToByteMap = (text: string): number[] => {
@@ -675,6 +743,17 @@ export const rawBytesToPacketText = (bytes: Uint8Array): string => {
   return `${headerText}{{unquote(${bytesToUnquoteString(bodyBytes)})}}`
 }
 
+/** 仅当这份字节不是可显示文本，且 originValue 就是它的当前视图时，才允许整包重写。 */
+export const originValueMatchesOriginalPackage = (originValue: string, bytes: Uint8Array): boolean => {
+  if (!originValue || bytes.length === 0) return false
+  const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+  const binary = utf8.includes('\uFFFD') || hasNonDisplayableControl(utf8)
+  if (!binary) return false
+  if (originValue === utf8) return true
+  if (!originValue.includes('{{')) return false
+  return originValue === rawBytesToPacketText(bytes)
+}
+
 const placeholderRegex = () => /\{\{([\w:]+)\(#YBIN_([0-9a-f]+)#\)\}\}/g
 
 // 展开：占位文本 -> 真实文本
@@ -718,12 +797,12 @@ const KIND_CHIP_PREFIX: Record<BinaryTagKind, string> = {
 // 不间断空格(U+00A0)：editor 开启 renderWhitespace:'all' 只会把普通空格(U+0020)/Tab 渲染成
 // middot 圆点，U+00A0 不会被渲染成圆点；用它拼接“点击修改”提示，既能正常显示空格分词，
 // 又不出现圆点、也不会成为换行点导致小块折行。
-const NBSP = '\u00A0'
+export const NBSP = '\u00A0'
 // 提示用户该小块可点击编辑。英文文案：Click to modify
 const CLICK_HINT_EDIT = `${NBSP}Click${NBSP}to${NBSP}modify`
 
 // 小块内文本净化：换行/Tab 转义为可见转义符，普通空格转 U+00A0，避免 renderWhitespace 圆点与折行
-const sanitizeChipText = (s: string): string =>
+export const sanitizeChipText = (s: string): string =>
   s.replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/ /g, NBSP)
 
 // 生成小块展示文案：按类型显示 Binary/HexString/Base64/File[xxx]，
@@ -745,7 +824,7 @@ export const buildChipLabel = (entry: BinaryFuzztagEntry, changed = false): stri
   return `${KIND_CHIP_PREFIX[entry.kind]}[${inner}]${CLICK_HINT_EDIT}`
 }
 
-const truncateMiddle = (s: string, max: number): string => {
+export const truncateMiddle = (s: string, max: number): string => {
   if (s.length <= max) {
     return s
   }
@@ -1072,9 +1151,13 @@ const decodeWorkflowOf = (kind: BinaryTagKind): CodecWorkItem[] => {
 
 // 标签内容 -> 精确字节（用于 HEX 编辑器）
 export const decodeBinaryTag = async (entry: BinaryFuzztagEntry): Promise<Uint8Array> => {
+  if (entry.kind !== 'unquote') {
+    const bytes = readEncodedBytes(entry.kind, entry.innerContent)
+    if (bytes) return bytes
+  }
   try {
     const rsp = await runCodec(entry.innerContent, decodeWorkflowOf(entry.kind))
-    if (rsp && rsp.RawResult) {
+    if (rsp?.RawResult && (entry.kind === 'unquote' || rsp.RawResult.length)) {
       return new Uint8Array(rsp.RawResult)
     }
   } catch (e) {
@@ -1092,7 +1175,7 @@ export const decodeBinaryTag = async (entry: BinaryFuzztagEntry): Promise<Uint8A
   if (entry.kind === 'unquote') {
     return goUnquoteToBytes(entry.innerContent)
   }
-  return new Uint8Array()
+  throw new Error('Invalid binary tag encoding')
 }
 
 // 字节 -> 完整标签文本（按原标签类型重新编码）
@@ -1106,20 +1189,10 @@ export const strQuoteBytesViaCodec = async (bytes: Uint8Array): Promise<string> 
   return rsp.Result
 }
 
-export const encodeBytesToTag = async (kind: BinaryTagKind, tagName: string, bytes: Uint8Array): Promise<string> => {
-  const hex = bytesToHex(bytes)
-  if (kind === 'hex') {
-    return `{{${tagName}(${hex})}}`
-  }
+export const encodeBytesToTag = (kind: BinaryTagKind, tagName: string, bytes: Uint8Array): string => {
   if (kind === 'unquote') {
     return `{{${tagName}(${bytesToUnquoteString(bytes)})}}`
   }
-  if (kind === 'base64') {
-    const rsp = await runCodec(hex, [
-      { CodecType: 'HexDecode', Params: [] },
-      { CodecType: 'Base64Encode', Params: [{ Key: 'Alphabet', Value: 'standard' }] },
-    ])
-    return `{{${tagName}(${rsp.Result})}}`
-  }
-  return `{{${tagName}(${hex})}}`
+  const encoded = kind === 'base64' ? bytesToBase64(bytes) : bytesToHex(bytes)
+  return `{{${tagName}(${encoded})}}`
 }

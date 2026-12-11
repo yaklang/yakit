@@ -507,3 +507,15 @@
     }
   }
 }
+.request-display-options {
+  display: grid;
+  gap: 8px;
+
+  label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    white-space: nowrap;
+  }
+}

@@ -1,14 +1,19 @@
 import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef } from 'react'
 import { useGetState, useMemoizedFn } from 'ahooks'
 import type { monaco } from 'react-monaco-editor'
-import { type BinaryFuzztagEntry, collapseBinaryFuzztag, expandBinaryFuzztag } from '../binaryFuzztag'
-import { MAX_BINARY_FOLD_ENTRIES } from '../binaryFoldLimits'
+import {
+  type BinaryFuzztagEntry,
+  MAX_BINARY_FOLD_ENTRIES,
+  collapseBinaryFuzztag,
+  expandBinaryFuzztag,
+} from '../binaryFuzztag'
 
 export interface UseBinaryFoldParams {
   value?: string
   setValue?: (content: string) => any
   onChange?: (content: string) => any
   foldBinaryFuzztag?: boolean
+  preserveSource?: boolean
   type?: string
 }
 
@@ -31,7 +36,7 @@ export interface UseBinaryFoldResult {
  * 仅在 foldBinaryFuzztag 且 http 类型下启用；模型存短占位，向上抛真实值，下游消费者无感知
  */
 export const useBinaryFold = (params: UseBinaryFoldParams): UseBinaryFoldResult => {
-  const { value, setValue, onChange, foldBinaryFuzztag, type } = params
+  const { value, setValue, onChange, foldBinaryFuzztag, preserveSource, type } = params
 
   const foldBinaryCapable = foldBinaryFuzztag !== undefined
   const [foldBinaryOpen, setFoldBinaryOpen, getFoldBinaryOpen] = useGetState<boolean>(!!foldBinaryFuzztag)
@@ -40,7 +45,7 @@ export const useBinaryFold = (params: UseBinaryFoldParams): UseBinaryFoldResult 
       setFoldBinaryOpen(!!foldBinaryFuzztag)
     }
   }, [foldBinaryFuzztag])
-  const foldBinaryEnabled = foldBinaryCapable && foldBinaryOpen && type === 'http'
+  const foldBinaryEnabled = foldBinaryCapable && foldBinaryOpen && type === 'http' && !preserveSource
   // 侧表：占位 id -> 原始标签信息；handleBinaryChange 据此 expand 还原真实文本
   const binaryFoldEntriesRef = useRef<Map<string, BinaryFuzztagEntry>>(new Map())
   // 占位范围（仿 privacyMaskRangesRef），用于点击命中打开 HEX 编辑弹窗
@@ -57,7 +62,7 @@ export const useBinaryFold = (params: UseBinaryFoldParams): UseBinaryFoldResult 
       binaryModifiedOrdinalsRef.current.clear()
       return value
     }
-    const { text, entries } = collapseBinaryFuzztag(value ?? '')
+    const { text, entries } = collapseBinaryFuzztag(value ?? '', MAX_BINARY_FOLD_ENTRIES)
     // 累积合并而非整表替换：保留历史占位映射。
     // 原因：用户在占位上 backspace 会把占位破坏成非法 fuzztag（如缺一个 }），
     // 此时 expand 无法匹配 -> 真实二进制会被破坏文本顶替丢失；若再整表替换映射，

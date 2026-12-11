@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildLargeRequestFileTagEdit,
+  buildLargeRequestPillText,
+  largeFileNameLimit,
   buildLargeRequestResourceChipLabel,
   matchLargeRequestReplacementLine,
   parseLargeRequestReplacementMarkers,
@@ -109,6 +111,34 @@ describe('parseLargeRequestReplacementMarkers', () => {
     ])
   })
 
+  it('keeps a replaced upload as the multipart file pill instead of raw text', () => {
+    const path = 'C:\\test\\yakit-project\\temp\\fuzztag-upload-3535421123'
+    const tag = `{{file(${path})}}`
+    const packet = [
+      'POST /upload HTTP/1.1',
+      'Content-Type: multipart/form-data; boundary=boundary',
+      '',
+      '--boundary',
+      'Content-Disposition: form-data; name="filename"; filename="Captray_0.1.33_windows_amd64_setup.exe"',
+      'Content-Type: application/x-msdownload',
+      '',
+      tag,
+      '--boundary--',
+    ].join('\r\n')
+
+    expect(parseLargeRequestReplacementMarkers(packet)).toEqual([
+      {
+        kind: 'multipart',
+        partIndex: 0,
+        filename: 'Captray_0.1.33_windows_amd64_setup.exe',
+        resourcePath: path,
+        source: 'file',
+        lineNumber: 8,
+        lineLength: tag.length,
+      },
+    ])
+  })
+
   it('ignores user-authored file tags and invalid marker-like text', () => {
     const packet = [
       'POST / HTTP/1.1',
@@ -203,11 +233,19 @@ describe('buildLargeRequestResourceChipLabel', () => {
   it('keeps the legacy size display where the legacy marker contains it', () => {
     const text = '[[yakit: multipart file spilled, part=0, file=original.pdf, size=524288]]'
     const matched = matchLargeRequestReplacementLine(text)
-    expect(matched).not.toBeNull()
-    if (!matched) return
+    expect(matched?.kind).toBe('multipart')
+    if (matched?.kind !== 'multipart') return
     expect(buildLargeRequestResourceChipLabel(matched, '点击替换整个文件')).toBe(
       'File[original.pdf·512.0KB] · 点击替换整个文件',
     )
+    expect(buildLargeRequestPillText(matched, '点击替换文件')).toBe(
+      'FILE\u00a0·\u00a0original.pdf\u00a0·\u00a0512.0KB\u00a0点击替换文件',
+    )
+    expect(buildLargeRequestPillText(matched, '')).toBe('FILE\u00a0·\u00a0original.pdf\u00a0·\u00a0512.0KB')
+    expect(buildLargeRequestPillText(matched, '点击替换文件', 9)).toBe(
+      'FILE\u00a0·\u00a0orig….pdf\u00a0·\u00a0512.0KB\u00a0点击替换文件',
+    )
+    expect(largeFileNameLimit(matched, '点击替换文件', 40)).toBeLessThan(matched.filename.length)
   })
 })
 

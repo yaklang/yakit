@@ -380,6 +380,7 @@
   "WebFuzzerNewEditor": {
     "insertTagOrDictionary": "插入标签/字典",
     "insertEmptyByteTag": "插入空字节标签：{{hexd(00)}}",
+    "insertEmptyHexTag": "插入空 HEX 标签：{{hexd()}}",
     "insertTempDictionary": "插入临时字典",
     "insertFuzzDictionaryTag": "插入模糊测试字典标签",
     "insertHotReloadTag": "插入热加载标签",

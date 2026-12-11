@@ -7,8 +7,6 @@ import type { TFunction } from '@/i18n/useI18nNamespaces'
 import type { EditorMenuItemType } from '../EditorMenu'
 import type { YakitIMonacoEditor } from '../YakitEditorType'
 
-export { MAX_BINARY_FOLD_ENTRIES } from '../binaryFoldLimits'
-
 export interface CodecTypeProps {
   key?: string
   verbose: string

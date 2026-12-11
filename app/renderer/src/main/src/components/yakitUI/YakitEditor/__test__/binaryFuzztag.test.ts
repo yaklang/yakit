@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import {
   buildChipLabel,
+  findBinaryFuzztags,
   collapseBinaryFuzztag,
   expandBinaryFuzztag,
   expandBinaryFuzztagByModelKey,
@@ -11,6 +12,7 @@ import {
   goUnquotePreview,
   bytesToHex,
   packetTextToRawBytes,
+  originValueMatchesOriginalPackage,
   rawBytesToPacketText,
   bytesToUnquoteString,
   bytesToText,
@@ -25,6 +27,34 @@ import {
 } from '../binaryFuzztag'
 
 const HEX_DIGITS = '0123456789abcdef'
+
+describe('二进制标签预览', () => {
+  it('按出现位置区分同一行的重复标签并保留空标签', () => {
+    const source = 'a={{hexd(00)}}{{hexd(00)}};b={{hexd()}}'
+    const tags = findBinaryFuzztags(source)
+    expect(tags.map(({ start, end }) => source.slice(start, end))).toEqual([
+      '{{hexd(00)}}',
+      '{{hexd(00)}}',
+      '{{hexd()}}',
+    ])
+    expect(new Set(tags.map(({ start }) => start)).size).toBe(3)
+    expect(tags.map(({ entry }) => entry.byteLength)).toEqual([1, 1, 0])
+  })
+
+  it('畸形、跨行和文件标签保留明文，其他标签正常识别', () => {
+    const source = '{{hexd(0)}} {{base64d(?)}} {{hexd(aa\n00)}} {{file(a)}} {{hexd(ff)}}'
+    expect(findBinaryFuzztags(source).map(({ entry }) => entry.originalTagText)).toEqual(['{{hexd(ff)}}'])
+  })
+
+  it('超过映射上限的标签保留源码，展开可逐字符还原', () => {
+    const tags = Array.from({ length: 501 }, (_, index) => `{{hexd(${index.toString(16).padStart(4, '0')})}}`)
+    const source = [...tags, tags[0]].join(' ')
+    const folded = collapseBinaryFuzztag(source, 500)
+    expect(folded.entries.size).toBe(500)
+    expect(folded.text).toContain(tags[500])
+    expect(expandBinaryFuzztag(folded.text, folded.entries)).toBe(source)
+  })
+})
 
 /** 独立参考实现：模拟 Go strconv.Quote 对原始字节的转义（用于对照 Codec StrQuote） */
 const referenceGoStrconvQuoteBytes = (bytes: Uint8Array): string => {
@@ -524,6 +554,26 @@ describe('packetTextToRawBytes', () => {
   })
 })
 
+describe('originValueMatchesOriginalPackage', () => {
+  it('只有有损或含不可显示控制符的当前视图才整包重写', () => {
+    const header = new TextEncoder().encode('POST / HTTP/1.1\r\n\r\n')
+    const bytes = new Uint8Array(header.length + 1)
+    bytes.set(header, 0)
+    bytes[header.length] = 0xff
+    const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+    const tagged = rawBytesToPacketText(bytes)
+    expect(originValueMatchesOriginalPackage(utf8, bytes)).toBe(true)
+    expect(originValueMatchesOriginalPackage(tagged, bytes)).toBe(true)
+    expect(originValueMatchesOriginalPackage('GET /bare HTTP/1.1\r\n\r\n', bytes)).toBe(false)
+    expect(originValueMatchesOriginalPackage('GBK body', bytes)).toBe(false)
+
+    const template = 'HTTP/1.1 200 OK\r\n\r\n<div>{{ msg }}</div>'
+    const templateBytes = new TextEncoder().encode(template)
+    expect(originValueMatchesOriginalPackage(template, templateBytes)).toBe(false)
+    expect(rawBytesToPacketText(templateBytes)).toContain('{{unquote(')
+  })
+})
+
 describe('rawBytesToPacketText', () => {
   it('可打印 HTTP 包直接还原为文本', () => {
     const text = 'POST / HTTP/1.1\r\nHost: a\r\n\r\n{"a":1}'
@@ -573,6 +623,18 @@ describe('bytesToUnquoteString vs runCodec(StrQuote)', () => {
     expect(bytesToUnquoteString(bytes)).toBe(await strQuoteBytesViaCodec(bytes))
   })
 
+  it('HEX 和 Base64 在引擎不可用时仍可编辑，非法编码不会变成空字节', async () => {
+    ;(window as any).require = () => {
+      throw new Error('Engine unavailable')
+    }
+    const [{ entry: hex }, { entry: base64 }] = findBinaryFuzztags('{{hexd(0041ff)}} {{base64dec(AEH/)}}')
+    const bytes = Uint8Array.of(0, 65, 255)
+    await expect(decodeBinaryTag(hex)).resolves.toEqual(bytes)
+    await expect(decodeBinaryTag(base64)).resolves.toEqual(bytes)
+    expect(encodeBytesToTag(base64.kind, base64.tagName, bytes)).toBe(base64.originalTagText)
+    await expect(decodeBinaryTag({ ...hex, innerContent: 'invalid' })).rejects.toThrow('Invalid binary tag encoding')
+  })
+
   it('MITM Binary chip 的 HEX 修改写回单层 unquote 并保持 0x11 字节语义', async () => {
     // 对应真实操作：打开 ZIP 的 Binary chip，将第一行覆盖为 0x11，再点击提交和放行。
     // 提交给 MITMv2 的文本只能有一层 \x11；若变成 \\x11，目标服务器收到的会是
@@ -584,7 +646,7 @@ describe('bytesToUnquoteString vs runCodec(StrQuote)', () => {
     const edited = await decodeBinaryTag(entry)
     edited.fill(0x11, 0, 4)
 
-    const editedTag = await encodeBytesToTag('unquote', 'unquote', edited)
+    const editedTag = encodeBytesToTag('unquote', 'unquote', edited)
     expect(editedTag).toContain('\\x11\\x11\\x11\\x11')
     expect(editedTag).not.toContain('\\\\x11')
     expect(Array.from(packetTextToRawBytes(editedTag))).toEqual([0x11, 0x11, 0x11, 0x11, 0xa5, 0xa5, 0xa5, 0xa5])

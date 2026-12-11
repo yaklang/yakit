@@ -35,6 +35,7 @@ export interface ManualHijackInfoRefProps {
 export type LargeRequestReplacementResult = {
   Filename: string
   Size: number
+  DisplayName?: string
 }
 
 export interface ManualHijackInfoProps {

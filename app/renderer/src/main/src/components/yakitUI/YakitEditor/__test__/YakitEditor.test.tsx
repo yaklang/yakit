@@ -1,10 +1,47 @@
-import { act, render } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { monaco } from 'react-monaco-editor'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { failed } from '@/utils/notification'
+import { setClipboardText } from '@/utils/clipboard'
+import { showByRightContext } from '../../YakitMenu/showByRightContext'
+import { showYakitModal } from '../../YakitModal/YakitModalConfirm'
+import type { BinaryFuzztagWorkspace as BinaryFuzztagWorkspaceComponent } from '../BinaryFuzztagWorkspace'
 
 vi.mock('lottie-web', () => ({ default: { loadAnimation: vi.fn(() => ({ destroy: vi.fn() })) } }))
 vi.mock('@xterm/xterm', () => ({ Terminal: class Terminal {} }))
 vi.mock('react-resize-detector', () => ({
   default: () => null,
+}))
+vi.mock('ahooks', async (importOriginal) => ({
+  // vi.mock 工厂提权，模块类型无法用 import type 描述，显式豁免。
+  // eslint-disable-next-line @typescript-eslint/consistent-type-imports
+  ...(await importOriginal<typeof import('ahooks')>()),
+  useInViewport: () => [true],
+}))
+vi.mock('../../YakitMenu/showByRightContext', () => ({ showByRightContext: vi.fn() }))
+vi.mock('../../YakitModal/YakitModalConfirm', async (importOriginal) => ({
+  // eslint-disable-next-line @typescript-eslint/consistent-type-imports
+  ...(await importOriginal<typeof import('../../YakitModal/YakitModalConfirm')>()),
+  showYakitModal: vi.fn(() => ({ destroy: vi.fn() })),
+}))
+type BinaryFuzztagWorkspaceProps = React.ComponentProps<typeof BinaryFuzztagWorkspaceComponent>
+vi.mock('../BinaryFuzztagWorkspace', () => ({
+  BinaryFuzztagWorkspace: ({ initialData, onSubmit }: BinaryFuzztagWorkspaceProps) => (
+    <button onClick={() => onSubmit(initialData, 'hex')}>保存草稿 {initialData[0]}</button>
+  ),
+}))
+vi.mock('@/utils/clipboard', async (importOriginal) => ({
+  // eslint-disable-next-line @typescript-eslint/consistent-type-imports
+  ...(await importOriginal<typeof import('@/utils/clipboard')>()),
+  setClipboardText: vi.fn(),
+}))
+vi.mock('@/utils/notification', async (importOriginal) => ({
+  // eslint-disable-next-line @typescript-eslint/consistent-type-imports
+  ...(await importOriginal<typeof import('@/utils/notification')>()),
+  failed: vi.fn(),
+}))
+vi.mock('../../YakitPopover/YakitPopover', () => ({
+  YakitPopover: ({ content }: { content: React.ReactNode }) => content,
 }))
 vi.mock('@/utils/globalShortcutKey/shortcutKeyFocusHook/ShortcutKeyFocusHook', () => {
   const React = require('react')
@@ -13,31 +50,48 @@ vi.mock('@/utils/globalShortcutKey/shortcutKeyFocusHook/ShortcutKeyFocusHook', (
   }
 })
 
-const { deltaDecorations, editor } = vi.hoisted(() => {
-  const deltaDecorations = vi.fn((_: string[], next: { id?: string; options?: { className?: string } }[]) =>
+const { deltaDecorations, model, editor, collection, onChangeRef } = vi.hoisted(() => {
+  const deltaDecorations = vi.fn((_: string[], next: (monaco.editor.IModelDeltaDecoration & { id?: string })[]) =>
     next.map((item, index) => item.id || `decoration-${index}`),
   )
   const disposable = { dispose: vi.fn() }
+  const onChangeRef: { current: ((value: string) => void) | undefined } = { current: undefined }
+  const collection = { getRange: vi.fn(), clear: vi.fn() }
   const model = {
     deltaDecorations,
     isDisposed: () => false,
-    getVersionId: () => 1,
-    getPositionAt: () => ({ lineNumber: 1, column: 1 }),
+    getVersionId: vi.fn(() => 1),
+    getPositionAt: (offset: number) => ({ lineNumber: 1, column: offset + 1 }),
+    getOffsetAt: (position: monaco.IPosition) => position.column - 1,
+    getDecorationRange: () => null,
     getValueInRange: () => '',
-    getValue: () => 'NEEDLE',
+    getValue: vi.fn(() => 'NEEDLE'),
     getLineContent: () => 'NEEDLE',
     dispose: vi.fn(),
     onDidChangeContent: () => disposable,
   }
   const editor = {
-    getModel: () => model,
+    getModel: vi.fn(() => model),
     createContextKey: () => ({ set: vi.fn() }),
     addCommand: vi.fn(),
+    addAction: vi.fn(),
+    getAction: vi.fn(() => ({ run: vi.fn() })),
     onDidChangeModelContent: () => disposable,
     onDidChangeCursorPosition: () => disposable,
     getContribution: () => undefined,
-    onMouseDown: () => disposable,
+    onMouseDown: vi.fn((_handler: (event: monaco.editor.IEditorMouseEvent) => void) => disposable),
     onKeyDown: () => disposable,
+    onDidScrollChange: () => disposable,
+    onDidLayoutChange: () => disposable,
+    getScrolledVisiblePosition: () => ({ left: 0, top: 0, height: 19 }),
+    getTargetAtClientPoint: vi.fn(),
+    getOption: vi.fn(),
+    executeEdits: vi.fn(() => true),
+    pushUndoStop: vi.fn(),
+    createDecorationsCollection: vi.fn((decorations: monaco.editor.IModelDeltaDecoration[]) => {
+      collection.getRange.mockReturnValue(decorations[0]?.range)
+      return collection
+    }),
     getDomNode: () => document.createElement('div'),
     dispose: vi.fn(),
     setSelection: vi.fn(),
@@ -47,22 +101,32 @@ const { deltaDecorations, editor } = vi.hoisted(() => {
     getSelection: () => null,
     trigger: vi.fn(),
   }
-  return { deltaDecorations, editor }
+  return { deltaDecorations, model, editor, collection, onChangeRef }
 })
 
 vi.mock('react-monaco-editor', () => {
   const React = require('react')
-  const MonacoEditorStub = (props: { editorDidMount?: (editor: unknown, monaco: unknown) => void }) => {
+  const MonacoEditorStub = (props: {
+    value?: string
+    editorDidMount?: (editor: unknown, monaco: unknown) => void
+    onChange?: (value: string) => void
+    options?: { wordWrap?: string }
+  }) => {
     React.useEffect(() => {
       props.editorDidMount?.(editor, {})
     }, [])
-    return React.createElement('div', { 'data-testid': 'monaco-editor' })
+    onChangeRef.current = props.onChange
+    return React.createElement('div', {
+      'data-testid': 'monaco-editor',
+      'data-value': props.value,
+      'data-word-wrap': props.options?.wordWrap,
+    })
   }
   return {
     default: MonacoEditorStub,
     monaco: {
       KeyMod: { CtrlCmd: 2048 },
-      KeyCode: { KeyV: 52 },
+      KeyCode: { KeyV: 52, KeyF: 36 },
       Range: class Range {
         constructor(
           public startLineNumber: number,
@@ -70,10 +134,28 @@ vi.mock('react-monaco-editor', () => {
           public endLineNumber: number,
           public endColumn: number,
         ) {}
+        static fromPositions(start: monaco.IPosition, end: monaco.IPosition) {
+          return new this(start.lineNumber, start.column, end.lineNumber, end.column)
+        }
+        getStartPosition() {
+          return { lineNumber: this.startLineNumber, column: this.startColumn }
+        }
+        equalsRange(other?: monaco.IRange) {
+          return (
+            this.startLineNumber === other?.startLineNumber &&
+            this.startColumn === other.startColumn &&
+            this.endLineNumber === other.endLineNumber &&
+            this.endColumn === other.endColumn
+          )
+        }
       },
       editor: {
         registerLinkOpener: vi.fn(),
-        EditorOption: { lineHeight: 19 },
+        setModelMarkers: vi.fn(),
+        EditorOption: { lineHeight: 19, readOnly: 91 },
+        MouseTargetType: { CONTENT_TEXT: 6 },
+        InjectedTextCursorStops: { None: 3 },
+        TrackedRangeStickiness: { NeverGrowsWhenTypingAtEdges: 1 },
       },
     },
   }
@@ -105,10 +187,283 @@ const classNameOf = (prefix: string) => {
 }
 
 beforeEach(() => {
-  deltaDecorations.mockClear()
-  editor.addCommand.mockClear()
-  editor.trigger.mockClear()
+  vi.clearAllMocks()
+  onChangeRef.current = undefined
+  model.getValue.mockReturnValue('NEEDLE')
+  model.getVersionId.mockReturnValue(1)
+  editor.getModel.mockReturnValue(model)
   window.require = (() => ({ ipcRenderer: { invoke: vi.fn(), on: vi.fn(), removeListener: vi.fn() } })) as never
+})
+
+const binaryTag = '{{hexd(41)}}'
+const binaryProps = { value: binaryTag, type: 'http' as const, binaryFoldThreshold: 32, foldBinaryFuzztag: true }
+const sourceDecorations = () =>
+  deltaDecorations.mock.calls
+    .at(-1)?.[1]
+    .filter(({ options }) => (options.before ?? options.after)?.inlineClassName?.includes('binary-fuzz-chip-source')) ??
+  []
+
+const mountBinaryEditor = async (threshold = 32) => {
+  model.getValue.mockReturnValue(binaryTag)
+  const view = render(<YakitEditor {...binaryProps} binaryFoldThreshold={threshold} />)
+  await flushDecorations()
+  return view
+}
+
+const binaryMouseTarget = () => {
+  const { range, options } = sourceDecorations()[0]
+  const injectedText = options.before ?? options.after
+  const element = document.createElement('span')
+  element.className = injectedText?.inlineClassName ?? ''
+  screen.getByTestId('monaco-editor').append(element)
+  return { range, element, type: 6, detail: { injectedText: { options: injectedText } } }
+}
+
+const clickTag = async (target: ReturnType<typeof binaryMouseTarget>, position?: monaco.IPosition) => {
+  await act(async () => {
+    for (const [handler] of editor.onMouseDown.mock.calls) {
+      handler({
+        target: { ...target, position },
+        event: { target: target.element, browserEvent: { target: target.element }, leftButton: true },
+      } as unknown as monaco.editor.IEditorMouseEvent)
+    }
+  })
+}
+
+const openQuickEdit = async () => {
+  const target = binaryMouseTarget()
+  await clickTag(target)
+  const field = await screen.findByRole('textbox', { name: 'HEX' })
+  expect(field).toHaveValue('41')
+  return { field, range: target.range }
+}
+
+const openBinaryContextMenu = () => {
+  const target = binaryMouseTarget()
+  editor.getTargetAtClientPoint.mockReturnValue(target)
+  fireEvent.contextMenu(target.element)
+  const [menu] = vi.mocked(showByRightContext).mock.lastCall ?? []
+  if (!menu || typeof menu !== 'object' || !('onClick' in menu) || !menu.onClick) {
+    throw new Error('Expected a binary tag context menu')
+  }
+  const onClick = menu.onClick
+  return {
+    click: (key: string) => onClick({ key, keyPath: [key] } as Parameters<typeof onClick>[0]),
+    range: target.range,
+  }
+}
+
+describe('YakitEditor 二进制标签与编辑器接线', () => {
+  it('阈值模式保持原始标签，不写入折叠占位', async () => {
+    model.getValue.mockReturnValue(binaryTag)
+    render(<YakitEditor {...binaryProps} />)
+    await flushDecorations()
+    const node = screen.getByTestId('monaco-editor')
+    expect(node).toHaveAttribute('data-value', binaryTag)
+    expect(node.getAttribute('data-value')).not.toContain('#YBIN_')
+  })
+
+  it('关闭二进制展示（foldBinaryFuzztag 为 undefined）时不生成装饰，直接展示原文', async () => {
+    const longTag = `{{hexd(${'41'.repeat(48)})}}`
+    model.getValue.mockReturnValue(longTag)
+    const setValue = vi.fn()
+    render(<YakitEditor value={longTag} type="http" foldBinaryFuzztag={undefined} setValue={setValue} />)
+    await flushDecorations()
+
+    // 没有折叠 pill / 内联芯片，Monaco 里就是原始标签文本
+    expect(sourceDecorations()).toHaveLength(0)
+    expect(screen.getByTestId('monaco-editor')).toHaveAttribute('data-value', longTag)
+
+    // 右键不再出现二进制组件菜单
+    fireEvent.contextMenu(screen.getByTestId('monaco-editor'))
+    const [menu] = vi.mocked(showByRightContext).mock.lastCall ?? []
+    expect(JSON.stringify(menu)).not.toContain('toggle-fold-binary')
+
+    // 向上回写/发送的仍是原文
+    act(() => onChangeRef.current?.(longTag))
+    expect(setValue).toHaveBeenLastCalledWith(longTag)
+  })
+
+  it('折叠只影响显示，写回与发送的仍是完整标签源码', async () => {
+    const longTag = `{{hexd(${'41'.repeat(48)})}}`
+    const packet = `POST / HTTP/1.1\r\nHost: a\r\n\r\n${longTag}`
+    const setValue = vi.fn()
+    model.getValue.mockReturnValue(packet)
+    render(<YakitEditor {...binaryProps} value={packet} setValue={setValue} />)
+    await flushDecorations()
+
+    // 显示层：长标签折叠成 pill；发送层：Monaco 的 value 就是完整源码
+    expect(sourceDecorations()[0].options.before?.inlineClassName).toContain('binary-fuzz-pill')
+    expect(screen.getByTestId('monaco-editor')).toHaveAttribute('data-value', packet)
+
+    // 内容变化后向上回写的文本仍是完整标签，不含折叠文案或内部占位
+    const edited = `${packet}\r\nX-Test: 1`
+    act(() => onChangeRef.current?.(edited))
+    expect(setValue).toHaveBeenLastCalledWith(edited)
+    expect(setValue.mock.lastCall?.[0]).toContain(longTag)
+    expect(setValue.mock.lastCall?.[0]).not.toContain('#YBIN_')
+  })
+
+  it('超大文件胶囊带上 marker，可编辑时点击回调，只读时只展示不提示', async () => {
+    const markerLine = '[[request too large(1.2MB), truncated]]'
+    model.getValue.mockReturnValue(markerLine)
+    const onReplace = vi.fn()
+    const view = render(
+      <YakitEditor
+        value={markerLine}
+        type="http"
+        foldBinaryFuzztag
+        binaryFoldThreshold={32}
+        onReplaceLargeBinaryFile={onReplace}
+        largeBinaryFileHints={{ body: 'dump.bin' }}
+      />,
+    )
+    await flushDecorations()
+    const pill = deltaDecorations.mock.calls
+      .at(-1)?.[1]
+      .find(({ options }) => options.after?.inlineClassName?.includes('binary-fuzz-large-file'))
+    expect(pill?.options.after?.attachedData).toMatchObject({ kind: 'body', sizeVerbose: '1.2MB' })
+    expect(pill?.options.after?.content).toContain('dump.bin')
+    expect(pill?.options.after?.content).toContain('YakitEditor.binaryLargeFileReplace')
+
+    const element = document.createElement('span')
+    element.className = 'binary-fuzz-large-file'
+    const target = {
+      type: 6,
+      element,
+      range: pill?.range,
+      detail: { injectedText: { options: pill?.options.after } },
+    }
+    await clickTag(target as ReturnType<typeof binaryMouseTarget>)
+    expect(onReplace).toHaveBeenCalledWith(expect.objectContaining({ kind: 'body', sizeVerbose: '1.2MB' }))
+
+    view.rerender(<YakitEditor value={markerLine} type="http" foldBinaryFuzztag binaryFoldThreshold={32} readOnly />)
+    await flushDecorations()
+    const readonlyPill = deltaDecorations.mock.calls
+      .at(-1)?.[1]
+      .find(({ options }) => options.after?.inlineClassName?.includes('binary-fuzz-large-file'))
+    expect(readonlyPill?.options.after?.content).toBe('BODY\u00a0·\u00a01.2MB')
+    expect(readonlyPill?.options.after?.inlineClassName).toContain('binary-fuzz-large-file-static')
+    await clickTag({
+      ...(target as ReturnType<typeof binaryMouseTarget>),
+      detail: { injectedText: { options: readonlyPill?.options.after } },
+    })
+    expect(onReplace).toHaveBeenCalledOnce()
+    expect(failed).not.toHaveBeenCalled()
+  })
+
+  it('长二进制标签在编辑器宽度不足时仍允许自动折行', async () => {
+    const longTag = `{{hexd(${'41'.repeat(48)})}}`
+    model.getValue.mockReturnValue(longTag)
+    const view = render(<YakitEditor {...binaryProps} value={longTag} />)
+
+    await waitFor(() => expect(screen.getByTestId('monaco-editor')).toHaveAttribute('data-word-wrap', 'on'))
+
+    view.rerender(<YakitEditor {...binaryProps} value={longTag} noWordWrap />)
+    expect(screen.getByTestId('monaco-editor')).toHaveAttribute('data-word-wrap', 'off')
+  })
+
+  it('点击短标签打开快编，确认后只替换命中范围', async () => {
+    await mountBinaryEditor()
+    const { field, range } = await openQuickEdit()
+    fireEvent.change(field, { target: { value: '42' } })
+    fireEvent.submit(field.closest('form')!)
+    await waitFor(() =>
+      expect(editor.executeEdits).toHaveBeenCalledExactlyOnceWith('binary-fuzz-fold', [
+        { range, text: '{{hexd(42)}}', forceMoveMarkers: false },
+      ]),
+    )
+  })
+
+  it('快编开启后请求版本变化，拒绝写回并保留草稿', async () => {
+    await mountBinaryEditor()
+    const { field } = await openQuickEdit()
+    fireEvent.change(field, { target: { value: '42' } })
+    model.getVersionId.mockReturnValue(2)
+    fireEvent.submit(field.closest('form')!)
+    await waitFor(() => expect(failed).toHaveBeenCalledOnce())
+    expect(editor.executeEdits).not.toHaveBeenCalled()
+    expect(field).toHaveValue('42')
+  })
+
+  it('转入完整编辑器保留未提交草稿，确认后才写回', async () => {
+    await mountBinaryEditor()
+    const { field, range } = await openQuickEdit()
+    fireEvent.change(field, { target: { value: '42' } })
+    fireEvent.click(screen.getByRole('button', { name: /打开 HEX 编辑器|Open HEX editor|binaryQuickAdvanced/ }))
+    expect(editor.executeEdits).not.toHaveBeenCalled()
+    const modal = vi.mocked(showYakitModal).mock.lastCall![0]
+    render(<>{modal.content}</>)
+    fireEvent.click(await screen.findByRole('button', { name: '保存草稿 66' }))
+    await waitFor(() =>
+      expect(editor.executeEdits).toHaveBeenCalledExactlyOnceWith('binary-fuzz-fold', [
+        { range, text: '{{hexd(42)}}', forceMoveMarkers: false },
+      ]),
+    )
+  })
+
+  it('只读编辑器使用新版查看器且不能修改', async () => {
+    model.getValue.mockReturnValue(binaryTag)
+    render(<YakitEditor value={binaryTag} type="http" foldBinaryFuzztag readOnly />)
+    await flushDecorations()
+    await clickTag(binaryMouseTarget())
+    const content = vi.mocked(showYakitModal).mock.lastCall![0].content as {
+      props?: { children?: { props?: { readOnly?: boolean } } }
+    }
+    expect(content.props?.children?.props?.readOnly).toBe(true)
+  })
+
+  it('阈值变化会重绘，右键可以展开、重新折叠、复制和删除当前标签', async () => {
+    const view = await mountBinaryEditor()
+    expect(sourceDecorations()[0].options.after).toBeDefined()
+    view.rerender(<YakitEditor {...binaryProps} binaryFoldThreshold={0} />)
+    await flushDecorations()
+    expect(sourceDecorations()[0].options.before).toBeDefined()
+
+    const { click, range } = openBinaryContextMenu()
+    act(() => click('binary-toggle-source'))
+    await flushDecorations()
+    expect(sourceDecorations()[0].options.after).toBeDefined()
+    const expanded = openBinaryContextMenu()
+    act(() => expanded.click('binary-toggle-source'))
+    await flushDecorations()
+    expect(collection.clear).toHaveBeenCalled()
+    expect(sourceDecorations()[0].options.before).toBeDefined()
+
+    const folded = openBinaryContextMenu()
+    folded.click('binary-copy-source')
+    expect(setClipboardText).toHaveBeenCalledExactlyOnceWith(binaryTag)
+    model.getVersionId.mockReturnValue(2)
+    folded.click('binary-delete')
+    model.getVersionId.mockReturnValue(1)
+    editor.getModel.mockReturnValue({ ...model })
+    folded.click('binary-delete')
+    expect(editor.executeEdits).not.toHaveBeenCalled()
+    editor.getModel.mockReturnValue(model)
+    folded.click('binary-delete')
+    expect(editor.executeEdits).toHaveBeenCalledExactlyOnceWith('binary-fuzz-delete', [{ range, text: '' }])
+  })
+
+  it('关闭折叠只将长标签换成省略预览，仍可快编并复制完整源码', async () => {
+    const longTag = `{{hexd(${'41'.repeat(48)})}}`
+    model.getValue.mockReturnValue(longTag)
+    const view = render(<YakitEditor {...binaryProps} value={longTag} />)
+    await flushDecorations()
+    expect(sourceDecorations()[0].options.before?.inlineClassName).toContain('binary-fuzz-pill')
+
+    view.rerender(<YakitEditor {...binaryProps} value={longTag} foldBinaryFuzztag={false} />)
+    await flushDecorations()
+    const { before, after } = sourceDecorations()[0].options
+    expect(before).toBeUndefined()
+    expect(after?.attachedData).toMatchObject({ sourceLabel: `${longTag.slice(0, 70)}…)}}` })
+    expect(after?.inlineClassName).toContain('binary-fuzz-inline-hint')
+    openBinaryContextMenu().click('binary-copy-source')
+    expect(setClipboardText).toHaveBeenCalledExactlyOnceWith(longTag)
+
+    await clickTag(binaryMouseTarget())
+    expect(await screen.findByRole('textbox', { name: 'HEX' })).toBeVisible()
+    expect(editor.executeEdits).not.toHaveBeenCalled()
+  })
 })
 
 describe('YakitEditor 高亮类名切换', () => {

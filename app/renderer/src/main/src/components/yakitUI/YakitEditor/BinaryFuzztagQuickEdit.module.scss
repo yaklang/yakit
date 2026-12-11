@@ -1,0 +1,131 @@
+.binary-quick-edit {
+  width: min(520px, calc(100vw - 48px));
+  font-size: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+
+  header,
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--Colors-Use-Neutral-Bg);
+  }
+
+  header {
+    border-bottom: 1px solid var(--Colors-Use-Neutral-Border);
+
+    strong {
+      color: var(--Colors-Use-Main-Primary);
+      white-space: nowrap;
+    }
+  }
+
+  footer {
+    flex-wrap: wrap;
+    border-top: 1px solid var(--Colors-Use-Neutral-Border);
+  }
+
+  @media (max-width: 580px) {
+    header {
+      flex-wrap: wrap;
+    }
+  }
+}
+
+.binary-quick-group,
+.binary-quick-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.binary-quick-size {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  background: var(--Colors-Use-Neutral-Bg-Hover);
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  white-space: nowrap;
+}
+
+.binary-quick-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--Colors-Use-Basic-Background);
+}
+
+.binary-quick-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  input {
+    height: 28px;
+  }
+}
+
+.binary-quick-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.binary-quick-hex {
+  color: var(--Colors-Use-Blue-Primary);
+}
+
+.binary-quick-text {
+  color: var(--Colors-Use-Cyan-Primary);
+}
+
+.binary-quick-base64 {
+  color: var(--Colors-Use-Purple-Primary);
+}
+
+.binary-quick-lock {
+  color: var(--Colors-Use-Neutral-Text-4-Help-text);
+  font-weight: 500;
+}
+
+.binary-quick-presets {
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--Colors-Use-Neutral-Text-4-Help-text);
+  font-size: 11px;
+
+  button {
+    height: 20px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+}
+
+.binary-quick-delete {
+  color: var(--Colors-Use-Error-Primary) !important;
+
+  &:hover:not(:disabled) {
+    border-color: var(--Colors-Use-Error-Primary) !important;
+  }
+}
+
+.binary-quick-error {
+  color: var(--Colors-Use-Error-Primary);
+  font-weight: 500;
+}

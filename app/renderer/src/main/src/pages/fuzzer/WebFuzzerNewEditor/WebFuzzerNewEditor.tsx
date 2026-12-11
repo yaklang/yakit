@@ -1,4 +1,4 @@
-import React, { useEffect, useImperativeHandle, useMemo, useState } from 'react'
+import React, { useImperativeHandle, useMemo, useState } from 'react'
 import { HeaderVisibilityButton, type IMonacoEditor, NewHTTPPacketEditor } from '@/utils/editors'
 import { insertFileFuzzTag, insertTemporaryFileFuzzTag } from '../InsertFileFuzzTag'
 import { monacoEditorWrite } from '../fuzzerTemplates'
@@ -15,13 +15,9 @@ import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import {
   getLargeRequestReplacementKey,
   buildLargeRequestFileTagEdit,
-  buildLargeRequestResourceChipLabel,
-  parseLargeRequestReplacementMarkers,
-  sanitizeChipInjectedText,
   type LargeRequestReplacementMarker,
 } from '@/pages/mitm/MITMManual/largeMultipartReplacement'
 import { LargeRequestFileReplaceModal } from '@/pages/mitm/MITMManual/LargeMultipartFileReplaceModal'
-import styles from './WebFuzzerNewEditor.module.scss'
 const { ipcRenderer } = window.require('electron')
 
 const HTTPFuzzerHotPatch = React.lazy(() =>
@@ -52,7 +48,7 @@ export interface WebFuzzerNewEditorProps {
   }
   privacy?: boolean
   foldBinaryFuzztag?: boolean
-  onFoldBinaryFuzztagChange?: (enabled: boolean) => void
+  binaryFoldThreshold?: number
 }
 export const WebFuzzerNewEditor: React.FC<WebFuzzerNewEditorProps> = React.memo(
   React.forwardRef((props, ref) => {
@@ -72,9 +68,8 @@ export const WebFuzzerNewEditor: React.FC<WebFuzzerNewEditorProps> = React.memo(
       hex,
       privacy,
       foldBinaryFuzztag = true,
-      onFoldBinaryFuzztagChange,
     } = props
-    const { t, i18nRefresh } = useI18nNamespaces(['webFuzzer', 'mitm'])
+    const { t, i18nRefresh } = useI18nNamespaces(['webFuzzer', 'mitm', 'yakitUi'])
     const [reqEditor, setReqEditor] = useState<IMonacoEditor>()
     const selectionByteCount = useSelectionByteCount(reqEditor, 500)
 
@@ -119,7 +114,7 @@ export const WebFuzzerNewEditor: React.FC<WebFuzzerNewEditorProps> = React.memo(
           marker.kind === 'body'
             ? t('MITMManual.replace_large_body_title', { size: marker.sizeVerbose })
             : t('MITMManual.replace_large_file_title', { filename: marker.filename }),
-        width: 660,
+        width: 560,
         footer: null,
         content: (
           <LargeRequestFileReplaceModal
@@ -127,7 +122,7 @@ export const WebFuzzerNewEditor: React.FC<WebFuzzerNewEditorProps> = React.memo(
             mode="fuzzer"
             onCancel={() => modal.destroy()}
             onComplete={(result) => {
-              replaceMarkerWithFileTag(marker, result.Filename, result.Filename)
+              replaceMarkerWithFileTag(marker, result.Filename, result.DisplayName || result.Filename)
               modal.destroy()
             }}
           />
@@ -135,80 +130,6 @@ export const WebFuzzerNewEditor: React.FC<WebFuzzerNewEditorProps> = React.memo(
         onCancel: () => modal.destroy(),
       })
     })
-    useEffect(() => {
-      if (!reqEditor) return
-      const model = reqEditor.getModel()
-      if (!model) return
-
-      let decorationIDs: string[] = []
-      let mouseDisposable: { dispose: () => void } | undefined
-      let modelMarkers: LargeRequestReplacementMarker[] = []
-
-      const applyDecorations = () => {
-        mouseDisposable?.dispose()
-        mouseDisposable = undefined
-        modelMarkers = parseLargeRequestReplacementMarkers(model.getValue())
-        decorationIDs = reqEditor.deltaDecorations(
-          decorationIDs,
-          modelMarkers.map((marker) => {
-            const replacement = largeRequestReplacements[getLargeRequestReplacementKey(marker)]
-            const hint = replacement
-              ? t('WebFuzzerNewEditor.replacedChipHint', { filename: replacement.Filename })
-              : t('WebFuzzerNewEditor.clickToReplaceChipHint')
-            const label = buildLargeRequestResourceChipLabel(marker, hint)
-            const chipClass = replacement
-              ? `${styles['large-request-replace-chip']} ${styles['large-request-replace-chip-replaced']}`
-              : styles['large-request-replace-chip']
-            return {
-              range: {
-                startLineNumber: marker.lineNumber,
-                startColumn: 1,
-                endLineNumber: marker.lineNumber,
-                endColumn: marker.lineLength + 1,
-              },
-              options: {
-                inlineClassName: 'binary-fuzz-hidden',
-                inlineClassNameAffectsLetterSpacing: true,
-                after: {
-                  content: sanitizeChipInjectedText(label),
-                  inlineClassName: chipClass,
-                  inlineClassNameAffectsLetterSpacing: true,
-                },
-                hoverMessage: { value: t('WebFuzzerNewEditor.clickToReplaceFileFuzztag') },
-                glyphMarginClassName: styles['large-request-replace-glyph'],
-              },
-            }
-          }),
-        )
-        if (modelMarkers.length === 0) return
-        mouseDisposable = reqEditor.onMouseDown((event) => {
-          if (!event.event.leftButton) return
-          const domTarget = (event.event.browserEvent?.target ?? null) as HTMLElement | null
-          const chipEl =
-            domTarget && typeof domTarget.closest === 'function'
-              ? domTarget.closest(`.${styles['large-request-replace-chip']}`)
-              : null
-          if (!chipEl) return
-          const position = event.target.position
-          let marker: LargeRequestReplacementMarker | undefined
-          if (position) {
-            const sameLine = modelMarkers.filter((item) => item.lineNumber === position.lineNumber)
-            if (sameLine.length >= 1) marker = sameLine[0]
-          }
-          if (!marker && modelMarkers.length === 1) marker = modelMarkers[0]
-          if (marker) openLargeRequestFileReplace(marker)
-        })
-      }
-
-      applyDecorations()
-      const contentDisposable = reqEditor.onDidChangeModelContent(() => applyDecorations())
-      return () => {
-        contentDisposable.dispose()
-        mouseDisposable?.dispose()
-        reqEditor.deltaDecorations(decorationIDs, [])
-      }
-    }, [largeRequestReplacements, reqEditor, i18nRefresh, t])
-
     useImperativeHandle(
       ref,
       () => ({
@@ -258,6 +179,7 @@ export const WebFuzzerNewEditor: React.FC<WebFuzzerNewEditorProps> = React.memo(
               label: t('WebFuzzerNewEditor.insertTagOrDictionary'),
               children: [
                 { key: 'insert-nullbyte', label: t('WebFuzzerNewEditor.insertEmptyByteTag') },
+                { key: 'insert-empty-hex', label: t('WebFuzzerNewEditor.insertEmptyHexTag') },
                 { key: 'insert-temporary-file-tag', label: t('WebFuzzerNewEditor.insertTempDictionary') },
                 { key: 'insert-intruder-tag', label: t('WebFuzzerNewEditor.insertFuzzDictionaryTag') },
                 { key: 'insert-hotpatch-tag', label: t('WebFuzzerNewEditor.insertHotReloadTag') },
@@ -269,6 +191,9 @@ export const WebFuzzerNewEditor: React.FC<WebFuzzerNewEditorProps> = React.memo(
             switch (key) {
               case 'insert-nullbyte':
                 editor.trigger('keyboard', 'type', { text: '{{hexd(00)}}' })
+                return
+              case 'insert-empty-hex':
+                editor.trigger('keyboard', 'type', { text: '{{hexd()}}' })
                 return
               case 'insert-temporary-file-tag':
                 insertTemporaryFileFuzzTag((i) => monacoEditorWrite(editor, i))
@@ -336,7 +261,11 @@ export const WebFuzzerNewEditor: React.FC<WebFuzzerNewEditorProps> = React.memo(
           privacy,
           showHostHint: true,
           foldBinaryFuzztag,
-          onFoldBinaryFuzztagChange,
+          binaryFoldThreshold: props.binaryFoldThreshold,
+          onReplaceLargeBinaryFile: openLargeRequestFileReplace,
+          largeBinaryFileHints: Object.fromEntries(
+            Object.entries(largeRequestReplacements).map(([key, value]) => [key, value.Filename]),
+          ),
           glyphMargin: true,
         }}
         title={

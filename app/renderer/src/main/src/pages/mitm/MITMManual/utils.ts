@@ -152,6 +152,8 @@ export interface MITMV2ReplaceLargeRequestFileRequest {
 export interface MITMV2ReplaceLargeRequestFileResponse {
   Filename: string
   Size: number
+  /** 本地选择的文件名，用于胶囊展示。引擎路径仍放在 Filename。 */
+  DisplayName?: string
 }
 
 /** 分块上传替换文件；文件内容由 Electron 主进程流式发送，不进入 renderer 内存。 */

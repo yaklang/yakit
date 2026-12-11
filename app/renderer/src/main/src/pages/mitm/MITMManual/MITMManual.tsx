@@ -58,7 +58,7 @@ import {
 } from './utils'
 import { yakitNotify } from '@/utils/notification'
 import { StringToUint8Array, Uint8ArrayToString } from '@/utils/str'
-import { type IMonacoEditor, NewHTTPPacketEditor } from '@/utils/editors'
+import { NewHTTPPacketEditor } from '@/utils/editors'
 import type { EditorMenuItemType } from '@/components/yakitUI/YakitEditor/EditorMenu'
 import { openPacketNewWindow } from '@/utils/openWebsite'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
@@ -89,13 +89,7 @@ import { applyManualHijackBatch, decorateManualHijackRows } from './manualHijack
 import { type ManualHijackBackendPacketSnapshot, planManualHijackPacketSync } from './manualHijackPacketSync'
 import { showYakitModal } from '@/components/yakitUI/YakitModal/YakitModalConfirm'
 import { LargeRequestFileReplaceModal } from './LargeMultipartFileReplaceModal'
-import {
-  getLargeRequestReplacementKey,
-  buildLargeRequestResourceChipLabel,
-  parseLargeRequestReplacementMarkers,
-  sanitizeChipInjectedText,
-  type LargeRequestReplacementMarker,
-} from './largeMultipartReplacement'
+import { getLargeRequestReplacementKey, type LargeRequestReplacementMarker } from './largeMultipartReplacement'
 import { resolveManualRequestSubmitAction } from './manualRequestSubmission'
 import {
   MITMHijackTaskSource,
@@ -1353,7 +1347,6 @@ const MITMV2ManualEditor: React.FC<MITMV2ManualEditorProps> = React.memo((props)
   })
 
   const [refreshTrigger, setRefreshTrigger] = useState<boolean>(false)
-  const [packetEditor, setPacketEditor] = useState<IMonacoEditor>()
   const largeRequestReplacements = props.largeRequestReplacements || emptyLargeRequestReplacements
   const onLargeRequestReplacementComplete = props.onLargeRequestReplacementComplete
 
@@ -1371,7 +1364,7 @@ const MITMV2ManualEditor: React.FC<MITMV2ManualEditorProps> = React.memo((props)
         marker.kind === 'body'
           ? t('MITMManual.replace_large_body_title', { size: marker.sizeVerbose })
           : t('MITMManual.replace_large_file_title', { filename: marker.filename }),
-      width: 660,
+      width: 560,
       footer: null,
       content: (
         <LargeRequestFileReplaceModal
@@ -1387,82 +1380,6 @@ const MITMV2ManualEditor: React.FC<MITMV2ManualEditorProps> = React.memo((props)
       onCancel: () => modal.destroy(),
     })
   })
-  useEffect(() => {
-    if (!packetEditor || disabled || isResponse || info.IsWebsocket) return
-    const model = packetEditor.getModel()
-    if (!model) return
-
-    let decorationIDs: string[] = []
-    let mouseDisposable: { dispose: () => void } | undefined
-    let modelMarkers: LargeRequestReplacementMarker[] = []
-
-    const applyDecorations = () => {
-      mouseDisposable?.dispose()
-      mouseDisposable = undefined
-      modelMarkers = parseLargeRequestReplacementMarkers(model.getValue())
-      decorationIDs = packetEditor.deltaDecorations(
-        decorationIDs,
-        modelMarkers.map((marker) => {
-          const replacement = largeRequestReplacements[getLargeRequestReplacementKey(marker)]
-          const markerText = model.getLineContent(marker.lineNumber).slice(0, marker.lineLength)
-          const hint = replacement
-            ? t('MITMManual.replaced_with_file', { filename: replacement.Filename })
-            : t('MITMManual.click_to_replace')
-          const label = buildLargeRequestResourceChipLabel(marker, hint)
-          const chipClass = replacement
-            ? `${styles['large-request-replace-chip']} ${styles['large-request-replace-chip-replaced']}`
-            : styles['large-request-replace-chip']
-          return {
-            range: {
-              startLineNumber: marker.lineNumber,
-              startColumn: 1,
-              endLineNumber: marker.lineNumber,
-              endColumn: marker.lineLength + 1,
-            },
-            options: {
-              // The ordinary file tag remains the model value used by
-              // SendPacket; users see the multipart filename and replace action.
-              inlineClassName: 'binary-fuzz-hidden',
-              inlineClassNameAffectsLetterSpacing: true,
-              after: {
-                content: sanitizeChipInjectedText(label),
-                inlineClassName: chipClass,
-                inlineClassNameAffectsLetterSpacing: true,
-              },
-              hoverMessage: { value: `${markerText}\n${hint}` },
-            },
-          }
-        }),
-      )
-      if (modelMarkers.length === 0) return
-      mouseDisposable = packetEditor.onMouseDown((event) => {
-        if (!event.event.leftButton) return
-        const domTarget = (event.event.browserEvent?.target ?? null) as HTMLElement | null
-        const chipEl =
-          domTarget && typeof domTarget.closest === 'function'
-            ? domTarget.closest(`.${styles['large-request-replace-chip']}`)
-            : null
-        if (!chipEl) return
-        const position = event.target.position
-        let marker: LargeRequestReplacementMarker | undefined
-        if (position) {
-          const sameLine = modelMarkers.filter((item) => item.lineNumber === position.lineNumber)
-          if (sameLine.length >= 1) marker = sameLine[0]
-        }
-        if (!marker && modelMarkers.length === 1) marker = modelMarkers[0]
-        if (marker) openLargeRequestFileReplace(marker)
-      })
-    }
-
-    // model 可能晚于 modifiedPacket 同步（refreshTrigger）；内容变化后再扫一次
-    applyDecorations()
-    const contentDisposable = packetEditor.onDidChangeModelContent(() => applyDecorations())
-    return () => {
-      contentDisposable.dispose()
-      mouseDisposable?.dispose()
-      packetEditor.deltaDecorations(decorationIDs, [])
-    }
-  }, [disabled, info.IsWebsocket, isResponse, largeRequestReplacements, modifiedPacket, packetEditor, t])
   const forResponse = useCreation(() => {
     return info.Status === ManualHijackListStatus.Hijacking_Response
   }, [info])
@@ -1617,7 +1534,6 @@ const MITMV2ManualEditor: React.FC<MITMV2ManualEditorProps> = React.memo((props)
 
   return (
     <NewHTTPPacketEditor
-      onEditor={setPacketEditor}
       noMinimap={!isResponse}
       noHeader={false}
       showHeaderVisibilityToggle
@@ -1779,7 +1695,13 @@ const MITMV2ManualEditor: React.FC<MITMV2ManualEditorProps> = React.memo((props)
       webSocketValue={requestPacket}
       webSocketToServer={currentPacket}
       webFuzzerValue={requestPacket}
-      extraEditorProps={editorExtraProps}
+      extraEditorProps={{
+        ...editorExtraProps,
+        onReplaceLargeBinaryFile: disabled || isResponse || info.IsWebsocket ? undefined : openLargeRequestFileReplace,
+        largeBinaryFileHints: Object.fromEntries(
+          Object.entries(largeRequestReplacements).map(([key, value]) => [key, value.DisplayName || value.Filename]),
+        ),
+      }}
       showDownBodyMenu={false}
       sendToWebFuzzer={!isResponse && !info.IsWebsocket}
       onClickOpenPacketNewWindowMenu={useMemoizedFn(() => {

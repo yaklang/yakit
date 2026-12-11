@@ -166,7 +166,8 @@ import { browserTransformRequestFields } from '@/pages/browserExtension/browserT
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
 import { defYakitAutoCompleteRef } from '@/components/yakitUI/YakitAutoComplete/YakitAutoComplete'
 import type { YakitAutoCompleteRefProps } from '@/components/yakitUI/YakitAutoComplete/YakitAutoCompleteType'
-import { binaryDisplayEnabledStore, useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
+import { useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
+import { fuzzerBinaryFoldThresholdOptions, useFuzzerBinaryFold } from './fuzzerBinaryFold'
 import { availableColors } from '@/components/HTTPFlowTable/HTTPFlowTable.availableColors'
 import PluginTabs from '@/components/businessUI/PluginTabs/PluginTabs'
 import {
@@ -1221,8 +1222,8 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
 
   const [hex, setHex] = useState<boolean>(false)
   const [privacy, setPrivacy] = useState(false)
-  const foldBinaryFuzztag = useBinaryDisplayEnabled()
-  const setFoldBinaryFuzztag = binaryDisplayEnabledStore.setEnabled
+  const { defaultBinaryFold, foldBinaryFuzztag, setFoldBinaryFuzztag, binaryFoldThreshold, setBinaryFoldThreshold } =
+    useFuzzerBinaryFold(useBinaryDisplayEnabled())
 
   const hotPatchCodeRef = useRef<string>(initWebFuzzerPageInfo().hotPatchCode)
   const hotPatchCodeWithParamGetterRef = useRef<string>('')
@@ -2700,6 +2701,7 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
       const preDisabled = !isbuttonIsSendReqStatus || currentPage === 0 || currentPage === 1
       const nextDisabled =
         !isbuttonIsSendReqStatus || !Number(total) || currentPage === 0 || currentPage >= Number(total)
+      const compact = Number(firstNodeSize?.width ?? 0) < 600
 
       return (
         <>
@@ -2726,31 +2728,70 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
                 }}
               />
             </div>
-            {+(firstNodeSize?.width || 0) < 500 ? (
-              <YakitPopover
-                trigger={'click'}
-                content={
-                  <>
-                    <div>
-                      {t('YakitButton.privacy_mode')}&nbsp;
-                      <YakitSwitch checked={privacy} onChange={setPrivacy} />
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      HEX
-                      <YakitSwitch checked={hex} onChange={setHex} />
-                    </div>
-                  </>
-                }
-              >
-                <DotsVerticalOutlined className={styles['resize-card-icon']} color="currentColor" />
-              </YakitPopover>
-            ) : (
+            <YakitPopover
+              trigger="click"
+              content={
+                <div className={styles['request-display-options']}>
+                  {compact && (
+                    <>
+                      <label>
+                        {t('YakitButton.privacy_mode')}
+                        <YakitSwitch
+                          aria-label={t('YakitButton.privacy_mode')}
+                          checked={privacy}
+                          onChange={setPrivacy}
+                        />
+                      </label>
+                      <label>
+                        HEX
+                        <YakitSwitch aria-label="HEX" checked={hex} onChange={setHex} />
+                      </label>
+                      <label>
+                        {t('YakitEditor.binaryFold')}
+                        <YakitSwitch
+                          aria-label={t('YakitEditor.binaryFold')}
+                          checked={foldBinaryFuzztag}
+                          onChange={setFoldBinaryFuzztag}
+                        />
+                      </label>
+                    </>
+                  )}
+                  <label>
+                    {t('YakitEditor.binaryFoldThreshold')}
+                    <YakitSelect
+                      size="small"
+                      wrapperStyle={{ minWidth: 108 }}
+                      popupMatchSelectWidth={false}
+                      aria-label={t('YakitEditor.binaryFoldThreshold')}
+                      value={binaryFoldThreshold}
+                      onChange={setBinaryFoldThreshold}
+                      options={fuzzerBinaryFoldThresholdOptions(t)}
+                    />
+                  </label>
+                </div>
+              }
+            >
+              <YakitButton
+                size="small"
+                type="text2"
+                aria-label={t('YakitButton.more')}
+                icon={<DotsVerticalOutlined color="currentColor" />}
+              />
+            </YakitPopover>
+            {!compact && (
               <>
                 <YakitCheckableTag checked={privacy} onChange={setPrivacy} style={{ marginRight: 0 }}>
                   {t('YakitButton.privacy_mode')}
                 </YakitCheckableTag>
                 <YakitCheckableTag checked={hex} onChange={setHex} style={{ marginRight: 0 }}>
                   HEX
+                </YakitCheckableTag>
+                <YakitCheckableTag
+                  checked={foldBinaryFuzztag}
+                  onChange={setFoldBinaryFuzztag}
+                  style={{ marginRight: 0 }}
+                >
+                  {t('YakitEditor.binaryFold')}
                 </YakitCheckableTag>
               </>
             )}
@@ -2892,6 +2933,8 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
     firstNodeSize?.width,
     privacy,
     hex,
+    foldBinaryFuzztag,
+    binaryFoldThreshold,
     hotPatchTempLocal,
     hotCodeTemplateMounted,
     advancedConfigValue,
@@ -3857,7 +3900,7 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
                       oneResponseValue={oneResponseValue}
                       privacy={privacy}
                       foldBinaryFuzztag={foldBinaryFuzztag}
-                      onFoldBinaryFuzztagChange={setFoldBinaryFuzztag}
+                      binaryFoldThreshold={binaryFoldThreshold}
                     />
                     {casualReviewQueue[0] ? (
                       <WebFuzzerCasualReplaceReviewOverlay
@@ -3916,8 +3959,7 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
                                 secondNodeExtra={secondNodeExtra}
                                 onSetOnlyOneResEditor={setOnlyOneResEditor}
                                 loading={loading}
-                                foldBinaryFuzztag={foldBinaryFuzztag}
-                                onFoldBinaryFuzztagChange={setFoldBinaryFuzztag}
+                                foldBinaryFuzztag={defaultBinaryFold}
                               />
                             </div>
                           ) : (
@@ -5288,7 +5330,6 @@ interface ResponseViewerProps {
   /** 隐藏页签时不把原文留在详情状态里 */
   inViewport?: boolean
   foldBinaryFuzztag?: boolean
-  onFoldBinaryFuzztagChange?: (enabled: boolean) => void
 }
 
 export const ResponseViewer: React.FC<ResponseViewerProps> = React.memo(
@@ -5319,7 +5360,6 @@ export const ResponseViewer: React.FC<ResponseViewerProps> = React.memo(
       loading,
       pageId,
       foldBinaryFuzztag = true,
-      onFoldBinaryFuzztagChange,
     } = props
     const { t, i18nRefresh } = useI18nNamespaces(['webFuzzer'])
     const rawScope = fuzzerResponse?.RawScope || (pageId ? fuzzerPageScope(pageId) : undefined)
@@ -5666,7 +5706,6 @@ export const ResponseViewer: React.FC<ResponseViewerProps> = React.memo(
                 isShowSelectRangeMenu: true,
                 pageId,
                 foldBinaryFuzztag,
-                onFoldBinaryFuzztagChange,
               }}
               typeOptionVal={resTypeOptionVal}
               onTypeOptionVal={(typeOptionVal) => {
