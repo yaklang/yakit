@@ -10,6 +10,7 @@ export type AIRightPanelPaneKey =
   | 'tool-calls'
   | 'knowledge-bases'
   | 'mention-files'
+  | 'browsers'
 
 /** 已加载资源卡片入口 */
 export type AILoadedResourceKey = 'tools' | 'skills' | 'knowledge' | 'files' | 'browsers'

@@ -447,6 +447,14 @@ vi.mock('@/pages/ai-agent/chatTemplate/TimelineCard/TimelineCard', () => ({
 vi.mock('../AIFilesPane/AIFilesPane', () => ({
   AIFilesPane: () => <div data-testid="ai-files-pane" />,
 }))
+vi.mock('../AIContextBrowserInspect/AIContextBrowserInspect', () => ({
+  AIContextBrowserInspect: ({ onTotalChange }: { onTotalChange?: (total: number) => void }) => {
+    useEffect(() => {
+      onTotalChange?.(1)
+    }, [onTotalChange])
+    return <div data-testid="browser-inspect" />
+  },
+}))
 
 const renderPanel = async (ui: React.ReactElement) => {
   const renderResult = render(ui, {
@@ -1311,7 +1319,7 @@ describe('AIRightPanel', () => {
     expect(screen.queryByTestId('task-list-pane')).not.toBeInTheDocument()
   })
 
-  it.each([false, true])('加载技能仅小屏菜单展示，宽屏跟在工作空间后是时间线（小屏：%s）', (small) => {
+  it.each([false, true])('加载技能与浏览器实例仅小屏菜单展示，宽屏跟在工作空间后是时间线（小屏：%s）', (small) => {
     browserInstancesMock.setInstances([{ id: 'browser-1', online: true }])
     try {
       render(<AIRightPanel small={small} />)
@@ -1323,9 +1331,9 @@ describe('AIRightPanel', () => {
         expect(screen.queryByLabelText('时间线')).not.toBeInTheDocument()
       } else {
         expect(screen.queryByLabelText('加载技能')).not.toBeInTheDocument()
+        expect(screen.queryByLabelText('浏览器实例')).not.toBeInTheDocument()
         const timeline = screen.getByLabelText('时间线')
         expect(workspace.nextElementSibling).toBe(timeline)
-        expect(timeline.nextElementSibling).toBe(screen.getByLabelText('浏览器实例'))
       }
     } finally {
       cleanup()
@@ -1711,7 +1719,7 @@ describe('AIRightPanel', () => {
     }
   })
 
-  it('已加载资源卡片：技能打开加载面板，浏览器切左侧页，工具/知识库/@文件打开数据面板', async () => {
+  it('已加载资源卡片：技能打开加载面板，浏览器/工具/知识库/@文件打开数据面板', async () => {
     mockTaskStore.setState({
       sessionSnapshot: {
         execution: { tool_call_total: 3, tool_call_success: 3, tool_call_failed: 0, http_flow_count: 1 },
@@ -1742,12 +1750,9 @@ describe('AIRightPanel', () => {
       expect(screen.getByTestId('load-skills-pane')).toBeVisible()
       fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
 
-      mockEmit.mockClear()
       fireEvent.click(screen.getByText('浏览器'))
-      expect(mockEmit).toHaveBeenCalledWith(
-        'switchAIAgentTab',
-        JSON.stringify({ type: 'setTabActive', params: { active: 'browser', show: true, toggle: true } }),
-      )
+      expect(screen.getByTestId('browser-inspect')).toBeVisible()
+      fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
 
       fireEvent.click(screen.getByText('工具调用'))
       expect(screen.getByTestId('resource-inspect')).toHaveTextContent('http')
@@ -2266,29 +2271,27 @@ describe('AIRightPanel', () => {
     }
   })
 
-  it('浏览器实例没有数据时不显示，有数据时显示数量', async () => {
-    const result = await renderPanel(<AIRightPanel />)
+  it('浏览器实例：宽屏菜单不展示；小屏没有数据时不显示，有数据时显示数量', async () => {
+    browserInstancesMock.setInstances([
+      { id: 'browser-1', online: true },
+      { id: 'browser-2', online: true },
+    ])
+    const wide = await renderPanel(<AIRightPanel />)
     try {
       expect(screen.queryByLabelText('浏览器实例')).not.toBeInTheDocument()
-
-      setMockQuestionID('task-activity')
-      mockTaskDetailsMap.set('task-activity', {
-        uuid: 'uuid-activity',
-        execution: {
-          http_flow_count: 8,
-          risk_level_count: { critical: 1, high: 0, warning: 0, low: 0, info: 0, other: 0, total: 1 },
-        },
-      })
-      act(() => {
-        browserInstancesMock.setInstances([
-          { id: 'browser-1', online: true },
-          { id: 'browser-2', online: true },
-        ])
-        mockTaskStore.setState((state) => ({ taskDetailsUpdate: state.taskDetailsUpdate + 1 }))
-      })
-      expect(screen.getByLabelText('浏览器实例')).toHaveTextContent('2')
     } finally {
-      result.unmount()
+      wide.unmount()
+    }
+
+    const small = render(<AIRightPanel small />)
+    try {
+      expect(screen.getByLabelText('浏览器实例')).toHaveTextContent('2')
+      browserInstancesMock.reset()
+      small.rerender(<AIRightPanel small />)
+      expect(screen.queryByLabelText('浏览器实例')).not.toBeInTheDocument()
+    } finally {
+      small.unmount()
+      browserInstancesMock.reset()
       resetMockStore()
     }
   })
@@ -2302,7 +2305,8 @@ describe('AIRightPanel', () => {
         'switchAIAgentTab',
         JSON.stringify({ type: 'setTabActive', params: { active: 'workspace', show: true, toggle: true } }),
       )
-      fireEvent.click(screen.getByText('浏览器实例'))
+      result.rerender(<AIRightPanel small />)
+      fireEvent.click(screen.getByLabelText('浏览器实例'))
       expect(mockEmit).toHaveBeenCalledWith(
         'switchAIAgentTab',
         JSON.stringify({ type: 'setTabActive', params: { active: 'browser', show: true, toggle: true } }),

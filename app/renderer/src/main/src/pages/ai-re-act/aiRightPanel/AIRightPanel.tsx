@@ -32,6 +32,7 @@ import AIContextMenuList, {
   SMALL_OUTPUT_MENUS,
   MenuItem,
 } from './AIContextMenuList/AIContextMenuList'
+import { AIContextBrowserInspect } from './AIContextBrowserInspect/AIContextBrowserInspect'
 import { AIContextResourceInspect } from './AIContextResourceInspect/AIContextResourceInspect'
 import type { ToolCallInspectFilter } from './AIContextResourceInspect/pickSnapshotResourceData'
 import type { AILoadedResourceKey, AIRightPanelMenuKey, AIRightPanelPaneKey, AIRightPanelProps } from './type'
@@ -125,6 +126,7 @@ const PaneSlot: React.FC<{
   const [skillTotal, setSkillTotal] = useState(0)
   const [toolCallFilter, setToolCallFilter] = useState<ToolCallInspectFilter>('success')
   const [toolCallTotal, setToolCallTotal] = useState(0)
+  const [browserTotal, setBrowserTotal] = useState(0)
 
   const renderTitle = () => {
     switch (pane) {
@@ -194,6 +196,15 @@ const PaneSlot: React.FC<{
         return t('AIRightPanel.knowledgeBases')
       case 'mention-files':
         return t('AIRightPanel.mentionFiles')
+      case 'browsers':
+        return (
+          <div className={styles['skill-pane-title']}>
+            <span>{t('AIRightPanel.browsers')}</span>
+            <YakitTag size="small" fullRadius border={false} className={styles['skill-total']}>
+              {browserTotal}
+            </YakitTag>
+          </div>
+        )
       default:
         return ''
     }
@@ -226,6 +237,8 @@ const PaneSlot: React.FC<{
       case 'knowledge-bases':
       case 'mention-files':
         return <AIContextResourceInspect pane={pane} />
+      case 'browsers':
+        return <AIContextBrowserInspect onTotalChange={setBrowserTotal} />
       default:
         return null
     }
@@ -321,12 +334,12 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
     const showTaskBoard = !!currentChatStatusQuestionID && getSetting().Source === AISourceEnum.aiAgent
     const menus = MAIN_MENUS.filter((item) => {
       if (!showTaskBoard && item.key === 'task-board') return false
-      // 宽屏已加载资源卡片可进技能面板，菜单不再重复入口
+      // 宽屏已加载资源卡片可进技能面板 / 浏览器列表，菜单不再重复入口
       if (item.key === 'load-skills') return panel.isSmall
+      if (item.key === 'browser') return panel.isSmall && browserOnlineCount > 0
       // 小屏时间线收进「更多」，与查看日志 / 导出日志 / 设置一起
       if (item.key === 'timeline') return !panel.isSmall
-      // 浏览器实例、后台任务、异步任务没有数据时不占菜单位
-      if (item.key === 'browser') return browserOnlineCount > 0
+      // 后台任务、异步任务没有数据时不占菜单位
       if (item.key === 'background-tasks') return backgroundTaskCount > 0
       if (item.key === 'task-list') return showTaskList
       return true
@@ -395,7 +408,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
         panel.openPane('load-skills')
         break
       case 'browsers':
-        emitToggleAIAgentTab(AIAgentTabListEnum.Browser)
+        panel.openPane('browsers')
         break
       case 'tools':
         panel.openPane('tool-calls')
