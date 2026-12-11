@@ -257,6 +257,13 @@ describe('handAIHistoryChatRemove 定时任务预检', () => {
     expect(emiter.emit).toHaveBeenCalledExactlyOnceWith('closeDeletedAISessionTabs', ['ws-8'])
   })
 
+  it('清空未绑定空间时只关闭未绑定页签，保留已绑定工作区页签', async () => {
+    addTab('unbound-0', { SessionID: 'u0', WorkSpaceId: 0 })
+    addTab('bound', { SessionID: 'b', WorkSpaceId: 8 })
+    await closeDeletedSessionTabs({ Filter: { OnlyUnboundWorkspace: true } })
+    expect(emiter.emit).toHaveBeenCalledExactlyOnceWith('closeDeletedAISessionTabs', ['tab-1', 'unbound-0'])
+  })
+
   it('远端删除失败时保留页签', async () => {
     mockedDeleteGrpc.mockRejectedValueOnce(new Error('offline'))
     await expect(handAIHistoryChatRemove(makeParams())).rejects.toThrow('offline')
