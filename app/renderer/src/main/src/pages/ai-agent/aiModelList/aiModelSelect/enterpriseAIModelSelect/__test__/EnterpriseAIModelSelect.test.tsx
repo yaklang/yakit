@@ -12,7 +12,12 @@ const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   refresh: vi.fn(),
   save: vi.fn((_config: AIGlobalConfig) => Promise.resolve()),
-  names: vi.fn((_params: { Config: string }) => Promise.resolve({ ModelName: ['model-edited'] })),
+  names: vi.fn<
+    (params: { Config: string; IncludeCapabilities?: boolean }) => Promise<{
+      ModelName: string[]
+      Models?: Array<{ ModelName: string; SupportsImageInput?: boolean; SupportsImageToolCalling?: boolean }>
+    }>
+  >(() => Promise.resolve({ ModelName: ['model-edited'] })),
   configure: vi.fn(),
   probe: vi.fn(),
   inViewport: true,
@@ -658,7 +663,10 @@ describe('EnterpriseAIModelSelect', () => {
       })
       return Promise.resolve()
     })
-    mocks.names.mockResolvedValue({ ModelName: ['model-a', 'model-unknown'] })
+    mocks.names.mockResolvedValue({
+      ModelName: ['model-a', 'model-unknown'],
+      Models: [{ ModelName: 'model-a', SupportsImageInput: true, SupportsImageToolCalling: false }],
+    })
 
     const dropdown = await openModels()
     fireEvent.mouseEnter(getEditButtons(dropdown)[0])
@@ -670,6 +678,37 @@ describe('EnterpriseAIModelSelect', () => {
     expect(statusIcons[0]).toHaveAccessibleName(
       'ModelVision.readImage: ModelVision.supported; ModelVision.imageTools: ModelVision.unsupported',
     )
+  })
+
+  it('二级模型名列表使用模型列表返回的识图能力', async () => {
+    mocks.refresh.mockImplementation(() => {
+      useAIGlobalConfigStore.getState().setAIGlobalConfig({
+        ...defaultAIGlobalConfig,
+        IntelligentModels: [
+          {
+            ModelName: 'model-a',
+            ProviderId: 'model-a',
+            ExtraParams: [],
+            Provider: { Type: 'test-provider' },
+          },
+        ],
+      })
+      return Promise.resolve()
+    })
+    mocks.names.mockResolvedValue({
+      ModelName: ['model-a', 'listed-vision'],
+      Models: [{ ModelName: 'listed-vision', SupportsImageInput: true, SupportsImageToolCalling: false }],
+    })
+
+    const dropdown = await openModels()
+    fireEvent.mouseEnter(getEditButtons(dropdown)[0])
+    const editor = await screen.findByRole('region', { name: 'AIModelSelect.selectModel' })
+    expect(await within(editor).findByText('listed-vision')).toBeVisible()
+    expect(
+      within(editor).getByRole('img', {
+        name: 'ModelVision.readImage: ModelVision.supported; ModelVision.imageTools: ModelVision.unsupported',
+      }),
+    ).toBeInTheDocument()
   })
 
   it('切换模型会记住能力，切回后立即恢复识图图标', async () => {
@@ -689,7 +728,10 @@ describe('EnterpriseAIModelSelect', () => {
       })
       return Promise.resolve()
     })
-    mocks.names.mockResolvedValue({ ModelName: ['standard', 'vision'] })
+    mocks.names.mockResolvedValue({
+      ModelName: ['standard', 'vision'],
+      Models: [{ ModelName: 'standard', SupportsImageInput: true, SupportsImageToolCalling: false }],
+    })
 
     render(<EnterpriseAIModelSelect />)
     fireEvent.click(await screen.findByRole('button', { name: '打开选择' }))
@@ -702,7 +744,7 @@ describe('EnterpriseAIModelSelect', () => {
     expect(await within(editor).findByText('standard')).toBeVisible()
     expect(optionIcon(editor, 'standard')).toBeInTheDocument()
 
-    // 切到未探测过的 vision，标准模型的能力需要被记住并继续展示
+    // 切到未探测过的 vision，标准模型的列表能力仍然展示
     fireEvent.click(within(editor).getByText('vision'))
     editor = await screen.findByRole('region', { name: 'AIModelSelect.selectModel' })
     await waitFor(() => expect(optionIcon(editor, 'standard')).toBeInTheDocument())
@@ -733,7 +775,10 @@ describe('EnterpriseAIModelSelect', () => {
       })
       return Promise.resolve()
     })
-    mocks.names.mockResolvedValue({ ModelName: ['standard', 'vision'] })
+    mocks.names.mockResolvedValue({
+      ModelName: ['standard', 'vision'],
+      Models: [{ ModelName: 'standard', SupportsImageInput: true, SupportsImageToolCalling: false }],
+    })
 
     render(<EnterpriseAIModelSelect />)
     fireEvent.click(await screen.findByRole('button', { name: '打开选择' }))
@@ -763,7 +808,7 @@ describe('EnterpriseAIModelSelect', () => {
       })
     })
     editor = await screen.findByRole('region', { name: 'AIModelSelect.selectModel' })
-    await waitFor(() => expect(optionIcon(editor, 'standard')).not.toBeInTheDocument())
+    // 图标来自模型列表返回值，权威配置清除后列表不会自动重取；这里继续校验保存载荷不会再写回旧能力
 
     fireEvent.click(within(editor).getByText('standard'))
     // 等待模型列表刷新结束，否则思考档位按钮仍处于禁用状态

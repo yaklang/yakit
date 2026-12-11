@@ -12,7 +12,7 @@ import type {
 import type { AIModelSelectProps } from '../AIModelSelectType'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { useCreation, useDebounceFn, useInViewport, useMemoizedFn, useRequest, useUpdateEffect } from 'ahooks'
-import type { AIGlobalConfig, AIModelConfig, AIModelTypeFileName } from '../../utils'
+import type { AIGlobalConfig, AIModelConfig, AIModelTypeFileName, ListAiModelItem } from '../../utils'
 import {
   getModelName,
   grpcListAiModel,
@@ -820,16 +820,22 @@ const AIModelSelectList: React.FC<AIModelSelectListProps> = React.memo((props) =
   const onRefreshModelNameList = useMemoizedFn((item: AIModelConfig) => {
     const config = providerToListAiModelConfig(item.Provider)
     if (!config) return
-    const request: ModelNameListRef = { loading: true, list: [] }
+    const request: ModelNameListRef = { loading: true, list: [], capabilities: new Map() }
     setModelNameListMap((current) => new Map(current).set(config, request))
-    grpcListAiModel({ Config: config })
-      .then(({ ModelName }) => sortMemfitNameFirst(ModelName || []))
-      .catch(() => [])
-      .then((list) => {
+    grpcListAiModel({ Config: config, IncludeCapabilities: true })
+      .then(({ ModelName, Models }) => {
+        const capabilities = new Map<string, ListAiModelItem>()
+        for (const model of Models ?? []) {
+          if (model.ModelName) capabilities.set(model.ModelName, model)
+        }
+        return { list: sortMemfitNameFirst(ModelName || []), capabilities }
+      })
+      .catch(() => ({ list: [], capabilities: new Map<string, ListAiModelItem>() }))
+      .then(({ list, capabilities }) => {
         setModelNameListMap((current) => {
           // 关闭或再次刷新后，忽略已经失效的请求。
           if (current.get(config) !== request) return current
-          return new Map(current).set(config, { loading: false, list })
+          return new Map(current).set(config, { loading: false, list, capabilities })
         })
       })
   })
@@ -914,6 +920,7 @@ const AIModelSelectList: React.FC<AIModelSelectListProps> = React.memo((props) =
                 modelNameListMap.get(providerToListAiModelConfig(currentItem.Provider) || '') || {
                   loading: false,
                   list: currentItem.Provider.Type === YAK_SCRIPT_PROVIDER ? [currentItem.ModelName] : [],
+                  capabilities: new Map(),
                 }
               }
               item={currentItem}
@@ -931,7 +938,7 @@ const AIModelSelectList: React.FC<AIModelSelectListProps> = React.memo((props) =
 })
 
 const AIModelEditContent: React.FC<AIModelEditContentProps> = React.memo((props) => {
-  const { modelNameData, item, allModels, imageCapabilities, onEdit, onRefreshModelNameList } = props
+  const { modelNameData, item, onEdit, onRefreshModelNameList } = props
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const onEditChange = useMemoizedFn((v: string, filed: keyof AIModelConfig) => {
     if (!item) return
@@ -952,22 +959,22 @@ const AIModelEditContent: React.FC<AIModelEditContentProps> = React.memo((props)
     })
   })
   const modelNameOptions = useCreation(() => {
-    const connection = providerToListAiModelConfig(item.Provider)
-    /** 优先同连接的同名模型，其次按名称跨分层查找，与一级下拉保持一致 */
-    const findModelByName = (name: string) => {
-      const configured =
-        allModels.find(
-          (model) => model.ModelName === name && providerToListAiModelConfig(model.Provider) === connection,
-        ) ?? allModels.find((model) => model.ModelName === name)
-      // 已配置条目缺少能力字段时（刚改名），回落到按名称记录的能力，避免图标闪烁
-      if (configured && hasImageCapability(configured)) return configured
-      return imageCapabilities.get(getImageCapabilityKey(item.Provider, name)) ?? configured
-    }
-    return modelNameData.list.map((modelName) => ({
-      label: <ModelNameOptionLabel name={modelName} model={findModelByName(modelName)} />,
-      value: modelName,
-    }))
-  }, [modelNameData.list, allModels, imageCapabilities, item.Provider])
+    // 图标只认模型列表返回的当前连接能力，不再回落配置或缓存
+    return modelNameData.list.map((modelName) => {
+      const listed = modelNameData.capabilities.get(modelName)
+      const model = listed
+        ? {
+            ModelName: modelName,
+            SupportsImageInput: listed.SupportsImageInput,
+            SupportsImageToolCalling: listed.SupportsImageToolCalling,
+          }
+        : undefined
+      return {
+        label: <ModelNameOptionLabel name={modelName} model={model} />,
+        value: modelName,
+      }
+    })
+  }, [modelNameData.list, modelNameData.capabilities])
   const modelName = useCreation(() => item.ModelName, [item.ModelName])
 
   const onRefresh = useDebounceFn(

@@ -216,6 +216,32 @@ describe('aiSingleItem handlers', () => {
     expect(upsertSessionContent).toHaveBeenLastCalledWith(req.sessionId, 'read-1', tool, req.meta.lifecycle)
   })
 
+  it('refreshes an on-screen terminal tool card when a late image arrives', async () => {
+    const req = makeHandlerRequest({
+      res: makeGrpcJsonRes('tool_call_start', { call_tool_id: 'read-1', tool: { name: 'read_image' } }),
+    })
+    aiToolResultDataHandlers.tool_call_start(req)
+    await aiToolResultDataHandlers.tool_call_done({
+      ...req,
+      res: makeGrpcJsonRes('tool_call_done', { call_tool_id: 'read-1' }),
+    })
+    const before = req.store.getState().items['read-1']?.renderNum
+    expect(before).toBeTypeOf('number')
+
+    await aiSingleItemDataHandlers.image_context({
+      ...req,
+      res: makeGrpcJsonRes('structured', {
+        state: 'attached',
+        images: [{ image_id: 'content-late', source: { tool_call_id: 'read-1', original_name: 'late.png' } }],
+      }),
+    })
+
+    // 终态卡片已上树，迟到图片需要触发一次渲染刷新，而不是只更新内存和持久化
+    expect(req.store.getState().items['read-1']?.renderNum).toBe(before! + 1)
+    const tool = req.rawData.contents.get('read-1')
+    expect(tool).toMatchObject({ data: { tool: { images: [{ resourceId: 'content-late' }] } } })
+  })
+
   it('stores an attached image batch on its tool result, keeps read markers and persists after completion', async () => {
     const req = makeHandlerRequest({
       res: makeGrpcJsonRes('tool_call_start', { call_tool_id: 'read-1', tool: { name: 'read_image' } }),

@@ -14,7 +14,12 @@ import cloneDeep from 'lodash/cloneDeep'
 const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   save: vi.fn<(config: AIGlobalConfig) => Promise<void>>(),
-  names: vi.fn<(params: { Config: string }) => Promise<{ ModelName: string[] }>>(),
+  names: vi.fn<
+    (params: { Config: string; IncludeCapabilities?: boolean }) => Promise<{
+      ModelName: string[]
+      Models?: Array<{ ModelName: string; SupportsImageInput?: boolean; SupportsImageToolCalling?: boolean }>
+    }>
+  >(),
   latest: vi.fn<() => Promise<AIGlobalConfig>>(),
   notify: vi.fn(),
   configure: vi.fn(),
@@ -175,6 +180,7 @@ const expectModelRequest = (Type: string) =>
       enable_endpoint: false,
       Headers: [],
     }),
+    IncludeCapabilities: true,
   })
 
 describe('AIModelSelect', () => {
@@ -233,7 +239,7 @@ describe('AIModelSelect', () => {
     expect(mocks.save).not.toHaveBeenCalled()
   })
 
-  it('仅在模型支持识图时展示图标，已选模型不展示', async () => {
+  it('图片输入或带图工具调用支持时展示图标，已选模型不展示', async () => {
     const [current] = config.IntelligentModels
     config.IntelligentModels = [
       {
@@ -246,15 +252,24 @@ describe('AIModelSelect', () => {
       { ...current, ModelName: 'same-name', SupportsImageInput: undefined, SupportsImageToolCalling: true },
     ]
     useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
-    mocks.names.mockResolvedValue({ ModelName: ['vision-model', 'text-model', 'same-name'] })
+    mocks.names.mockResolvedValue({
+      ModelName: ['vision-model', 'text-model', 'same-name'],
+      Models: [
+        { ModelName: 'vision-model', SupportsImageInput: true, SupportsImageToolCalling: false },
+        { ModelName: 'text-model', SupportsImageInput: false, SupportsImageToolCalling: true },
+        { ModelName: 'same-name', SupportsImageToolCalling: true },
+      ],
+    })
 
     const dropdown = await openModels()
     expect(within(screen.getByTestId('selected-model')).queryByRole('img')).not.toBeInTheDocument()
     expect(within(dropdown).getByRole('option', { name: 'vision-model' })).toHaveAccessibleDescription(
       'ModelVision.readImage: ModelVision.supported; ModelVision.imageTools: ModelVision.unsupported',
     )
-    // 图片输入不支持时，带图工具调用同样视为不可用
-    expect(within(dropdown).getByRole('option', { name: 'text-model' })).not.toHaveAccessibleDescription()
+    // 图片输入不支持时，带图工具调用支持仍然点亮
+    expect(within(dropdown).getByRole('option', { name: 'text-model' })).toHaveAccessibleDescription(
+      'ModelVision.readImage: ModelVision.unsupported; ModelVision.imageTools: ModelVision.supported',
+    )
     const unverified = within(dropdown).getByRole('option', { name: 'same-name' })
     expect(unverified).toHaveAccessibleDescription(
       'ModelVision.readImage: ModelVision.unknown; ModelVision.imageTools: ModelVision.supported',
@@ -267,7 +282,13 @@ describe('AIModelSelect', () => {
     config.LightweightModels = [{ ...createModel('light', 'current-provider'), SupportsImageInput: true }]
     config.VisionModels = [{ ...createModel('vision', 'current-provider'), SupportsImageToolCalling: true }]
     useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
-    mocks.names.mockResolvedValue({ ModelName: ['configured-a', 'light', 'vision'] })
+    mocks.names.mockResolvedValue({
+      ModelName: ['configured-a', 'light', 'vision'],
+      Models: [
+        { ModelName: 'light', SupportsImageInput: true },
+        { ModelName: 'vision', SupportsImageToolCalling: true },
+      ],
+    })
 
     const dropdown = await openModels()
     expect(within(dropdown).getByRole('option', { name: 'light' })).toHaveAccessibleDescription(
@@ -276,6 +297,31 @@ describe('AIModelSelect', () => {
     expect(within(dropdown).getByRole('option', { name: 'vision' })).toHaveAccessibleDescription(
       'ModelVision.readImage: ModelVision.unknown; ModelVision.imageTools: ModelVision.supported',
     )
+  })
+
+  it('模型列表返回的识图能力优先用于展示和保存', async () => {
+    config = { ...config, IntelligentModels: [createModel('current-model', 'current-provider')] }
+    useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
+    mocks.names.mockResolvedValueOnce({
+      ModelName: ['current-model', 'listed-vision'],
+      Models: [
+        { ModelName: 'current-model' },
+        { ModelName: 'listed-vision', SupportsImageInput: true, SupportsImageToolCalling: false },
+      ],
+    })
+
+    const dropdown = await openModels()
+    const option = within(dropdown).getByRole('option', { name: 'listed-vision' })
+    expect(option).toHaveAccessibleDescription(
+      'ModelVision.readImage: ModelVision.supported; ModelVision.imageTools: ModelVision.unsupported',
+    )
+
+    await act(async () => fireEvent.click(option))
+    closeModels()
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce())
+    const saved = mocks.save.mock.calls[0][0].IntelligentModels[0]
+    expect(saved.ModelName).toBe('listed-vision')
+    expect(saved).toMatchObject({ SupportsImageInput: true, SupportsImageToolCalling: false })
   })
 
   it('企业模型列表展示识图能力，触发器不展示', async () => {
@@ -1055,7 +1101,10 @@ describe('AIModelSelect', () => {
     }
     config = { ...config, IntelligentModels: [source, target] }
     useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
-    mocks.names.mockResolvedValueOnce({ ModelName: ['remote-model-1', 'remote-model-2', 'new-model'] })
+    mocks.names.mockResolvedValueOnce({
+      ModelName: ['remote-model-1', 'remote-model-2', 'new-model'],
+      Models: [{ ModelName: 'remote-model-2', SupportsImageInput: true, SupportsImageToolCalling: false }],
+    })
     const dropdown = await openModels()
     await act(async () => fireEvent.click(within(dropdown).getByRole('option', { name })))
     closeModels()

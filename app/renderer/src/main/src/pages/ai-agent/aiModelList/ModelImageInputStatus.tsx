@@ -8,12 +8,10 @@ import styles from './ModelImageInputStatus.module.scss'
 const capabilityStatus = (value?: boolean) =>
   value === true ? 'supported' : value === false ? 'unsupported' : 'unknown'
 
-/** 与下方渲染条件保持一致：任一能力明确支持时才展示识图状态 */
+/** 图片输入或带图工具调用任一支持时展示识图状态 */
 export const shouldShowModelImageStatus = (
   model?: Pick<AIModelConfig, 'SupportsImageInput' | 'SupportsImageToolCalling'>,
-) =>
-  model?.SupportsImageInput === true ||
-  (model?.SupportsImageInput !== false && model?.SupportsImageToolCalling === true)
+) => model?.SupportsImageInput === true || model?.SupportsImageToolCalling === true
 
 export const ModelImageInputStatus: FC<{
   model?: Pick<AIModelConfig, 'SupportsImageInput' | 'SupportsImageToolCalling'>
@@ -22,8 +20,7 @@ export const ModelImageInputStatus: FC<{
 }> = ({ model, descriptionId, focusable }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const inputStatus = capabilityStatus(model?.SupportsImageInput)
-  // 图片输入不支持时，带图工具调用同样不可用
-  const toolStatus = inputStatus === 'unsupported' ? 'unsupported' : capabilityStatus(model?.SupportsImageToolCalling)
+  const toolStatus = capabilityStatus(model?.SupportsImageToolCalling)
   if (!shouldShowModelImageStatus(model)) return null
 
   const inputLabel = t('ModelVision.readImage')

@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react'
-import type { AIModelConfig } from '../../utils'
+import type { AIModelConfig, ListAiModelItem } from '../../utils'
 import { type AIModelTypeEnum } from '../../../defaultConstant'
 
 /** 按连接+模型名记住的识图能力，用于切换模型后立即恢复图标 */
@@ -74,4 +74,6 @@ export interface AIModelEditContentItemProps {
 export interface ModelNameListRef {
   loading: boolean
   list: string[]
+  /** 模型列表接口返回的当前连接识图能力 */
+  capabilities: Map<string, ListAiModelItem>
 }

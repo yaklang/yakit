@@ -2,7 +2,7 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'reac
 import type { AIModelEditContentItemProps, AIModelSelectProps, ModelNameOptionLabelProps } from './AIModelSelectType'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { useCreation, useDebounceFn, useInViewport, useMemoizedFn, useRequest } from 'ahooks'
-import type { AIGlobalConfig, AIModelConfig } from '../utils'
+import type { AIGlobalConfig, AIModelConfig, ListAiModelItem } from '../utils'
 import {
   getModelName,
   grpcListAiModel,
@@ -90,6 +90,7 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
   const [aiDraftConfig, setAIDraftConfig] = useState<AIGlobalConfig>(() => cloneDeep(defaultAIGlobalConfig))
   const [open, setOpen] = useState(false)
   const [modelNames, setModelNames] = useState<string[]>([])
+  const [modelCapabilities, setModelCapabilities] = useState<Map<string, ListAiModelItem>>(() => new Map())
   const refRef = useRef<HTMLDivElement>(null)
   const savedConfigRef = useRef<AIGlobalConfig>()
   const modelEffortsRef = useRef(new Map<string, AIModelConfig>())
@@ -146,10 +147,20 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
     run: getModelNameList,
     cancel: cancelModelNameList,
     loading: modelNamesLoading,
-  } = useRequest((config: string) => grpcListAiModel({ Config: config }), {
+  } = useRequest((config: string) => grpcListAiModel({ Config: config, IncludeCapabilities: true }), {
     manual: true,
-    onBefore: () => setModelNames([]),
-    onSuccess: ({ ModelName }) => setModelNames(sortMemfitNameFirst(ModelName || [])),
+    onBefore: () => {
+      setModelNames([])
+      setModelCapabilities(new Map())
+    },
+    onSuccess: ({ ModelName, Models }) => {
+      setModelNames(sortMemfitNameFirst(ModelName || []))
+      const capabilities = new Map<string, ListAiModelItem>()
+      for (const model of Models ?? []) {
+        if (model.ModelName) capabilities.set(model.ModelName, model)
+      }
+      setModelCapabilities(capabilities)
+    },
     onError: () => {},
   })
 
@@ -158,6 +169,7 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
       getModelNameList(modelListConfig)
     } else {
       setModelNames([])
+      setModelCapabilities(new Map())
     }
     return cancelModelNameList
   }, [open, modelListConfig, getModelNameList, cancelModelNameList])
@@ -253,16 +265,25 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
       ...aiDraftConfig.VisionModels,
     ]
     const connection = getModelListConfig(selectIntelligentItem)
-    return (
-      models.find((model) => model.ModelName === name && getModelListConfig(model) === connection) ??
-      models.find((model) => model.ModelName === name)
-    )
+    return models.find((model) => model.ModelName === name && getModelListConfig(model) === connection)
+  }
+
+  /** 图标只认模型列表返回的当前连接能力，不再回落配置或缓存 */
+  const getDisplayModel = (name: string) => {
+    const listed = modelCapabilities.get(name)
+    if (!listed) return undefined
+    return {
+      ModelName: name,
+      SupportsImageInput: listed.SupportsImageInput,
+      SupportsImageToolCalling: listed.SupportsImageToolCalling,
+    } as AIModelConfig
   }
 
   const onSelectModelName = useMemoizedFn((ModelName: string) => {
     if (!selectIntelligentItem || selectIntelligentItem.ModelName === ModelName) return
     modelEffortsRef.current.set(getModelEffortKey(selectIntelligentItem), selectIntelligentItem)
     const nextModel = findModelByName(ModelName)
+    const listed = modelCapabilities.get(ModelName)
     setAIDraftConfig((old) => {
       const [currentModel, ...rest] = old.IntelligentModels
       if (!currentModel || currentModel.ModelName === ModelName) return old
@@ -272,8 +293,8 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
         Provider: { ...currentModel.Provider, ReasoningEffort: nextModel?.Provider.ReasoningEffort },
         EffortProbed: nextModel?.EffortProbed,
         ProbedExtendedEfforts: nextModel?.ProbedExtendedEfforts,
-        SupportsImageInput: nextModel?.SupportsImageInput,
-        SupportsImageToolCalling: nextModel?.SupportsImageToolCalling,
+        SupportsImageInput: listed?.SupportsImageInput,
+        SupportsImageToolCalling: listed?.SupportsImageToolCalling,
         ImageTokenEstimator: nextModel?.ImageTokenEstimator,
       }
       if (model.Provider.ReasoningEffort === undefined) delete model.Provider.ReasoningEffort
@@ -344,10 +365,10 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
         ? [selectIntelligentItem.ModelName]
         : modelNames
       ).map((name) => ({
-        model: findModelByName(name),
+        model: getDisplayModel(name),
         value: name,
       })),
-    [modelNames, aiDraftConfig.IntelligentModels, aiDraftConfig.LightweightModels, aiDraftConfig.VisionModels],
+    [modelNames, modelCapabilities, selectIntelligentItem?.ModelName, selectIntelligentItem?.Provider.Type],
   )
   const isHaveData =
     aiDraftConfig.IntelligentModels.length > 0 ||
