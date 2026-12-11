@@ -226,7 +226,8 @@ async function isYTrayBrowserEndpoint(endpointSha256, socketPath) {
 
 async function openYTrayBrowserHandoff(id, endpointSha256, socketPath) {
   if (typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) throw new Error('YTray 浏览器交接 ID 无效')
-  if (!(await isYTrayBrowserEndpoint(endpointSha256, socketPath))) throw new Error('无法确认此表单来自本机 YTray 浏览器')
+  if (!(await isYTrayBrowserEndpoint(endpointSha256, socketPath)))
+    throw new Error('无法确认此表单来自本机 YTray 浏览器')
   await requestYTrayControl({ action: 'open_browser_handoff', id }, socketPath)
 }
 

@@ -86,12 +86,7 @@
                 "maxItems": 30
               },
               "format": {
-                "enum": [
-                  "email",
-                  "uri",
-                  "date",
-                  "date-time"
-                ]
+                "enum": ["email", "uri", "date", "date-time"]
               },
               "oneOf": {
                 "type": "array",
@@ -109,10 +104,7 @@
                       "maxLength": 256
                     }
                   },
-                  "required": [
-                    "const",
-                    "title"
-                  ],
+                  "required": ["const", "title"],
                   "additionalProperties": false
                 }
               },
@@ -176,10 +168,7 @@
                           "maxLength": 256
                         }
                       },
-                      "required": [
-                        "const",
-                        "title"
-                      ],
+                      "required": ["const", "title"],
                       "additionalProperties": false
                     }
                   },
@@ -194,14 +183,10 @@
                 },
                 "anyOf": [
                   {
-                    "required": [
-                      "type"
-                    ]
+                    "required": ["type"]
                   },
                   {
-                    "required": [
-                      "anyOf"
-                    ]
+                    "required": ["anyOf"]
                   }
                 ],
                 "additionalProperties": false
