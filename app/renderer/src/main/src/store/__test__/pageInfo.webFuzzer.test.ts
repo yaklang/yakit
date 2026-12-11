@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { YakitRoute } from '@/enums/yakitRoute'
+import { FuzzerRemoteGV } from '@/enums/fuzzer'
+import type { PageNodeItemProps, PageProps } from '../pageInfo'
+import type * as PageInfoModule from '../pageInfo'
+
+const write = vi.hoisted(() => vi.fn())
+vi.mock('@/utils/kv', () => ({ setRemoteProjectValue: write }))
+vi.mock('@/utils/envfile', () => ({ isMemfit: () => false }))
+vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
+vi.mock('@/utils/tool', () => ({ JSONParseLog: JSON.parse }))
+vi.mock('@/i18n/i18n', () => ({ default: { getFixedT: () => (key: string) => key } }))
+vi.mock('@/defaultConstants/HTTPFuzzerPage', () => ({ defaultAdvancedConfigValue: {}, defaultPostTemplate: '' }))
+
+let api: typeof PageInfoModule
+let unsubscribe: () => void
+const page = (...ids: string[]): PageProps => ({
+  routeKey: YakitRoute.HTTPFuzzer,
+  singleNode: false,
+  currentSelectPageId: ids[0] || '',
+  pageList: ids.map(
+    (id, index) =>
+      ({
+        id,
+        pageId: id,
+        pageName: id,
+        routeKey: YakitRoute.HTTPFuzzer,
+        pageGroupId: '0',
+        sortFieId: index + 1,
+        pageParamsInfo: {},
+      }) as PageNodeItemProps,
+  ),
+})
+const setPage = (value: PageProps) => api.usePageInfo.getState().setPagesData(YakitRoute.HTTPFuzzer, value)
+const saved = () => JSON.parse(write.mock.calls.at(-1)![1]) as { id: string; verbose: string }[]
+
+beforeEach(async () => {
+  vi.resetModules()
+  vi.useFakeTimers()
+  sessionStorage.clear()
+  write.mockReset().mockResolvedValue(undefined)
+  api = await import('../pageInfo')
+  unsubscribe = api.usePageInfo.subscribe(
+    (state) => state.pages.get(YakitRoute.HTTPFuzzer),
+    (next) => api.saveFuzzerCache(next!),
+  )
+})
+afterEach(() => {
+  unsubscribe()
+  api.saveFuzzerCache.cancel()
+  vi.useRealTimers()
+})
+
+describe('Web Fuzzer cache persistence', () => {
+  it('does not echo restored or pushed snapshots, including subsequent selection changes', async () => {
+    await api.applyRemoteFuzzerCache(async () => setPage(page('a', 'b')))
+    api.usePageInfo.getState().setCurrentSelectPageId(YakitRoute.HTTPFuzzer, 'b')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(write).not.toHaveBeenCalled()
+
+    await api.applyRemoteFuzzerCache(async () => setPage(page('a', 'b', 'mcp-new')))
+    api.usePageInfo.getState().setCurrentSelectPageId(YakitRoute.HTTPFuzzer, 'mcp-new')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('cancels an older pending snapshot when a remote mutation is applied', async () => {
+    setPage(page('a'))
+    setPage(page('a', 'old-pending'))
+    expect(write).toHaveBeenCalledTimes(1)
+    write.mockClear()
+    await api.applyRemoteFuzzerCache(async () => {
+      // 等待异步恢复/默认配置时，也不能把中间态排入保存队列。
+      setPage(page('a'))
+      await vi.advanceTimersByTimeAsync(1000)
+      setPage(page('a', 'mcp-new'))
+    })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(write).not.toHaveBeenCalled()
+    expect(api.usePageInfo.getState().queryPagesDataById(YakitRoute.HTTPFuzzer, 'mcp-new')).toBeDefined()
+  })
+
+  it('still saves manual edits made after remote application, retaining the new tab', async () => {
+    const remote = page('a', 'mcp-new')
+    await api.applyRemoteFuzzerCache(async () => setPage(remote))
+    api.usePageInfo.getState().updatePagesDataCacheById(YakitRoute.HTTPFuzzer, {
+      ...remote.pageList[0],
+      pageName: '手动改名',
+    })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(write.mock.calls[0][0]).toBe(FuzzerRemoteGV.FuzzerCache)
+    expect(saved().map((node) => node.id)).toEqual(['a', 'mcp-new'])
+    expect(saved()[0].verbose).toBe('手动改名')
+    api.usePageInfo.getState().setCurrentSelectPageId(YakitRoute.HTTPFuzzer, 'mcp-new')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(write).toHaveBeenCalledTimes(1)
+  })
+
+  it('persists explicit legacy cache repairs during restoration', async () => {
+    const repaired = page('deduped')
+    await api.applyRemoteFuzzerCache(async () => {
+      setPage(repaired)
+      api.saveFuzzerCache(repaired, true)
+    })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(saved().map((node) => node.id)).toEqual(['deduped'])
+  })
+
+  it('resumes saving after a failed remote application', async () => {
+    await expect(
+      api.applyRemoteFuzzerCache(async () => {
+        throw new Error('restore failed')
+      }),
+    ).rejects.toThrow('restore failed')
+    setPage(page('manual'))
+    expect(saved().map((node) => node.id)).toEqual(['manual'])
+  })
+
+  it('does not mark a failed save as persisted', async () => {
+    write.mockRejectedValueOnce(new Error('offline'))
+    setPage(page('a'))
+    await vi.advanceTimersByTimeAsync(500)
+    setPage(page('a'))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(write).toHaveBeenCalledTimes(2)
+  })
+})

@@ -134,6 +134,7 @@ import {
   defPage,
   getFuzzerProcessedCacheData,
   saveFuzzerCache,
+  applyRemoteFuzzerCache,
   saveAIAgentCache,
   usePageInfo,
   type AIForgeEditorPageInfoProps,
@@ -3153,40 +3154,46 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       }
     },
   )
+  const fuzzerInitializationRef = useRef<Promise<void> | null>(null)
   const onInitFuzzer = useMemoizedFn(async (newOpen: boolean) => {
-    if (isWFCacheEdition()) {
-      // 如果路由中已经存在webFuzzer页面，则不需要再从缓存中初始化页面
-      const index = pageCache.findIndex((ele) => ele.route === YakitRoute.HTTPFuzzer)
-      if (index === -1 || newOpen) {
-        // 触发获取web-fuzzer的缓存
-        try {
-          setLoading(true)
-          const res = await getRemoteProjectValue(FuzzerRemoteGV.FuzzerCache)
-          const cache = safeParseFuzzerCache(res || '[]')
-          await fetchFuzzerList(cache, false)
-          await getFuzzerSequenceCache()
-        } catch (error) {
-          setLoading(false)
-          yakitNotify('error', `onInitFuzzer初始化WF数据失败:${error}`)
-          //进入webfuzzer页面,出现初始化数据失败报错时,弹窗【恢复标签页】,支持用户手动恢复
-          onRestoreHistory(YakitRoute.HTTPFuzzer)
-        } finally {
-          setTimeout(() => {
-            try {
-              const i = getPageCache().findIndex((ele) => ele.route === YakitRoute.HTTPFuzzer)
-              if (i >= 0) {
-                const len = getPageCache()[i].multipleNode.length
-                if (isSecurityExpert && newOpen && len === 0) {
-                  addFuzzer({ openFlag: false, selectSubItem: true })
-                }
+    if (!isWFCacheEdition()) return
+    // 自动恢复和首次推送可能同时进入；共用这一次读取，避免旧恢复结果覆盖已应用的推送。
+    if (fuzzerInitializationRef.current) return fuzzerInitializationRef.current
+    if (!newOpen && getPageCache().some((ele) => ele.route === YakitRoute.HTTPFuzzer)) return
+    const initialization = applyRemoteFuzzerCache(async () => {
+      try {
+        setLoading(true)
+        const res = await getRemoteProjectValue(FuzzerRemoteGV.FuzzerCache)
+        const cache = safeParseFuzzerCache(res || '[]')
+        await fetchFuzzerList(cache, false)
+        await getFuzzerSequenceCache()
+      } catch (error) {
+        setLoading(false)
+        yakitNotify('error', `onInitFuzzer初始化WF数据失败:${error}`)
+        //进入webfuzzer页面,出现初始化数据失败报错时,弹窗【恢复标签页】,支持用户手动恢复
+        onRestoreHistory(YakitRoute.HTTPFuzzer)
+      } finally {
+        setTimeout(() => {
+          try {
+            const i = getPageCache().findIndex((ele) => ele.route === YakitRoute.HTTPFuzzer)
+            if (i >= 0) {
+              const len = getPageCache()[i].multipleNode.length
+              if (isSecurityExpert && newOpen && len === 0) {
+                addFuzzer({ openFlag: false, selectSubItem: true })
               }
-            } catch (error) {
-            } finally {
-              setLoading(false)
             }
-          }, 300)
-        }
+          } catch (error) {
+          } finally {
+            setLoading(false)
+          }
+        }, 300)
       }
+    })
+    fuzzerInitializationRef.current = initialization
+    try {
+      await initialization
+    } finally {
+      fuzzerInitializationRef.current = null
     }
   })
   const getFuzzerSequenceCache = useMemoizedFn(() => {
@@ -3403,7 +3410,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       }
       setPagesData(YakitRoute.HTTPFuzzer, pageNodeInfo)
       // 存量脏数据自愈：去重后立刻写回项目 KV，不等 500ms 防抖。
-      if (cacheHealed || pageListHealed) saveFuzzerCache(pageNodeInfo)
+      if (cacheHealed || pageListHealed) saveFuzzerCache(pageNodeInfo, true)
       // 函数式合并保留同批次恢复、尚未渲染的 AI 标签。
       setPageCache((current) => {
         const next = cloneDeep(current)
@@ -3964,7 +3971,8 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       ...currentWebFuzzerPage,
       multipleNode: result.multipleNode,
       multipleLength: countWebFuzzerTabs(result.multipleNode),
-      openFlag,
+      // 顶层切换与子页聚焦在下方显式处理，禁止通用 effect 先选中最后一个 tab。
+      openFlag: false,
       selectSubItem: false,
     }
     setPagesData(YakitRoute.HTTPFuzzer, result.page)
@@ -3978,7 +3986,11 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     }
 
     // 聚焦选中的子标签：等二级菜单重渲染后再切换，避免阻塞当前渲染帧
-    if (result.selectedPageId) {
+    const preserveCurrentView =
+      changedTabIds.length === 0 &&
+      deletedPageIds.length === 0 &&
+      result.selectedPageId === currentPageInfo?.currentSelectPageId
+    if (result.selectedPageId && !preserveCurrentView) {
       schedulePendingSubMenuItem(result.selectedPageId)
     }
   })
@@ -3989,17 +4001,19 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         page: 'MainOperatorContent',
         fun: 'onServerPushOpenWebFuzzerTab',
       })
-      const action = payload.action || 'create'
-      // --- create：服务端要求新建一个或多个标签/分组 ---
-      if (action === 'create') {
-        await handleCreateWebFuzzerTabAction(payload)
-        return
-      }
+      await applyRemoteFuzzerCache(async () => {
+        const action = payload.action || 'create'
+        // --- create：服务端要求新建一个或多个标签/分组 ---
+        if (action === 'create') {
+          await handleCreateWebFuzzerTabAction(payload)
+          return
+        }
 
-      // --- update / delete：服务端要求更新或删除已有标签/分组 ---
-      if (action === 'update' || action === 'delete') {
-        await handleUpdateDeleteWebFuzzerTabAction(payload)
-      }
+        // --- update / delete：服务端要求更新或删除已有标签/分组 ---
+        if (action === 'update' || action === 'delete') {
+          await handleUpdateDeleteWebFuzzerTabAction(payload)
+        }
+      })
     } catch (error) {
       yakitNotify('error', t('MainOperatorContent.openWFFailed', { error: `${error}` }))
     }

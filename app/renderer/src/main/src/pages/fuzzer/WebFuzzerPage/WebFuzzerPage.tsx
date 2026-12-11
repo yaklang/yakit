@@ -72,10 +72,11 @@ export const webFuzzerTabs = (t: TFunction) => {
 const WebFuzzerPage: React.FC<WebFuzzerPageProps> = React.memo((props) => {
   const { id } = props
   const { t, i18n } = useI18nNamespaces(['webFuzzer', 'yakitUi'])
-  const { queryPagesDataById, selectGroupId, getPagesDataByGroupId } = usePageInfo(
+  const { queryPagesDataById, selectGroupId, setSelectGroupId, getPagesDataByGroupId } = usePageInfo(
     (s) => ({
       queryPagesDataById: s.queryPagesDataById,
       selectGroupId: s.selectGroupId.get(YakitRoute.HTTPFuzzer) || '',
+      setSelectGroupId: s.setSelectGroupId,
       getPagesDataByGroupId: s.getPagesDataByGroupId,
     }),
     shallow,
@@ -137,14 +138,20 @@ const WebFuzzerPage: React.FC<WebFuzzerPageProps> = React.memo((props) => {
   }, [])
 
   const onSetSequence = useMemoizedFn((type) => {
-    const pageChildrenList: PageNodeItemProps[] = getPagesDataByGroupId(YakitRoute.HTTPFuzzer, selectGroupId) || []
-    if (props.id && pageChildrenList.length === 0) {
+    // 子页的全局选中分组通过空闲回调更新；快速进入序列时，以当前 tab 的实际归属为准。
+    const groupId = props.id
+      ? queryPagesDataById(YakitRoute.HTTPFuzzer, props.id)?.pageGroupId
+      : props.groupId || selectGroupId
+    const pageChildrenList = groupId ? getPagesDataByGroupId(YakitRoute.HTTPFuzzer, groupId) : []
+    if (props.id && (!groupId || groupId === '0' || pageChildrenList.length === 0)) {
       // 新建组
       onAddGroup({ pageId: props.id, type })
     } else {
       //这里判断SequenceList有没有当前选中组 没有就添加(解决偶发性点击序列或者并发没有反应的问题， 原因在于fuzzerSequenceList没有当前组)
-      const needAddSequence = fuzzerSequenceList.every(({ groupId }) => groupId !== selectGroupId)
-      needAddSequence && addFuzzerSequenceList({ groupId: selectGroupId })
+      if (!groupId) return
+      setSelectGroupId(YakitRoute.HTTPFuzzer, groupId)
+      const needAddSequence = fuzzerSequenceList.every((item) => item.groupId !== groupId)
+      needAddSequence && addFuzzerSequenceList({ groupId })
       // 设置MainOperatorContent层type变化用来控制是否展示【序列】/【并发】
       emiter.emit('sendSwitchSequenceToMainOperatorContent', JSON.stringify({ type }))
     }

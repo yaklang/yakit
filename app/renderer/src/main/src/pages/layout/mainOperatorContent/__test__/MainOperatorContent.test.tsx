@@ -75,7 +75,12 @@ const effect = find(
     node.getText(source).includes('const aiReady ='),
 )[0].getText(source)
 const execute = (code: string, bindings: Record<string, unknown>) => {
-  bindings = { getWebFuzzerNodeKind, ...bindings }
+  bindings = {
+    getWebFuzzerNodeKind,
+    applyRemoteFuzzerCache: (apply: () => Promise<unknown>) => apply(),
+    fuzzerInitializationRef: { current: null },
+    ...bindings,
+  }
   const js = ts.transpileModule(code, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
   }).outputText
@@ -2296,6 +2301,36 @@ describe('MainOperatorContent initial cache loading', () => {
     expect(fetchFuzzerList).toHaveBeenCalledExactlyOnceWith(cache, false)
     await vi.advanceTimersByTimeAsync(300)
   })
+
+  it('shares an unfinished restore between startup and the first MCP push', async () => {
+    const read = deferred()
+    const getRemoteProjectValue = vi.fn(() => read.promise)
+    const fetchFuzzerList = vi.fn(async () => {})
+    let pages: unknown[] = []
+    const initialize = execute(`return ${declaration('onInitFuzzer')!.initializer!.getText(source)}`, {
+      useMemoizedFn: (fn: unknown) => fn,
+      isWFCacheEdition: () => true,
+      YakitRoute: { HTTPFuzzer: 'wf' },
+      FuzzerRemoteGV: { FuzzerCache: 'wf-cache' },
+      getPageCache: () => pages,
+      getRemoteProjectValue,
+      safeParseFuzzerCache: JSON.parse,
+      fetchFuzzerList,
+      getFuzzerSequenceCache: vi.fn(async () => {}),
+      setLoading: vi.fn(),
+      yakitNotify: vi.fn(),
+      onRestoreHistory: vi.fn(),
+    })
+    const startup = initialize(false)
+    const push = initialize(false)
+    expect(getRemoteProjectValue).toHaveBeenCalledTimes(1)
+    read.resolve('[]')
+    await Promise.all([startup, push])
+    expect(fetchFuzzerList).toHaveBeenCalledTimes(1)
+    pages = [{ route: 'wf' }]
+    await initialize(false)
+    expect(getRemoteProjectValue).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('WebFuzzer new tabs always start with header hiding off', () => {
@@ -2697,8 +2732,25 @@ describe('MainOperatorContent Web Fuzzer update/delete push', () => {
     await ctx.handler({ openFlag: true, changedData: [{ Config: JSON.stringify(renamed) }] })
 
     // 仅改分组属性时保持分组选中，不能把序列视图切到普通标签
-    expect(ctx.schedulePendingSubMenuItem).toHaveBeenCalledExactlyOnceWith('g1-group')
+    expect(ctx.schedulePendingSubMenuItem).not.toHaveBeenCalled()
     expect(ctx.setPagesData.mock.calls[0][1].currentSelectPageId).toBe('g1-group')
+  })
+
+  it.each([false, true])('keeps the member selection and view for group metadata (openFlag=%s)', async (openFlag) => {
+    const groupNode = wfGroup('g1-group', 1, [wfTab('child-a', 'g1-group', 1)])
+    const ctx = setupMutation({
+      multipleNode: [groupNode, wfTab('tail', '0', 2)],
+      pageList: [...groupMembers.filter((item) => item.pageId !== 'child-b')],
+      // 从成员侧栏进入序列/组并发后，currentSelectPageId 仍然是成员，而非 groupId。
+      currentSelectPageId: 'child-a',
+    })
+    await ctx.handler({
+      openFlag,
+      changedData: [{ Config: JSON.stringify({ ...groupNode, verbose: '新组名', groupChildren: [] }) }],
+    })
+    expect(ctx.setPagesData.mock.calls[0][1].currentSelectPageId).toBe('child-a')
+    expect(ctx.setPageCache.mock.calls[0][0][0]).toMatchObject({ openFlag: false, selectSubItem: false })
+    expect(ctx.schedulePendingSubMenuItem).not.toHaveBeenCalled()
   })
 })
 
