@@ -8,13 +8,14 @@ import { groupFields, stringListIssue, sanitizeFormValues } from '../QuestionFor
 import { matchesSchema } from '../../interactive-ui/validate'
 import { AIChatQSDataTypeEnum } from '../../hooks/aiRender'
 import { SystemInfo } from '@/constants/hardware'
+import type * as ElectronBridge from '@/services/electronBridge'
 const send = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const native = vi.hoisted(() => ({
   isYTrayBrowserEndpoint: vi.fn(),
   openYTrayBrowserHandoff: vi.fn(),
 }))
 vi.mock('@/services/electronBridge', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/electronBridge')>()),
+  ...(await importOriginal<typeof ElectronBridge>()),
   yakitManagedBrowser: native,
 }))
 beforeAll(() => {
