@@ -791,7 +791,6 @@ const AIModelSelectList: React.FC<AIModelSelectListProps> = React.memo((props) =
     setModelNameListMap((current) => new Map(current).set(config, request))
     grpcListAiModel({ Config: config, IncludeCapabilities: true })
       .then(({ ModelName, Models }) => {
-        console.log('企业版:', Models)
         const capabilities = new Map<string, ListAiModelItem>()
         for (const model of Models ?? []) {
           if (model.ModelName) capabilities.set(model.ModelName, model)
