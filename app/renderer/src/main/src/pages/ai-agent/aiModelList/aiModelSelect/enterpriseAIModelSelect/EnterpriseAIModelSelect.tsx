@@ -515,13 +515,18 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
       if (!originalModel) return
       const target = draftTargetsRef.current.get(originalModel)
       if (!target) return
+      const capability = {
+        ...pickImageCapability(item),
+        // estimator 按主分支行为在改名时清空，列表接口也不返回该字段
+        ImageTokenEstimator: undefined,
+      }
       pendingEditsRef.current.push({
         type: 'rename',
         fileName,
         target,
         modelName: item.ModelName,
         // 编辑时列表能力快照，供全局配置回读重放
-        capability: pickImageCapability(item),
+        capability,
       })
       setAIDraftConfig((old) => {
         const newList = [...old[fileName]]
@@ -534,7 +539,7 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
           delete model.EffortProbed
           delete model.ProbedExtendedEfforts
           // 能力只信模型列表：新名称命中就应用，未命中保持未知
-          applyImageCapability(model, pickImageCapability(item))
+          applyImageCapability(model, capability)
         }
         newList.splice(index, 1, model)
         return {

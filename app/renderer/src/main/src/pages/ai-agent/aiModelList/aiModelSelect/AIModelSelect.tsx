@@ -282,8 +282,7 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
         ProbedExtendedEfforts: nextModel?.ProbedExtendedEfforts,
         SupportsImageInput: listed?.SupportsImageInput,
         SupportsImageToolCalling: listed?.SupportsImageToolCalling,
-        // 能力只信 ListAiModel；接口不返回 estimator，切换模型时清空，避免沿用旧配置
-        ImageTokenEstimator: undefined,
+        ImageTokenEstimator: nextModel?.ImageTokenEstimator,
       }
       if (model.Provider.ReasoningEffort === undefined) delete model.Provider.ReasoningEffort
       if (model.EffortProbed === undefined) delete model.EffortProbed

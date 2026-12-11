@@ -1146,9 +1146,8 @@ describe('AIModelSelect', () => {
       expect(saved).toMatchObject({
         SupportsImageInput: true,
         SupportsImageToolCalling: false,
+        ImageTokenEstimator: 'patch32',
       })
-      // 列表不返回 estimator，切换模型时不应沿用配置里的旧值
-      expect(saved).not.toHaveProperty('ImageTokenEstimator')
     } else {
       for (const field of ['SupportsImageInput', 'SupportsImageToolCalling', 'ImageTokenEstimator']) {
         expect(saved).not.toHaveProperty(field)
