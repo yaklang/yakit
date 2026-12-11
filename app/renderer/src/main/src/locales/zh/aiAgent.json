@@ -521,7 +521,6 @@
   },
   "AIWorkspace": {
     "empty": "暂无工作空间",
-    "selectPlaceholder": "选择工作空间",
     "add": "添加",
     "addWorkspace": "新建工作空间",
     "name": "名称",
@@ -529,17 +528,13 @@
     "nameRequired": "请输入名称",
     "nameDuplicated": "名称已存在",
     "nameMaxLength": "名称最多 100 个字符",
-    "directory": "文件夹",
     "primary": "主要",
     "setPrimary": "设为主要",
-    "directoryRequired": "请选择文件夹",
     "selectFolder": "选择文件夹",
     "selectFile": "选择文件",
     "create": "创建",
     "editWorkspace": "编辑工作空间",
-    "editWorkspaceName": "编辑工作空间名称",
     "unboundName": "未绑定工作区",
-    "defaultName": "默认空间",
     "deleteWorkspace": "删除工作空间",
     "deleteConfirm": "确定删除工作空间「{{name}}」吗？该空间下的会话也会一并删除，且无法恢复。",
     "updateFailed": "更新工作空间失败：{{error}}",
@@ -559,10 +554,7 @@
     "folderCount": "{{count}} 个文件夹",
     "sessionCount": "{{count}} 个会话",
     "activeSessionCount": "{{count}} 个活跃会话",
-    "selectFirst": "请先选择工作空间",
-    "keepOneFolder": "工作空间至少保留一个文件夹",
-    "checkDirectoryFailed": "无法确认该路径是文件还是文件夹，请重试",
-    "file": "文件"
+    "selectFirst": "请先选择工作空间"
   },
   "SessionSpace": {
     "spaceSessions": "本空间",

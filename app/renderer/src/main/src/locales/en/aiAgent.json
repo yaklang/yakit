@@ -521,7 +521,6 @@
   },
   "AIWorkspace": {
     "empty": "No workspaces yet",
-    "selectPlaceholder": "Select workspace",
     "add": "Add",
     "addWorkspace": "New workspace",
     "name": "Name",
@@ -529,17 +528,13 @@
     "nameRequired": "Please enter a name",
     "nameDuplicated": "Name already exists",
     "nameMaxLength": "Name can be at most 100 characters",
-    "directory": "Folder",
     "primary": "Primary",
     "setPrimary": "Set as primary",
-    "directoryRequired": "Please select a folder",
     "selectFolder": "Select folder",
     "selectFile": "Select file",
     "create": "Create",
     "editWorkspace": "Edit Workspace",
-    "editWorkspaceName": "Edit workspace name",
     "unboundName": "No workspace",
-    "defaultName": "Default",
     "deleteWorkspace": "Delete Workspace",
     "deleteConfirm": "Delete workspace \"{{name}}\"? Sessions in this workspace will also be deleted and cannot be recovered.",
     "updateFailed": "Failed to update workspace: {{error}}",
@@ -559,10 +554,7 @@
     "folderCount": "{{count}} folders",
     "sessionCount": "{{count}} sessions",
     "activeSessionCount": "{{count}} active sessions",
-    "selectFirst": "Select a workspace first",
-    "keepOneFolder": "Keep at least one folder in the workspace",
-    "checkDirectoryFailed": "Could not tell whether this path is a file or a folder. Please try again",
-    "file": "File"
+    "selectFirst": "Select a workspace first"
   },
   "SessionSpace": {
     "spaceSessions": "Workspace",

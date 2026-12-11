@@ -234,7 +234,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   useEffect(() => {
     if (selectOpen) loadWorkspaces()
   }, [selectOpen, loadWorkspaces])
-  const label = workspaceDisplayName(name || selected?.name || '', t) || t('AIWorkspace.selectPlaceholder')
+  const label = workspaceDisplayName(name || selected?.name || '', t)
 
   const handleSelectWorkspace = useMemoizedFn((item: WorkspaceItem) => {
     setSelectOpen(false)
