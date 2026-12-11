@@ -10,6 +10,8 @@ import styles from './FileTreeSystemListWrapper.module.scss'
 import FileTreeSystemList from '../FileTreeSystemList/FileTreeSystemList'
 import { ChevronDownOutlined, FolderAddOutlined, SearchOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
+import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
+import { countPinnedFiles } from '../countPinnedFiles'
 import { mergePathArray } from '../utils'
 import { addToCurrentWorkspace } from '../../../aiWorkspace/workspaceSelection'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
@@ -41,16 +43,12 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
 
   // 当前工作空间的根路径。切换时整表替换，不和上一份列表合并
   const [uniquePaths, setUniquePaths] = useState<HistoryItem[]>([])
+  const [resolving, setResolving] = useState(() => !!(path && path.length))
   const showFileCount = variant === 'sidebar' && !isOpen
   const showRootCount = variant === 'sidebar' && !!isOpen
   const fileCount = useCreation(() => {
     if (!showFileCount) return undefined
-
-    let count = 0
-    for (const item of path) {
-      if (item.isFolder === false) count += 1
-    }
-    return count
+    return countPinnedFiles(path)
   }, [showFileCount, path])
   const rootCount = useCreation(() => {
     if (!showRootCount) return undefined
@@ -97,15 +95,21 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   }
 
   useEffect(() => {
-    if (!path || path.length === 0) return setUniquePaths([])
+    if (!path || path.length === 0) {
+      setUniquePaths([])
+      setResolving(false)
+      return
+    }
 
     let cancelled = false
+    setResolving(true)
 
     const run = async () => {
       const next = await mergePathArray([], path)
 
       if (!cancelled) {
         setUniquePaths(next)
+        setResolving(false)
       }
     }
 
@@ -189,7 +193,13 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
             [styles['file-tree-system-body-virtual']]: listFillHeight,
           })}
         >
-          {renderContent()}
+          <YakitSpin spinning={resolving && uniquePaths.length === 0}>
+            {resolving && uniquePaths.length === 0 ? (
+              <div className={styles['file-tree-system-loading']} />
+            ) : (
+              renderContent()
+            )}
+          </YakitSpin>
         </div>
       )}
     </div>

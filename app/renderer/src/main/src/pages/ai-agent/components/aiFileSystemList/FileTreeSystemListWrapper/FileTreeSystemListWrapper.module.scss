@@ -3,6 +3,9 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  &-loading {
+    min-height: 80px;
+  }
   &-body {
     overflow: auto;
     &-virtual {
@@ -80,6 +83,9 @@
 }
 
 .file-tree-system-sidebar {
+  min-width: 0;
+  overflow-x: hidden;
+
   .file-tree-system-title {
     flex-shrink: 0;
     padding: 0 12px;
@@ -91,10 +97,30 @@
     flex-shrink: 0;
     margin-inline-end: 0;
   }
+
   .file-tree-system-body {
     padding: 4px 8px;
-    :global(.ant-tree-treenode) {
-      padding-left: 12px;
+    overflow-x: hidden;
+    overflow-y: auto;
+
+    :global {
+      .ant-tree,
+      .ant-tree-list,
+      .ant-tree-list-holder,
+      .ant-tree-list-holder-inner {
+        min-width: 0;
+        max-width: 100%;
+      }
+      .ant-tree-list-holder-inner {
+        align-items: stretch;
+      }
+      .ant-tree-treenode {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        overflow: hidden;
+        padding-left: 12px;
+      }
     }
   }
 }

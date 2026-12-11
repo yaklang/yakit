@@ -101,6 +101,25 @@ export const insertBrowserInstanceMention = (instance: AIBrowserInstance) => {
   )
 }
 
+export const browserBadgeFromName = (name: string) => {
+  const matched = name.trim().match(/^(?:浏览器|瀏覽器|Browser)\s+([A-Z]{1,2})$/i)
+  return matched?.[1]?.toUpperCase()
+}
+
+export const matchBrowserHistory = (
+  instance: AIBrowserInstance,
+  history: YTrayBrowserHistoryInstance[] | undefined = [],
+) => {
+  const items = history ?? []
+  const badge = instance.identity || browserBadgeFromName(instance.name)
+  return (
+    (instance.managedInstanceId ? items.find((item) => item.id === instance.managedInstanceId) : undefined) ||
+    items.find((item) => item.id === instance.id) ||
+    (badge ? items.find((item) => item.badge?.toUpperCase() === badge) : undefined) ||
+    (instance.name ? items.find((item) => item.name === instance.name) : undefined)
+  )
+}
+
 interface BrowserStatusProps {
   instance: AIBrowserInstance
 }
@@ -242,7 +261,13 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({ instan
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const isMaterial = variant === 'material'
   const canSendToChat = usePageInfo(selectCanSendToAIChat)
+  const { history = [], historyError = '' } = useBrowserInstances() || {}
+  const restorable = useMemo(
+    () => (instance.online ? undefined : matchBrowserHistory(instance, history)),
+    [history, instance],
+  )
   const [focusing, setFocusing] = useState(false)
+  const [restoring, setRestoring] = useState(false)
   const thumbnailKey = thumbnailCacheKey(instance)
   const thumbnailRequestId = useRef(0)
   const [thumbnail, setThumbnail] = useState<AIBrowserThumbnail | undefined>(() => thumbnailCache.get(thumbnailKey))
@@ -276,6 +301,23 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({ instan
     const value = await loadBrowserThumbnail(instance)
     if (thumbnailRequestId.current === currentRequest && value) setThumbnail(value)
     return value
+  })
+  const restoreOffline = useMemoizedFn(async () => {
+    if (restoring || historyError) return
+    if (!restorable) {
+      failed(t('BrowserInstances.restoreFailed', { error: t('BrowserInstances.restoreNotFound') }))
+      return
+    }
+    setRestoring(true)
+    try {
+      await restoreBrowserHistory(restorable.id)
+      await refreshBrowserInstances(true)
+      success(t('BrowserInstances.restoreStarted', { name: restorable.name || instance.name }))
+    } catch (error) {
+      failed(t('BrowserInstances.restoreFailed', { error: `${error}` }))
+    } finally {
+      setRestoring(false)
+    }
   })
   const confirmClose = useMemoizedFn(() => {
     const modal = YakitModalConfirm({
@@ -381,7 +423,20 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({ instan
                 onClick={removal.onRemove}
               />
             )}
-            {!isMaterial && !removal && (
+            {!isMaterial && !removal && !instance.online && (
+              <YakitButton
+                type="outline2"
+                size="small"
+                icon={<RefreshOutlined color="currentColor" />}
+                loading={restoring}
+                disabled={Boolean(historyError)}
+                aria-label={t('BrowserInstances.restore')}
+                onClick={() => void restoreOffline()}
+              >
+                {t('BrowserInstances.restore')}
+              </YakitButton>
+            )}
+            {!isMaterial && !removal && instance.online && (
               <>
                 {canSendToChat && (
                   <YakitButton

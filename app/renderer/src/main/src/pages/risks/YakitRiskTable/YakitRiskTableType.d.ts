@@ -16,6 +16,10 @@ export interface AIRiskSelection {
 }
 export interface YakitRiskTableProps {
   aiRiskSelection?: AIRiskSelection
+  /** 列表加载后选中该 Id 并打开详情；一次性命令，命中或确认当前视图没有该行后应回调清空 */
+  focusRiskId?: string
+  /** 已按 focusRiskId 选中，或当前列表已返回且没有该行时调用，避免粘性聚焦 */
+  onFocusRiskIdConsumed?: () => void
   setRiskLoading: (b: boolean) => void
   /**是否开启高级查询 */
   advancedQuery?: boolean

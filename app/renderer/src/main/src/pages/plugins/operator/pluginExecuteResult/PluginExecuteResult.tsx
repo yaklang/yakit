@@ -564,7 +564,7 @@ export const PluginExecuteLog: React.FC<PluginExecuteLogProps> = React.memo((pro
 
 /**漏洞与风险tab表 */
 export const VulnerabilitiesRisksTable: React.FC<VulnerabilitiesRisksTableProps> = React.memo((props) => {
-  const { runtimeId, runTimeIDs, filterTagDom, aiRiskSelection } = props
+  const { runtimeId, runTimeIDs, focusRiskId, onFocusRiskIdConsumed, filterTagDom, aiRiskSelection } = props
   const { t, i18n } = useI18nNamespaces(['plugin', 'yakitUi', 'yakitRoute'])
   const [riskLoading, setRiskLoading] = useState<boolean>(false)
   const [allTotal, setAllTotal] = useControllableValue<number>(props, {
@@ -597,6 +597,8 @@ export const VulnerabilitiesRisksTable: React.FC<VulnerabilitiesRisksTableProps>
       <YakitSpin spinning={riskLoading}>
         <YakitRiskTable
           aiRiskSelection={aiRiskSelection}
+          focusRiskId={focusRiskId}
+          onFocusRiskIdConsumed={onFocusRiskIdConsumed}
           query={query}
           setQuery={setQuery}
           advancedQuery={true}

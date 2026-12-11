@@ -1,0 +1,26 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.status-tag {
+  flex: none;
+  margin-inline-end: 0;
+}
+
+.path-tooltip {
+  max-width: min(360px, calc(100vw - 48px));
+
+  :global(.ant-tooltip-inner) {
+    word-break: break-all;
+    white-space: pre-wrap;
+  }
+}

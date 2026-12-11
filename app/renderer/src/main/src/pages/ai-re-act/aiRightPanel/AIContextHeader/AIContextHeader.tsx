@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Flex } from 'antd'
+import { Flex, Tooltip } from 'antd'
 import { useMemoizedFn } from 'ahooks'
 import { CogOutlined, DocumentTextOutlined, ExportOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
@@ -87,27 +87,33 @@ export const AIContextHeader = ({ small = false, actions }: AIContextHeaderProps
   const { onOpenSettings, onOpenLogWindow, onExportOpen } = actions
 
   return (
-    <Flex align="center" justify="space-between">
+    <Flex align="center" justify="space-between" className={styles.header}>
       <span className={styles.title}>{t('AIContextHeader.title')}</span>
       <Flex gap={4}>
-        <YakitButton
-          type="text2"
-          aria-label={t('AIRightPanel.viewLog')}
-          icon={<DocumentTextOutlined />}
-          onClick={onOpenLogWindow}
-        />
-        <YakitButton
-          type="text2"
-          aria-label={t('AIRightPanel.exportLog')}
-          icon={<ExportOutlined />}
-          onClick={onExportOpen}
-        />
-        <YakitButton
-          type="text2"
-          aria-label={t('AIRightPanel.aiSettings')}
-          icon={<CogOutlined />}
-          onClick={onOpenSettings}
-        />
+        <Tooltip title={t('AIRightPanel.viewLog')}>
+          <YakitButton
+            type="text2"
+            aria-label={t('AIRightPanel.viewLog')}
+            icon={<DocumentTextOutlined />}
+            onClick={onOpenLogWindow}
+          />
+        </Tooltip>
+        <Tooltip title={t('AIRightPanel.exportLog')}>
+          <YakitButton
+            type="text2"
+            aria-label={t('AIRightPanel.exportLog')}
+            icon={<ExportOutlined />}
+            onClick={onExportOpen}
+          />
+        </Tooltip>
+        <Tooltip title={t('AIRightPanel.aiSettings')}>
+          <YakitButton
+            type="text2"
+            aria-label={t('AIRightPanel.aiSettings')}
+            icon={<CogOutlined />}
+            onClick={onOpenSettings}
+          />
+        </Tooltip>
       </Flex>
     </Flex>
   )

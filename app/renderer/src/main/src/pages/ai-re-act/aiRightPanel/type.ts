@@ -1,7 +1,19 @@
 import type React from 'react'
 
 /** 右侧可打开的内容面板标识 */
-export type AIRightPanelPaneKey = 'background-tasks' | 'task-list' | 'timeline' | 'load-skills'
+export type AIRightPanelPaneKey =
+  | 'background-tasks'
+  | 'task-list'
+  | 'timeline'
+  | 'load-skills'
+  | 'ai-files'
+  | 'tool-calls'
+  | 'knowledge-bases'
+  | 'mention-files'
+  | 'browsers'
+
+/** 已加载资源卡片入口 */
+export type AILoadedResourceKey = 'tools' | 'skills' | 'knowledge' | 'files' | 'browsers'
 
 /** 右侧面板菜单项标识 */
 export type AIRightPanelMenuKey =
@@ -9,11 +21,12 @@ export type AIRightPanelMenuKey =
   | 'workspace'
   | 'load-skills'
   | 'browser'
-  | 'traffic'
-  | 'risk'
   | 'background-tasks'
   | 'task-list'
   | 'timeline'
+  | 'traffic'
+  | 'risk'
+  | 'ai-files'
   | 'ai-settings'
   | 'export-log'
   | 'view-log'
@@ -28,7 +41,7 @@ export interface AIRightPanelRiskCounts {
 }
 
 export interface AIRightPanelProps {
-  /** 首页模式：仅展示工作空间、浏览器实例、流量、漏洞 */
+  /** 首页模式：不渲染会话右侧菜单 */
   welcome?: boolean
   /** AI 聊天外层容器 ref：用于计算扣除正常态面板槽位后的列表可用宽度 */
   layoutRef?: React.RefObject<HTMLElement | null>

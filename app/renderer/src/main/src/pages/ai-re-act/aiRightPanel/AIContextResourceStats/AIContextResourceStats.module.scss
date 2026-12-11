@@ -1,0 +1,134 @@
+@use '../../../../styles/mixin.scss' as mixin;
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tool-card,
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--Colors-Use-Neutral-Border);
+  background: var(--Colors-Use-Basic-Background);
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--Colors-Use-Neutral-Bg-Hover);
+  }
+}
+
+.tool-card {
+  height: 72px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.card-span {
+  grid-column: 1 / -1;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+
+  :global(svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.browser-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--Colors-Use-Neutral-Bg);
+  border: 1px solid var(--Colors-Use-Neutral-Bg-Hover);
+
+  :global(svg) {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  color: var(--Colors-Use-Neutral-Text-1-Title);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.5px;
+  @include mixin.text-ellipsis();
+}
+
+.count {
+  flex: none;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0.1px;
+}
+
+.split {
+  display: flex;
+  gap: 8px;
+}
+
+.pill-success,
+.pill-failed {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.pill-success {
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  background: var(--Colors-Use-Success-Bg);
+
+  span {
+    color: var(--Colors-Use-Success-Primary);
+    font-weight: 500;
+  }
+}
+
+.pill-failed {
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  background: var(--Colors-Use-Error-Bg);
+
+  span {
+    color: var(--Colors-Use-Error-Primary);
+    font-weight: 500;
+  }
+}

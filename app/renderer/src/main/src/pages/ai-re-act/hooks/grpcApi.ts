@@ -1011,6 +1011,41 @@ export declare namespace AIAgentGrpcApi {
     last_trigger?: string
     intent_shift?: PerceptionData['intent_shift']
     last_update_at?: number
+    knowledge?: {
+      query?: string
+      knowledge_bases?: string[]
+      content?: string
+    }
+  }
+
+  /** 用户挂到本会话的浏览器设备（browser bridge），非 Agent 自启的 Rod */
+  export interface SessionSnapshotAttachedBrowser {
+    device_id: string
+    name?: string
+    browser_ref?: string
+  }
+
+  /** 用户钉选的文件或目录引用；不含 file_content / 可写代码槽 */
+  export interface SessionSnapshotAttachedFile {
+    path: string
+    /** text | image | directory | binary | missing */
+    kind?: string
+    size?: number
+  }
+
+  /** 用户为本会话挂上的知识库范围 */
+  export interface SessionSnapshotAttachedKnowledgeBase {
+    name?: string
+    /** name | all | auto */
+    selection?: string
+    note?: string
+  }
+
+  /** session_snapshot.attached_resources：用户挂上的浏览器 / 文件 / 知识库 */
+  export interface SessionSnapshotAttachedResources {
+    browsers?: SessionSnapshotAttachedBrowser[]
+    files?: SessionSnapshotAttachedFile[]
+    knowledge_bases?: SessionSnapshotAttachedKnowledgeBase[]
   }
 
   export interface SessionSnapshot {
@@ -1046,6 +1081,19 @@ export declare namespace AIAgentGrpcApi {
       modified_file_count: number
       /** 后端快照上报的 ReAct 主循环迭代轮数 */
       execution_rounds?: number
+      file_operation_count?: number
+      file_operations?: {
+        path: string
+        read_count?: number
+        write_count?: number
+        added_lines?: number
+        removed_lines?: number
+        last_action?: string
+        last_at?: number
+        diff_unavailable?: boolean
+        binary?: boolean
+      }[]
+      file_operations_truncated?: boolean
     }
     background_processes: {
       type: 'browser' // 枚举，目前值只有 browser
@@ -1056,6 +1104,7 @@ export declare namespace AIAgentGrpcApi {
     }[]
     perception?: SessionSnapshotPerception
     capabilities?: CapabilityInventoryItem[]
+    attached_resources?: SessionSnapshotAttachedResources
     tasks?: SessionSnapshotTaskSummary[]
   }
 

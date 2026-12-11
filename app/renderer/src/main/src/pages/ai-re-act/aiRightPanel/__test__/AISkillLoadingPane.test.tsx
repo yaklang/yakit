@@ -577,6 +577,15 @@ describe('AISkillLoadingPane session skills', () => {
     })
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
     expect(onTotalChange).toHaveBeenLastCalledWith(0)
+    act(() => {
+      sessions.get('session-1')!.loadedSkills = {
+        skills: [createSkill('kept-a', 'loaded'), createSkill('kept-b', 'loaded')],
+        total: 0,
+      }
+      store.setState({ loadedSkillsUpdate: 3 })
+    })
+    expect(names()).toEqual(['kept-a', 'kept-b'])
+    expect(onTotalChange).toHaveBeenLastCalledWith(2)
     expect(onSend).not.toHaveBeenCalled()
   })
 

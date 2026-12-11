@@ -2,6 +2,7 @@ import type React from 'react'
 import type * as OutlineIcons from '@yakit-libs/yakit-ui-icons/outline'
 import { createContext, useContext, useEffect } from 'react'
 import { render, screen, fireEvent, waitFor, act, cleanup, within } from '@testing-library/react'
+import { VirtuosoMockContext } from 'react-virtuoso'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStore as useUserStore } from '@/store'
@@ -59,7 +60,26 @@ interface MockTaskStoreState {
   asyncExecutionUpdate: number
   planHistoryList?: { records: { coordinator_id: string }[]; total?: number }
   planHistoryCount?: number
-  sessionSnapshot?: { current_round?: number; execution: Record<string, unknown> }
+  sessionSnapshot?: {
+    current_round?: number
+    execution: Record<string, unknown>
+    capabilities?: { name: string; description?: string; type: string; stage: string; position: string }[]
+    attached_resources?: {
+      files?: { path: string }[]
+      knowledge_bases?: { name?: string }[]
+      browsers?: { device_id: string }[]
+    }
+    background_processes?: {
+      type: string
+      process_id: string
+      process_name: string
+      status: string
+      started_at: number
+    }[]
+  }
+  currentReviewDetail?: { token?: string }
+  grpcFolders: { path: string; isFolder: boolean }[]
+  riskTabUpdate: number
 }
 // 详情条目带 uuid：父级收到更新通知后比较 uuid 判断详情是否被流数据刷新（参照 AITaskExecutionDetails）
 interface MockTaskDetails {
@@ -70,7 +90,10 @@ const mockTaskDetailsMap = new Map<string, MockTaskDetails>()
 const mockRawData: {
   taskDetailsMap: Map<string, MockTaskDetails>
   httpRunTimeIDs: string[]
+  riskRunTimeIDs: string[]
   aiPerfData: Record<string, never>
+  contents: Map<string, { id: string; type: string; data: Record<string, unknown> }>
+  loadedSkills: { skills: unknown[]; total: number }
   asyncExecution?: {
     revision: number
     running_count: number
@@ -80,7 +103,10 @@ const mockRawData: {
 } = {
   taskDetailsMap: mockTaskDetailsMap,
   httpRunTimeIDs: [],
+  riskRunTimeIDs: [],
   aiPerfData: {},
+  contents: new Map(),
+  loadedSkills: { skills: [], total: 0 },
 }
 const mockRunningTaskStore = createStore<{ total: number; running: number | undefined }>(() => ({
   total: 0,
@@ -97,6 +123,8 @@ const mockTaskStore: StoreApi<MockTaskStoreState> = createStore<MockTaskStoreSta
   planHistoryList: { records: [] },
   planHistoryCount: 0,
   sessionSnapshot: undefined,
+  grpcFolders: [],
+  riskTabUpdate: 0,
 }))
 const setMockQuestionID = (questionID: string) => {
   mockTaskStore.setState((state) => ({ currentChatStatus: { ...state.currentChatStatus, questionID } }))
@@ -113,8 +141,14 @@ const resetMockStore = () => {
     planHistoryList: { records: [] },
     planHistoryCount: 0,
     sessionSnapshot: undefined,
+    currentReviewDetail: undefined,
+    grpcFolders: [],
+    riskTabUpdate: 0,
   })
   mockRawData.asyncExecution = undefined
+  mockRawData.riskRunTimeIDs = []
+  mockRawData.contents.clear()
+  mockRawData.loadedSkills = { skills: [], total: 0 }
   mockTaskDetailsMap.clear()
   casualTaskState.questionID = ''
 }
@@ -139,6 +173,9 @@ vi.mock('@/pages/ai-agent/grpc', () => ({
 }))
 vi.mock('@/pages/risks/YakitRiskTable/utils', () => ({
   apiRiskFieldGroup: vi.fn(),
+}))
+vi.mock('../AIContextOutput/queryRiskPreviews', () => ({
+  queryRiskPreviews: vi.fn(() => Promise.resolve({ Data: [], Total: 0 })),
 }))
 vi.mock('@/pages/ai-agent/useContext/useStore', async () => {
   const { useStore } = await import('zustand')
@@ -341,11 +378,31 @@ vi.mock('i18next-resources-to-backend', () => {
           collapse: '折叠',
           more: '更多',
           currentRound: '当前轮数',
-          step: 'Step',
-          runtime: '运行时间',
-          toolCallCount: '工具调用数',
           running: '执行中',
+          runtimeData: '运行数据',
+          totalDuration: '总时长',
+          roundSteps: '本轮步数',
+          waitingReview: '等待审核',
+          runtimeRunning: '运行中',
           loginToViewBalance: '登录查看余额',
+          loadedResources: '已加载资源',
+          sessionOutput: '本次产出',
+          foundRisks: '发现 {{count}} 个漏洞',
+          trafficStats: '流量统计',
+          total: '总数',
+          toolCalls: '工具调用',
+          toolCallSuccess: '成功',
+          toolCallFailed: '失败',
+          skills: '技能',
+          knowledgeBases: '知识库',
+          mentionFiles: '@文件',
+          browsers: '浏览器',
+          aiFiles: 'AI 文件',
+          riskLevelSerious: '严重',
+          riskLevelHigh: '高危',
+          riskLevelMedium: '中危',
+          riskLevelLow: '低危',
+          riskLevelInfo: '信息',
         },
       },
     },
@@ -387,22 +444,51 @@ vi.mock('../AISkillLoadingPane/AISkillLoadingPane', () => ({
 vi.mock('@/pages/ai-agent/chatTemplate/TimelineCard/TimelineCard', () => ({
   default: () => <div data-testid="timeline-pane" />,
 }))
+vi.mock('../AIFilesPane/AIFilesPane', () => ({
+  AIFilesPane: () => <div data-testid="ai-files-pane" />,
+}))
+vi.mock('../AIContextBrowserInspect/AIContextBrowserInspect', () => ({
+  AIContextBrowserInspect: ({ onTotalChange }: { onTotalChange?: (total: number) => void }) => {
+    useEffect(() => {
+      onTotalChange?.(1)
+    }, [onTotalChange])
+    return <div data-testid="browser-inspect" />
+  },
+}))
 
 const renderPanel = async (ui: React.ReactElement) => {
-  const renderResult = render(ui)
+  const renderResult = render(ui, {
+    wrapper: ({ children }) => (
+      <VirtuosoMockContext.Provider value={{ viewportHeight: 800, itemHeight: 58 }}>
+        {children}
+      </VirtuosoMockContext.Provider>
+    ),
+  })
   // 「任务详情」按条件渲染可能缺席，用常驻菜单「工作空间」作为就绪探针
   await waitFor(() => expect(screen.getByText('工作空间')).toBeInTheDocument())
   return renderResult
 }
 
+const expectTrafficCount = (count: number | string) => {
+  expect(screen.getByText('流量统计').parentElement?.parentElement).toHaveTextContent(`总数${count}`)
+}
+
+const expectAIFilesCount = (count: number | string) => {
+  expect(screen.getByText('AI 文件').parentElement?.parentElement).toHaveTextContent(`总数${count}`)
+}
+
+const setPinnedFiles = (count: number) => {
+  mockTaskStore.setState({
+    grpcFolders: Array.from({ length: count }, (_, index) => ({ path: `/file-${index}.txt`, isFolder: false })),
+  })
+}
+
 const expectEmptyDataCards = () => {
   expect(screen.getByText('当前轮数').nextElementSibling).toHaveTextContent('—')
-  expect(screen.getByText('运行时间')).toBeVisible()
-  expect(screen.getByText('运行时间').nextElementSibling).toHaveTextContent('—')
-  expect(screen.getByText('Step')).toBeVisible()
-  expect(screen.getByText('Step').nextElementSibling).toHaveTextContent('0')
-  expect(screen.getByText('工具调用数')).toBeVisible()
-  expect(screen.getByText('工具调用数').nextElementSibling).toHaveTextContent('0')
+  expect(screen.getByText('总时长')).toBeVisible()
+  expect(screen.getByText('总时长').nextElementSibling).toHaveTextContent('—')
+  expect(screen.getByText('本轮步数')).toBeVisible()
+  expect(screen.getByText('本轮步数').nextElementSibling).toHaveTextContent('0')
   expect(screen.getByTestId('main-model-tokens')).toBeInTheDocument()
 }
 
@@ -426,6 +512,8 @@ describe('AIRightPanel', () => {
     mockNetWorkApi.mockResolvedValue(undefined)
     mockOnSend.mockClear()
     mockRawData.asyncExecution = undefined
+    mockRawData.contents.clear()
+    mockRawData.loadedSkills = { skills: [], total: 0 }
   })
 
   afterEach(() => {
@@ -997,14 +1085,25 @@ describe('AIRightPanel', () => {
       try {
         const { container } = render(<AIRightPanel welcome small={small} layoutRef={{ current: null }} />)
         expect(container.querySelector('[data-ai-right-panel]')).toBeInTheDocument()
-        for (const label of ['工作空间', '浏览器实例', '流量', '漏洞']) {
+        for (const label of ['工作空间', '浏览器实例', '流量统计', '发现 0 个漏洞']) {
           expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
           expect(screen.queryByText(label)).not.toBeInTheDocument()
         }
-        for (const label of ['任务详情看板', '加载技能', '异步任务', '更多', '时间线', '导出日志', '查看日志']) {
+        for (const label of [
+          '任务详情看板',
+          '加载技能',
+          '异步任务',
+          '更多',
+          '时间线',
+          '导出日志',
+          '查看日志',
+          '流量',
+          '漏洞',
+          'AI 文件',
+        ]) {
           expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
         }
-        expect(screen.queryByText('运行时间')).not.toBeInTheDocument()
+        expect(screen.queryByText('总时长')).not.toBeInTheDocument()
         expect(screen.queryByText('工具调用统计')).not.toBeInTheDocument()
         expect(grpcQueryHTTPFlows).not.toHaveBeenCalled()
         expect(apiRiskFieldGroup).not.toHaveBeenCalled()
@@ -1037,10 +1136,10 @@ describe('AIRightPanel', () => {
     it('从会话模式切回 welcome 时关闭内容浮层', async () => {
       const result = await renderPanel(<AIRightPanel />)
       try {
-        fireEvent.click(screen.getByLabelText('加载技能'))
-        expect(screen.getByTestId('load-skills-pane')).toBeInTheDocument()
+        fireEvent.click(screen.getByLabelText('时间线'))
+        expect(screen.getByTestId('timeline-pane')).toBeInTheDocument()
         result.rerender(<AIRightPanel welcome layoutRef={{ current: null }} />)
-        await waitFor(() => expect(screen.queryByTestId('load-skills-pane')).not.toBeInTheDocument())
+        await waitFor(() => expect(screen.queryByTestId('timeline-pane')).not.toBeInTheDocument())
         expect(screen.queryByLabelText('工作空间')).not.toBeInTheDocument()
       } finally {
         result.unmount()
@@ -1131,6 +1230,19 @@ describe('AIRightPanel', () => {
     expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
   })
 
+  it('正常态点击 AI 文件打开空白面板，关闭后恢复菜单', async () => {
+    setPinnedFiles(1)
+    await renderPanel(<AIRightPanel />)
+    fireEvent.click(screen.getByText('AI 文件'))
+    expect(await screen.findByTestId('ai-files-pane')).toBeInTheDocument()
+    const closeButton = screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ })
+    const header = closeButton.parentElement!.parentElement!
+    expect(header.firstElementChild).toHaveTextContent('AI 文件')
+    fireEvent.click(closeButton)
+    expect(screen.queryByTestId('ai-files-pane')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('工作空间')).toBeInTheDocument()
+  })
+
   it('正常态点击时间线打开面板，关闭后恢复菜单', async () => {
     await renderPanel(<AIRightPanel />)
     fireEvent.click(screen.getByLabelText('时间线'))
@@ -1164,10 +1276,7 @@ describe('AIRightPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
     expect(screen.queryByTestId('timeline-pane')).not.toBeInTheDocument()
   })
-  it.each([
-    ['异步任务', 'task-list-pane'],
-    ['加载技能', 'load-skills-pane'],
-  ])('正常态点击%s替换菜单，关闭后恢复菜单', async (label, testId) => {
+  it.each([['异步任务', 'task-list-pane']])('正常态点击%s替换菜单，关闭后恢复菜单', async (label, testId) => {
     mockRunningTaskStore.setState({ total: 1, running: 1 })
     await renderPanel(<AIRightPanel />)
     fireEvent.click(screen.getByLabelText(label))
@@ -1210,19 +1319,21 @@ describe('AIRightPanel', () => {
     expect(screen.queryByTestId('task-list-pane')).not.toBeInTheDocument()
   })
 
-  it.each([false, true])('加载技能位于工作空间和浏览器实例之间（小屏：%s）', (small) => {
+  it.each([false, true])('加载技能与浏览器实例仅小屏菜单展示，宽屏跟在工作空间后是时间线（小屏：%s）', (small) => {
     browserInstancesMock.setInstances([{ id: 'browser-1', online: true }])
     try {
       render(<AIRightPanel small={small} />)
-      const loadSkills = screen.getByLabelText('加载技能')
-      expect(screen.getByLabelText('工作空间').nextElementSibling).toBe(loadSkills)
+      const workspace = screen.getByLabelText('工作空间')
       if (small) {
+        const loadSkills = screen.getByLabelText('加载技能')
+        expect(workspace.nextElementSibling).toBe(loadSkills)
         expect(loadSkills.nextElementSibling).toBe(screen.getByLabelText('浏览器实例'))
         expect(screen.queryByLabelText('时间线')).not.toBeInTheDocument()
       } else {
+        expect(screen.queryByLabelText('加载技能')).not.toBeInTheDocument()
+        expect(screen.queryByLabelText('浏览器实例')).not.toBeInTheDocument()
         const timeline = screen.getByLabelText('时间线')
-        expect(loadSkills.nextElementSibling).toBe(timeline)
-        expect(timeline.nextElementSibling).toBe(screen.getByLabelText('浏览器实例'))
+        expect(workspace.nextElementSibling).toBe(timeline)
       }
     } finally {
       cleanup()
@@ -1340,8 +1451,16 @@ describe('AIRightPanel', () => {
   })
 
   it.each([false, true])('加载技能标题切换已加载和可加载列表（小屏：%s）', (small) => {
+    if (!small) {
+      mockTaskStore.setState({
+        sessionSnapshot: {
+          execution: {},
+          capabilities: [{ name: 's1', type: 'skill', stage: 'loaded', position: 'Dynamic' }],
+        },
+      })
+    }
     render(<AIRightPanel small={small} />)
-    fireEvent.click(screen.getByLabelText('加载技能'))
+    fireEvent.click(small ? screen.getByLabelText('加载技能') : screen.getByText('技能'))
     expect(screen.getByTestId('load-skills-pane')).toHaveAttribute('data-load-state', 'loaded')
     const pane = screen.getByTestId('load-skills-pane').closest('section')!
     expect(within(pane).getByText('2')).toBeInTheDocument()
@@ -1374,9 +1493,10 @@ describe('AIRightPanel', () => {
     })
     const result = await renderPanel(<AIRightPanel />)
     try {
-      expect(screen.getByText('运行时间')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '运行数据' })).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByText('总时长')).toBeInTheDocument()
       expect(screen.getAllByText('1h40m').length).toBeGreaterThanOrEqual(1)
-      expect(screen.getByText('工具调用数')).toBeInTheDocument()
+      expect(screen.getByText('本轮步数')).toBeInTheDocument()
       expect(screen.getByTestId('main-model-tokens')).toBeInTheDocument()
       expect(screen.getByText('任务详情看板')).toBeInTheDocument()
       expect(screen.getByText('工作空间')).toBeInTheDocument()
@@ -1403,7 +1523,7 @@ describe('AIRightPanel', () => {
 
   it('small 强制小屏态：仅图标，不渲染数据卡片与文案', () => {
     render(<AIRightPanel small />)
-    expect(screen.queryByText('运行时间')).not.toBeInTheDocument()
+    expect(screen.queryByText('总时长')).not.toBeInTheDocument()
     expect(screen.queryByText('任务详情看板')).not.toBeInTheDocument()
     expect(screen.queryByText('更多')).not.toBeInTheDocument()
   })
@@ -1416,39 +1536,24 @@ describe('AIRightPanel', () => {
     await waitFor(() => expect(screen.getByText('工作空间')).toBeInTheDocument())
   })
 
-  it.each(['任务详情看板', '流量', '漏洞'])('大屏点击%s后切为小屏，提示保持关闭直到鼠标移出再移入', async (label) => {
+  it('大屏点击任务详情看板后切为小屏，提示保持关闭直到鼠标移出再移入', async () => {
     casualTaskState.questionID = 'q-1'
-    mockTaskStore.setState({
-      sessionSnapshot: {
-        execution: {
-          http_flow_count: 3,
-          risk_level_count: { critical: 1, high: 0, warning: 0, low: 0, info: 0, other: 0, total: 1 },
-        },
-      },
-    })
     try {
       const { rerender } = render(<AIRightPanel small={false} />)
-      const button = screen.getByLabelText(label)
+      const button = screen.getByLabelText('任务详情看板')
       fireEvent.mouseEnter(button)
       expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
       fireEvent.click(button)
-      if (label === '任务详情看板') {
-        expect(mockSyncCasualTaskTab).toHaveBeenCalled()
-      } else {
-        expect(mockEmit).toHaveBeenCalledWith(
-          'switchAIActTab',
-          JSON.stringify({ key: label === '流量' ? 'http' : 'risk' }),
-        )
-      }
+      expect(mockSyncCasualTaskTab).toHaveBeenCalled()
       // 左侧工作区展开后切为小屏，新入口接收到鼠标进入事件。
       rerender(<AIRightPanel small />)
-      const smallButton = screen.getByLabelText(label)
+      const smallButton = screen.getByLabelText('任务详情看板')
       fireEvent.mouseEnter(smallButton)
       expect(smallButton).not.toHaveClass('ant-tooltip-open')
       fireEvent.mouseLeave(smallButton)
       fireEvent.mouseEnter(smallButton)
       expect(smallButton).toHaveClass('ant-tooltip-open')
-      await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent(label))
+      await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('任务详情看板'))
     } finally {
       casualTaskState.questionID = ''
       mockSyncCasualTaskTab.mockClear()
@@ -1494,8 +1599,41 @@ describe('AIRightPanel', () => {
     expect(screen.queryByLabelText('时间线')).not.toBeInTheDocument()
   })
 
+  it('正常态不展示流量、漏洞、AI 文件菜单', () => {
+    render(<AIRightPanel />)
+    expect(screen.queryByLabelText('流量')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('漏洞')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('AI 文件')).not.toBeInTheDocument()
+  })
+
+  it('小屏主菜单保留流量、漏洞并新增 AI 文件', async () => {
+    setMockQuestionID('task-small-output')
+    setPinnedFiles(4)
+    mockTaskDetailsMap.set('task-small-output', {
+      uuid: 'uuid-small-output',
+      execution: { http_flow_count: 7, risk_level_count: { total: 3 } },
+    })
+    try {
+      render(<AIRightPanel small />)
+      expect(screen.getByLabelText('流量 7')).toBeInTheDocument()
+      expect(screen.getByLabelText('漏洞 3')).toBeInTheDocument()
+      expect(screen.getByLabelText('AI 文件 4')).toBeInTheDocument()
+      expect(screen.getByLabelText('漏洞 3')).toHaveClass('count-badge-risk')
+      mockEmit.mockClear()
+      fireEvent.click(screen.getByLabelText('流量 7'))
+      expect(mockEmit).toHaveBeenCalledWith('switchAIActTab', JSON.stringify({ key: 'http' }))
+      fireEvent.click(screen.getByLabelText('漏洞 3'))
+      expect(mockEmit).toHaveBeenCalledWith('switchAIActTab', JSON.stringify({ key: 'risk' }))
+      fireEvent.click(screen.getByLabelText('AI 文件 4'))
+      expect(await screen.findByTestId('ai-files-pane')).toBeInTheDocument()
+    } finally {
+      resetMockStore()
+    }
+  })
+
   it('session_snapshot 提供流量总数和各等级漏洞计数', async () => {
     setMockQuestionID('task-risk')
+    setPinnedFiles(5)
     mockTaskDetailsMap.set('task-risk', {
       uuid: 'uuid-risk',
       execution: {
@@ -1505,13 +1643,9 @@ describe('AIRightPanel', () => {
     })
     const result = await renderPanel(<AIRightPanel />)
     try {
-      expect(screen.getByText('42')).toBeInTheDocument()
-      // 面板展示严重/高危/中危/低危/信息，其中 info 与 other 合并到信息。
-      expect(screen.getByText('4')).toBeInTheDocument()
-      expect(screen.getByText('6')).toBeInTheDocument()
-      expect(screen.getByText('1')).toBeInTheDocument()
-      expect(screen.getByText('3')).toBeInTheDocument()
-      expect(screen.getByText('8')).toBeInTheDocument()
+      expectTrafficCount(42)
+      expectAIFilesCount(5)
+      expect(screen.getByText('发现 22 个漏洞').parentElement).toHaveTextContent('4｜6｜1｜3｜8')
     } finally {
       result.unmount()
       resetMockStore()
@@ -1519,6 +1653,7 @@ describe('AIRightPanel', () => {
   })
 
   it('无当前任务时用会话累计快照展示流量和漏洞', async () => {
+    setPinnedFiles(3)
     mockTaskStore.setState({
       sessionSnapshot: {
         current_round: 5,
@@ -1530,20 +1665,115 @@ describe('AIRightPanel', () => {
     })
     const result = await renderPanel(<AIRightPanel />)
     expect(screen.getByText('当前轮数').nextElementSibling).toHaveTextContent('5')
-    expect(screen.getByText('当前轮数').compareDocumentPosition(screen.getByText('Step'))).toBe(
+    expect(screen.getByText('当前轮数').compareDocumentPosition(screen.getByText('本轮步数'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
     try {
-      expect(screen.getByLabelText('流量')).toHaveTextContent('15')
-      expect(screen.getByLabelText('漏洞')).toHaveTextContent('1｜2')
+      expectTrafficCount(15)
+      expectAIFilesCount(3)
+      expect(screen.getByText('发现 3 个漏洞').parentElement).toHaveTextContent('1｜2')
     } finally {
       result.unmount()
       resetMockStore()
     }
   })
 
-  it('同时有任务 execution 与会话累计时展示任务侧数值', async () => {
+  it('摘要区独立滚动，顺序为运行数据、本次产出、已加载资源', async () => {
+    mockTaskStore.setState({
+      sessionSnapshot: {
+        execution: { tool_call_total: 17, tool_call_success: 16, tool_call_failed: 1, http_flow_count: 1 },
+        capabilities: [
+          { name: 's1', type: 'skill', stage: 'loaded', position: 'Dynamic' },
+          { name: 's2', type: 'skill', stage: 'loaded', position: 'Dynamic' },
+        ],
+        attached_resources: {
+          knowledge_bases: [{ name: 'kb' }],
+          files: [{ path: '/a' }, { path: '/b' }],
+          browsers: [{ device_id: 'd1' }],
+        },
+      },
+    })
+    const result = await renderPanel(<AIRightPanel />)
+    try {
+      const summaries = screen.getByTestId('ai-context-summaries')
+      expect(summaries).toContainElement(screen.getByLabelText('运行数据'))
+      expect(summaries).toContainElement(screen.getByLabelText('本次产出'))
+      expect(summaries).toContainElement(screen.getByLabelText('已加载资源'))
+      expect(summaries).not.toContainElement(screen.getByLabelText('工作空间'))
+      expect(screen.getByLabelText('运行数据').compareDocumentPosition(screen.getByLabelText('本次产出'))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+      expect(screen.getByLabelText('本次产出').compareDocumentPosition(screen.getByLabelText('已加载资源'))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+      expect(screen.getByText('工具调用').parentElement).toHaveTextContent('17')
+      expect(screen.getByText('成功').parentElement).toHaveTextContent('16')
+      expect(screen.getByText('失败').parentElement).toHaveTextContent('1')
+      expect(screen.getByText('技能').parentElement).toHaveTextContent('2')
+      expect(screen.getByText('知识库').parentElement).toHaveTextContent('1')
+      expect(screen.getByText('@文件').parentElement).toHaveTextContent('2')
+      expect(screen.getByText('浏览器').parentElement).toHaveTextContent('1')
+    } finally {
+      result.unmount()
+      resetMockStore()
+    }
+  })
+
+  it('已加载资源卡片：技能打开加载面板，浏览器/工具/知识库/@文件打开数据面板', async () => {
+    mockTaskStore.setState({
+      sessionSnapshot: {
+        execution: { tool_call_total: 3, tool_call_success: 3, tool_call_failed: 0, http_flow_count: 1 },
+        capabilities: [
+          { name: 's1', type: 'skill', stage: 'loaded', position: 'Dynamic' },
+          { name: 'http', description: 'http tool', type: 'aitool', stage: 'loaded', position: 'Dynamic' },
+        ],
+        attached_resources: {
+          knowledge_bases: [{ name: 'kb' }],
+          files: [{ path: '/a' }],
+          browsers: [{ device_id: 'd1' }],
+        },
+      },
+    })
+    mockRawData.contents.set('call-http', {
+      id: 'call-http',
+      type: 'tool_result',
+      data: {
+        toolName: 'http',
+        toolDescription: 'http tool',
+        verboseName: { Zh: '', En: '' },
+        tool: { status: 'success', summary: '', execError: '' },
+      },
+    })
+    const result = await renderPanel(<AIRightPanel />)
+    try {
+      fireEvent.click(screen.getByText('技能'))
+      expect(screen.getByTestId('load-skills-pane')).toBeVisible()
+      fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
+
+      fireEvent.click(screen.getByText('浏览器'))
+      expect(screen.getByTestId('browser-inspect')).toBeVisible()
+      fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
+
+      fireEvent.click(screen.getByText('工具调用'))
+      expect(screen.getByTestId('resource-inspect')).toHaveTextContent('http')
+      expect(screen.getByTestId('resource-inspect')).toHaveTextContent('http tool')
+      fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
+
+      fireEvent.click(screen.getByText('知识库'))
+      expect(screen.getByTestId('resource-inspect')).toHaveTextContent('kb')
+      fireEvent.click(screen.getByRole('button', { name: /关闭|Close|YakitButton\.close/ }))
+
+      fireEvent.click(screen.getByText('@文件'))
+      expect(screen.getByTestId('resource-inspect')).toHaveTextContent('/a')
+    } finally {
+      result.unmount()
+      resetMockStore()
+    }
+  })
+
+  it('同时有任务 execution 与会话累计时本次产出用会话累计', async () => {
     setMockQuestionID('task-prefer')
+    setPinnedFiles(8)
     mockTaskDetailsMap.set('task-prefer', {
       uuid: 'uuid-prefer',
       execution: {
@@ -1561,10 +1791,11 @@ describe('AIRightPanel', () => {
     })
     const result = await renderPanel(<AIRightPanel />)
     try {
-      expect(screen.getByLabelText('流量')).toHaveTextContent('42')
-      expect(screen.getByLabelText('漏洞')).toHaveTextContent(/^漏洞4$/)
-      expect(screen.getByLabelText('流量')).not.toHaveTextContent('15')
-      expect(screen.getByLabelText('漏洞')).not.toHaveTextContent('1｜2')
+      expectTrafficCount(15)
+      expectAIFilesCount(8)
+      expect(screen.getByText('发现 3 个漏洞').parentElement).toHaveTextContent('1｜2')
+      expect(screen.getByText('流量统计').parentElement?.parentElement).not.toHaveTextContent('总数42')
+      expect(screen.queryByText('发现 4 个漏洞')).not.toBeInTheDocument()
     } finally {
       result.unmount()
       resetMockStore()
@@ -1581,18 +1812,16 @@ describe('AIRightPanel', () => {
     })
     const result = await renderPanel(<AIRightPanel />)
     try {
-      const riskButton = screen.getByLabelText('漏洞')
-      // 仅展示非零等级：严重 2、低危 1（工具调用数可能展示 0，故限定在漏洞入口内断言）
-      expect(riskButton).toContainElement(screen.getByText('2'))
-      expect(riskButton).toContainElement(screen.getByText('1'))
-      expect(riskButton.textContent || '').not.toMatch(/(^|[｜])0([｜]|$)/)
+      const riskSummary = screen.getByText('发现 3 个漏洞').parentElement
+      expect(riskSummary).toHaveTextContent('2｜1')
+      expect(riskSummary?.textContent || '').not.toMatch(/(^|[｜])0([｜]|$)/)
     } finally {
       result.unmount()
       resetMockStore()
     }
   })
 
-  it('漏洞等级计数全部为 0 时不显示漏洞入口', async () => {
+  it('漏洞等级计数全部为 0 时不展示漏洞卡片', async () => {
     setMockQuestionID('task-risk-all-zero')
     mockTaskDetailsMap.set('task-risk-all-zero', {
       uuid: 'uuid-risk-all-zero',
@@ -1602,15 +1831,15 @@ describe('AIRightPanel', () => {
     })
     const result = await renderPanel(<AIRightPanel />)
     try {
-      expect(screen.queryByLabelText('漏洞')).not.toBeInTheDocument()
-      expect(screen.queryByText('｜')).not.toBeInTheDocument()
+      expect(screen.queryByText('发现 0 个漏洞')).not.toBeInTheDocument()
+      expect(screen.queryByText('本次产出')).not.toBeInTheDocument()
     } finally {
       result.unmount()
       resetMockStore()
     }
   })
 
-  it.each([false, true])('数量更新后无需悬停即可刷新流量和漏洞（小屏：%s）', (small) => {
+  it('数量更新后无需悬停即可刷新本次产出的流量和漏洞', () => {
     vi.useFakeTimers()
     setMockQuestionID('task-live-count')
     mockRunningTaskStore.setState({ total: 7, running: 7 })
@@ -1620,71 +1849,46 @@ describe('AIRightPanel', () => {
     }
     mockTaskDetailsMap.set('task-live-count', detail)
     try {
-      render(<AIRightPanel small={small} />)
-      expect(screen.queryByLabelText('流量')).not.toBeInTheDocument()
-      expect(screen.queryByLabelText('漏洞')).not.toBeInTheDocument()
+      render(<AIRightPanel />)
+      expect(screen.queryByText('流量统计')).not.toBeInTheDocument()
+      expect(screen.queryByText('AI 文件')).not.toBeInTheDocument()
+      expect(screen.queryByText('发现 0 个漏洞')).not.toBeInTheDocument()
+      expect(screen.queryByText('本次产出')).not.toBeInTheDocument()
 
       for (const [index, count] of [42, 99, 100, 366, 58, 0].entries()) {
         // 与 session_snapshot 一致：保留任务条目引用，替换 execution 并更新 uuid。
-        detail.execution = { http_flow_count: count, risk_level_count: { high: count, total: count } }
+        detail.execution = {
+          http_flow_count: count,
+          risk_level_count: { high: count, total: count },
+        }
         detail.uuid = `snapshot-${index + 1}`
-        act(() => mockTaskStore.setState((state) => ({ taskDetailsUpdate: state.taskDetailsUpdate + 1 })))
+        act(() => {
+          mockTaskStore.setState((state) => ({
+            taskDetailsUpdate: state.taskDetailsUpdate + 1,
+            grpcFolders: Array.from({ length: count }, (_, fileIndex) => ({
+              path: `/file-${fileIndex}.txt`,
+              isFolder: false,
+            })),
+          }))
+        })
         act(() => vi.advanceTimersByTime(3000))
 
-        expect(screen.getByLabelText('异步任务').textContent).toBe(`${small ? '' : '异步任务'}7`)
-        if (count === 0) {
-          expect(screen.queryByLabelText('流量')).not.toBeInTheDocument()
-          expect(screen.queryByLabelText('漏洞')).not.toBeInTheDocument()
-          continue
-        }
-        const displayedCount = small && count > 99 ? 99 : count
-        expect(screen.getByLabelText('流量').textContent).toBe(`${small ? '' : '流量'}${displayedCount}`)
-        expect(screen.getByLabelText('漏洞').textContent).toBe(`${small ? '' : '漏洞'}${displayedCount}`)
-        if (small) {
-          for (const label of ['流量', '漏洞']) {
-            const badge = screen.getByLabelText(`${label} ${count}`)
-            expect(badge.classList.contains('count-badge-overflow')).toBe(count > 99)
-          }
+        expect(screen.getByLabelText('异步任务').textContent).toBe('异步任务7')
+        if (count) {
+          expectTrafficCount(count)
+          expectAIFilesCount(count)
+          expect(screen.getByText(`发现 ${count} 个漏洞`)).toBeInTheDocument()
+        } else {
+          expect(screen.queryByText('流量统计')).not.toBeInTheDocument()
+          expect(screen.queryByText('AI 文件')).not.toBeInTheDocument()
+          expect(screen.queryByText('发现 0 个漏洞')).not.toBeInTheDocument()
+          expect(screen.queryByText('本次产出')).not.toBeInTheDocument()
         }
       }
     } finally {
       cleanup()
       resetMockStore()
       vi.useRealTimers()
-    }
-  })
-
-  it('小屏流量和漏洞使用相同的图标角标，切回正常尺寸后恢复数量标签', () => {
-    setMockQuestionID('task-risk-small')
-    mockTaskDetailsMap.set('task-risk-small', {
-      uuid: 'uuid-risk-small',
-      execution: {
-        http_flow_count: 42,
-        risk_level_count: { critical: 4, high: 6, warning: 1, low: 3, info: 5, other: 3, total: 22 },
-      },
-    })
-    const result = render(<AIRightPanel small />)
-    try {
-      for (const [label, count] of [
-        ['流量', 42],
-        ['漏洞', 22],
-      ] as const) {
-        const badge = screen.getByLabelText(`${label} ${count}`)
-        expect(screen.getByLabelText(label)).toContainElement(badge)
-        expect(badge).toHaveClass('count-badge')
-        if (label === '漏洞') expect(badge).toHaveClass('count-badge-risk')
-        else expect(badge).not.toHaveClass('count-badge-risk')
-        expect(badge.parentElement).toHaveClass('menu-item-icon-small')
-      }
-
-      result.rerender(<AIRightPanel small={false} />)
-      expect(screen.queryByLabelText('流量 42')).not.toBeInTheDocument()
-      expect(screen.queryByLabelText('漏洞 22')).not.toBeInTheDocument()
-      expect(screen.getByLabelText('流量')).toHaveTextContent('42')
-      expect(screen.getByLabelText('漏洞')).toHaveTextContent('4｜6｜1｜3｜8')
-    } finally {
-      result.unmount()
-      resetMockStore()
     }
   })
 
@@ -1700,11 +1904,13 @@ describe('AIRightPanel', () => {
         risk_level_count: { critical: 4, high: 6, warning: 1, low: 3, info: 5, other: 3, total },
       },
     })
-    const result = render(<AIRightPanel small />)
+    const result = render(<AIRightPanel />)
     try {
-      await screen.findByLabelText('漏洞')
-      if (expected === 0) expect(screen.queryByLabelText(/^漏洞 /)).not.toBeInTheDocument()
-      else expect(screen.getByLabelText(`漏洞 ${expected}`)).toBeInTheDocument()
+      if (expected) {
+        expect(await screen.findByText(`发现 ${expected} 个漏洞`)).toBeInTheDocument()
+      } else {
+        expect(screen.queryByText('发现 0 个漏洞')).not.toBeInTheDocument()
+      }
     } finally {
       result.unmount()
       resetMockStore()
@@ -1727,27 +1933,33 @@ describe('AIRightPanel', () => {
         risk_level_count: { critical: 0, high: 7, warning: 0, low: 0, info: 0, other: 0, total: 7 },
       },
     })
+    setPinnedFiles(6)
     setMockQuestionID('task-first')
     const result = await renderPanel(<AIRightPanel />)
     try {
-      expect(screen.getByLabelText('流量')).toHaveTextContent('42')
-      expect(screen.getByLabelText('漏洞')).toHaveTextContent('2｜3')
+      expectTrafficCount(42)
+      expectAIFilesCount(6)
+      expect(screen.getByText('发现 5 个漏洞').parentElement).toHaveTextContent('2｜3')
 
       act(() => setMockQuestionID('task-second'))
-      expect(screen.getByLabelText('流量')).toHaveTextContent('81')
-      expect(screen.getByLabelText('漏洞')).toHaveTextContent(/^漏洞7$/)
+      expectTrafficCount(81)
+      expectAIFilesCount(6)
+      expect(screen.getByText('发现 7 个漏洞').parentElement).toHaveTextContent('7')
 
       act(() => setMockQuestionID('task-without-snapshot'))
-      expect(screen.queryByLabelText('流量')).not.toBeInTheDocument()
-      expect(screen.queryByLabelText('漏洞')).not.toBeInTheDocument()
+      expect(screen.queryByText('流量统计')).not.toBeInTheDocument()
+      expectAIFilesCount(6)
+      expect(screen.queryByText('发现 0 个漏洞')).not.toBeInTheDocument()
       expectEmptyDataCards()
 
       act(() => setMockQuestionID('task-first'))
-      expect(screen.getByLabelText('流量')).toHaveTextContent('42')
-      expect(screen.getByLabelText('漏洞')).toHaveTextContent('2｜3')
+      expectTrafficCount(42)
+      expectAIFilesCount(6)
+      expect(screen.getByText('发现 5 个漏洞').parentElement).toHaveTextContent('2｜3')
       act(() => setMockQuestionID(''))
-      expect(screen.queryByLabelText('流量')).not.toBeInTheDocument()
-      expect(screen.queryByLabelText('漏洞')).not.toBeInTheDocument()
+      expect(screen.queryByText('流量统计')).not.toBeInTheDocument()
+      expectAIFilesCount(6)
+      expect(screen.queryByText('发现 0 个漏洞')).not.toBeInTheDocument()
       expectEmptyDataCards()
     } finally {
       result.unmount()
@@ -1847,7 +2059,7 @@ describe('AIRightPanel', () => {
     const result = await renderPanel(<AIRightPanel />)
     try {
       expect(screen.getAllByText('1h40m').length).toBeGreaterThanOrEqual(1)
-      expect(screen.getByText('工具调用数').nextElementSibling).toHaveTextContent('4')
+      expect(screen.getByText('本轮步数').nextElementSibling).toHaveTextContent('0')
       expect(screen.getByTestId('main-model-tokens')).toBeInTheDocument()
 
       // 当前任务无执行数据时保留卡片，旧统计值替换为占位符。
@@ -1860,7 +2072,7 @@ describe('AIRightPanel', () => {
     }
   })
 
-  it('运行中快照转为 completed 后运行时间停在后端秒数', async () => {
+  it('运行中快照转为 completed 后总时长停在后端秒数', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
     setMockQuestionID('task-clock-end')
     mockAgentStore.setState({ activeChat: { Id: 1, SessionID: 'session-clock' } })
@@ -1875,22 +2087,28 @@ describe('AIRightPanel', () => {
     mockTaskDetailsMap.set('task-clock-end', taskDetails)
     const result = await renderPanel(<AIRightPanel />)
     try {
-      expect(screen.getByText('运行时间').nextElementSibling).toHaveTextContent('10s')
+      expect(screen.getByText('总时长').nextElementSibling).toHaveTextContent('10s')
+      expect(screen.getByText('运行中')).toBeInTheDocument()
+      expect(screen.queryByText('等待审核')).not.toBeInTheDocument()
       act(() => {
         vi.advanceTimersByTime(3000)
       })
-      expect(screen.getByText('运行时间').nextElementSibling).toHaveTextContent('13s')
+      expect(screen.getByText('总时长').nextElementSibling).toHaveTextContent('13s')
 
       taskDetails.uuid = 'uuid-clock-2'
       taskDetails.execution = { status: 'completed', execution_seconds: 10, started_at: 1000 }
       act(() => mockTaskStore.setState((state) => ({ taskDetailsUpdate: state.taskDetailsUpdate + 1 })))
-      await waitFor(() => expect(screen.getByText('运行时间').nextElementSibling).toHaveTextContent('10s'), {
+      await waitFor(() => expect(screen.getByText('总时长').nextElementSibling).toHaveTextContent('10s'), {
         timeout: 5000,
       })
       act(() => {
         vi.advanceTimersByTime(5000)
       })
-      expect(screen.getByText('运行时间').nextElementSibling).toHaveTextContent('10s')
+      expect(screen.getByText('总时长').nextElementSibling).toHaveTextContent('10s')
+      expect(screen.getByText('运行中')).toBeInTheDocument()
+      act(() => mockTaskStore.setState({ currentReviewDetail: { token: 'review-1' } }))
+      expect(screen.getByText('等待审核')).toBeInTheDocument()
+      expect(screen.queryByText('运行中')).not.toBeInTheDocument()
     } finally {
       result.unmount()
       resetMockStore()
@@ -1898,7 +2116,7 @@ describe('AIRightPanel', () => {
     }
   })
 
-  it('关闭会话后快照仍为 processing 时运行时间停止累加', async () => {
+  it('关闭会话后快照仍为 processing 时总时长停止累加', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
     setMockQuestionID('task-clock-close')
     mockAgentStore.setState({ activeChat: { Id: 1, SessionID: 'session-clock-close' } })
@@ -1915,14 +2133,14 @@ describe('AIRightPanel', () => {
       act(() => {
         vi.advanceTimersByTime(3000)
       })
-      expect(screen.getByText('运行时间').nextElementSibling).toHaveTextContent('13s')
+      expect(screen.getByText('总时长').nextElementSibling).toHaveTextContent('13s')
 
       act(() => mockTaskStore.setState({ execute: false }))
-      expect(screen.getByText('运行时间').nextElementSibling).toHaveTextContent('10s')
+      expect(screen.getByText('总时长').nextElementSibling).toHaveTextContent('10s')
       act(() => {
         vi.advanceTimersByTime(4000)
       })
-      expect(screen.getByText('运行时间').nextElementSibling).toHaveTextContent('10s')
+      expect(screen.getByText('总时长').nextElementSibling).toHaveTextContent('10s')
     } finally {
       result.unmount()
       resetMockStore()
@@ -1930,7 +2148,7 @@ describe('AIRightPanel', () => {
     }
   })
 
-  it('问题结束后即使快照仍为 processing 运行时间停止累加', async () => {
+  it('问题结束后即使快照仍为 processing 总时长停止累加', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
     setMockQuestionID('task-clock-idle')
     mockAgentStore.setState({ activeChat: { Id: 1, SessionID: 'session-clock-idle' } })
@@ -1947,18 +2165,18 @@ describe('AIRightPanel', () => {
       act(() => {
         vi.advanceTimersByTime(3000)
       })
-      expect(screen.getByText('运行时间').nextElementSibling).toHaveTextContent('13s')
+      expect(screen.getByText('总时长').nextElementSibling).toHaveTextContent('13s')
 
       act(() =>
         mockTaskStore.setState((state) => ({
           currentChatStatus: { ...state.currentChatStatus, status: AITaskStatus.success },
         })),
       )
-      expect(screen.getByText('运行时间').nextElementSibling).toHaveTextContent('10s')
+      expect(screen.getByText('总时长').nextElementSibling).toHaveTextContent('10s')
       act(() => {
         vi.advanceTimersByTime(4000)
       })
-      expect(screen.getByText('运行时间').nextElementSibling).toHaveTextContent('10s')
+      expect(screen.getByText('总时长').nextElementSibling).toHaveTextContent('10s')
     } finally {
       result.unmount()
       resetMockStore()
@@ -1966,7 +2184,7 @@ describe('AIRightPanel', () => {
     }
   })
 
-  it('运行时间优先使用 execution_seconds，不采用墙钟跨度', async () => {
+  it('总时长优先使用 execution_seconds，不采用墙钟跨度', async () => {
     setMockQuestionID('task-seconds')
     mockTaskDetailsMap.set('task-seconds', {
       uuid: 'uuid-seconds',
@@ -1979,7 +2197,7 @@ describe('AIRightPanel', () => {
     })
     const result = await renderPanel(<AIRightPanel />)
     try {
-      expect(screen.getByText('运行时间').nextElementSibling).toHaveTextContent('4h')
+      expect(screen.getByText('总时长').nextElementSibling).toHaveTextContent('4h')
       expect(screen.queryByText(`${13 * 86400}s`)).not.toBeInTheDocument()
     } finally {
       result.unmount()
@@ -2002,9 +2220,9 @@ describe('AIRightPanel', () => {
     mockTaskDetailsMap.set('task-empty', { uuid: 'uuid-empty' })
     const result = await renderPanel(<AIRightPanel />)
     try {
-      // 有 started_at 无 ended_at：执行中（Step 与运行时间各一处）
+      // 有 started_at 无 ended_at：执行中（Step 与总时长各一处）
       expect(screen.getAllByText('执行中').length).toBeGreaterThanOrEqual(1)
-      expect(screen.getByText('工具调用数').nextElementSibling).toHaveTextContent('2')
+      expect(screen.getByText('本轮步数').nextElementSibling).toHaveTextContent('0')
 
       // 仅更新 store，由父级订阅自动刷新传参，不手动重渲染或重新挂载卡片。
       act(() => {
@@ -2014,7 +2232,7 @@ describe('AIRightPanel', () => {
       expect(screen.queryByText('执行中')).not.toBeInTheDocument()
       act(() => setMockQuestionID('task-2'))
       expect(screen.getAllByText('执行中').length).toBeGreaterThanOrEqual(1)
-      expect(screen.getByText('工具调用数').nextElementSibling).toHaveTextContent('2')
+      expect(screen.getByText('本轮步数').nextElementSibling).toHaveTextContent('0')
     } finally {
       result.unmount()
       resetMockStore()
@@ -2046,54 +2264,40 @@ describe('AIRightPanel', () => {
       await waitFor(() => expect(screen.getAllByText('2h13m').length).toBeGreaterThanOrEqual(1), {
         timeout: 5000,
       })
-      expect(screen.getByText('工具调用数').nextElementSibling).toHaveTextContent('7')
+      expect(screen.getByText('本轮步数').nextElementSibling).toHaveTextContent('0')
     } finally {
       result.unmount()
       resetMockStore()
     }
   })
 
-  it('浏览器实例、流量、漏洞没有数据时不显示，有数据时显示数量', async () => {
-    const result = await renderPanel(<AIRightPanel />)
+  it('浏览器实例：宽屏菜单不展示；小屏没有数据时不显示，有数据时显示数量', async () => {
+    browserInstancesMock.setInstances([
+      { id: 'browser-1', online: true },
+      { id: 'browser-2', online: true },
+    ])
+    const wide = await renderPanel(<AIRightPanel />)
     try {
       expect(screen.queryByLabelText('浏览器实例')).not.toBeInTheDocument()
-      expect(screen.queryByLabelText('流量')).not.toBeInTheDocument()
-      expect(screen.queryByLabelText('漏洞')).not.toBeInTheDocument()
-
-      setMockQuestionID('task-activity')
-      mockTaskDetailsMap.set('task-activity', {
-        uuid: 'uuid-activity',
-        execution: {
-          http_flow_count: 8,
-          risk_level_count: { critical: 1, high: 0, warning: 0, low: 0, info: 0, other: 0, total: 1 },
-        },
-      })
-      act(() => {
-        browserInstancesMock.setInstances([
-          { id: 'browser-1', online: true },
-          { id: 'browser-2', online: true },
-        ])
-        mockTaskStore.setState((state) => ({ taskDetailsUpdate: state.taskDetailsUpdate + 1 }))
-      })
-      expect(screen.getByLabelText('浏览器实例')).toHaveTextContent('2')
-      await waitFor(() => expect(screen.getByLabelText('流量')).toHaveTextContent('8'), { timeout: 5000 })
-      expect(screen.getByLabelText('漏洞')).toHaveTextContent('1')
     } finally {
-      result.unmount()
+      wide.unmount()
+    }
+
+    const small = render(<AIRightPanel small />)
+    try {
+      expect(screen.getByLabelText('浏览器实例')).toHaveTextContent('2')
+      browserInstancesMock.reset()
+      small.rerender(<AIRightPanel small />)
+      expect(screen.queryByLabelText('浏览器实例')).not.toBeInTheDocument()
+    } finally {
+      small.unmount()
+      browserInstancesMock.reset()
       resetMockStore()
     }
   })
 
-  it('菜单点击：工作空间/浏览器激活侧边栏对应页，流量/漏洞切换工作区', async () => {
+  it('菜单点击：工作空间/浏览器激活侧边栏对应页', async () => {
     browserInstancesMock.setInstances([{ id: 'browser-1', online: true }])
-    setMockQuestionID('menu-click')
-    mockTaskDetailsMap.set('menu-click', {
-      uuid: 'uuid-menu-click',
-      execution: {
-        http_flow_count: 2,
-        risk_level_count: { critical: 1, high: 0, warning: 0, low: 0, info: 0, other: 0, total: 1 },
-      },
-    })
     const result = await renderPanel(<AIRightPanel />)
     try {
       fireEvent.click(screen.getByText('工作空间'))
@@ -2101,11 +2305,8 @@ describe('AIRightPanel', () => {
         'switchAIAgentTab',
         JSON.stringify({ type: 'setTabActive', params: { active: 'workspace', show: true, toggle: true } }),
       )
-      fireEvent.click(screen.getByText('流量'))
-      expect(mockEmit).toHaveBeenCalledWith('switchAIActTab', JSON.stringify({ key: 'http' }))
-      fireEvent.click(screen.getByText('漏洞'))
-      expect(mockEmit).toHaveBeenCalledWith('switchAIActTab', JSON.stringify({ key: 'risk' }))
-      fireEvent.click(screen.getByText('浏览器实例'))
+      result.rerender(<AIRightPanel small />)
+      fireEvent.click(screen.getByLabelText('浏览器实例'))
       expect(mockEmit).toHaveBeenCalledWith(
         'switchAIAgentTab',
         JSON.stringify({ type: 'setTabActive', params: { active: 'browser', show: true, toggle: true } }),

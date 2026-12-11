@@ -24,6 +24,9 @@ export interface VulnerabilitiesRisksTableProps {
   aiRiskSelection?: AIRiskSelection
   runtimeId?: string
   runTimeIDs?: string[]
+  /** 打开列表后选中并展开该条详情；一次性命令，命中后应回调清空 */
+  focusRiskId?: string
+  onFocusRiskIdConsumed?: () => void
   filterTagDom?: ReactNode
   allTotal?: number
   setAllTotal?: (n: number) => void

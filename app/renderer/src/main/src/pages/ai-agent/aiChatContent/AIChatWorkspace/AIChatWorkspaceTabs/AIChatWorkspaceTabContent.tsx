@@ -144,6 +144,8 @@ export interface AIChatWorkspaceTabContentProps {
   riskSelection?: RiskSelectionProps
   showSelectedRisks: boolean
   onShowSelectedRisksChange: (selectedOnly: boolean) => void
+  focusRiskId?: string
+  onFocusRiskIdConsumed?: () => void
   operationLogList: StreamResult.Log[]
   sessionID?: string
 }
@@ -162,6 +164,8 @@ export const AIChatWorkspaceTabContent: React.FC<AIChatWorkspaceTabContentProps>
     riskSelection,
     showSelectedRisks,
     onShowSelectedRisksChange,
+    focusRiskId,
+    onFocusRiskIdConsumed,
     operationLogList,
     sessionID,
   } = props
@@ -186,6 +190,8 @@ export const AIChatWorkspaceTabContent: React.FC<AIChatWorkspaceTabContentProps>
       return (
         <VulnerabilitiesRisksTable
           runTimeIDs={showAll ? [] : riskRunTimeIds}
+          focusRiskId={focusRiskId}
+          onFocusRiskIdConsumed={onFocusRiskIdConsumed}
           filterTagDom={showAll || (riskSelection && showSelectedRisks) ? undefined : filterTagDom}
           aiRiskSelection={
             riskSelection && {

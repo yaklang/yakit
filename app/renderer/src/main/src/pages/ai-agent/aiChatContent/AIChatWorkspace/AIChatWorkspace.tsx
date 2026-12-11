@@ -107,6 +107,14 @@ export const AIChatWorkspace: React.FC<AIChatWorkspaceProps> = React.memo((props
     setActiveTabKey(tab.key)
   })
 
+  const onFocusRiskIdConsumed = useMemoizedFn(() => {
+    setTabs((current) =>
+      current.map((tab) =>
+        tab.type === AITabsEnum.Risk && tab.focusRiskId !== undefined ? { ...tab, focusRiskId: undefined } : tab,
+      ),
+    )
+  })
+
   const openFilePreview = useMemoizedFn(async (file: FileNodeProps, highlights?: AIAgentFilePreviewHighlight[]) => {
     if (file.isFolder) return
     const tabKey = `file:${file.path}`
@@ -209,6 +217,7 @@ export const AIChatWorkspace: React.FC<AIChatWorkspaceProps> = React.memo((props
       type: key,
       label: getDefaultLabel(key),
       runtimeId: value,
+      ...(key === AITabsEnum.Risk ? { focusRiskId: payload.focusRiskId } : {}),
     })
   })
 
@@ -375,6 +384,8 @@ export const AIChatWorkspace: React.FC<AIChatWorkspaceProps> = React.memo((props
             riskSelection={props.riskSelection}
             showSelectedRisks={showSelectedRisks}
             onShowSelectedRisksChange={setShowSelectedRisks}
+            focusRiskId={activeTab?.focusRiskId}
+            onFocusRiskIdConsumed={onFocusRiskIdConsumed}
             operationLogList={operationLogList}
             sessionID={activeChat?.SessionID}
           />

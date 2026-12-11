@@ -18,7 +18,7 @@ import { DEFAULT_SKILL_PAGE_SIZE } from '../../hooks/defaultConstant'
 import { AISkillList } from './aiSkillList/AISkillList'
 import { AISkillSortButton } from './aiSkillSortButton/AISkillSortButton'
 import { useSkillLoading } from './useSkillLoading'
-import { getSkillList } from './utils'
+import { countSkillGroup, getSkillList } from './utils'
 import type { AISkillLoadingPaneProps, AISkillSortOrder } from './type'
 import styles from './AISkillLoadingPane.module.scss'
 
@@ -64,8 +64,8 @@ export const AISkillLoadingPane: FC<AISkillLoadingPaneProps> = ({ loadState, onT
   )
 
   useEffect(() => {
-    onTotalChange?.(skillGroup.total)
-  }, [skillGroup.total, onTotalChange])
+    onTotalChange?.(countSkillGroup(skillGroup))
+  }, [skillGroup.total, skillGroup.skills.length, onTotalChange])
 
   useEffect(() => {
     waitingAvailableDataRef.current = false

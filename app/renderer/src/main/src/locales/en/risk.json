@@ -39,6 +39,7 @@
     "retest": "Retest",
     "false_positive_feedback": "False Positive Feedback",
     "please_login_first": "Please log in first",
+    "focus_risk_not_in_view": "This risk is not in the current list and cannot be located",
     "feedback_success": "Feedback successful",
     "vulnerability_not_scanned_by_plugin": "This vulnerability was not scanned by a plugin",
     "select_export_fields": "Select Export Fields",

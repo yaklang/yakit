@@ -55,6 +55,21 @@ const paths: HistoryItem[] = [
 ]
 
 describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
+  it('合并路径未完成时展示 loading', async () => {
+    let resolveMerge: (value: HistoryItem[]) => void = () => undefined
+    mergePaths.mockImplementationOnce(
+      () =>
+        new Promise<HistoryItem[]>((resolve) => {
+          resolveMerge = resolve
+        }),
+    )
+    render(<FileTreeSystemListWrapper title="AI Artifacts" path={paths} setSelected={vi.fn()} />)
+    expect(document.querySelector('.ant-spin-spinning')).toBeInTheDocument()
+    resolveMerge(paths)
+    await screen.findByTestId('report.txt')
+    await waitFor(() => expect(document.querySelector('.ant-spin-spinning')).not.toBeInTheDocument())
+  })
+
   it('路径不变时同步选中文件的变化', async () => {
     const props = { title: '文件列表', path: paths, setSelected: vi.fn() }
     const { rerender } = render(<FileTreeSystemListWrapper {...props} />)

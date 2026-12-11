@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   queryRiskTags: vi.fn(),
   uploadRisk: vi.fn(),
   notify: vi.fn(),
+  sendToChild: vi.fn(),
   enpriTrace: true,
   loggedIn: true,
   token: 'token-1',
@@ -273,6 +274,10 @@ vi.mock('@/utils/eventBus/eventBus', () => ({
   },
 }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: mocks.notify }))
+vi.mock('@/utils/openWebsite', () => ({
+  minWinSendToChildWin: (...args: unknown[]) => mocks.sendToChild(...args),
+  openRiskNewWindow: vi.fn(),
+}))
 vi.mock('@/components/yakitUI/YakitMenu/showByRightContext', () => ({
   showByRightContext: (config) => {
     mocks.rightMenu = config
@@ -424,6 +429,7 @@ describe('YakitRiskTable 批量操作', () => {
     mocks.deleteRisk.mockResolvedValue(null)
     mocks.uploadRisk.mockResolvedValue({ SuccessCount: 2, FailedCount: 0 })
     mocks.queryIncrement.mockResolvedValue({ Data: [] })
+    mocks.sendToChild.mockReset()
     mocks.showModal.mockImplementation((config) => {
       return { destroy: mocks.destroyModal, config }
     })
@@ -1207,5 +1213,80 @@ describe('AI risk selection', () => {
       RuntimeIds: undefined,
     })
     await waitFor(() => expect(screen.getByTestId('loaded-count')).toHaveTextContent('1'))
+  })
+})
+
+describe('YakitRiskTable focusRiskId', () => {
+  const tableProps = {
+    query,
+    setQuery: vi.fn(),
+    setRiskLoading: vi.fn(),
+    allTotal: 100,
+    setAllTotal: vi.fn(),
+  }
+
+  beforeEach(() => {
+    mocks.sendToChild.mockReset()
+    mocks.queryRiskTypes.mockResolvedValue([])
+    mocks.queryRiskTags.mockResolvedValue({ RiskTags: [] })
+    mocks.queryRisks.mockResolvedValue({
+      Data: rows,
+      Total: 100,
+      Pagination: { Page: 1, Limit: 20, OrderBy: 'id', Order: 'desc' },
+    })
+  })
+
+  afterEach(cleanup)
+
+  it('数据加载后选中指定 Id 并打开详情窗', async () => {
+    const onFocusRiskIdConsumed = vi.fn()
+    render(<YakitRiskTable {...tableProps} focusRiskId="11" onFocusRiskIdConsumed={onFocusRiskIdConsumed} />)
+    fireEvent.click(screen.getByRole('button', { name: 'load-table' }))
+    await waitFor(() => expect(mocks.sendToChild).toHaveBeenCalledTimes(1))
+    expect(mocks.sendToChild).toHaveBeenCalledWith({
+      type: 'openRiskNewWindow',
+      data: expect.objectContaining({ Id: 11 }),
+    })
+    expect(onFocusRiskIdConsumed).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'load-table' }))
+    await waitFor(() => expect(mocks.queryRisks.mock.calls.length).toBeGreaterThan(1))
+    await waitFor(() => expect(screen.getByTestId('loaded-count')).toHaveTextContent('2'))
+    expect(mocks.sendToChild).toHaveBeenCalledTimes(1)
+  })
+
+  it('当前列表没有该 Id 时提示并消费 focus，之后数据里出现也不再开窗', async () => {
+    mocks.notify.mockClear()
+    const onFocusRiskIdConsumed = vi.fn()
+    const { rerender } = render(
+      <YakitRiskTable {...tableProps} focusRiskId="99" onFocusRiskIdConsumed={onFocusRiskIdConsumed} />,
+    )
+    expect(onFocusRiskIdConsumed).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'load-table' }))
+    await waitFor(() => expect(screen.getByTestId('loaded-count')).toHaveTextContent('2'))
+    expect(mocks.sendToChild).not.toHaveBeenCalled()
+    expect(mocks.notify).toHaveBeenCalledWith('warning', 'YakitRiskTable.focus_risk_not_in_view')
+    expect(onFocusRiskIdConsumed).toHaveBeenCalled()
+    rerender(<YakitRiskTable {...tableProps} onFocusRiskIdConsumed={onFocusRiskIdConsumed} />)
+    mocks.queryRisks.mockResolvedValue({
+      Data: [...rows, { ...rows[0], Id: 99, Hash: 'risk-99', Title: 'risk 99' }],
+      Total: 100,
+      Pagination: { Page: 1, Limit: 20, OrderBy: 'id', Order: 'desc' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'load-table' }))
+    await waitFor(() => expect(screen.getByTestId('loaded-count')).toHaveTextContent('3'))
+    expect(mocks.sendToChild).not.toHaveBeenCalled()
+  })
+
+  it('消费 focusRiskId 后列表刷新不再打开详情窗', async () => {
+    const onFocusRiskIdConsumed = vi.fn()
+    const { rerender } = render(
+      <YakitRiskTable {...tableProps} focusRiskId="11" onFocusRiskIdConsumed={onFocusRiskIdConsumed} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'load-table' }))
+    await waitFor(() => expect(mocks.sendToChild).toHaveBeenCalledTimes(1))
+    rerender(<YakitRiskTable {...tableProps} onFocusRiskIdConsumed={onFocusRiskIdConsumed} />)
+    fireEvent.click(screen.getByRole('button', { name: 'load-table' }))
+    await waitFor(() => expect(screen.getByTestId('loaded-count')).toHaveTextContent('2'))
+    expect(mocks.sendToChild).toHaveBeenCalledTimes(1)
   })
 })

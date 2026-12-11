@@ -39,6 +39,7 @@
     "retest": "复测",
     "false_positive_feedback": "误报反馈",
     "please_login_first": "请先登录账号",
+    "focus_risk_not_in_view": "当前列表里没有这条风险，无法定位",
     "feedback_success": "反馈成功",
     "vulnerability_not_scanned_by_plugin": "该漏洞未经插件扫描",
     "select_export_fields": "选择导出字段",
