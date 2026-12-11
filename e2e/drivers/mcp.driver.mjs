@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+
 const MCP_PROTOCOL_VERSION = '2025-11-25'
 const MCP_SESSION_HEADER = 'mcp-session-id'
 const MCP_PROTOCOL_HEADER = 'mcp-protocol-version'
@@ -14,13 +17,47 @@ const readResponseBody = async (response) => {
 }
 
 const extractTextContent = (result) => {
-  const text = result?.content?.find((item) => item?.type === 'text')?.text
-  if (typeof text !== 'string') return result
-  try {
-    return JSON.parse(text)
-  } catch {
-    return text
+  const values = (result?.content || [])
+    .filter((item) => item?.type === 'text')
+    .map(({ text }) => {
+      try {
+        return JSON.parse(text)
+      } catch {
+        return text
+      }
+    })
+  return values.length === 1 ? values[0] : values.length ? values : result
+}
+
+/** Optional third-party transport for the same suite; no shell or internal tool handlers. */
+export class InspectorMCPClient {
+  constructor(endpoint, cliPath) {
+    this.endpoint = endpoint
+    this.cliPath = cliPath
   }
+  async request(method, tool, args = {}) {
+    const argv = [this.cliPath, '--cli', this.endpoint, '--transport', 'http', '--method', method]
+    if (tool) argv.push('--tool-name', tool)
+    for (const [key, value] of Object.entries(args)) argv.push('--tool-arg', `${key}=${JSON.stringify(value)}`)
+    const { stdout } = await promisify(execFile)(process.execPath, argv, {
+      timeout: 90_000,
+      maxBuffer: 16 * 1024 * 1024,
+    })
+    const raw = JSON.parse(stdout)
+    if (raw.isError) throw new Error(`MCP tool ${tool}: ${JSON.stringify(raw.content)}`)
+    return raw
+  }
+  async initialize() {
+    await this.listTools()
+  }
+  listTools() {
+    return this.request('tools/list')
+  }
+  async callTool(tool, args) {
+    const raw = await this.request('tools/call', tool, args)
+    return { raw, value: extractTextContent(raw) }
+  }
+  async close() {}
 }
 
 export class StreamableMCPClient {

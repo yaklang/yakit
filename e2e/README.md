@@ -49,13 +49,17 @@ YAKLANG_MAIN_DIR=/absolute/path/to/yaklang-main \
 ```
 
 The Web Fuzzer MCP suite uses the same source discovery and isolated databases.
-Its agent-like tool calls live in
-`e2e/fixtures/mcp/web-fuzzer-agent-calls.json`; the runner starts MCP through
-Yakit, initializes a real Streamable HTTP session, sends every fixture call,
-and checks the resulting group/tab DOM after each mutation. The fixture currently
-contains 22 calls covering generated IDs, full request settings, group
-add/remove/replace, both group-delete modes, invalid-call atomicity, focus
-semantics, and an MCP server restart:
+The current 16-tool contract and scenario matrices live in `e2e/fixtures/mcp/`.
+Point `YAKLANG_MAIN_DIR` at a backend checkout containing that API; the suite
+fails during setup if a required tool is missing.
+The runner starts MCP through Yakit, sends real Streamable HTTP requests, and
+checks tab/group DOM, visible Monaco content, actual form values, colors,
+selection and loopback target traffic. It covers create/append/update,
+membership replacement/reordering, root/group moves, both delete modes,
+last-member cleanup, queries/pagination/depth, rejected calls without side
+effects, execution/history/multiple responses/503/timeouts, sequence views,
+reload recovery and manual draft persistence. The old `pageId` and combined
+group-management tools are deliberately no longer used.
 
 ```bash
 YAKLANG_MAIN_DIR=/absolute/path/to/yaklang-main yarn test:e2e:web-fuzzer-mcp
@@ -65,6 +69,38 @@ The command builds both Renderer bundles, runs the E2E preflight checks, starts
 the isolated Yak/Electron/MCP processes, verifies the UI, then shuts everything
 down. Use `test:e2e:electron:web-fuzzer-mcp` only for a shorter rerun after the
 Renderer artifacts have already been built and their metadata is still current.
+
+For the same third-party client used in manual QA, set
+`YAKIT_E2E_MCP_INSPECTOR_CLI` to an installed MCP Inspector CLI entry file
+(`@modelcontextprotocol/inspector/cli/build/cli.js`; verified with 1.0.8).
+Without it, the suite uses the repository's HTTP MCP client. Neither path
+calls internal tool handlers. Inspector is optional and is not downloaded at
+test runtime. Set `YAKIT_E2E_WEB_FUZZER_ROUNDS=10` for ten reload/first-execution
+rounds; the default is three, with an allowed range of 1–20.
+
+The original project-import regression can also run through the actual UI:
+
+```bash
+YAKLANG_MAIN_DIR=/absolute/path/to/yaklang \
+YAKIT_E2E_WEB_FUZZER_PROJECT=/absolute/path/to/regression.yakitproject \
+YAKIT_E2E_WEB_FUZZER_PROJECT_TABS=28 \
+YAKIT_E2E_WEB_FUZZER_PROJECT_GROUPS=6 \
+  yarn test:e2e:electron:web-fuzzer-mcp
+```
+
+This copies the supplied file into the disposable fixture directory and
+imports a uniquely named project into the runner's isolated database,
+deletes that copy with its database, imports again, and observes the first
+open for duplicate IDs and expected counts. The input file is never modified
+or committed. This case is explicitly skipped when no input file is supplied;
+all other cases remain self-contained. Results, every MCP call, loopback
+requests and failure screenshots are written beneath
+`reports/e2e-electron/<run>/web-fuzzer-mcp/`.
+
+For local iteration with already running dev renderers, the same suite supports
+`node scripts/run-electron-e2e.mjs --with-yak-engine --dev-renderers --suite web-fuzzer-mcp`.
+It still owns an isolated engine, Electron process and databases. Final CI runs
+should use the normal built-renderer command above.
 
 ## Standard Local Workflow
 

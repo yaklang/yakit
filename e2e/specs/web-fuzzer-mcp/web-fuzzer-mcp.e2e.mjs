@@ -1,10 +1,7 @@
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-
+import assert from 'node:assert/strict'
 import {
   confirmStartupWorkspace,
-  connectRemoteEngineThroughUI,
+  completeShellHandoff,
   enterDefaultProjectThroughUI,
   waitForMainWindow,
   waitForShellWindows,
@@ -13,140 +10,175 @@ import {
   startMCPServerThroughYakit,
   stopMCPServerThroughYakit,
   StreamableMCPClient,
+  InspectorMCPClient,
 } from '../../drivers/mcp.driver.mjs'
-import { waitForWebFuzzerTabState } from '../../drivers/web-fuzzer.driver.mjs'
+import { createWebFuzzerAcceptanceUI } from '../../drivers/web-fuzzer-acceptance.driver.mjs'
+import { createWebFuzzerAcceptance, requiredTools } from '../../fixtures/mcp/web-fuzzer-acceptance.mjs'
+import creation from '../../fixtures/mcp/workspace-create.mjs'
+import mutation from '../../fixtures/mcp/workspace-mutate.mjs'
+import queries from '../../fixtures/mcp/workspace-query.mjs'
+import execution from '../../fixtures/mcp/workspace-execution.mjs'
+import regressions, { verifyManualPersistence } from '../../fixtures/mcp/workspace-regressions.mjs'
+import { verifyFreshProjectImport } from '../../drivers/web-fuzzer-project.driver.mjs'
 
-const specDir = path.dirname(fileURLToPath(import.meta.url))
-const scenarioPath = path.resolve(specDir, '../../fixtures/mcp/web-fuzzer-agent-calls.json')
-
-const variablePattern = /^\$ref:([A-Za-z][A-Za-z0-9_]*)$/
-
-const resolveScenarioValue = (value, variables) => {
-  if (typeof value === 'string') {
-    const match = value.match(variablePattern)
-    if (!match) return value
-    if (!(match[1] in variables)) throw new Error(`Scenario variable ${match[1]} has not been captured`)
-    return variables[match[1]]
+describe('Web Fuzzer MCP and live Electron acceptance', function () {
+  // Inspector starts an external process per call; the mutation matrix may
+  // contain dozens of calls, especially on CI or under Rosetta.
+  this.timeout(15 * 60_000)
+  let server, client, q, u
+  const connectMCP = async () => {
+    server = await startMCPServerThroughYakit({ toolSets: ['http_fuzzer'] })
+    const inspector = process.env.YAKIT_E2E_MCP_INSPECTOR_CLI
+    client = inspector ? new InspectorMCPClient(server.endpoint, inspector) : new StreamableMCPClient(server.endpoint)
+    await client.initialize()
   }
-  if (Array.isArray(value)) return value.map((item) => resolveScenarioValue(item, variables))
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveScenarioValue(item, variables)]))
-  }
-  return value
-}
-
-const valueAtPath = (value, pathExpression, label) => {
-  const result = String(pathExpression)
-    .split('.')
-    .filter(Boolean)
-    .reduce((current, segment) => current?.[segment], value)
-  if (result === undefined) {
-    throw new Error(`${label}: MCP result has no ${pathExpression}: ${JSON.stringify(value)}`)
-  }
-  return result
-}
-
-const loadEngineCredentials = () => {
-  if (process.env.YAKIT_E2E_ENGINE_FIXTURE !== 'external') {
-    throw new Error('The Web Fuzzer MCP suite must be started with --with-yak-engine')
-  }
-  const port = Number(process.env.YAKIT_E2E_ENGINE_PORT)
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-    throw new Error(`Invalid YAKIT_E2E_ENGINE_PORT: ${process.env.YAKIT_E2E_ENGINE_PORT}`)
-  }
-  return {
-    Host: process.env.YAKIT_E2E_ENGINE_HOST,
-    Port: port,
-    Mode: 'remote',
-    IsTLS: false,
-    Password: '',
-  }
-}
-
-const expectObjectSubset = (actual, expected, label) => {
-  for (const [key, expectedValue] of Object.entries(expected || {})) {
-    if (actual?.[key] === undefined) {
-      throw new Error(`${label}: MCP result has no ${key}: ${JSON.stringify(actual)}`)
-    }
-    expect(actual[key]).toEqual(expectedValue)
-  }
-}
-
-const expectResultPaths = (actual, expectedPaths, variables, label) => {
-  for (const [pathExpression, unresolvedExpected] of Object.entries(expectedPaths || {})) {
-    expect(valueAtPath(actual, pathExpression, label)).toEqual(resolveScenarioValue(unresolvedExpected, variables))
-  }
-}
-
-describe('AI manages Web Fuzzer tabs through the real MCP server', () => {
-  it('applies mocked agent tool calls to the live Electron UI', async () => {
-    const scenario = JSON.parse(await readFile(scenarioPath, 'utf8'))
-    expect(scenario.schemaVersion).toBe(2)
-
+  before(async () => {
+    if (process.env.YAKIT_E2E_ENGINE_FIXTURE !== 'external') throw new Error('Run with --with-yak-engine')
     await waitForShellWindows()
     await confirmStartupWorkspace()
-    await connectRemoteEngineThroughUI(loadEngineCredentials())
+    // Startup installation is covered by the shell suite; use its supported
+    // handoff to connect this suite to the isolated, real gRPC engine.
+    const credentials = {
+      Host: process.env.YAKIT_E2E_ENGINE_HOST,
+      Port: Number(process.env.YAKIT_E2E_ENGINE_PORT),
+      Mode: 'remote',
+      IsTLS: false,
+      Password: '',
+    }
+    await browser.execute((credentials) => window.yakitBridge.engine.connectYaklangEngine(credentials), credentials)
+    await completeShellHandoff(credentials)
     await waitForMainWindow()
     await enterDefaultProjectThroughUI()
-
-    let server
-    let client
-    const variables = {}
-    const startServerAndClient = async () => {
-      server = await startMCPServerThroughYakit({ toolSets: ['http_fuzzer'] })
-      client = new StreamableMCPClient(server.endpoint)
-      const initialized = await client.initialize()
-      expect(initialized?.serverInfo?.name).toBe('Yaklang MCP Server')
-
-      const toolList = await client.listTools()
-      const availableTools = new Set((toolList?.tools || []).map((tool) => tool.name))
-      for (const requiredTool of scenario.requiredTools) {
-        if (!availableTools.has(requiredTool)) throw new Error(`MCP did not expose ${requiredTool}`)
-      }
+    await connectMCP()
+    const tools = await client.listTools()
+    for (const name of requiredTools)
+      assert.ok(
+        tools.tools.some((tool) => tool.name === name),
+        `Missing tool ${name}`,
+      )
+    q = await createWebFuzzerAcceptance(client)
+    u = createWebFuzzerAcceptanceUI(q)
+    q.restartMCP = async () => {
+      await client.close()
+      await stopMCPServerThroughYakit(server.token)
+      await connectMCP()
+      q.client = client
     }
-    const stopServerAndClient = async () => {
-      await client?.close()
-      await stopMCPServerThroughYakit(server?.token)
-      client = undefined
-      server = undefined
-    }
+  })
+  afterEach(async function () {
+    if (q) await q.shot(this.currentTest.title)
+  })
+  after(async () => {
     try {
-      await startServerAndClient()
-
-      for (const call of scenario.calls) {
-        if (call.restartMcpBefore) {
-          await stopServerAndClient()
-          await startServerAndClient()
-        }
-
-        const argumentsValue = resolveScenarioValue(call.arguments, variables)
-        let result
-        let callError
-        try {
-          result = await client.callTool(call.tool, argumentsValue)
-        } catch (error) {
-          callError = error
-        }
-
-        if (call.expectError) {
-          if (!callError) throw new Error(`${call.id}: expected MCP call to fail`)
-          expect(String(callError)).toContain(resolveScenarioValue(call.expectError, variables))
-        } else {
-          if (callError) throw callError
-          const expectedResult = resolveScenarioValue(call.expectResult, variables)
-          expectObjectSubset(result.value, expectedResult, call.id)
-          expectResultPaths(result.value, call.expectResultPaths, variables, call.id)
-          for (const [variableName, pathExpression] of Object.entries(call.capture || {})) {
-            variables[variableName] = valueAtPath(result.value, pathExpression, call.id)
-          }
-        }
-
-        if (call.expectUI) {
-          await waitForWebFuzzerTabState(resolveScenarioValue(call.expectUI, variables), call.id)
-        }
-      }
+      await q?.close()
     } finally {
-      await stopServerAndClient()
+      try {
+        await client?.close()
+      } finally {
+        await stopMCPServerThroughYakit(server?.token)
+      }
     }
+  })
+  it('creates and updates tabs/groups with complete live settings and focus combinations', async () => {
+    await q.check('初始完整配置与编辑器', async () => {
+      await q.call('create_web_fuzzer_tabs', {
+        tabs: [
+          {
+            tabId: 'e2e-config',
+            tabName: 'E2E 初始配置',
+            request: q.request('/ui/initial'),
+            isHttps: true,
+            concurrent: 3,
+            minDelaySeconds: 0.1,
+            maxDelaySeconds: 0.3,
+            proxy: 'http://127.0.0.1:18887',
+            actualAddr: '127.0.0.1:18888',
+            hotPatchCode: '// E2E-HOT-PATCH-A',
+          },
+        ],
+        openFlag: true,
+      })
+      await q.waitUI((s) => s.tabs.some((t) => t.id === 'e2e-config' && t.active), 'initial focus')
+      await u.controls('e2e-config', {
+        actualHost: '127.0.0.1:18888',
+        proxy: 'http://127.0.0.1:18887',
+        concurrent: 3,
+        minDelaySeconds: 0.1,
+        maxDelaySeconds: 0.3,
+        isHttps: true,
+      })
+      await u.hotPatch('e2e-config', '// E2E-HOT-PATCH-A')
+      await u.request('e2e-config', '/ui/initial')
+    })
+    for (const step of creation(q, u)) await step.run()
+    await q.check('自动生成tab/group ID并保持接口引用可用', async () => {
+      const result = await q.call('create_web_fuzzer_tabs', {
+        tabs: [{ tabName: 'E2E generated', request: q.request('/ui/generated'), isHttps: false }],
+        openFlag: false,
+      })
+      assert.equal(result.tabIds.length, 1)
+      const id = result.tabIds[0]
+      await u.tabs([id])
+      const group = await q.call('create_web_fuzzer_group', {
+        groupName: 'E2E generated group',
+        tabIds: [id],
+        openFlag: false,
+      })
+      assert.ok(group.groupId)
+      await u.members(group.groupId, [id])
+      await q.call('close_web_fuzzer_tabs', { tabIds: [id] })
+      await u.absent([id, group.groupId])
+    })
+  })
+  it('moves, orders, closes and deletes groups including the last member', async () => {
+    for (const step of mutation(q, u)) await step.run()
+  })
+  it('queries exact UI membership and rejects invalid parameters without side effects', async () => {
+    for (const step of queries(q, u)) await step.run()
+    await q.check('MCP服务重启后仍能查询相同工作区，UI不变', async () => {
+      const before = await u.state()
+      await q.restartMCP()
+      const result = await q.call('get_web_fuzzer_workspace', { depth: 2 })
+      assert.ok(result.nodes.length > 0)
+      await u.same(before)
+    })
+  })
+  it('executes real loopback requests and verifies visible responses, history, timeout and colors', async () => {
+    await q.call('create_web_fuzzer_group', {
+      groupId: 'e2e-exec-group',
+      groupName: 'E2E 执行',
+      expand: true,
+      openFlag: true,
+      initialTabs: ['e2e-exec', 'e2e-exec-other'].map((tabId) => ({
+        tabId,
+        tabName: tabId,
+        request: q.request('/ui/' + tabId),
+        isHttps: false,
+        concurrent: 2,
+        minDelaySeconds: 0.15,
+        maxDelaySeconds: 0.15,
+      })),
+    })
+    await u.members('e2e-exec-group', ['e2e-exec', 'e2e-exec-other'])
+    for (const step of execution(q, u)) await step.run()
+  })
+  it('preserves sequence views, reload state and first execution', async () => {
+    for (const step of regressions(q, u)) await step.run()
+    const called = new Set(q.calls.map((call) => call.tool))
+    assert.deepEqual(
+      requiredTools.filter((tool) => !called.has(tool)),
+      [],
+    )
+  })
+  it('persists manual edits after MCP updates and reloads', async () => {
+    await verifyManualPersistence(q, u)
+  })
+  it('imports a supplied project into a fresh isolated database and checks its first open', async function () {
+    const projectFile = process.env.YAKIT_E2E_WEB_FUZZER_PROJECT
+    if (!projectFile) {
+      this.skip()
+      return
+    }
+    await q.check('原项目清除数据库后重新导入并首次打开', () => verifyFreshProjectImport(projectFile))
   })
 })

@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { readWebFuzzerTabState } from '../../drivers/web-fuzzer.driver.mjs'
+
+export const requiredTools = [
+  'http_fuzzer',
+  'execute_web_fuzzer_tab',
+  'query_web_fuzzer_execution_result',
+  'create_web_fuzzer_tabs',
+  'update_web_fuzzer_tab',
+  'close_web_fuzzer_tabs',
+  'create_web_fuzzer_group',
+  'update_web_fuzzer_group',
+  'delete_web_fuzzer_group',
+  'move_web_fuzzer_tabs',
+  'set_web_fuzzer_group_tabs',
+  'get_web_fuzzer_tab',
+  'get_web_fuzzer_group',
+  'list_web_fuzzer_tabs',
+  'list_web_fuzzer_groups',
+  'get_web_fuzzer_workspace',
+]
+
+export const createWebFuzzerAcceptance = async (client) => {
+  const dir = path.join(process.env.YAKIT_E2E_ARTIFACTS_DIR, 'web-fuzzer-mcp')
+  await mkdir(dir, { recursive: true })
+  const q = { client, assert, calls: [], cases: [], requests: [], readUI: readWebFuzzerTabState }
+  q.persist = () =>
+    writeFile(
+      path.join(dir, 'acceptance.json'),
+      JSON.stringify(
+        {
+          client: q.client.constructor.name,
+          requiredTools,
+          calls: q.calls,
+          cases: q.cases,
+          requests: q.requests,
+        },
+        null,
+        2,
+      ),
+    )
+  q.call = async (tool, args = {}) => {
+    const entry = { sequence: q.calls.length + 1, tool, arguments: args, startedAt: new Date().toISOString() }
+    q.calls.push(entry)
+    try {
+      entry.result = (await q.client.callTool(tool, args)).value
+      return entry.result
+    } catch (error) {
+      entry.error = String(error)
+      throw error
+    }
+  }
+  q.expectError = async (tool, args, pattern) => {
+    let message = ''
+    try {
+      await q.call(tool, args)
+    } catch (error) {
+      message = String(error)
+    }
+    assert.ok(message, `Expected rejection: ${tool}`)
+    if (pattern) assert.match(message, pattern)
+    return message
+  }
+  q.waitUI = async (predicate, label) => {
+    let latest
+    await browser
+      .waitUntil(
+        async () => {
+          latest = await q.readUI()
+          return predicate(latest)
+        },
+        {
+          timeout: 20_000,
+          interval: 100,
+          timeoutMsg: `Web Fuzzer UI: ${label}`,
+        },
+      )
+      .catch((error) => {
+        throw new Error(`${label}: ${JSON.stringify(latest)}`, { cause: error })
+      })
+    return latest
+  }
+  q.shot = (name) => browser.saveScreenshot(path.join(dir, `${name.replaceAll(/[^a-zA-Z0-9_-]/g, '_')}.png`))
+  q.check = async (name, fn) => {
+    const entry = { name, firstCall: q.calls.length + 1 }
+    q.cases.push(entry)
+    try {
+      entry.details = await fn()
+      entry.status = 'passed'
+      return entry.details
+    } catch (error) {
+      entry.status = 'failed'
+      entry.error = String(error.stack || error)
+      await q.shot(`failure-${q.cases.length}`)
+      throw error
+    } finally {
+      entry.lastCall = q.calls.length
+      entry.ui = await q.readUI()
+      await q.persist()
+    }
+  }
+  q.target = http.createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    q.requests.push({ method: req.method, url: req.url, body })
+    if (req.url.startsWith('/slow')) await new Promise((resolve) => setTimeout(resolve, 2500))
+    res.writeHead(req.url.startsWith('/failure') ? 503 : 200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ qa: 'webfuzzer-local', method: req.method, path: req.url, body }))
+  })
+  await new Promise((resolve) => q.target.listen(0, '127.0.0.1', resolve))
+  q.request = (url = '/status') =>
+    `GET ${url} HTTP/1.1\r\nHost: 127.0.0.1:${q.target.address().port}\r\nConnection: close\r\n\r\n`
+  q.close = async () => {
+    q.target.closeAllConnections()
+    await new Promise((resolve) => q.target.close(resolve))
+    await q.persist()
+  }
+  return q
+}
