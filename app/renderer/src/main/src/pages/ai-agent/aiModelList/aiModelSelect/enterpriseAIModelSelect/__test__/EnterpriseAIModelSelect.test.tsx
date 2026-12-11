@@ -711,6 +711,44 @@ describe('EnterpriseAIModelSelect', () => {
     ).toBeInTheDocument()
   })
 
+  it('saves the list capability after renaming to a listed model', async () => {
+    mocks.refresh.mockImplementation(() => {
+      useAIGlobalConfigStore.getState().setAIGlobalConfig({
+        ...defaultAIGlobalConfig,
+        IntelligentModels: [
+          {
+            ModelName: 'standard',
+            ProviderId: 'standard',
+            ExtraParams: [],
+            Provider: { Type: 'test-provider' },
+          },
+        ],
+      })
+      return Promise.resolve()
+    })
+    mocks.names.mockResolvedValue({
+      ModelName: ['standard', 'listed-vision'],
+      Models: [
+        { ModelName: 'standard' },
+        { ModelName: 'listed-vision', SupportsImageInput: true, SupportsImageToolCalling: false },
+      ],
+    })
+
+    const dropdown = await openModels()
+    fireEvent.mouseEnter(getEditButtons(dropdown)[0])
+    const editor = await screen.findByRole('region', { name: 'AIModelSelect.selectModel' })
+    fireEvent.click(await within(editor).findByText('listed-vision'))
+    fireEvent.click(screen.getByRole('button', { name: '关闭选择' }))
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce())
+    const saved = mocks.save.mock.calls[0][0].IntelligentModels[0]
+    expect(saved).toMatchObject({
+      ModelName: 'listed-vision',
+      SupportsImageInput: true,
+      SupportsImageToolCalling: false,
+    })
+    expect(saved).not.toHaveProperty('ImageTokenEstimator')
+  })
+
   it('does not show vision capability for a same-name model configured only on another connection', async () => {
     mocks.refresh.mockImplementation(() => {
       useAIGlobalConfigStore.getState().setAIGlobalConfig({
@@ -747,7 +785,7 @@ describe('EnterpriseAIModelSelect', () => {
     expect(within(editor).queryByRole('img', { name: /ModelVision.readImage/ })).not.toBeInTheDocument()
   })
 
-  it('切换模型会记住能力，切回后立即恢复识图图标', async () => {
+  it('切换模型后按列表能力展示，切回立即恢复识图图标', async () => {
     mocks.refresh.mockImplementation(() => {
       useAIGlobalConfigStore.getState().setAIGlobalConfig({
         ...defaultAIGlobalConfig,
@@ -787,7 +825,7 @@ describe('EnterpriseAIModelSelect', () => {
     expect(optionIcon(editor, 'vision')).not.toBeInTheDocument()
     expect(within(dropdown).queryByRole('img', { name: /ModelVision.readImage/ })).not.toBeInTheDocument()
 
-    // 切回 standard 时用缓存立即恢复能力，不需要等重新探测
+    // 切回 standard 时列表仍返回能力，立即恢复
     fireEvent.click(within(editor).getByText('standard'))
     await waitFor(() => expect(within(dropdown).getByRole('img', { name: /ModelVision.readImage/ })).toBeVisible())
     expect(optionIcon(editor, 'standard')).toBeInTheDocument()

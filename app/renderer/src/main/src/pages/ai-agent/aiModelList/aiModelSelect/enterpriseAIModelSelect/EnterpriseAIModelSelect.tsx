@@ -164,6 +164,7 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
         target: ModelDraftTarget
       } & (
         | { type: 'select' }
+        /** 改名时记录列表返回的能力快照；全局配置回读重放使用编辑时的值 */
         | { type: 'rename'; modelName: string; capability: AIModelImageCapability }
         | { type: 'effort'; modelName: string; mutate: (model: AIModelConfig) => AIModelConfig }
       )
@@ -519,6 +520,7 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
         fileName,
         target,
         modelName: item.ModelName,
+        // 编辑时列表能力快照，供全局配置回读重放
         capability: pickImageCapability(item),
       })
       setAIDraftConfig((old) => {
@@ -674,6 +676,7 @@ const AIModelSelectList: React.FC<AIModelSelectListProps> = React.memo((props) =
   } = props
   const [currentSelectIndex, setCurrentSelectIndex] = useState<number>()
   const [currentItem, setCurrentItem] = useState<AIModelConfig>()
+  // 一级列表展示的是已配置模型，能力直接使用配置值；未配置名称的识图能力由二级列表的 ListAiModel 返回。
 
   const [editStyle, setEditStyle] = useState<React.CSSProperties>()
   const editContentRef = useRef<HTMLDivElement>(null)
