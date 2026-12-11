@@ -103,13 +103,17 @@ export const browserBadgeFromName = (name: string) => {
   return matched?.[1]?.toUpperCase()
 }
 
-export const matchBrowserHistory = (instance: AIBrowserInstance, history: YTrayBrowserHistoryInstance[]) => {
+export const matchBrowserHistory = (
+  instance: AIBrowserInstance,
+  history: YTrayBrowserHistoryInstance[] | undefined = [],
+) => {
+  const items = history ?? []
   const badge = instance.identity || browserBadgeFromName(instance.name)
   return (
-    (instance.managedInstanceId ? history.find((item) => item.id === instance.managedInstanceId) : undefined) ||
-    history.find((item) => item.id === instance.id) ||
-    (badge ? history.find((item) => item.badge.toUpperCase() === badge) : undefined) ||
-    (instance.name ? history.find((item) => item.name === instance.name) : undefined)
+    (instance.managedInstanceId ? items.find((item) => item.id === instance.managedInstanceId) : undefined) ||
+    items.find((item) => item.id === instance.id) ||
+    (badge ? items.find((item) => item.badge.toUpperCase() === badge) : undefined) ||
+    (instance.name ? items.find((item) => item.name === instance.name) : undefined)
   )
 }
 
@@ -254,7 +258,7 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({ instan
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const isMaterial = variant === 'material'
   const canSendToChat = usePageInfo(selectCanSendToAIChat)
-  const { history, historyError } = useBrowserInstances()
+  const { history = [], historyError = '' } = useBrowserInstances() || {}
   const restorable = useMemo(
     () => (instance.online ? undefined : matchBrowserHistory(instance, history)),
     [history, instance],

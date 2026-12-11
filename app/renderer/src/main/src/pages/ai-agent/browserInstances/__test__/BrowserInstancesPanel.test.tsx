@@ -277,6 +277,10 @@ describe('BrowserInstancesPanel helpers', () => {
     expect(matchBrowserHistory(baseInstance({ id: 'device-4', online: false, name: '浏览器 A' }), [byBadge])).toBe(
       byBadge,
     )
+    expect(matchBrowserHistory(baseInstance({ id: 'device-5', online: false, name: '浏览器 A' }))).toBeUndefined()
+    expect(
+      matchBrowserHistory(baseInstance({ id: 'device-6', online: false, name: '浏览器 A' }), undefined),
+    ).toBeUndefined()
   })
 
   it('pairingSubtitle uses browser version and appends managed manager', () => {
