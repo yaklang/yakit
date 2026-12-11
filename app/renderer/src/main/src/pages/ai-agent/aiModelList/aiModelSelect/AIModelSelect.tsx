@@ -155,7 +155,6 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
     },
     onSuccess: ({ ModelName, Models }) => {
       setModelNames(sortMemfitNameFirst(ModelName || []))
-      console.log('社区版:', Models)
       const capabilities = new Map<string, ListAiModelItem>()
       for (const model of Models ?? []) {
         if (model.ModelName) capabilities.set(model.ModelName, model)
@@ -252,23 +251,6 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
     return () => observer.disconnect()
   }, [open, selectIntelligentItem?.ModelName, selectIntelligentItem?.SupportsImageInput, reasoningEffortLabel])
 
-  const findModelByName = (name: string) => {
-    if (!selectIntelligentItem || selectIntelligentItem.ModelName === name) return selectIntelligentItem
-    const key = getModelEffortKey(selectIntelligentItem, name)
-    const effortModel =
-      modelEffortsRef.current.get(key) ??
-      aiDraftConfig.IntelligentModels.find((model) => getModelEffortKey(model) === key)
-    if (effortModel) return effortModel
-    // 下拉展示的是当前连接的模型名称，辅助/视觉等其它分层里配置过的模型也要能查到识图能力
-    const models = [
-      ...aiDraftConfig.IntelligentModels,
-      ...aiDraftConfig.LightweightModels,
-      ...aiDraftConfig.VisionModels,
-    ]
-    const connection = getModelListConfig(selectIntelligentItem)
-    return models.find((model) => model.ModelName === name && getModelListConfig(model) === connection)
-  }
-
   /** 图标只认模型列表返回的当前连接能力，不再回落配置或缓存 */
   const getDisplayModel = (name: string) => {
     const listed = modelCapabilities.get(name)
@@ -283,7 +265,11 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
   const onSelectModelName = useMemoizedFn((ModelName: string) => {
     if (!selectIntelligentItem || selectIntelligentItem.ModelName === ModelName) return
     modelEffortsRef.current.set(getModelEffortKey(selectIntelligentItem), selectIntelligentItem)
-    const nextModel = findModelByName(ModelName)
+    // 只查当前连接的思考档位缓存和 IntelligentModels；识图能力由 ListAiModel 提供
+    const key = getModelEffortKey(selectIntelligentItem, ModelName)
+    const nextModel =
+      modelEffortsRef.current.get(key) ??
+      aiDraftConfig.IntelligentModels.find((model) => getModelEffortKey(model) === key)
     const listed = modelCapabilities.get(ModelName)
     setAIDraftConfig((old) => {
       const [currentModel, ...rest] = old.IntelligentModels
