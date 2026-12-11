@@ -155,6 +155,7 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
     },
     onSuccess: ({ ModelName, Models }) => {
       setModelNames(sortMemfitNameFirst(ModelName || []))
+      console.log('社区版:', Models)
       const capabilities = new Map<string, ListAiModelItem>()
       for (const model of Models ?? []) {
         if (model.ModelName) capabilities.set(model.ModelName, model)
@@ -276,7 +277,7 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
       ModelName: name,
       SupportsImageInput: listed.SupportsImageInput,
       SupportsImageToolCalling: listed.SupportsImageToolCalling,
-    } as AIModelConfig
+    }
   }
 
   const onSelectModelName = useMemoizedFn((ModelName: string) => {

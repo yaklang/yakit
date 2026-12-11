@@ -324,6 +324,37 @@ describe('AIModelSelect', () => {
     expect(saved).toMatchObject({ SupportsImageInput: true, SupportsImageToolCalling: false })
   })
 
+  it('does not copy vision capabilities or effort from a same-name model on another connection', async () => {
+    const otherModel: AIModelConfig = {
+      ...createModel('shared-model', 'other-provider'),
+      Provider: { Type: 'other-provider', APIKey: 'other-key', Domain: 'models.test', ReasoningEffort: 'high' },
+      SupportsImageInput: true,
+      SupportsImageToolCalling: true,
+      ImageTokenEstimator: 'tile512',
+    }
+    config = {
+      ...config,
+      IntelligentModels: [createModel('current-model', 'current-provider'), otherModel],
+    }
+    useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
+    mocks.names.mockResolvedValueOnce({
+      ModelName: ['current-model', 'shared-model'],
+      Models: [{ ModelName: 'shared-model' }],
+    })
+
+    const dropdown = await openModels()
+    await act(async () => fireEvent.click(within(dropdown).getByRole('option', { name: 'shared-model' })))
+    closeModels()
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce())
+    const saved = mocks.save.mock.calls[0][0].IntelligentModels[0]
+    expect(saved.ModelName).toBe('shared-model')
+    // 当前连接没有配置过同名模型时必须保留未探测状态
+    for (const field of ['SupportsImageInput', 'SupportsImageToolCalling', 'ImageTokenEstimator']) {
+      expect(saved).not.toHaveProperty(field)
+    }
+    expect(saved.Provider.ReasoningEffort).toBeUndefined()
+  })
+
   it('企业模型列表展示识图能力，触发器不展示', async () => {
     config.IntelligentModels[0].SupportsImageInput = true
     config.IntelligentModels[1].SupportsImageInput = false

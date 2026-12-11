@@ -711,6 +711,42 @@ describe('EnterpriseAIModelSelect', () => {
     ).toBeInTheDocument()
   })
 
+  it('does not show vision capability for a same-name model configured only on another connection', async () => {
+    mocks.refresh.mockImplementation(() => {
+      useAIGlobalConfigStore.getState().setAIGlobalConfig({
+        ...defaultAIGlobalConfig,
+        IntelligentModels: [
+          {
+            ModelName: 'model-a',
+            ProviderId: 'provider-a',
+            ExtraParams: [],
+            Provider: { Type: 'provider-a' },
+          },
+          {
+            ModelName: 'shared-model',
+            ProviderId: 'provider-b',
+            ExtraParams: [],
+            Provider: { Type: 'provider-b' },
+            SupportsImageInput: true,
+            SupportsImageToolCalling: false,
+          },
+        ],
+      })
+      return Promise.resolve()
+    })
+    mocks.names.mockResolvedValue({
+      ModelName: ['model-a', 'shared-model'],
+      Models: [{ ModelName: 'model-a' }, { ModelName: 'shared-model' }],
+    })
+
+    const dropdown = await openModels()
+    // 编辑项属于 provider-a；provider-b 的同名模型能力不能串到当前连接
+    fireEvent.mouseEnter(getEditButtons(dropdown)[0])
+    const editor = await screen.findByRole('region', { name: 'AIModelSelect.selectModel' })
+    expect(await within(editor).findByText('shared-model')).toBeVisible()
+    expect(within(editor).queryByRole('img', { name: /ModelVision.readImage/ })).not.toBeInTheDocument()
+  })
+
   it('切换模型会记住能力，切回后立即恢复识图图标', async () => {
     mocks.refresh.mockImplementation(() => {
       useAIGlobalConfigStore.getState().setAIGlobalConfig({
@@ -793,7 +829,11 @@ describe('EnterpriseAIModelSelect', () => {
     editor = await screen.findByRole('region', { name: 'AIModelSelect.selectModel' })
     await waitFor(() => expect(optionIcon(editor, 'standard')).toBeInTheDocument())
 
-    // 权威配置把 standard 的能力从已支持改为未探测，草稿内的旧缓存必须失效
+    // 权威配置把 standard 的能力从已支持改为未探测，列表回读同步返回未探测
+    mocks.names.mockResolvedValue({
+      ModelName: ['standard', 'vision'],
+      Models: [{ ModelName: 'standard' }, { ModelName: 'vision' }],
+    })
     act(() => {
       useAIGlobalConfigStore.getState().setAIGlobalConfig({
         ...defaultAIGlobalConfig,
@@ -808,7 +848,8 @@ describe('EnterpriseAIModelSelect', () => {
       })
     })
     editor = await screen.findByRole('region', { name: 'AIModelSelect.selectModel' })
-    // 图标来自模型列表返回值，权威配置清除后列表不会自动重取；这里继续校验保存载荷不会再写回旧能力
+    fireEvent.click(within(editor).getByRole('button', { name: 'YakitButton.refresh' }))
+    await waitFor(() => expect(optionIcon(editor, 'standard')).not.toBeInTheDocument())
 
     fireEvent.click(within(editor).getByText('standard'))
     // 等待模型列表刷新结束，否则思考档位按钮仍处于禁用状态

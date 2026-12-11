@@ -138,8 +138,12 @@ describe('AIModelSettings', () => {
     expect(supported).toHaveAccessibleName(
       'ModelVision.readImage: ModelVision.supported; ModelVision.imageTools: ModelVision.unsupported',
     )
-    // 图片输入不支持、或识图能力待验证时都不展示图标
-    expect(row('thinking').queryByRole('img', { name: /ModelVision.readImage/ })).not.toBeInTheDocument()
+    // 图片输入不支持但带图工具调用支持时仍展示图标
+    const toolOnly = row('thinking').getByRole('img', { name: /ModelVision.readImage/ })
+    expect(toolOnly).toHaveAccessibleName(
+      'ModelVision.readImage: ModelVision.unsupported; ModelVision.imageTools: ModelVision.supported',
+    )
+    // 识图能力待验证时不展示图标
     expect(row('lite').queryByRole('img', { name: /ModelVision.readImage/ })).not.toBeInTheDocument()
     await user.hover(supported)
     const details = await screen.findByRole('tooltip')
