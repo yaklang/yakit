@@ -60,7 +60,8 @@ export const dedupePageNodesByPageId = <T extends { pageId: string }>(pageList: 
 /**
  * pageCache.multipleNode 树去重：顶层按 id、每个分组的 groupChildren 按 id。
  * 同一 id 既在顶层又在分组内时以分组内的摆放为准（create 推送会把已有标签放回分组），
- * 空分组是合法状态（用户可创建空分组、失败推送也可能只带分组本身），不能丢弃。
+ * 去重阶段保留尚未合并成员的分组节点，避免根据局部数据误删父节点。
+ * 这不代表最终工作区允许空分组；成员合并及最后一个 tab 删除后的清理由调用方处理。
  * 无重复时返回原数组引用。
  */
 export const dedupeMultipleNodeTree = (nodes: MultipleNodeInfo[]): MultipleNodeInfo[] => {

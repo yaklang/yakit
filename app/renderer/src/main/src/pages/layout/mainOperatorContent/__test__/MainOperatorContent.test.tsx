@@ -79,6 +79,7 @@ const execute = (code: string, bindings: Record<string, unknown>) => {
     getWebFuzzerNodeKind,
     applyRemoteFuzzerCache: (apply: () => Promise<unknown>) => apply(),
     fuzzerInitializationRef: { current: null },
+    webFuzzerFocusEpochRef: { current: 0 },
     ...bindings,
   }
   const js = ts.transpileModule(code, {
@@ -2558,7 +2559,7 @@ describe('MainOperatorContent Web Fuzzer create push', () => {
     expect(ctx.fetchFuzzerList).toHaveBeenCalledExactlyOnceWith(
       [expect.objectContaining({ id: 'new-tab', groupId: 'group-1-group' })],
       true,
-      true,
+      false,
       true,
     )
     // 新标签在已有分组内，焦点也必须落在它上面
@@ -2599,6 +2600,78 @@ describe('MainOperatorContent Web Fuzzer create push', () => {
     expect(ctx.setCurrentTabKey).not.toHaveBeenCalled()
     expect(ctx.schedulePendingSubMenuItem).not.toHaveBeenCalled()
     expect(ctx.emit).not.toHaveBeenCalled()
+  })
+})
+
+describe('Web Fuzzer execute wins over an older create awaiting IPC', () => {
+  const setup = () => {
+    const restore = deferred()
+    const idleCallbacks: (() => void)[] = []
+    const emit = vi.fn()
+    const fetchFuzzerList = vi.fn(() => restore.promise)
+    const names = [
+      'webFuzzerFocusEpochRef',
+      'pendingSubMenuItemCancelRef',
+      'schedulePendingSubMenuItem',
+      'cancelPendingSubMenuItem',
+      'handleCreateWebFuzzerTabAction',
+      'onServerPushExecuteWebFuzzerTab',
+    ]
+    const api = execute(
+      `return (() => { ${names.map((name) => `const ${name} = ${declaration(name)!.initializer!.getText(source)}`).join(';\n')};
+      return { create: handleCreateWebFuzzerTabAction, execute: onServerPushExecuteWebFuzzerTab } })()`,
+      {
+        useRef: (current: unknown) => ({ current }),
+        useMemoizedFn: (fn: unknown) => fn,
+        // 即使浏览器已取出回调、cancel 无法阻止它，执行时的代际检查仍要挡住。
+        scheduleIdleTask: (fn: () => void) => {
+          idleCallbacks.push(fn)
+          return vi.fn()
+        },
+        ensureHTTPFuzzerPageInitialized: async () => {},
+        JSONParseLog: JSON.parse,
+        getPageCache: () => [],
+        usePageInfo: { getState: () => ({ pages: new Map() }) },
+        YakitRoute,
+        filterMissingWebFuzzerNodes,
+        getWebFuzzerFocusPageId,
+        fetchFuzzerList,
+        isSecurityExpert: false,
+        setCurrentTabKey: vi.fn(),
+        routeConvertKey: (route: string) => route,
+        assertValidMcpWebFuzzerExecution: vi.fn(),
+        queueMcpWebFuzzerExecution: vi.fn(),
+        emiter: { emit },
+        yakitNotify: vi.fn(),
+        t: (key: string) => key,
+      },
+    )
+    return { ...api, restore, idleCallbacks, emit, fetchFuzzerList }
+  }
+
+  it.each(['during IPC', 'after scheduling'])('keeps execute focused when it arrives %s', async (timing) => {
+    const ctx = setup()
+    const payload = { openFlag: true, data: [{ Config: JSON.stringify(wfTab('new-tab', '0', 1)) }] }
+    const pending = ctx.create(payload)
+    await Promise.resolve()
+    expect(ctx.fetchFuzzerList).toHaveBeenCalled()
+    if (timing === 'after scheduling') {
+      ctx.restore.resolve(undefined)
+      await pending
+    }
+    ctx.execute(JSON.stringify({ pageId: 'executing-tab' }))
+    ctx.restore.resolve(undefined)
+    await pending
+    ctx.idleCallbacks.forEach((fn: () => void) => fn())
+    expect(ctx.emit.mock.calls.filter(([event]: string[]) => event === 'switchSubMenuItem')).toEqual([
+      ['switchSubMenuItem', JSON.stringify({ pageId: 'executing-tab' })],
+    ])
+    expect(ctx.fetchFuzzerList).toHaveBeenCalledWith(expect.any(Array), true, false, true)
+
+    // execute 之后新到达的用户命令仍可正常聚焦，并非永久锁定执行页。
+    await ctx.create(payload)
+    ctx.idleCallbacks.at(-1)!()
+    expect(ctx.emit).toHaveBeenLastCalledWith('switchSubMenuItem', JSON.stringify({ pageId: 'new-tab' }))
   })
 })
 

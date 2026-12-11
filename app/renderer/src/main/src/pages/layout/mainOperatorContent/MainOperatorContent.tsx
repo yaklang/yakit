@@ -3845,16 +3845,20 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
   })
 
   // 推送后的聚焦要等二级菜单重渲染，只能延迟到空闲执行；execute 是用户直接操作，
-  // 到达时取消尚未执行的延迟聚焦，避免空闲回调晚于 execute 把画面切走。
+  // 到达时同时作废仍在等待 IPC 的推送和已注册的延迟聚焦。
+  const webFuzzerFocusEpochRef = useRef(0)
   const pendingSubMenuItemCancelRef = useRef<(() => void) | null>(null)
   const schedulePendingSubMenuItem = useMemoizedFn((pageId: string) => {
+    const epoch = webFuzzerFocusEpochRef.current
     pendingSubMenuItemCancelRef.current?.()
     pendingSubMenuItemCancelRef.current = scheduleIdleTask(() => {
+      if (epoch !== webFuzzerFocusEpochRef.current) return
       pendingSubMenuItemCancelRef.current = null
       emiter.emit('switchSubMenuItem', JSON.stringify({ pageId }))
     })
   })
   const cancelPendingSubMenuItem = useMemoizedFn(() => {
+    webFuzzerFocusEpochRef.current += 1
     pendingSubMenuItemCancelRef.current?.()
     pendingSubMenuItemCancelRef.current = null
   })
@@ -3866,6 +3870,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
   const handleCreateWebFuzzerTabAction = useMemoizedFn(async (payload: WebFuzzerTabPush) => {
     const { openFlag = true, data = [] } = payload
     if (!data.length) return
+    const focusEpoch = webFuzzerFocusEpochRef.current
 
     await ensureHTTPFuzzerPageInitialized()
 
@@ -3893,9 +3898,11 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
 
     if (missingPageList.length > 0) {
       // 保留服务端分配的 id，不经过 rebuildMultipleNodeTree 重新生成
-      await fetchFuzzerList(missingPageList, true, openFlag, true)
-    } else if (!isSecurityExpert && openFlag) {
-      // 无新增节点但 openFlag 为 true 时，切到 Web Fuzzer 顶层页
+      // 数据恢复与聚焦分开，避免 IPC 等待期间到达的 execute 被通用菜单 effect 覆盖。
+      await fetchFuzzerList(missingPageList, true, false, true)
+    }
+    if (focusEpoch !== webFuzzerFocusEpochRef.current) return
+    if (!isSecurityExpert && openFlag) {
       setCurrentTabKey(routeConvertKey(YakitRoute.HTTPFuzzer, ''))
     }
 
@@ -3916,6 +3923,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     const changedData = payload.changedData || []
     const deletedPageIds = payload.pageIds || []
     if (changedData.length === 0 && deletedPageIds.length === 0) return
+    const focusEpoch = webFuzzerFocusEpochRef.current
 
     await ensureHTTPFuzzerPageInitialized()
 
@@ -3932,7 +3940,8 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
 
     // 聚焦这批变更的首个标签；分组属性变更则优先保留其组内选中项。
     const changedTabIds = getChangedWebFuzzerTabIds(changedNodes as WebFuzzerPushNode[])
-    const preferredPageId = openFlag
+    const shouldFocus = openFlag && focusEpoch === webFuzzerFocusEpochRef.current
+    const preferredPageId = shouldFocus
       ? getWebFuzzerFocusPageId(
           changedNodes as WebFuzzerPushNode[],
           currentWebFuzzerPage.multipleNode || [],
@@ -3980,7 +3989,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     emiter.emit('secondMenuTabDataChange', '')
     changedTabIds.forEach((pageId) => emiter.emit('onRefreshWebFuzzerPage', pageId))
 
-    if (!isSecurityExpert && openFlag) {
+    if (!isSecurityExpert && shouldFocus) {
       // 将 Web Fuzzer 切换为当前顶层页
       setCurrentTabKey(routeConvertKey(YakitRoute.HTTPFuzzer, ''))
     }
@@ -3990,7 +3999,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       changedTabIds.length === 0 &&
       deletedPageIds.length === 0 &&
       result.selectedPageId === currentPageInfo?.currentSelectPageId
-    if (result.selectedPageId && !preserveCurrentView) {
+    if (result.selectedPageId && !preserveCurrentView && focusEpoch === webFuzzerFocusEpochRef.current) {
       schedulePendingSubMenuItem(result.selectedPageId)
     }
   })

@@ -86,8 +86,8 @@ describe('dedupeMultipleNodeTree', () => {
     expect(deduped[0].groupChildren).toHaveLength(1)
   })
 
-  it('keeps a group that is genuinely empty', () => {
-    // 空分组是合法状态：create 推送的成员可能都已在本地，不能把分组本身丢掉
+  it('keeps a group-only node during deduplication before membership is resolved', () => {
+    // 局部推送的成员可能已在本地；去重函数不负责决定完整工作区中的分组生命周期。
     const empty = { ...tab('[g]-1-group', '0', 1, '新分组'), groupChildren: [] as MultipleNodeInfo[] }
     const nodes = [tab('tab-a', '0', 2), empty]
     expect(dedupeMultipleNodeTree(nodes)).toBe(nodes)

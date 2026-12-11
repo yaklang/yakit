@@ -235,6 +235,21 @@ describe('rebuildWebFuzzerTabTree', () => {
 })
 
 describe('applyWebFuzzerTabMutation', () => {
+  it('removes the group with its last tab while preserving unrelated tabs', () => {
+    const child = tab('child', 'g-group')
+    const parent = { ...group('g-group'), groupChildren: [child] }
+    const standalone = tab('standalone', '0', 2)
+    const result = applyWebFuzzerTabMutation(
+      [parent, standalone] as MultipleNodeInfo[],
+      page([parent, child, standalone], child.id),
+      [],
+      [child.id],
+    )
+    expect(result.multipleNode.map((node) => node.id)).toEqual([standalone.id])
+    expect(result.page.pageList.map((node) => node.pageId)).toEqual([standalone.id])
+    expect(result.selectedPageId).toBe(standalone.id)
+  })
+
   it('keeps the selected sequence group during metadata synchronization', () => {
     const child = tab('a', 'g-group', 1)
     const parent = { ...group('g-group'), groupChildren: [child] }
