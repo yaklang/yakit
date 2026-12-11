@@ -15,6 +15,7 @@ let event
 let rm
 let realpath
 let existsSync
+let readAIImage
 
 beforeEach(() => {
   handlers = new Map()
@@ -23,6 +24,7 @@ beforeEach(() => {
   rm = vi.fn().mockResolvedValue(undefined)
   realpath = vi.fn(async (target) => target)
   existsSync = vi.fn(() => true)
+  readAIImage = vi.fn()
   event = { sender: { send: vi.fn() } }
   const dependencies = {
     electron: { ipcMain: { handle: (name, callback) => handlers.set(name, callback) } },
@@ -45,7 +47,7 @@ beforeEach(() => {
   // handler 使用 CommonJS require，注入 Electron 与文件边界，执行完整注册函数。
   const module = { exports: {} }
   new Function('require', 'module', source)((id) => dependencies[id] ?? require(id), module)
-  module.exports({}, vi.fn())
+  module.exports({}, () => ({ ReadAIImage: readAIImage }))
 })
 
 const save = (draft = 'draft', filename = 'image.png') =>
@@ -63,6 +65,18 @@ const params = { draftId: 'draft', chatDataStoreKey: 'ai' }
 const flush = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve()
 }
+
+it('reads image bytes through the active engine with the owning session and scope', async () => {
+  const request = { SessionID: 'session', Scope: 'child', ImageID: 'obs-image', Variant: 'original' }
+  const response = { Data: Buffer.from('image'), MIMEType: 'image/png' }
+  readAIImage.mockImplementation((_params, callback) => callback(null, response))
+
+  await expect(handlers.get('ReadAIImage')(event, request)).resolves.toEqual(response)
+  expect(readAIImage).toHaveBeenCalledExactlyOnceWith(request, expect.any(Function))
+
+  readAIImage.mockImplementation((_params, callback) => callback(new Error('image unavailable')))
+  await expect(handlers.get('ReadAIImage')(event, request)).rejects.toThrow('image unavailable')
+})
 
 it('discard waits for unfinished writes before removing the draft', async () => {
   const writing = save()

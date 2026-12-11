@@ -333,11 +333,18 @@ export const resetForcedAIModalFlag = (pageKey?: string) => {
     openedAIModalMap.clear()
   }
 }
+export interface ListAiModelItem {
+  ModelName: string
+  SupportsImageInput?: boolean
+  SupportsImageToolCalling?: boolean
+}
 export interface ListAiModelResponse {
   ModelName: string[]
+  Models?: ListAiModelItem[]
 }
 export interface ListAiModelRequest {
   Config: string
+  IncludeCapabilities?: boolean
 }
 /**获取模型名称列表 */
 export const grpcListAiModel: APIFunc<ListAiModelRequest, ListAiModelResponse> = (params, hiddenError) => {

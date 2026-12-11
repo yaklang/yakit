@@ -10,6 +10,7 @@ import type {
   OutlineAtomIconByStatusProps,
 } from './AIModelListType'
 import styles from './AIModelList.module.scss'
+import { ModelImageInputStatus } from './ModelImageInputStatus'
 import { useCreation, useMemoizedFn, useUpdateEffect } from 'ahooks'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import {
@@ -345,6 +346,7 @@ const AIOnlineModelListItem: React.FC<AIOnlineModelListItemProps> = React.memo((
       <div className={styles['ai-online-model-list-item-header']}>
         {AIOnlineModelIconMap[config.Type] || <OutlineAtomIconByStatus />}
         <div className={styles['ai-online-model-list-item-type']}>{modelName}</div>
+        <ModelImageInputStatus model={item} focusable />
 
         <div className={styles['ai-online-model-list-item-model']}>
           <AtomOutlined className={styles['atom-icon']} color="currentColor" />

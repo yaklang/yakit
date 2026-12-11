@@ -11,6 +11,7 @@ import {
 import { convertNodeIdToVerbose } from '../defaultConstant'
 import cloneDeep from 'lodash/cloneDeep'
 import { persistIndependentItem } from '../persist/contentPersistHelper'
+import { handleToolImageAttachments, handleToolImageRegistration } from './aiToolResult'
 
 const handleThought: AIMessageHandler = (requestInfo) => {
   const { res, chatType, store, rawData, meta } = requestInfo
@@ -44,8 +45,11 @@ const handleThought: AIMessageHandler = (requestInfo) => {
   })
 }
 
-const handleImageModelRead: AIMessageHandler = ({ res, chatType, store, rawData, meta, sessionId }) => {
+const handleImageContext: AIMessageHandler = (requestInfo) => {
+  const { res, chatType, store, rawData, meta, sessionId } = requestInfo
   const data = JSON.parse(Uint8ArrayToString(res.Content) || '{}')
+  if (data?.state === 'registered') return handleToolImageRegistration(requestInfo, data)
+  if (data?.state === 'attached') return handleToolImageAttachments(requestInfo, data)
   if (data?.state !== 'read' || !['native', 'vision'].includes(data.route) || typeof data.model !== 'string') return
   const model = data.model.trim()
   if (!model) return
@@ -516,7 +520,7 @@ const handlePopTask: AIMessageHandler = (requestInfo) => {
 /** 单条grpc流数据对应一个独立的UI数据 */
 export const aiSingleItemDataHandlers = {
   thought: handleThought,
-  image_context: handleImageModelRead,
+  image_context: handleImageContext,
   result: handleResult,
   fail_react_task: handleFailReactTask,
   tool_call_decision: handleToolCallDecision,

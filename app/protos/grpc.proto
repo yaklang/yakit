@@ -9649,10 +9649,18 @@ message ExportNoteResponse {
 
 message ListAiModelRequest{
   string Config = 1;
+  bool IncludeCapabilities = 2;
 }
 
 message ListAiModelResponse{
   repeated string ModelName = 1;
+  repeated ListAiModelItem Models = 2;
+}
+
+message ListAiModelItem {
+  string ModelName = 1;
+  optional bool SupportsImageInput = 2;
+  optional bool SupportsImageToolCalling = 3;
 }
 
 message AIConfigHealthCheckRequest{

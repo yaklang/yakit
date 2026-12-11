@@ -8,16 +8,20 @@ import classNames from 'classnames'
 import { toAtomFileUrl } from '@/utils/atomFileUrl'
 import { yakitNotify } from '@/utils/notification'
 import { randomString } from '@/utils/randomUtil'
-import { Progress } from 'antd'
+import { Image, Progress } from 'antd'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 
 const { ipcRenderer } = window.require('electron')
 
 export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
   const { sessionId, chatDataStoreKey } = props
-  const { node, contentRef, view, selected, setAttrs } = useNodeViewContext()
+  const { node, contentRef, view, setAttrs } = useNodeViewContext()
+  const { t } = useI18nNamespaces(['aiAgent'])
 
   const [showSrc, setShowSrc] = useState<string>('')
   const [progress, setProgress] = useState<number>(0)
+  const [previewImages, setPreviewImages] = useState<Array<{ src: string; alt: string }>>([])
+  const [previewIndex, setPreviewIndex] = useState<number>()
 
   const tokenRef = useRef<string>(randomString(8))
   const attrs = useCreation(() => {
@@ -92,19 +96,55 @@ export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
   const isUpdate = useCreation(() => {
     return progress > 0 && progress < 100
   }, [progress])
+  const imageSrc = showSrc ? (showSrc.startsWith('blob:') ? showSrc : toAtomFileUrl(showSrc)) : ''
+  const imageAlt = attrs.alt || t('AIMilkdownInput.previewImage')
+  /** 收集同一文档里的全部图片，预览时可左右切换 */
+  const openPreview = useMemoizedFn(() => {
+    const images: Array<{ src: string; alt: string }> = []
+    view.state.doc.descendants((child) => {
+      if (child.type !== node.type) return
+      const src = child.attrs.src
+      if (!src) return
+      images.push({
+        src: src.startsWith('blob:') ? src : toAtomFileUrl(src),
+        alt: child.attrs.alt || t('AIMilkdownInput.previewImage'),
+      })
+    })
+    if (!images.length) return
+    const index = images.findIndex((image) => image.src === imageSrc)
+    setPreviewImages(images)
+    setPreviewIndex(index >= 0 ? index : 0)
+  })
 
   return (
     <div
       className={classNames(styles['ai-custom-file'], {
-        [styles['ai-custom-file-selected']]: selected,
+        [styles['ai-custom-file-readonly']]: !editable,
         [styles['ai-custom-file-update']]: isUpdate,
       })}
       ref={contentRef}
       contentEditable={false}
     >
       {isUpdate && <Progress type="circle" percent={progress} className={styles['progress']} width={30} />}
-      {showSrc && (
-        <img src={showSrc.startsWith('blob:') ? showSrc : toAtomFileUrl(showSrc)} alt={attrs.alt || '暂无图片'} />
+      {imageSrc && (
+        <button type="button" className={styles['image-preview-trigger']} aria-label={imageAlt} onClick={openPreview}>
+          <img src={imageSrc} alt={imageAlt} />
+        </button>
+      )}
+      {previewIndex !== undefined && (
+        <div style={{ display: 'none' }}>
+          <Image.PreviewGroup
+            items={previewImages}
+            preview={{
+              visible: true,
+              current: previewIndex,
+              onChange: (current) => setPreviewIndex(current),
+              onVisibleChange: (visible) => {
+                if (!visible) setPreviewIndex(undefined)
+              },
+            }}
+          />
+        </div>
       )}
     </div>
   )

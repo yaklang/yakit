@@ -788,6 +788,11 @@
     "relatedRisks": "漏洞",
     "httpTraffic": "流量",
     "refreshCodeBlockData": "重新整理程式碼塊資料",
+    "imagePreview": {
+      "image": "工具圖片",
+      "loading": "正在載入圖片",
+      "unavailable": "無法載入圖片"
+    },
     "paramsGenerating": "參數生成中...",
     "executing": "執行中...",
     "bashGuard": {
@@ -1114,7 +1119,8 @@
     "placeholder": "向我提問 @ 使用技能、工具、檔案和知識庫， / 選擇模式",
     "selectedHttpFlowSummary": "勾選了 {{count}} 條流量",
     "selectedRiskSummary": "勾選了 {{count}} 條漏洞風險",
-    "imagesNotSaved": "圖片尚未儲存完成，請稍後重試；若儲存失敗，請移除失敗圖片後重新上傳"
+    "imagesNotSaved": "圖片尚未儲存完成，請稍後重試；若儲存失敗，請移除失敗圖片後重新上傳",
+    "previewImage": "圖片預覽"
   },
   "AIMilkdownModeSlash": {
     "selectMode": "請選擇模式",
@@ -1434,7 +1440,7 @@
   },
   "ModelVision": {
     "detect": "偵測視覺能力",
-    "readImage": "讀圖",
+    "readImage": "圖片輸入",
     "imageTools": "帶圖工具呼叫",
     "supported": "支援",
     "unsupported": "不支援",

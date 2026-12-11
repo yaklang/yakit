@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { ModalProps } from 'antd'
+import type { ListAiModelItem } from '../utils'
 
 export interface AIModelSelectProps {
   onOpenModelSettings?: () => void
@@ -11,11 +12,14 @@ export interface AIModelSelectProps {
 
 export interface ModelNameOptionLabelProps {
   name: string
+  id?: string
+  model?: ListAiModelItem
+  descriptionId?: string
 }
 
 export interface AIModelEditContentItemProps {
   options: {
-    label: ReactNode
+    model?: ListAiModelItem
     value: string
   }[]
   value: string
