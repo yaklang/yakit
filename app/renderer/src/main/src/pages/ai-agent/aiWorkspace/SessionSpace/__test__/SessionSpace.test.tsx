@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import emiter from '@/utils/eventBus/eventBus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AISession } from '../../../type/aiChat'
@@ -41,11 +41,17 @@ const mocks = vi.hoisted(() => {
     AISessionDeleteCancelledError,
     currentWorkspace: { id: '11', name: '213', directories: [] as string[] },
     useSessionListArgs: [] as unknown[],
+    supportsOnlyUnbound: true,
+    supportsOnlyUnboundPromise: undefined as Promise<boolean> | undefined,
   }
 })
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
+}))
+vi.mock('../../../historyChat/engineOnlyUnboundWorkspace', () => ({
+  engineSupportsOnlyUnboundWorkspace: () =>
+    mocks.supportsOnlyUnboundPromise ?? Promise.resolve(mocks.supportsOnlyUnbound),
 }))
 vi.mock('../../../historyChat/HistoryChatList/hook/useSessionList', () => ({
   default: (...args: unknown[]) => {
@@ -163,6 +169,8 @@ beforeEach(() => {
   mocks.remove.mockResolvedValue(undefined)
   mocks.currentWorkspace = { id: '11', name: '213', directories: [] }
   mocks.useSessionListArgs = []
+  mocks.supportsOnlyUnbound = true
+  mocks.supportsOnlyUnboundPromise = undefined
 })
 
 describe('SessionSpace', () => {
@@ -227,7 +235,7 @@ describe('SessionSpace', () => {
     expect(mocks.useSessionListArgs[2]).toBeUndefined()
   })
 
-  it('未绑定本空间只展示未绑定本地会话，并传 OnlyUnboundWorkspace', () => {
+  it('未绑定本空间只展示未绑定本地会话，并传 OnlyUnboundWorkspace', async () => {
     mocks.currentWorkspace = { id: '0', name: '', directories: [] }
     mocks.sessions = [
       { ...makeSession('unbound-ai', '未绑定', 0) },
@@ -235,13 +243,45 @@ describe('SessionSpace', () => {
       { ...makeSession('unbound-empty', '空来源未绑定', 0), Source: '' },
       { ...makeSession('unbound-im', '飞书未绑定', 0), Source: 'im', IMSourceMeta: { Platform: 'feishu' } },
     ]
+    let resolveSupport!: (ok: boolean) => void
+    mocks.supportsOnlyUnboundPromise = new Promise((resolve) => {
+      resolveSupport = resolve
+    })
     render(<SessionSpace />)
-    expect(mocks.useSessionListArgs[2]).toEqual({ OnlyUnboundWorkspace: true })
+    const loadsBeforeSupport = mocks.loadHistoryData.mock.calls.length
+    const resetsBeforeSupport = mocks.resetPagination.mock.calls.length
+    await act(async () => {
+      resolveSupport(true)
+    })
+    await waitFor(() => expect(mocks.useSessionListArgs[2]).toEqual({ OnlyUnboundWorkspace: true }))
+    expect(mocks.resetPagination.mock.calls.length).toBeGreaterThan(resetsBeforeSupport)
+    expect(mocks.loadHistoryData.mock.calls.length).toBeGreaterThan(loadsBeforeSupport)
     expect(screen.getByText('未绑定')).toBeInTheDocument()
     expect(screen.getByText('空来源未绑定')).toBeInTheDocument()
     expect(screen.queryByText('已绑定')).not.toBeInTheDocument()
     expect(screen.queryByText('飞书未绑定')).not.toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'SessionSpace.unlimited 2' })).toBeInTheDocument()
+  })
+
+  it('旧引擎未绑定本空间不传 OnlyUnboundWorkspace，仍只展示未绑定会话', async () => {
+    mocks.supportsOnlyUnbound = false
+    mocks.currentWorkspace = { id: '0', name: '', directories: [] }
+    mocks.sessions = [{ ...makeSession('unbound-ai', '未绑定', 0) }, makeSession('bound', '已绑定', 11)]
+    let resolveSupport!: (ok: boolean) => void
+    mocks.supportsOnlyUnboundPromise = new Promise((resolve) => {
+      resolveSupport = resolve
+    })
+    render(<SessionSpace />)
+    const loadsBeforeSupport = mocks.loadHistoryData.mock.calls.length
+    const resetsBeforeSupport = mocks.resetPagination.mock.calls.length
+    await act(async () => {
+      resolveSupport(false)
+    })
+    expect(mocks.useSessionListArgs[2]).toBeUndefined()
+    expect(mocks.resetPagination.mock.calls.length).toBe(resetsBeforeSupport)
+    expect(mocks.loadHistoryData.mock.calls.length).toBe(loadsBeforeSupport)
+    expect(screen.getByText('未绑定')).toBeInTheDocument()
+    expect(screen.queryByText('已绑定')).not.toBeInTheDocument()
   })
 
   it('sessionData updateSession 合并已有会话标题', () => {

@@ -36,11 +36,15 @@ const parseVer = (v: string): ParsedYakVersion => {
 
 const kindRank = { pre: 0, numeric: 1, release: 2 }
 
-/** 当前版本 >= 最低版本。dev 构建视为满足。 */
+const isFiniteVersion = (parsed: ParsedYakVersion) =>
+  Number.isFinite(parsed.major) && Number.isFinite(parsed.minor) && Number.isFinite(parsed.patch)
+
+/** 当前版本 >= 最低版本。无法解析的纯 `dev` 串视为满足；带版本号的 `-dev` 仍按 base 比较。 */
 export const yakVersionAtLeast = (current: string, min: string): boolean => {
-  if (current.includes('dev')) return true
   const curr = parseVer(current)
+  if (!isFiniteVersion(curr)) return current.trim().toLowerCase() === 'dev'
   const minVer = parseVer(min)
+  if (!isFiniteVersion(minVer)) return false
   if (curr.major !== minVer.major) return curr.major > minVer.major
   if (curr.minor !== minVer.minor) return curr.minor > minVer.minor
   if (curr.patch !== minVer.patch) return curr.patch > minVer.patch

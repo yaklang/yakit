@@ -24,6 +24,17 @@ describe('yakVersionAtLeast', () => {
     expect(yakVersionAtLeast('1.4.9-1022', MIN_ONLY_UNBOUND_WORKSPACE_VERSION)).toBe(false)
     expect(yakVersionAtLeast('1.4.9-beta16', MIN_ONLY_UNBOUND_WORKSPACE_VERSION)).toBe(false)
   })
+
+  it('低于最低版本的 dev 后缀、空串和非法版本串不视为满足', () => {
+    expect(yakVersionAtLeast('1.4.8-dev', MIN_ONLY_UNBOUND_WORKSPACE_VERSION)).toBe(false)
+    expect(yakVersionAtLeast('', MIN_ONLY_UNBOUND_WORKSPACE_VERSION)).toBe(false)
+    expect(yakVersionAtLeast('v1.4.9', MIN_ONLY_UNBOUND_WORKSPACE_VERSION)).toBe(false)
+  })
+
+  it('同 base 的 1.4.9-dev 按 pre 低于 numeric，更高 base 的 1.4.10-dev 满足', () => {
+    expect(yakVersionAtLeast('1.4.9-dev', MIN_ONLY_UNBOUND_WORKSPACE_VERSION)).toBe(false)
+    expect(yakVersionAtLeast('1.4.10-dev', MIN_ONLY_UNBOUND_WORKSPACE_VERSION)).toBe(true)
+  })
 })
 
 describe('engineSupportsOnlyUnboundWorkspace', () => {
@@ -40,6 +51,15 @@ describe('engineSupportsOnlyUnboundWorkspace', () => {
     fetchVersion.mockResolvedValue('1.4.8-beta14')
     await expect(engineSupportsOnlyUnboundWorkspace()).resolves.toBe(false)
     fetchVersion.mockRejectedValueOnce(new Error('offline'))
+    await expect(engineSupportsOnlyUnboundWorkspace()).resolves.toBe(false)
+  })
+
+  it('1.4.8-dev、空版本和非法版本串回退 SessionID', async () => {
+    fetchVersion.mockResolvedValue('1.4.8-dev')
+    await expect(engineSupportsOnlyUnboundWorkspace()).resolves.toBe(false)
+    fetchVersion.mockResolvedValue('')
+    await expect(engineSupportsOnlyUnboundWorkspace()).resolves.toBe(false)
+    fetchVersion.mockResolvedValue('v1.4.9')
     await expect(engineSupportsOnlyUnboundWorkspace()).resolves.toBe(false)
   })
 })

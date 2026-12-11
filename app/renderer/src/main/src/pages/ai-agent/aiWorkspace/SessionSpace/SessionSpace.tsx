@@ -30,6 +30,7 @@ import { MessageCirclePlusOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useCurrentWorkspace, useWorkspaceNames } from '../currentWorkspace'
 import { alignCurrentWorkspace } from '../alignCurrentWorkspace'
+import { engineSupportsOnlyUnboundWorkspace } from '../../historyChat/engineOnlyUnboundWorkspace'
 import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE_ID } from '../defaultWorkspace'
 import { useSessionItemKinds } from './sessionActivity'
 import SessionSpaceItem from './SessionSpaceItem/SessionSpaceItem'
@@ -63,12 +64,24 @@ const SessionSpace: FC = () => {
   const workspaceId = currentWorkspace?.id
   const workspaceNames = useWorkspaceNames()
   const [scope, setScope] = useState<SessionScope>('space')
+  const [supportsOnlyUnbound, setSupportsOnlyUnbound] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    void engineSupportsOnlyUnboundWorkspace().then((ok) => {
+      if (!cancelled) setSupportsOnlyUnbound(ok)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const workspaceQueryFilter = useMemo(() => {
     if (sourceFilter !== 'local' || scope !== 'space' || !workspaceId) return undefined
-    if (workspaceId === UNBOUND_WORKSPACE_ID) return { OnlyUnboundWorkspace: true as const }
+    if (workspaceId === UNBOUND_WORKSPACE_ID) {
+      return supportsOnlyUnbound ? { OnlyUnboundWorkspace: true as const } : undefined
+    }
     const id = Number(workspaceId)
     return Number.isInteger(id) && id > 0 ? { WorkSpaceId: [id] } : undefined
-  }, [sourceFilter, scope, workspaceId])
+  }, [sourceFilter, scope, workspaceId, supportsOnlyUnbound])
   const [{ sessions, historyListReady }, dispatcher] = useSessionList(querySources, queryPlatform, workspaceQueryFilter)
   const handleScopeChange = useMemoizedFn((next: SessionScope) => {
     setScope(next)
@@ -121,6 +134,12 @@ const SessionSpace: FC = () => {
     dispatcher.resetPagination()
     dispatcher.loadHistoryData(true)
   }, [sourceFilter, workspaceId, scope])
+
+  useUpdateEffect(() => {
+    if (!supportsOnlyUnbound) return
+    dispatcher.resetPagination()
+    dispatcher.loadHistoryData(true)
+  }, [supportsOnlyUnbound])
 
   const spaceSessions = useMemo<SessionSpaceView[]>(() => sessions, [sessions])
 
