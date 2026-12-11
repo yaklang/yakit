@@ -59,6 +59,8 @@ export const dedupePageNodesByPageId = <T extends { pageId: string }>(pageList: 
 
 /**
  * pageCache.multipleNode 树去重：顶层按 id、每个分组的 groupChildren 按 id。
+ * 同一 id 既在顶层又在分组内时以分组内的摆放为准（create 推送会把已有标签放回分组），
+ * 空分组是合法状态（用户可创建空分组、失败推送也可能只带分组本身），不能丢弃。
  * 无重复时返回原数组引用。
  */
 export const dedupeMultipleNodeTree = (nodes: MultipleNodeInfo[]): MultipleNodeInfo[] => {
@@ -79,14 +81,19 @@ export const dedupeMultipleNodeTree = (nodes: MultipleNodeInfo[]): MultipleNodeI
       groupChildren: [...(previous.groupChildren || []), ...(node.groupChildren || [])],
     })
   })
+
+  // 先收集分组内的成员 id，再处理顶层：若先遍历到的顶层节点把子节点判为重复，
+  // 分组会被误判为空而整组丢弃（create/update 交错时分组凭空消失）。
+  const groupedIds = new Set<string>()
+  byId.forEach((node) => (node.groupChildren || []).forEach((child) => groupedIds.add(child.id)))
+
   const seen = new Set<string>()
   const result: MultipleNodeInfo[] = []
   byId.forEach((node) => {
-    if (seen.has(node.id)) {
+    if (groupedIds.has(node.id)) {
       changed = true
       return
     }
-    seen.add(node.id)
     const children = (node.groupChildren || []).filter((child) => {
       if (seen.has(child.id)) {
         changed = true
@@ -95,10 +102,6 @@ export const dedupeMultipleNodeTree = (nodes: MultipleNodeInfo[]): MultipleNodeI
       seen.add(child.id)
       return true
     })
-    if (getWebFuzzerNodeKind(node) === 'group' && children.length === 0) {
-      changed = true
-      return
-    }
     if (children.length !== (node.groupChildren || []).length) {
       result.push({ ...node, groupChildren: children })
     } else {

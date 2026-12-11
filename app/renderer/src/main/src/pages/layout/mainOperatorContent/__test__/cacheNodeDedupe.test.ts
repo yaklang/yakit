@@ -85,4 +85,28 @@ describe('dedupeMultipleNodeTree', () => {
     expect(deduped).toHaveLength(1)
     expect(deduped[0].groupChildren).toHaveLength(1)
   })
+
+  it('keeps a group that is genuinely empty', () => {
+    // 空分组是合法状态：create 推送的成员可能都已在本地，不能把分组本身丢掉
+    const empty = { ...tab('[g]-1-group', '0', 1, '新分组'), groupChildren: [] as MultipleNodeInfo[] }
+    const nodes = [tab('tab-a', '0', 2), empty]
+    expect(dedupeMultipleNodeTree(nodes)).toBe(nodes)
+  })
+
+  it('moves a top-level duplicate into its group instead of dropping the group', () => {
+    // create 推送把已有标签放回分组：顶层副本先出现时，不能反过来把分组内的成员判成重复
+    const groupId = '[g]-1-group'
+    const grouped = { ...tab(groupId, '0', 1, '组'), groupChildren: [tab('tab-a', groupId)] }
+    const merged = dedupeMultipleNodeTree([tab('tab-a', '0', 2), grouped])
+    expect(merged).toHaveLength(1)
+    expect(merged[0].id).toBe(groupId)
+    expect(merged[0].groupChildren?.map((node) => node.id)).toEqual(['tab-a'])
+  })
+
+  it('treats a truncated node without id as a tab instead of throwing', () => {
+    // 截断修复可能产出缺 id 的对象；按 id 判断分组时不能因此中断整个标签页重建
+    const broken = [{ groupId: '0', verbose: '1', sortFieId: 1 } as unknown as MultipleNodeInfo]
+    expect(() => dedupeMultipleNodeTree(broken)).not.toThrow()
+    expect(dedupeMultipleNodeTree(broken)).toHaveLength(1)
+  })
 })

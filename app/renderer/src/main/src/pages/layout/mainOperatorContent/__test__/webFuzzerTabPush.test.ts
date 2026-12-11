@@ -166,6 +166,13 @@ describe('rebuildWebFuzzerTabTree', () => {
     expect(getWebFuzzerFocusPageId([], current, 'outside')).toBe('')
   })
 
+  it('keeps the changed group itself selected instead of jumping to its first member', () => {
+    const current = [
+      { ...group('first-group'), groupChildren: [tab('first', 'first-group'), tab('second', 'first-group')] },
+    ] as MultipleNodeInfo[]
+    expect(getWebFuzzerFocusPageId([group('first-group')], current, 'first-group')).toBe('first-group')
+  })
+
   it('focuses the first requested member after replacement, not an ejected tab or ID-sorted member', () => {
     const changed = [
       tab('a-ejected', '0', 10),

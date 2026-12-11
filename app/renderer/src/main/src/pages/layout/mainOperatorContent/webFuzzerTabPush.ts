@@ -63,6 +63,9 @@ export const getWebFuzzerFocusPageId = (
   if (targetMembers.length) return targetMembers[0].id
   if (changedTabs.length) return changedTabs[0].id
 
+  // 仅修改分组属性且当前选中的正是该分组时保持分组选中，避免序列视图被切到普通标签
+  if (changedGroups.has(selectedPageId)) return selectedPageId
+
   const members = flattenNodes(currentNodes as WebFuzzerPushNode[]).filter(
     (node) => !isGroupNode(node) && changedGroups.has(node.groupId),
   )

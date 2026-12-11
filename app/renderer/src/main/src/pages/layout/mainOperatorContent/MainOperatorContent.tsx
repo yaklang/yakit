@@ -458,8 +458,8 @@ const rebuildMultipleNodeTree = (key: string, cache: MultipleNodeInfo[]): Multip
     }
   }
 
-  // 4. 重建后按 id 去重：重复分组会映射到同一个新组 id，这里统一合掉
-  return dedupeCacheNodesById(cache.map(updateNode))
+  // 4. 重建 id
+  return cache.map(updateNode)
 }
 
 /**
@@ -3251,21 +3251,25 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       let multipleNodeListLength: number = 0
       // 缓存可能残留重复 id（合成分组与真实分组同时存在），先按 id 去重；
       // 否则下面按 groupId 挂子标签时，会把同一批子标签挂到每个重复分组上（pageId 重复、标签成倍展开）。
+      // 新建恢复会重新生成 id，必须在重建前按原始 id 去重，否则每个重复项都会拿到不同的新 id，去重永远不会触发。
+      const restoredCache = add && !preserveIds ? dedupeCacheNodesById(cloneDeep(cache)) : cache
+      const restoredCacheHealed = add && !preserveIds && Array.isArray(cache) && restoredCache.length !== cache.length
       const adoptedCache = adoptOrphanCacheTabs(
-        add && !preserveIds ? rebuildMultipleNodeTree(key, cloneDeep(cache)) : cache,
+        add && !preserveIds ? rebuildMultipleNodeTree(key, restoredCache) : cache,
         add && preserveIds
           ? getPageCache().find((page) => page.route === YakitRoute.HTTPFuzzer)?.multipleNode
           : undefined,
       )
       const newCache = dedupeCacheNodesById(adoptedCache)
-      const cacheHealed = newCache.length !== adoptedCache.length
+      const cacheHealed = newCache.length !== adoptedCache.length || restoredCacheHealed
       if (cacheHealed) {
+        const inputLength = Array.isArray(cache) ? cache.length : 0
         debugToPrintLogs({
           page: 'MainOperatorContent',
           fun: 'fetchFuzzerList',
           status: 'WARN',
-          title: `Web Fuzzer 缓存存在重复 pageId，已去重（${adoptedCache.length} -> ${newCache.length}）`,
-          content: { before: adoptedCache.length, after: newCache.length },
+          title: `Web Fuzzer 缓存存在重复 pageId，已去重（${inputLength} -> ${newCache.length}）`,
+          content: { before: inputLength, after: newCache.length, restoredCacheHealed },
         })
       }
       const multipleNodeList: MultipleNodeInfo[] = dedupeCacheNodesById(newCache.filter((ele) => ele.groupId === '0'))
@@ -3833,6 +3837,21 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     }
   })
 
+  // 推送后的聚焦要等二级菜单重渲染，只能延迟到空闲执行；execute 是用户直接操作，
+  // 到达时取消尚未执行的延迟聚焦，避免空闲回调晚于 execute 把画面切走。
+  const pendingSubMenuItemCancelRef = useRef<(() => void) | null>(null)
+  const schedulePendingSubMenuItem = useMemoizedFn((pageId: string) => {
+    pendingSubMenuItemCancelRef.current?.()
+    pendingSubMenuItemCancelRef.current = scheduleIdleTask(() => {
+      pendingSubMenuItemCancelRef.current = null
+      emiter.emit('switchSubMenuItem', JSON.stringify({ pageId }))
+    })
+  })
+  const cancelPendingSubMenuItem = useMemoizedFn(() => {
+    pendingSubMenuItemCancelRef.current?.()
+    pendingSubMenuItemCancelRef.current = null
+  })
+
   /**
    * 处理服务端 create 推送：批量新建缺失的 Web Fuzzer 标签/分组。
    * 过滤本地已存在的节点，保留服务端分配的 id，然后追加到现有页面。
@@ -3874,11 +3893,10 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     }
 
     // 新标签可能追加在中间的已有分组内，不能由通用菜单逻辑选中最后一个顶层节点。
-    if (openFlag) {
-      const preferredPageId = getWebFuzzerFocusPageId(pageList as WebFuzzerPushNode[], [])
-      if (preferredPageId) {
-        scheduleIdleTask(() => emiter.emit('switchSubMenuItem', JSON.stringify({ pageId: preferredPageId })))
-      }
+    // 只聚焦本次真正新建的节点：混合批次里已有节点可能排在前面，聚焦它们会抢走新标签的选中。
+    if (openFlag && missingPageList.length > 0) {
+      const preferredPageId = getWebFuzzerFocusPageId(missingPageList as WebFuzzerPushNode[], [])
+      if (preferredPageId) schedulePendingSubMenuItem(preferredPageId)
     }
   })
 
@@ -3959,11 +3977,9 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       setCurrentTabKey(routeConvertKey(YakitRoute.HTTPFuzzer, ''))
     }
 
-    // 聚焦选中的子标签，使用 scheduleIdleTask 避免阻塞当前渲染帧
+    // 聚焦选中的子标签：等二级菜单重渲染后再切换，避免阻塞当前渲染帧
     if (result.selectedPageId) {
-      scheduleIdleTask(() => {
-        emiter.emit('switchSubMenuItem', JSON.stringify({ pageId: result.selectedPageId }))
-      })
+      schedulePendingSubMenuItem(result.selectedPageId)
     }
   })
 
@@ -4005,7 +4021,9 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       assertValidMcpWebFuzzerExecution(execution)
       queueMcpWebFuzzerExecution(execution)
       // 立即切换一级/二级菜单并触发执行：queue 已覆盖挂载竞态；
-      // scheduleIdleTask 默认 2s 可能晚于 expiresAt / MCP timeoutSeconds，导致命令被丢且截图停在错误页
+      // scheduleIdleTask 默认 2s 可能晚于 expiresAt / MCP timeoutSeconds，导致命令被丢且截图停在错误页。
+      // 同时取消推送遗留的延迟聚焦，execute 是用户直接操作，必须最后生效。
+      cancelPendingSubMenuItem()
       emiter.emit('switchSubMenuItem', JSON.stringify({ pageId: execution.pageId }))
       emiter.emit('switchMenuItem', JSON.stringify({ route: YakitRoute.HTTPFuzzer }))
       emiter.emit('onExecuteWebFuzzerTab', execution.pageId)
