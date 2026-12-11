@@ -1,0 +1,15 @@
+.report-scroll {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.preview-block {
+  // flow-root 将 Markdown 外边距包含在测量盒内，避免累计高度误差和底部无法到达。
+  display: flow-root;
+  box-sizing: border-box;
+  min-height: 1px;
+  padding-bottom: 12px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

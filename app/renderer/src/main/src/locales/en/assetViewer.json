@@ -40,6 +40,23 @@
     "pages": "Total {{total}} pages",
     "selectFolder": "Please select a folder",
     "exportSuccess": "Report exported successfully",
-    "emptyReportData": "Report data is empty, export is not available"
+    "emptyReportData": "Report data is empty, export is not available",
+    "wordWarnings": "Report exported with {{count}} fallback items. Check the notices in the document.",
+    "wordFailed": "Word export failed: {{error}}",
+    "wordSaveRecoveryTitle": "Unable to save Word report",
+    "wordSaveRecoveryMessage": "The target file may be in use, or the folder may not be writable. Close the document and retry, or save it to another location.",
+    "wordSaveRetry": "Retry save",
+    "wordSaveAs": "Save as",
+    "wordSaveCancel": "Cancel",
+    "wordProgress": "Exporting Word: {{stage}}",
+    "cancelWord": "Cancel export",
+    "wordStage_selecting": "Choose destination",
+    "wordStage_loading": "Loading report",
+    "wordStage_parsing": "Parsing data",
+    "wordStage_document": "Building document",
+    "wordStage_assets": "Rendering assets",
+    "wordStage_packing": "Packing document",
+    "wordStage_saving": "Saving file",
+    "wordStage_saveBlocked": "Waiting for save issue resolution"
   }
 }

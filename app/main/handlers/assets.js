@@ -8,6 +8,8 @@ const os = require('os')
 const path = require('path')
 
 module.exports = (win, getClient) => {
+  // Word 导出与报告查询共用同一受信窗口和引擎客户端，统一在资产模块生命周期内注册。
+  require('../reportExport/service').registerWordExport(ipcMain, win, getClient)
   // asyncQueryPorts wrapper
   const asyncQueryPorts = (params) => {
     return new Promise((resolve, reject) => {

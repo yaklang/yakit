@@ -92,6 +92,7 @@ export interface EditorProps {
   noMiniMap?: boolean
   noLineNumber?: boolean
   lineNumbersMinChars?: number
+  renderLineHighlight?: monacoEditor.editor.IEditorOptions['renderLineHighlight']
 
   actions?: IMonacoActionDescriptor[]
   triggerId?: any
@@ -439,7 +440,7 @@ export const YakEditor: React.FC<EditorProps> = (props) => {
                   showFoldingControls: 'always',
                   showUnused: true,
                   wordWrap: props.noWordWrap ? 'off' : 'on',
-                  renderLineHighlight: 'line',
+                  renderLineHighlight: props.renderLineHighlight ?? 'line',
                   lineNumbers: props.noLineNumber ? 'off' : 'on',
                   minimap: props.noMiniMap ? { enabled: false } : undefined,
                   lineNumbersMinChars: props.lineNumbersMinChars || 5,

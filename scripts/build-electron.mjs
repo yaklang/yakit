@@ -17,6 +17,7 @@ const entrySources = {
   'preload/main': 'app/main/preload',
   'preload/engine-link': 'app/main/engineLinkPreload',
   'preload/screenshots': 'app/main/screenshots/preload',
+  'workers/report-export': 'app/main/reportExport/worker',
 }
 
 // 检查路径是否可访问；缺失或无权限时均视为不可用。
@@ -123,6 +124,53 @@ async function copyResources(outputDir) {
   }
 }
 
+const reportAssetPackages = ['echarts', 'html2canvas', 'katex', 'mermaid']
+
+// 图表资源页的依赖装在渲染端，不在根目录。发布契约检查只装根依赖，此时跳过资源页。
+export async function reportAssetDependenciesReady(root = repoRoot) {
+  const resolveFromRenderer = createRequire(path.join(root, 'app/renderer/src/main/package.json'))
+  try {
+    for (const name of reportAssetPackages) resolveFromRenderer.resolve(name)
+    const katexDir = path.dirname(resolveFromRenderer.resolve('katex/package.json'))
+    return exists(path.join(katexDir, 'dist/katex.min.css'))
+  } catch {
+    return false
+  }
+}
+
+// 文档 worker 只依赖根项目。渲染端依赖齐全时才打包图表资源，否则主进程仍可独立构建。
+async function buildReportAssets(outputDir, mode) {
+  const entry = path.join(repoRoot, 'app/renderer/src/main/src/reportExport/assets.tsx')
+  if (!(await exists(entry))) return
+  if (!(await reportAssetDependenciesReady())) {
+    console.log('[electron-build] skip report assets: renderer dependencies are not installed')
+    return
+  }
+  const directory = path.join(outputDir, 'resources/report-export')
+  await mkdir(directory, { recursive: true })
+  await build({
+    entryPoints: [entry],
+    outfile: path.join(directory, 'assets.js'),
+    bundle: true,
+    platform: 'browser',
+    format: 'iife',
+    target: 'chrome108',
+    minify: mode === 'production',
+    define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+    loader: { '.woff': 'file', '.woff2': 'file', '.ttf': 'file' },
+    assetNames: 'fonts/[name]-[hash]',
+    logLevel: 'warning',
+  })
+  await writeFile(
+    path.join(directory, 'index.html'),
+    `<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src https: http:">
+<link rel="stylesheet" href="assets.css">
+</head><body><script src="assets.js"></script></body></html>\n`,
+  )
+}
+
 // 打安装包前检查页面及公共运行资源；仅构建主进程时不要求两个渲染端已有产物。
 export async function validateRendererArtifacts(root = repoRoot) {
   const required = [
@@ -188,6 +236,7 @@ export async function buildElectron({ mode = 'production' } = {}) {
       metadata[name] = result.metafile
     }
     await copyResources(staging)
+    await buildReportAssets(staging, mode)
     await writeFile(
       path.join(staging, 'build-info.json'),
       JSON.stringify({ mode, version: manifest.version, hashes }, null, 2) + '\n',

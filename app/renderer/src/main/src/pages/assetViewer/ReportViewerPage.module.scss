@@ -73,6 +73,53 @@
     position: relative;
     background-color: var(--Colors-Use-Basic-Background);
     height: 100%;
+    .report-header {
+      gap: 8px;
+      > :first-child {
+        flex: 1;
+        min-width: 0;
+      }
+      > :last-child {
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: calc(100% - 88px);
+      }
+      .card-title {
+        min-width: 0;
+        > :last-child {
+          flex-shrink: 0;
+        }
+      }
+      .card-title-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .card-extra {
+        min-width: 0;
+        > :not(.word-progress) {
+          flex-shrink: 0;
+        }
+      }
+    }
+    .word-progress {
+      // 进度与下载操作共用卡片右上角，窄宽时由文本省略保证按钮仍可操作。
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      > button {
+        flex-shrink: 0;
+      }
+    }
+    .word-progress-text {
+      max-width: 240px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--Colors-Use-Neutral-Text-3-Secondary);
+    }
     .report-empty {
       position: absolute;
       left: 50%;
@@ -104,12 +151,6 @@
       justify-content: center;
     }
   }
-}
-
-.pagination {
-  padding-top: 24px;
-  display: flex;
-  justify-content: flex-end;
 }
 
 .card-code-scan-task-list {

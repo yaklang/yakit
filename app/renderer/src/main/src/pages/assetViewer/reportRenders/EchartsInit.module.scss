@@ -1,3 +1,36 @@
+.stat-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.stat-card {
+  min-width: 0;
+  min-height: 88px;
+  padding: 12px;
+  border: 1px solid var(--Colors-Use-Neutral-Border);
+  box-sizing: border-box;
+  color: var(--Colors-Use-Neutral-Text-1-Title);
+}
+
+.stat-card-label {
+  overflow-wrap: anywhere;
+}
+
+.stat-card-value {
+  // 连续数字也允许换行；超过四行后仅滚动数值区域，保留完整内容供选择复制。
+  min-width: 0;
+  max-height: 128px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+  margin-top: 10px;
+  font-size: 24px;
+  line-height: 32px;
+}
+
 .echarts-box {
   text-align: center;
 

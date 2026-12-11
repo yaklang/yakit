@@ -8,6 +8,8 @@ import { useSize } from 'ahooks'
 import { useTheme } from '@/hook/useTheme'
 import cloneDeep from 'lodash/cloneDeep'
 import { getCssVar } from '@/utils/tool'
+import { useReportChartState } from './useReportChartState'
+import { readReportChartColors } from '../../graph/reportChartColors'
 
 interface VerticalOptionBarProps {
   content: any
@@ -42,6 +44,7 @@ interface EchartsCardProps {
 }
 
 export const VerticalOptionBar: React.FC<VerticalOptionBarProps> = (props) => {
+  const bindPreviewState = useReportChartState()
   const { theme } = useTheme()
   const { content } = props
   const ref = useRef<HTMLDivElement>(null)
@@ -54,7 +57,11 @@ export const VerticalOptionBar: React.FC<VerticalOptionBarProps> = (props) => {
     const axisColor = getCssVar('--Colors-Use-Neutral-Text-4-Help-text')
     const tooltipBg = getCssVar('--Colors-Use-Basic-Background')
     const tooltipText = getCssVar('--Colors-Use-Neutral-Text-1-Title')
-    const barColor = getCssVar('--Colors-Use-Primary-Default')
+    // 与 Word 使用相同优先级：报告显式色板、当前主题色、共享默认色。
+    const explicitColors = (Array.isArray(content?.color) ? content.color : [content?.color]).filter(
+      (color): color is string => typeof color === 'string' && color.trim().length > 0,
+    )
+    const palette = explicitColors.length ? explicitColors : [readReportChartColors().primary]
 
     const option: any = {
       title: {
@@ -88,7 +95,7 @@ export const VerticalOptionBar: React.FC<VerticalOptionBarProps> = (props) => {
         {
           data: [],
           type: 'bar',
-          itemStyle: { color: barColor },
+          itemStyle: { color: palette[0] },
           label: { show: true, position: 'top', formatter: '{c}', color: titleColor },
         },
       ],
@@ -132,11 +139,20 @@ export const VerticalOptionBar: React.FC<VerticalOptionBarProps> = (props) => {
 
       option.title.text = name_verbose || name
       option.xAxis.data = title || []
-      option.series[0].data = value || []
+      option.series[0].data =
+        palette.length > 1
+          ? value.map((item, index) => ({ ...item, itemStyle: { color: palette[index % palette.length] } }))
+          : value || []
     } else {
       const { title, value, name } = content
       option.xAxis.data = name || []
-      option.series[0].data = value || []
+      option.series[0].data =
+        palette.length > 1
+          ? (value || []).map((item, index) => ({
+              value: item?.value ?? item,
+              itemStyle: { color: palette[index % palette.length] },
+            }))
+          : value || []
       option.title.text = title
     }
 
@@ -150,7 +166,9 @@ export const VerticalOptionBar: React.FC<VerticalOptionBarProps> = (props) => {
     const option = buildOptions(content) // 每次重新生成完整 option
     myChart.setOption(option)
 
+    const releasePreviewState = bindPreviewState(myChart)
     return () => {
+      releasePreviewState()
       myChart.dispose()
     }
   }, [size?.width, theme, content]) // theme 变化时会重新渲染
@@ -164,6 +182,7 @@ export const VerticalOptionBar: React.FC<VerticalOptionBarProps> = (props) => {
 
 // 堆叠柱状图
 export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
+  const bindPreviewState = useReportChartState()
   const { theme } = useTheme()
   const { content } = props
   const ref = useRef(null)
@@ -171,6 +190,7 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
   const chartRef = useRef(null)
 
   const buildOptions = () => {
+    const chartColors = readReportChartColors()
     const titleColor = getCssVar('--Colors-Use-Neutral-Text-1-Title')
     const axisColor = getCssVar('--Colors-Use-Neutral-Text-2-Primary')
     const tooltipBg = getCssVar('--Colors-Use-Basic-Background')
@@ -231,7 +251,7 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
           label: { show: true, color: titleColor },
           emphasis: { focus: 'series' },
           data: [320, 302, 301, 334, 390, 330, 320] as any,
-          itemStyle: { color: getCssVar('--Colors-Use-Status-Safe') },
+          itemStyle: { color: chartColors.safe },
           barMaxWidth: 120,
         },
         {
@@ -241,7 +261,7 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
           label: { show: true, color: titleColor },
           emphasis: { focus: 'series' },
           data: [120, 132, 101, 134, 90, 230, 210] as any,
-          itemStyle: { color: getCssVar('--Colors-Use-Status-Medium') },
+          itemStyle: { color: chartColors.medium },
           barMaxWidth: 120,
         },
         {
@@ -251,7 +271,7 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
           label: { show: true, color: titleColor },
           emphasis: { focus: 'series' },
           data: [220, 182, 191, 234, 290, 330, 310] as any,
-          itemStyle: { color: getCssVar('--Colors-Use-Status-High') },
+          itemStyle: { color: chartColors.high },
           barMaxWidth: 120,
         },
         {
@@ -261,7 +281,7 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
           label: { show: true, color: titleColor },
           emphasis: { focus: 'series' },
           data: [220, 182, 191, 234, 290, 330, 310] as any,
-          itemStyle: { color: getCssVar('--Colors-Use-Status-Serious') },
+          itemStyle: { color: chartColors.serious },
           barMaxWidth: 120,
         },
       ],
@@ -316,7 +336,9 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
     const myChart = echarts.init(chartRef.current)
     myChart.setOption(option)
 
+    const releasePreviewState = bindPreviewState(myChart)
     return () => {
+      releasePreviewState()
       myChart.dispose()
     }
   }, [size?.width, theme, content])
@@ -333,6 +355,7 @@ export const StackedVerticalBar: React.FC<VerticalOptionBarProps> = (props) => {
 
 // 空心圆环
 export const HollowPie: React.FC<HollowPieProps> = (props) => {
+  const bindPreviewState = useReportChartState()
   const { data, title } = props
   const { theme } = useTheme()
   const ref = useRef(null)
@@ -458,7 +481,9 @@ export const HollowPie: React.FC<HollowPieProps> = (props) => {
     if (!chartRef.current) return
     const myChart = echarts.init(chartRef.current)
     myChart.setOption(buildOptions())
+    const releasePreviewState = bindPreviewState(myChart)
     return () => {
+      releasePreviewState()
       myChart.dispose()
     }
   }, [size?.width, theme, data, title])
@@ -476,7 +501,9 @@ export const HollowPie: React.FC<HollowPieProps> = (props) => {
 }
 // 多层饼环
 export const MultiPie: React.FC<MultiPieProps> = (props) => {
+  const bindPreviewState = useReportChartState()
   const { name_verbose, name, data } = props.content
+  const { theme } = useTheme()
   const ref = useRef(null)
   const size = useSize(ref)
   const chartRef = useRef(null)
@@ -529,6 +556,10 @@ export const MultiPie: React.FC<MultiPieProps> = (props) => {
     series: [],
   })
   useEffect(() => {
+    const titleColor = getCssVar('--Colors-Use-Neutral-Text-1-Title')
+    const axisColor = getCssVar('--Colors-Use-Neutral-Text-4-Help-text')
+    const tooltipBg = getCssVar('--Colors-Use-Basic-Background')
+    const tooltipBorder = getCssVar('--Colors-Use-Neutral-Border')
     const series: any[] = []
     if (Array.isArray(data)) {
       data.map((item, index) => {
@@ -581,6 +612,7 @@ export const MultiPie: React.FC<MultiPieProps> = (props) => {
           },
           label: {
             show: true,
+            color: titleColor,
             formatter: function (param: any) {
               return `${param.name}  ${param.data.value[2]}`
             },
@@ -621,14 +653,21 @@ export const MultiPie: React.FC<MultiPieProps> = (props) => {
     optionRef.current.tooltip.formatter = function (arg: any) {
       return arg.name + '   ' + arg.data.value[2]
     }
+    optionRef.current.tooltip.backgroundColor = tooltipBg
+    optionRef.current.tooltip.borderColor = tooltipBorder
+    optionRef.current.tooltip.textStyle = { color: titleColor }
     optionRef.current.series = series
     optionRef.current.title.text = name_verbose || name
+    optionRef.current.title.textStyle = { color: titleColor, fontWeight: 'bold' }
+    optionRef.current.xAxis.axisLabel.color = axisColor
     const myChart = echarts.init(chartRef.current)
     myChart.setOption(optionRef.current)
+    const releasePreviewState = bindPreviewState(myChart)
     return () => {
+      releasePreviewState()
       myChart.dispose()
     }
-  }, [size?.width])
+  }, [size?.width, theme, data, name, name_verbose])
   return (
     <div className={styles['echarts-box']} ref={ref} data-type="echarts-box" data-echart-type="multi-pie">
       <div className={classNames(styles['echart-item'], styles['echart-item-multi-pie'])} ref={chartRef}></div>
@@ -638,6 +677,7 @@ export const MultiPie: React.FC<MultiPieProps> = (props) => {
 
 // 南丁格尔玫瑰图
 export const NightingleRose: React.FC<NightingleRoseProps> = (props) => {
+  const bindPreviewState = useReportChartState()
   const { name_verbose, name, data } = props.content
   const { theme } = useTheme()
   const ref = useRef(null)
@@ -786,7 +826,9 @@ export const NightingleRose: React.FC<NightingleRoseProps> = (props) => {
     })
     myChart.setOption(baseOption)
 
+    const releasePreviewState = bindPreviewState(myChart)
     return () => {
+      releasePreviewState()
       myChart.dispose()
     }
   }, [size?.width, theme, data, name, name_verbose])
@@ -827,15 +869,16 @@ interface EchartsOptionProps {
 
 // echarts任意图表(后端传入option控制)
 export const EchartsOption: React.FC<EchartsOptionProps> = (props) => {
+  const bindPreviewState = useReportChartState()
   const { option, name } = props.content
   const ref = useRef(null)
   const size = useSize(ref)
   const chartRef = useRef(null)
-  const optionRef = useRef<EChartsOption>(option)
   useEffect(() => {
     const myChart = echarts.init(chartRef.current)
     try {
-      const setOption = cloneDeep(optionRef.current) as any
+      // 数据版本变化时从当前源配置重建，避免虚拟项复用时继续展示旧报告。
+      const setOption = cloneDeep(option) as any
       if (name === 'nightingale-rose') {
         setOption.series[0].label.formatter = (params) => {
           return params.name + '\n' + (params.data.realPercent || 0.0).toFixed(2) + '%'
@@ -860,14 +903,15 @@ export const EchartsOption: React.FC<EchartsOptionProps> = (props) => {
           return result
         }
       }
-      optionRef.current = setOption
-      myChart.setOption(optionRef.current)
+      myChart.setOption(setOption)
     } catch (error) {}
 
+    const releasePreviewState = bindPreviewState(myChart)
     return () => {
+      releasePreviewState()
       myChart.dispose()
     }
-  }, [size?.width])
+  }, [size?.width, option, name, bindPreviewState])
 
   // 下载word报告时用于适配
   const echartType = useMemo(() => {
@@ -900,7 +944,7 @@ interface EchartsCardProps {
   dataSource: any[]
 }
 
-// 卡片 (为了生成word样式-改成标签内样式)
+// 统计卡片只负责在线展示；Word 使用原生表格导出完整数据。
 export const EchartsCard: React.FC<EchartsCardProps> = (props) => {
   const { dataTitle, dataSource } = props
   return (
@@ -915,20 +959,12 @@ export const EchartsCard: React.FC<EchartsCardProps> = (props) => {
       >
         {dataTitle}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-        {dataSource.map((item: any) => {
+      <div className={styles['stat-card-grid']}>
+        {dataSource.map((item: any, index: number) => {
           return (
-            <div
-              style={{
-                height: 66,
-                width: '46%',
-                padding: 10,
-                border: '1px solid var(--Colors-Use-Neutral-Border)',
-                boxSizing: 'content-box',
-              }}
-            >
-              <div style={{ color: 'var(--Colors-Use-Neutral-Text-1-Title)' }}>{item.key_verbose || item.key}</div>
-              <div style={{ marginTop: 10, fontSize: 24 }}>{item.value}</div>
+            <div key={`${item.key_verbose || item.key || 'card'}-${index}`} className={styles['stat-card']}>
+              <div className={styles['stat-card-label']}>{item.key_verbose || item.key}</div>
+              <div className={styles['stat-card-value']}>{item.value}</div>
             </div>
           )
         })}
