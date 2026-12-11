@@ -403,6 +403,8 @@ describe('Electron bundle contract', () => {
     expect(paths.resourcePath('screenshots', 'capture.node')).toBe(
       path.join(root, 'dist/electron/resources/screenshots/capture.node'),
     )
+    expect(paths.workerPath('report-export')).toBe(path.join(root, 'dist/electron/workers/report-export.js'))
+    expect(() => paths.workerPath('unknown')).toThrow('Unknown worker: unknown')
   })
 
   it('checks strict TS while allowing JS imports, and runs the mixed bundle', async () => {

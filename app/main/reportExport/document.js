@@ -1088,11 +1088,12 @@ const directTextXml = (value, color) => {
 
 const directCellXml = (value, width, options = {}) => {
   const cell = cellValue(value)
+  // ECMA-376 要求 tcW、vMerge、shd、vAlign 按此顺序出现，缺省项不输出。
   const properties = [
     `<w:tcW w:w="${width}" w:type="dxa"/>`,
-    '<w:vAlign w:val="center"/>',
-    options.header ? `<w:shd w:val="clear" w:fill="${COLORS.header}"/>` : '',
     options.merge ? `<w:vMerge${options.merge === 'restart' ? ' w:val="restart"' : ''}/>` : '',
+    options.header ? `<w:shd w:val="clear" w:fill="${COLORS.header}"/>` : '',
+    '<w:vAlign w:val="center"/>',
   ].join('')
   return `<w:tc><w:tcPr>${properties}</w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="260"/></w:pPr>${directTextXml(
     options.merge === 'continue' ? '' : cell.text,
@@ -1136,11 +1137,11 @@ const directTableXml = ({ headers, rows, options, columnWidths }) => {
   })
   return `<w:tbl><w:tblPr><w:tblW w:w="${
     options.tableWidth
-  }" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${border('top')}${border('left')}${border(
-    'bottom',
-  )}${border('right')}${border('insideH')}${border(
+  }" w:type="dxa"/><w:tblBorders>${border('top')}${border('left')}${border('bottom')}${border('right')}${border(
+    'insideH',
+  )}${border(
     'insideV',
-  )}</w:tblBorders></w:tblPr><w:tblGrid>${grid}</w:tblGrid><w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${header}</w:tr>${body.join(
+  )}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${grid}</w:tblGrid><w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>${header}</w:tr>${body.join(
     '',
   )}</w:tbl>`
 }

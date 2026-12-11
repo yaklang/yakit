@@ -536,6 +536,22 @@ describe('native report DOCX builder', () => {
     expect(document).toContain('<w:vMerge w:val="restart"/>')
     expect(document).toContain('<w:vMerge/>')
     expect(document).toContain('<w:cantSplit/>')
+    const layoutAt = document.indexOf('<w:tblLayout w:type="fixed"/>')
+    const directTable = document.slice(
+      document.lastIndexOf('<w:tbl>', layoutAt),
+      document.indexOf('</w:tbl>', layoutAt),
+    )
+    const tableProperties = directTable.slice(directTable.indexOf('<w:tblPr>'), directTable.indexOf('</w:tblPr>'))
+    expect(tableProperties.indexOf('<w:tblW')).toBeLessThan(tableProperties.indexOf('<w:tblBorders>'))
+    expect(tableProperties.indexOf('<w:tblBorders>')).toBeLessThan(tableProperties.indexOf('<w:tblLayout'))
+    expect(directTable).toContain('<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>')
+    const headerCell = directTable.slice(directTable.indexOf('<w:tcPr>'), directTable.indexOf('</w:tcPr>'))
+    expect(headerCell.indexOf('<w:tcW')).toBeLessThan(headerCell.indexOf('<w:shd'))
+    expect(headerCell.indexOf('<w:shd')).toBeLessThan(headerCell.indexOf('<w:vAlign'))
+    const mergedCellStart = directTable.lastIndexOf('<w:tcPr>', directTable.indexOf('<w:vMerge w:val="restart"/>'))
+    const mergedCell = directTable.slice(mergedCellStart, directTable.indexOf('</w:tcPr>', mergedCellStart))
+    expect(mergedCell.indexOf('<w:tcW')).toBeLessThan(mergedCell.indexOf('<w:vMerge'))
+    expect(mergedCell.indexOf('<w:vMerge')).toBeLessThan(mergedCell.indexOf('<w:vAlign'))
     const directTableCount = document.match(/<w:tbl>/g).length
     expect(directTableCount).toBeGreaterThan(1)
     expect(document.match(/<w:tr(?:>|\s)/g)).toHaveLength(directTableCount * 2502)
