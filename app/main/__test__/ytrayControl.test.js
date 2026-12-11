@@ -22,7 +22,7 @@ let server
 let directory
 let socketPath
 
-function loadHistoryBridge(endpoint, assertTrustedAppSender = vi.fn()) {
+function loadControlInvoke(endpoint, { installer, assertTrustedAppSender = vi.fn() } = {}) {
   const handlers = new Map()
   const ipcMain = {
     removeHandler: (channel) => handlers.delete(channel),
@@ -33,12 +33,19 @@ function loadHistoryBridge(endpoint, assertTrustedAppSender = vi.fn()) {
     module: { exports: {} },
     process: { platform: 'darwin' },
     Buffer,
-    require: (name) => (name === 'net' ? { createConnection: () => net.createConnection(endpoint) } : require(name)),
+    require(name) {
+      if (name === 'net') return { createConnection: () => net.createConnection(endpoint) }
+      if (name === './ytrayInstaller' && installer) return installer
+      return require(name)
+    },
   }
   vm.runInNewContext(fs.readFileSync(new URL('../handlers/ytrayControl.js', import.meta.url), 'utf8'), mainContext)
   mainContext.module.exports.registerYTrayControlHandlers({ ipcMain, assertTrustedAppSender })
+  return vi.fn((channel) => handlers.get(channel)({}))
+}
 
-  const invoke = vi.fn((channel) => handlers.get(channel)({}))
+function loadHistoryBridge(endpoint, assertTrustedAppSender) {
+  const invoke = loadControlInvoke(endpoint, { assertTrustedAppSender })
   let onLoaded
   const preloadContext = {
     process: {
@@ -203,5 +210,108 @@ describe('YTray native companion actions', () => {
       { action: 'set_mcp_enabled', service: 'browser', enabled: true },
       { action: 'get_mcp_configuration', service: 'browser' },
     ])
+  })
+})
+
+describe('YTray installation and status IPC', () => {
+  function installerMock({ supported = true, installed } = {}) {
+    return {
+      currentYTrayInstallerTarget: () => (supported ? { platform: 'darwin' } : undefined),
+      isWSL: () => false,
+      findInstalledYTray: vi.fn().mockResolvedValue(installed),
+      downloadYTrayInstaller: vi.fn(),
+    }
+  }
+
+  async function serveStatus(response) {
+    const calls = []
+    server = net.createServer((socket) => {
+      socket.once('data', (data) => {
+        calls.push(JSON.parse(data.toString()))
+        socket.end(JSON.stringify(response) + '\n')
+      })
+    })
+    await new Promise((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(socketPath, resolve)
+    })
+    return calls
+  }
+
+  it('reports an unsupported platform before checking the installation', async () => {
+    const installer = installerMock({ supported: false })
+    const invoke = loadControlInvoke(undefined, { installer })
+
+    await expect(invoke('GetYTrayStatus')).resolves.toEqual({
+      state: 'unsupported',
+      canInstall: false,
+      windowsHost: false,
+    })
+    expect(installer.findInstalledYTray).not.toHaveBeenCalled()
+  })
+
+  it('recognizes a running YTray that does not support the status command', async () => {
+    ;({ directory, socketPath } = createControlEndpoint())
+    const calls = await serveStatus({ ok: false, error: '不支持的原生控制命令' })
+    const installer = installerMock()
+    const invoke = loadControlInvoke(socketPath, { installer })
+
+    await expect(invoke('GetYTrayStatus')).resolves.toEqual({
+      state: 'running',
+      protocolVersion: 0,
+      canInstall: true,
+      windowsHost: false,
+    })
+    expect(calls).toEqual([{ action: 'get_status' }])
+    expect(installer.findInstalledYTray).not.toHaveBeenCalled()
+  })
+
+  it.each(['missing', 'stopped', 'running'])('clears download progress and returns to %s', async (state) => {
+    ;({ directory, socketPath } = createControlEndpoint())
+    const installer = installerMock({ installed: state === 'stopped' ? '/Applications/YTray.app' : undefined })
+    const invoke = loadControlInvoke(socketPath, { installer })
+    const download = Promise.withResolvers()
+    installer.downloadYTrayInstaller.mockReturnValue(download.promise)
+    const runtime = { id: '00000000-0000-4000-8000-000000000001', name: 'Chrome' }
+    const services = [{ id: 'browser', enabled: true, ready: true }]
+    const expectedStatus = { state, canInstall: true, windowsHost: false }
+    let calls
+    if (state === 'running') {
+      const status = {
+        version: '0.3.6',
+        protocolVersion: 1,
+        defaultRuntimeId: runtime.id,
+        runtimes: [runtime],
+        services,
+      }
+      Object.assign(expectedStatus, status)
+      calls = await serveStatus({
+        ok: true,
+        ...status,
+        runtimes: [runtime, { id: 'bad-id', name: 'Invalid runtime' }],
+        services: [...services, { id: 'other', enabled: true, ready: true }],
+      })
+    }
+
+    const installation = invoke('InstallYTray')
+    await expect(invoke('GetYTrayStatus')).resolves.toMatchObject({ state: 'downloading', progress: 0 })
+    const [[reportProgress]] = installer.downloadYTrayInstaller.mock.calls
+    reportProgress(43)
+    await expect(invoke('GetYTrayStatus')).resolves.toMatchObject({ state: 'downloading', progress: 43 })
+    const concurrentInstall = invoke('InstallYTray')
+    expect(installer.downloadYTrayInstaller).toHaveBeenCalledOnce()
+    await expect(concurrentInstall).resolves.toBeUndefined()
+    expect(installer.findInstalledYTray).not.toHaveBeenCalled()
+
+    if (state === 'missing') {
+      const failure = expect(installation).rejects.toThrow('download interrupted')
+      download.reject(new Error('download interrupted'))
+      await failure
+    } else {
+      download.resolve()
+      await installation
+    }
+    await expect(invoke('GetYTrayStatus')).resolves.toEqual(expectedStatus)
+    if (calls) expect(calls).toEqual([{ action: 'get_status' }])
   })
 })
