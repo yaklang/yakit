@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  countSessionRiskTotal,
   getRiskTagEntries,
   getSessionRiskTagEntries,
   mapRiskSeverityToLevel,
@@ -36,6 +37,9 @@ describe('riskLevelCount', () => {
       low: 0,
       info: 0,
     })
+    expect(countSessionRiskTotal({ critical: 2, warning: 1 })).toBe(3)
+    expect(countSessionRiskTotal({ critical: 1, total: 0 })).toBe(0)
+    expect(countSessionRiskTotal({ critical: 1, total: 9 })).toBe(9)
     expect(getSessionRiskTagEntries({ critical: 2, warning: 1 })).toEqual([
       { field: 'serious', value: 2 },
       { field: 'medium', value: 1 },

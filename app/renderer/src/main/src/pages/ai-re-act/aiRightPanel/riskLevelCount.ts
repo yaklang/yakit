@@ -27,6 +27,13 @@ export const mapSessionRiskLevelCount = (levelCount: SessionRiskLevelCount): AIR
   info: (levelCount.info ?? 0) + (levelCount.other ?? 0),
 })
 
+/** total 缺失时按各等级求和；total 为 0 时保持 0 */
+export const countSessionRiskTotal = (levelCount?: SessionRiskLevelCount | null) => {
+  if (!levelCount) return 0
+  if (levelCount.total != null) return levelCount.total
+  return Object.values(mapSessionRiskLevelCount(levelCount)).reduce((total, count) => total + (Number(count) || 0), 0)
+}
+
 /** 按 RISK_TAG_ORDER 展开非零等级条目，供角标 / 指标卡渲染 */
 export const getRiskTagEntries = (riskCounts: AIRightPanelRiskCounts) =>
   RISK_TAG_ORDER.map((field) => ({ field, value: riskCounts[field] })).filter((entry) => !!entry.value)
