@@ -8,7 +8,9 @@ import { safeParseFuzzerCache, sanitizeFuzzerCachePageParams } from '@/store/par
 
 // Execute the production serialization and both restoration branches without mounting the application shell.
 const initializer = (path: string, name: string) => {
-  const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  // .ts 必须按 TS 解析：泛型箭头（如 async <T>(...)）在 TSX 下会被当成 JSX，导致后续声明解析不到
+  const scriptKind = path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, scriptKind)
   let result = ''
   const visit = (node: ts.Node) => {
     if (ts.isVariableDeclaration(node) && node.name.getText(source) === name) result = node.initializer!.getText(source)
