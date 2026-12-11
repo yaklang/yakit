@@ -32,7 +32,13 @@ export const AIContextCollapse: FC<AIContextCollapseProps> = (props) => {
   return (
     <section className={classNames(styles.section, className)}>
       {divider ? <div className={styles.divider} role="separator" /> : null}
-      <button type="button" className={styles.header} aria-expanded={open} aria-label={titleText} onClick={onToggle}>
+      <button
+        type="button"
+        className={classNames(styles.header, { [styles.collapsed]: !open })}
+        aria-expanded={open}
+        aria-label={titleText}
+        onClick={onToggle}
+      >
         <span className={styles.chevron} aria-hidden>
           {open ? <ChevronDownOutlined /> : <ChevronRightOutlined />}
         </span>

@@ -91,11 +91,13 @@
   flex-direction: column;
   gap: 8px;
   flex: none;
-  padding: 0 0 8px;
+  padding: 4px 4px 8px 4px;
+  border-top: 1px solid var(--Colors-Use-Neutral-Bg-Hover);
 }
 
 .panel-top-small {
   padding: 0;
+  border-top: none;
 }
 
 .menu-group {

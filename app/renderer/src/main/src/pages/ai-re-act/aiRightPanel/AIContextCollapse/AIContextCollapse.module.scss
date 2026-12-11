@@ -2,14 +2,13 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  margin-bottom: 4px;
 }
 
 .divider {
   flex: none;
   width: 100%;
   height: 1px;
-  margin: 8px 0 4px;
+  margin: 0 0 4px;
   background: var(--Colors-Use-Neutral-Bg-Hover);
 }
 
@@ -19,12 +18,17 @@
   gap: 8px;
   width: 100%;
   min-height: 24px;
-  padding: 8px 12px;
+  padding: 8px 12px 0;
   border: none;
   background: transparent;
   cursor: pointer;
   box-sizing: border-box;
   text-align: left;
+  transition: padding-bottom 0.2s ease;
+}
+
+.collapsed {
+  padding-bottom: 8px;
 }
 
 .chevron {
@@ -58,15 +62,22 @@
   display: grid;
   grid-template-rows: 0fr;
   overflow: hidden;
-  transition: grid-template-rows 0.2s ease;
   padding: 0 4px;
+  transition:
+    grid-template-rows 0.2s ease,
+    padding 0.2s ease;
 }
 
 .expanded {
   grid-template-rows: 1fr;
+  padding: 8px 4px 12px;
 }
 
 .inner {
   min-height: 0;
   overflow: hidden;
+}
+
+.section:last-child .expanded {
+  padding-bottom: 0;
 }
