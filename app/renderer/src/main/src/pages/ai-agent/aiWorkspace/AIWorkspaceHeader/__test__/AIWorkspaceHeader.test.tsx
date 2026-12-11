@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   closeDeletedSessionTabs: vi.fn(),
   deleteSessions: vi.fn().mockResolvedValue(undefined),
   listWorkspaceSessionIds: vi.fn(async (_workSpaceId: number) => [] as string[]),
+  countUnboundSessions: vi.fn(async (): Promise<number | undefined> => 0),
   clearImage: vi.fn(),
   workspaceSessionIds: { 'session-a': 1, 'session-b': 2 } as Record<string, number>,
   activeCounts: {} as Record<string, number>,
@@ -29,7 +30,9 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
-  useI18nNamespaces: () => ({ t: (key: string) => key }),
+  useI18nNamespaces: () => ({
+    t: (key: string, params?: { count?: number }) => (params?.count != null ? `${key}:${params.count}` : key),
+  }),
 }))
 vi.mock('../../../aiChatWelcome/AIChatWelcomeSideSetting', () => ({
   SideSettingButton: () => <button type="button">pin</button>,
@@ -82,6 +85,7 @@ vi.mock('@/pages/ai-agent/grpc', () => ({
   grpcUpdateAIWorkSpace: (...args: unknown[]) => mocks.updateAIWorkSpace(...args),
   grpcDeleteAIWorkSpace: (...args: unknown[]) => mocks.deleteAIWorkSpace(...args),
   grpcListWorkspaceSessionIds: (workSpaceId: number) => mocks.listWorkspaceSessionIds(workSpaceId),
+  grpcCountUnboundWorkspaceSessions: () => mocks.countUnboundSessions(),
   grpcWorkspaceHasRunningSession: (workSpaceId: number) => mocks.workspaceHasRunningSession(workSpaceId),
 }))
 vi.mock('../../../useContext/useStore', () => ({
@@ -114,6 +118,7 @@ beforeEach(() => {
   mocks.activeCounts = {}
   mocks.workspaceHasRunningSession.mockResolvedValue(false)
   mocks.listWorkspaceSessionIds.mockResolvedValue([])
+  mocks.countUnboundSessions.mockResolvedValue(0)
   mocks.workspaceSessionIds = { 'session-a': 1, 'session-b': 2 }
   mocks.deleteSessions.mockResolvedValue(undefined)
   mocks.getRemoteValue.mockResolvedValue('')
@@ -400,7 +405,10 @@ describe('AIWorkspaceHeader', () => {
     expect(await screen.findByText('AIWorkspace.switchWorkspace')).toBeInTheDocument()
     expect(screen.getByRole('option', { name: /红队演练 · redhaze/ })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: /Yak 联调开发/ })).toBeInTheDocument()
-    expect(screen.getAllByText('AIWorkspace.folderCount')).toHaveLength(3)
+    expect(await screen.findByText('AIWorkspace.sessionCount:0')).toBeInTheDocument()
+    expect(screen.queryByText('AIWorkspace.folderCount:0')).not.toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.folderCount:2')).toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.folderCount:3')).toBeInTheDocument()
     fireEvent.keyDown(screen.getByRole('option', { name: /Yak 联调开发/ }), { key: 'Enter' })
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: '2', name: 'Yak 联调开发', folderCount: 3 }))
     expect(screen.getByRole('button', { name: 'Yak 联调开发' })).toBeInTheDocument()
@@ -419,6 +427,41 @@ describe('AIWorkspaceHeader', () => {
       }),
     )
     expect(onCreateWorkspace).toHaveBeenCalledWith('新空间')
+  })
+
+  it('未绑定工作区显示会话数而不是文件夹数', async () => {
+    mocks.countUnboundSessions.mockResolvedValue(6)
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
+    const unbound = await screen.findByRole('option', { name: /^AIWorkspace.unboundName/ })
+    expect(await screen.findByText('AIWorkspace.sessionCount:6')).toBeInTheDocument()
+    expect(within(unbound).queryByText(/AIWorkspace.folderCount/)).not.toBeInTheDocument()
+  })
+
+  it('旧引擎不展示未绑定会话数', async () => {
+    mocks.countUnboundSessions.mockResolvedValue(undefined)
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
+    const unbound = await screen.findByRole('option', { name: /^AIWorkspace.unboundName/ })
+    expect(within(unbound).queryByText(/AIWorkspace.sessionCount/)).not.toBeInTheDocument()
+    expect(within(unbound).queryByText(/AIWorkspace.folderCount/)).not.toBeInTheDocument()
+  })
+
+  it('外部更新当前空间目录后选择面板 folderCount 同步', async () => {
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
+    fireEvent.keyDown(await screen.findByRole('option', { name: /红队演练 · redhaze/ }), { key: 'Enter' })
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '1', directories: ['/a', '/b'] }))
+
+    fireEvent.click(screen.getByRole('button', { name: '红队演练 · redhaze' }))
+    expect(await screen.findByText('AIWorkspace.folderCount:2')).toBeInTheDocument()
+
+    act(() => {
+      setCurrentWorkspace({ id: '1', name: '红队演练 · redhaze', directories: ['/a', '/b', '/c', '/d'] })
+    })
+    await waitFor(() => expect(screen.getByText('AIWorkspace.folderCount:4')).toBeInTheDocument())
+    expect(getWorkspaceNames()['1']).toBe('红队演练 · redhaze')
+    expect(getCurrentWorkspace()).toMatchObject({ id: '1', directories: ['/a', '/b', '/c', '/d'] })
   })
 
   it('创建时多目录可设为主要，追加目录保留主目录，提交使用界面顺序', async () => {

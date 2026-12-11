@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState, type DragEvent, type FC } from 'react'
 import { Alert } from 'antd'
-import classNames from 'classnames'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
-import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
-import { FolderOutlined, PlusOutlined, TrashOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { handleOpenFileSystemDialog } from '@/utils/fileSystemDialog'
 import { getPathBaseName } from '@/utils/str'
 import { appendWorkspaceDirectories } from '../../workspaceSelection'
+import SourceFolderField from './SourceFolderField/SourceFolderField'
 import styles from './CreateWorkspaceModal.module.scss'
 
 export const WORKSPACE_NAME_MAX_LENGTH = 100
@@ -169,10 +167,8 @@ const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
           <YakitInput
             aria-label={t('AIWorkspace.name')}
             placeholder={defaultName || t('AIWorkspace.namePlaceholder')}
-            prefix={<FolderOutlined />}
             autoFocus
             allowClear
-            wrapperClassName={styles.nameInput}
             maxLength={WORKSPACE_NAME_MAX_LENGTH}
             value={name}
             disabled={busy}
@@ -184,11 +180,13 @@ const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
         </label>
         <div className={styles.field}>
           <span className={styles.fieldLabel}>{t('AIWorkspace.sourceFolders')}</span>
-          <div
-            role="group"
-            aria-label={t('AIWorkspace.sourceFolders')}
-            aria-busy={readingFolders}
-            className={classNames(styles.dropZone, { [styles.dropActive]: dragging })}
+          <SourceFolderField
+            paths={paths}
+            busy={busy}
+            dragging={dragging}
+            readingFolders={readingFolders}
+            onChoose={chooseFolders}
+            onDrop={dropFolders}
             onDragEnter={(event) => {
               event.preventDefault()
               event.stopPropagation()
@@ -208,66 +206,15 @@ const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
               dragDepth.current = Math.max(0, dragDepth.current - 1)
               if (!dragDepth.current) setDragging(false)
             }}
-            onDrop={dropFolders}
-          >
-            {!paths.length ? (
-              <div className={styles.emptyFolders}>
-                <span>{t(dragging ? 'AIWorkspace.dropFolders' : 'AIWorkspace.localFolderTip')}</span>
-                <YakitButton type="text2" icon={<PlusOutlined />} onClick={chooseFolders} disabled={busy}>
-                  {t('AIWorkspace.selectFolder')}
-                </YakitButton>
-              </div>
-            ) : (
-              <>
-                <div role="list" className={styles.directoryList}>
-                  {paths.map((path, index) => (
-                    <div role="listitem" className={styles.directory} key={path}>
-                      <div className={styles.directoryActions}>
-                        {paths.length > 1 &&
-                          (index === 0 ? (
-                            <span className={styles.primary}>{t('AIWorkspace.primary')}</span>
-                          ) : (
-                            <YakitButton
-                              type="text2"
-                              size="small"
-                              disabled={busy}
-                              onClick={() => {
-                                setPaths((current) => [path, ...current.filter((item) => item !== path)])
-                                setError('')
-                              }}
-                            >
-                              {t('AIWorkspace.setPrimary')}
-                            </YakitButton>
-                          ))}
-                        <YakitButton
-                          type="text2"
-                          icon={<TrashOutlined />}
-                          className={styles.remove}
-                          aria-label={t('YakitButton.delete')}
-                          disabled={busy}
-                          onClick={() => {
-                            setPaths((current) => current.filter((item) => item !== path))
-                            setError('')
-                          }}
-                        />
-                      </div>
-                      <div className={styles.directoryPath} title={path}>
-                        {path}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className={styles.addDirectories}>
-                  <YakitButton type="outline2" icon={<PlusOutlined />} disabled={busy} onClick={chooseFolders}>
-                    {t('AIWorkspace.selectFolder')}
-                  </YakitButton>
-                  <span className={styles.hint}>
-                    {t(dragging ? 'AIWorkspace.dropFolders' : 'AIWorkspace.dropMoreFolders')}
-                  </span>
-                </div>
-              </>
-            )}
-          </div>
+            onSetPrimary={(path) => {
+              setPaths((current) => [path, ...current.filter((item) => item !== path)])
+              setError('')
+            }}
+            onRemove={(path) => {
+              setPaths((current) => current.filter((item) => item !== path))
+              setError('')
+            }}
+          />
         </div>
         {error && <Alert type="error" showIcon message={error} />}
       </div>

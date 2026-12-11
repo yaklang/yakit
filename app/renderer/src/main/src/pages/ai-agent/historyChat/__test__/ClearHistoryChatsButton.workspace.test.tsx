@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   sessions: [] as AISession[],
   route: [] as string[],
   activeChat: undefined as AISession | undefined,
+  supportsOnlyUnbound: true,
 }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({ useI18nNamespaces: () => ({ t: (key: string) => key }) }))
@@ -50,6 +51,9 @@ vi.mock('../utils', () => ({
   DeleteSessionsAISourceEnum: { ai: 'ai' },
   handAIHistoryChatRemove: (...args: unknown[]) => mocks.remove(...args),
   closeDeletedSessionTabs: (...args: unknown[]) => mocks.closeDeletedSessionTabs(...args),
+}))
+vi.mock('../engineOnlyUnboundWorkspace', () => ({
+  engineSupportsOnlyUnboundWorkspace: () => Promise.resolve(mocks.supportsOnlyUnbound),
 }))
 
 const session = (id: string, workSpaceId?: number | string | null): AISession =>
@@ -87,6 +91,7 @@ beforeEach(() => {
   mocks.sessions = []
   mocks.route = []
   mocks.activeChat = undefined
+  mocks.supportsOnlyUnbound = true
   vi.spyOn(emiter, 'emit')
 })
 
@@ -141,6 +146,27 @@ describe('本空间清空', () => {
     expect(mocks.remove.mock.calls[0][0].grpcDeleteAISessionParams).not.toHaveProperty('DeleteAll')
   })
 
+  it('旧引擎清空未绑定会话改为 SessionID 精确删除', async () => {
+    mocks.supportsOnlyUnbound = false
+    mocks.sessions = [session('bound', 8), session('legacy', 0), session('other', 11)]
+    renderButton({ workSpaceId: 0, clearTarget: 'workspace', includeUnboundWorkspace: true })
+    await confirmClearAll()
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalled())
+    expect(mocks.remove.mock.calls[0][0].grpcDeleteAISessionParams).toEqual({
+      Filter: { Source: ['ai'], SessionID: ['legacy'] },
+    })
+    expect(mocks.remove.mock.calls[0][0].deleteSessionsParams).toEqual({ sessionIds: ['legacy'], source: [] })
+  })
+
+  it('旧引擎没有可删的未绑定会话时不提交 Source-only 删除', async () => {
+    mocks.supportsOnlyUnbound = false
+    mocks.sessions = [session('bound', 8)]
+    renderButton({ workSpaceId: 0, clearTarget: 'workspace', includeUnboundWorkspace: true })
+    await confirmClearAll()
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('info', 'HistoryChat.noChatsToClear'))
+    expect(mocks.remove).not.toHaveBeenCalled()
+  })
+
   it('按天清理未绑定会话，保留普通工作区的会话', async () => {
     mocks.sessions = [session('bound', 8), session('legacy', 0)]
     renderButton({ workSpaceId: 0, clearTarget: 'workspace', includeUnboundWorkspace: true })
@@ -158,6 +184,22 @@ describe('本空间清空', () => {
     expect(args.handleClearAIImageParams.sessionID).toEqual(['legacy'])
     expect(args.deleteSessionsParams.sessionIds).toEqual(['legacy'])
     expect(mocks.deleteSession).not.toHaveBeenCalled()
+  })
+
+  it('旧引擎按天清理未绑定会话使用 SessionID，不传 OnlyUnboundWorkspace', async () => {
+    mocks.supportsOnlyUnbound = false
+    mocks.sessions = [session('bound', 8), session('legacy', 0)]
+    renderButton({ workSpaceId: 0, clearTarget: 'workspace', includeUnboundWorkspace: true })
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChat.clearChats' }))
+    fireEvent.click(await screen.findByText('HistoryChat.oneDay'))
+    fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalled())
+    expect(mocks.remove.mock.calls[0][0].grpcDeleteAISessionParams.Filter).toEqual({
+      BeforeTimestamp: expect.any(Number),
+      Source: ['ai'],
+      SessionID: ['legacy'],
+    })
+    expect(mocks.remove.mock.calls[0][0].grpcDeleteAISessionParams.Filter.OnlyUnboundWorkspace).toBeUndefined()
   })
 
   it('名为 default 的普通工作区只清理自身会话', async () => {

@@ -30,7 +30,7 @@ import { MessageCirclePlusOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useCurrentWorkspace, useWorkspaceNames } from '../currentWorkspace'
 import { alignCurrentWorkspace } from '../alignCurrentWorkspace'
-import { resolveWorkspaceGroupKey } from '../defaultWorkspace'
+import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE_ID } from '../defaultWorkspace'
 import { useSessionItemKinds } from './sessionActivity'
 import SessionSpaceItem from './SessionSpaceItem/SessionSpaceItem'
 import SessionSpaceToolbar from './SessionSpaceToolbar/SessionSpaceToolbar'
@@ -59,11 +59,17 @@ const SessionSpace: FC = () => {
     [sourceFilter],
   )
   const queryPlatform = useMemo(() => getHistorySourceQueryPlatform(sourceFilter), [sourceFilter])
-  const [{ sessions, historyListReady }, dispatcher] = useSessionList(querySources, queryPlatform)
   const currentWorkspace = useCurrentWorkspace()
   const workspaceId = currentWorkspace?.id
   const workspaceNames = useWorkspaceNames()
   const [scope, setScope] = useState<SessionScope>('space')
+  const workspaceQueryFilter = useMemo(() => {
+    if (sourceFilter !== 'local' || scope !== 'space' || !workspaceId) return undefined
+    if (workspaceId === UNBOUND_WORKSPACE_ID) return { OnlyUnboundWorkspace: true as const }
+    const id = Number(workspaceId)
+    return Number.isInteger(id) && id > 0 ? { WorkSpaceId: [id] } : undefined
+  }, [sourceFilter, scope, workspaceId])
+  const [{ sessions, historyListReady }, dispatcher] = useSessionList(querySources, queryPlatform, workspaceQueryFilter)
   const handleScopeChange = useMemoizedFn((next: SessionScope) => {
     setScope(next)
     if (sourceFilter !== 'local') setSourceFilter('local')
@@ -114,7 +120,7 @@ const SessionSpace: FC = () => {
     dispatcher.setSessions([])
     dispatcher.resetPagination()
     dispatcher.loadHistoryData(true)
-  }, [sourceFilter])
+  }, [sourceFilter, workspaceId, scope])
 
   const spaceSessions = useMemo<SessionSpaceView[]>(() => sessions, [sessions])
 

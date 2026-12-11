@@ -35,6 +35,7 @@ import {
   getHistorySourceQuerySources,
   type HistorySourceFilter,
 } from './source'
+import { engineSupportsOnlyUnboundWorkspace } from './engineOnlyUnboundWorkspace'
 import { imageSessionIdsForClear, positiveWorkSpaceId, sessionBelongsToWorkspace } from './workspaceSessionDelete'
 import styles from './HistoryChat.module.scss'
 
@@ -127,8 +128,6 @@ export const useClearHistoryChats = ({
       : undefined
   const scopedWorkSpaceId = clearTarget === 'all' ? undefined : validWorkSpaceId
   const hasWorkspaceScope = scopedWorkSpaceId != null
-  const workspaceFilter =
-    scopedWorkSpaceId === 0 ? { OnlyUnboundWorkspace: true } : { WorkSpaceId: [scopedWorkSpaceId!] }
   const workspaceClearBlocked = workspaceClear && scopedWorkSpaceId == null
   const historyListBlocked = includeUnboundWorkspace && !historyListReady
   const inScopedWorkspace = (workSpaceIdValue: number | string | null | undefined) =>
@@ -158,6 +157,14 @@ export const useClearHistoryChats = ({
   const getRouteSessionIds = useMemoizedFn((sources: AISource[]) => {
     const route = currentRouteKey as YakitRouteType
     return sources.flatMap((source) => globalSessionEngine.getSessionIdsBySourceAndRoute(source, route))
+  })
+
+  /** 未绑定空间：新引擎用 OnlyUnboundWorkspace；旧引擎忽略该字段，改为 SessionID 精确删除。 */
+  const resolveScopedWorkspaceFilter = useMemoizedFn(async (sessionIds: string[]) => {
+    if (scopedWorkSpaceId == null) return {}
+    if (scopedWorkSpaceId !== 0) return { WorkSpaceId: [scopedWorkSpaceId] }
+    if (await engineSupportsOnlyUnboundWorkspace()) return { OnlyUnboundWorkspace: true as const }
+    return sessionIds.length > 0 ? { SessionID: sessionIds } : undefined
   })
 
   const handleClearAllChat = useMemoizedFn(async () => {
@@ -198,7 +205,12 @@ export const useClearHistoryChats = ({
           )
         : []
       if (hasWorkspaceScope) {
-        filter = { Filter: { Source: historyQuerySources, ...workspaceFilter } }
+        const workspacePart = await resolveScopedWorkspaceFilter(scopedSessionIds)
+        if (workspacePart == null) {
+          yakitNotify('info', t('HistoryChat.noChatsToClear'))
+          return
+        }
+        filter = { Filter: { Source: historyQuerySources, ...workspacePart } }
         deleteSessionsSource = []
       } else if (isGlobalAIAgentHistory && historySourceFilter === 'local') {
         filter = { DeleteAll: true }
@@ -297,6 +309,11 @@ export const useClearHistoryChats = ({
     sessionStatusStore.getState().setSourceDeleting(historyQuerySources, true)
     try {
       const beforeTimestampSeconds = Math.floor(beforeTimestamp / 1000)
+      const workspacePart = hasWorkspaceScope ? await resolveScopedWorkspaceFilter(sessionIds) : {}
+      if (hasWorkspaceScope && workspacePart == null) {
+        yakitNotify('info', t('HistoryChat.noChatsBeforeDays', { days }))
+        return
+      }
       const filter =
         enableHistorySourceFilter && historySourceFilter !== 'local'
           ? {
@@ -307,7 +324,7 @@ export const useClearHistoryChats = ({
           : {
               BeforeTimestamp: beforeTimestampSeconds,
               Source: historyQuerySources,
-              ...(hasWorkspaceScope ? { ...workspaceFilter } : {}),
+              ...(hasWorkspaceScope ? workspacePart : {}),
             }
       const source = getSetting().Source || 'ai'
       const imageStoreKey = getImageStoreKeyByAISource(source)

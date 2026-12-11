@@ -21,6 +21,7 @@ import { getImageStoreKeyByAISource } from '@/pages/ai-re-act/hooks/useGetChatDa
 import useAIAgentStore from '../../useContext/useStore'
 import { SideSettingButton } from '../../aiChatWelcome/AIChatWelcomeSideSetting'
 import {
+  grpcCountUnboundWorkspaceSessions,
   grpcCreateAIWorkSpace,
   grpcDeleteAIWorkSpace,
   grpcListWorkspaceSessionIds,
@@ -83,7 +84,9 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   useEffect(
     () =>
       subscribeWorkspaceCatalog(() => {
-        const items = getWorkspaceCatalog().map((item) => ({ ...item, folderCount: item.directories.length }))
+        const items = withUnboundSessionCount(
+          getWorkspaceCatalog().map((item) => ({ ...item, folderCount: item.directories.length })),
+        )
         workspacesRef.current = items
         setWorkspaces(items)
       }),
@@ -95,7 +98,14 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   const preferenceFallbackIdRef = useRef<string>()
   const loadGenerationRef = useRef(0)
   const preferenceRestoreRef = useRef<Promise<{ ok: true; value?: string } | { ok: false }>>()
+  const unboundSessionCountRef = useRef<number>()
   const selected = workspaces.find((item) => item.id === selectedId)
+
+  const withUnboundSessionCount = (items: WorkspaceItem[]) => {
+    const count = unboundSessionCountRef.current
+    if (count == null) return items
+    return items.map((item) => (item.id === UNBOUND_WORKSPACE_ID ? { ...item, sessionCount: count } : item))
+  }
 
   const rememberSelection = useMemoizedFn((item?: WorkspaceItem) => {
     preferenceFallbackIdRef.current = undefined
@@ -179,14 +189,19 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
     const generation = ++loadGenerationRef.current
     const seq = beginWorkspaceCatalogLoad()
     try {
-      const items = await queryWorkspaceItems()
+      const [items, unboundCount] = await Promise.all([
+        queryWorkspaceItems(),
+        grpcCountUnboundWorkspaceSessions().catch(() => unboundSessionCountRef.current),
+      ])
       if (generation !== loadGenerationRef.current || !isWorkspaceCatalogLoadCurrent(seq)) return workspacesRef.current
+      unboundSessionCountRef.current = typeof unboundCount === 'number' ? unboundCount : undefined
+      const next = withUnboundSessionCount(items)
       setWorkspaceNames(items)
       noteWorkspaceCatalogPublished(seq)
-      workspacesRef.current = items
-      setWorkspaces(items)
+      workspacesRef.current = next
+      setWorkspaces(next)
       await syncSelection(items, generation, seq)
-      return generation === loadGenerationRef.current ? items : workspacesRef.current
+      return generation === loadGenerationRef.current ? next : workspacesRef.current
     } catch {
       return workspacesRef.current
     } finally {

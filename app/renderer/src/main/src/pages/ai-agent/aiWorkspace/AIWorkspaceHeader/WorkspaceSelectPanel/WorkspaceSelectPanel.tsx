@@ -45,13 +45,14 @@ const WorkspaceSelectPanel: FC<WorkspaceSelectPanelProps> = ({
         {workspaces.map((item) => {
           const selected = item.id === selectedId
           const displayName = workspaceDisplayName(item.name, t)
+          const isUnbound = item.id === UNBOUND_WORKSPACE_ID
           const subtitle = [
-            t('AIWorkspace.folderCount', { count: item.folderCount }),
-            (item.activeCount ?? 0) > 0
-              ? t('AIWorkspace.activeSessionCount', { count: item.activeCount })
-              : item.sessionCount != null
+            isUnbound
+              ? item.sessionCount != null
                 ? t('AIWorkspace.sessionCount', { count: item.sessionCount })
-                : '',
+                : ''
+              : t('AIWorkspace.folderCount', { count: item.folderCount }),
+            (item.activeCount ?? 0) > 0 ? t('AIWorkspace.activeSessionCount', { count: item.activeCount }) : '',
           ]
             .filter(Boolean)
             .join(' · ')

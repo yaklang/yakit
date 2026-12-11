@@ -1,0 +1,106 @@
+.dropZone {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px dashed var(--Colors-Use-Neutral-Border);
+  border-radius: 8px;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.dropActive {
+  border-color: var(--Colors-Use-Main-Primary);
+  background: var(--Colors-Use-Main-Bg);
+}
+
+.emptyFolders {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 112px;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 12px;
+}
+
+.directoryList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.directory {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--Colors-Use-Neutral-Border);
+  border-radius: 8px;
+  background: var(--Colors-Use-Neutral-Bg);
+  position: relative;
+  .setPrimary {
+    opacity: 0;
+    pointer-events: none;
+  }
+  &:hover,
+  &:focus-within {
+    .setPrimary {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+}
+
+.directoryFlipping {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.setPrimary {
+  flex-shrink: 0;
+  height: 20px;
+}
+
+.remove {
+  flex-shrink: 0;
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+.primary {
+  flex-shrink: 0;
+  margin-inline-end: 0;
+}
+
+.directoryPath {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--Colors-Use-Neutral-Text-2-Primary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.addDirectories {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hint {
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
