@@ -23,6 +23,7 @@ async function extractBundledEngine(archive, entries, destination) {
 }
 
 async function restoreBuiltinEngine({
+  source,
   zipPath,
   target,
   entry,
@@ -37,11 +38,15 @@ async function restoreBuiltinEngine({
   let installed = false
   let retain = false
   try {
-    const archive = openArchive(zipPath)
-    try {
-      await extractBundledEngine(archive, bundledEngineEntries(entry), candidate)
-    } finally {
-      await archive.close()
+    if (source?.kind === 'elf') {
+      await fs.copyFile(source.path, candidate)
+    } else {
+      const archive = openArchive(source?.path || zipPath)
+      try {
+        await extractBundledEngine(archive, bundledEngineEntries(source?.entry || entry), candidate)
+      } finally {
+        await archive.close()
+      }
     }
     if (!(await fs.stat(candidate)).isFile() || !(await fs.stat(candidate)).size)
       throw new Error('Bundled engine extraction failed')
