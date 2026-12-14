@@ -559,6 +559,15 @@
     display: flex;
     justify-content: right;
     gap: 8px;
+
+    &.form-btn-wrapper-split {
+      justify-content: space-between;
+    }
+
+    .form-btn-group {
+      display: flex;
+      gap: 8px;
+    }
   }
 
   .export-form-item-password-wrapper {

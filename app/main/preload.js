@@ -407,6 +407,7 @@ process.on('loaded', function () {
       getCurrentProjectEx: (params) => invoke('GetCurrentProjectEx', params),
       getSSAWorkbenchDashboard: (params) => invoke('GetSSAWorkbenchDashboard', params),
       getDefaultProjectEx: (params) => invoke('GetDefaultProjectEx', params),
+      saveTemporaryProjectAsProject: (params) => invoke('SaveTemporaryProjectAsProject', params),
       getProjects: (params) => invoke('GetProjects', params),
       exportProject: (params, token) => invoke('ExportProject', params, token),
       cancelExportProject: (token) => invoke('cancel-ExportProject', token),

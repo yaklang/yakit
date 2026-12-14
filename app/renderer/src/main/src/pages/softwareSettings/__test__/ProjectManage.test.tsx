@@ -12,6 +12,8 @@ import { ipcRendererMock, resetIpcMocks } from '../../ai-re-act/hooks/__test__/s
 const mocks = vi.hoisted(() => ({
   startUpload: vi.fn(),
   delTemporaryProject: vi.fn(),
+  irify: false,
+  community: true,
 }))
 
 // jsdom 中容器高度为 0，真实 useVirtualList 不渲染任何行；这里直接全量返回
@@ -34,7 +36,7 @@ vi.mock('@/utils/notification', async (importOriginal) => {
 
 vi.mock('@/utils/envfile', async (importOriginal) => {
   const actual = await importOriginal<typeof EnvFile>()
-  return { ...actual, isCommunityEdition: () => true, isEnpriTrace: () => false, isIRify: () => false }
+  return { ...actual, isCommunityEdition: () => mocks.community, isEnpriTrace: () => false, isIRify: () => mocks.irify }
 })
 
 vi.mock('@/store', async (importOriginal) => {
@@ -59,7 +61,7 @@ vi.mock('@/components/layout/utils', () => ({
   useUploadInfoByEnpriTrace: () => [{ startUpload: mocks.startUpload }],
 }))
 
-const { default: ProjectManage } = await import('../ProjectManage')
+const { default: ProjectManage, NewProjectAndFolder } = await import('../ProjectManage')
 
 const makeProject = (overrides: Partial<ProjectDescription>): ProjectDescription => ({
   Id: 0,
@@ -158,6 +160,8 @@ const getCascaderText = (dialog: HTMLElement) => dialog.querySelector('.ant-sele
 describe('ProjectManage 新建/导入后的目录跳转与当前文件夹回显', () => {
   beforeEach(() => {
     resetIpcMocks()
+    mocks.irify = false
+    mocks.community = true
     mocks.startUpload.mockReset()
     mocks.delTemporaryProject.mockReset().mockResolvedValue(undefined)
     lists = { '/': [folderA], '5/': [], '5/12': [] }
@@ -346,5 +350,102 @@ describe('ProjectManage 新建/导入后的目录跳转与当前文件夹回显'
     expect(next).toMatchObject({ FolderId: 5, Pagination: { Page: 1 } })
     expect(next.ChildFolderId).toBeUndefined()
     await waitFor(() => expect(within(getBreadcrumb()).getByText('A')).toBeInTheDocument())
+  })
+})
+
+describe('NewProjectAndFolder 临时项目另存', () => {
+  beforeEach(() => {
+    resetIpcMocks()
+    mocks.irify = false
+    mocks.community = true
+    mockInvoke()
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addListener: () => {}, removeListener: () => {} }))
+  })
+
+  const renderSaveAs = () => {
+    const onModalSubmit = vi.fn()
+    render(
+      <NewProjectAndFolder
+        visible
+        isNew={false}
+        isSaveAs
+        setVisible={vi.fn()}
+        loading={false}
+        setLoading={vi.fn()}
+        onModalSubmit={onModalSubmit}
+      />,
+    )
+    return onModalSubmit
+  }
+
+  it('展示另存标题、顶部说明和两个保存按钮，不展示 mysql 地址', async () => {
+    mocks.irify = true
+    renderSaveAs()
+    expect(await screen.findByText('NewProjectAndFolder.saveTemporaryProjectTitle')).toBeInTheDocument()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('NewProjectAndFolder.saveAndEnterHint')
+    expect(alert).toHaveTextContent('NewProjectAndFolder.saveOnlyHint')
+    expect(alert.querySelector('.ant-alert-icon')).toBeNull()
+    expect(alert.querySelector('.ant-alert-close-icon')).toBeNull()
+    expect(screen.getByRole('button', { name: 'NewProjectAndFolder.saveOnly' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'NewProjectAndFolder.saveAndEnter' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('NewProjectAndFolder.unnamed')).toBeInTheDocument()
+    expect(screen.getByText('NewProjectAndFolder.belongToFolder :')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('NewProjectAndFolder.inputDescription')).toBeInTheDocument()
+    expect(screen.queryByText(/NewProjectAndFolder.mysqlAddress/)).not.toBeInTheDocument()
+  })
+
+  it('名称为空时不提交，填写后只回调另存数据', async () => {
+    const user = userEvent.setup()
+    const onModalSubmit = renderSaveAs()
+    await screen.findByText('NewProjectAndFolder.saveTemporaryProjectTitle')
+
+    await user.click(screen.getByRole('button', { name: 'NewProjectAndFolder.saveOnly' }))
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(onModalSubmit).not.toHaveBeenCalled()
+    expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('NewProject', expect.anything())
+
+    await user.type(screen.getByPlaceholderText('NewProjectAndFolder.unnamed'), 'P1')
+    await user.type(screen.getByPlaceholderText('NewProjectAndFolder.inputDescription'), 'note')
+    await user.click(screen.getByRole('button', { name: 'NewProjectAndFolder.saveOnly' }))
+
+    await waitFor(() =>
+      expect(onModalSubmit).toHaveBeenCalledWith(
+        'saveTemporaryOnly',
+        expect.objectContaining({ ProjectName: 'P1', Description: 'note', folders: [] }),
+      ),
+    )
+    await user.click(screen.getByRole('button', { name: 'NewProjectAndFolder.saveAndEnter' }))
+    await waitFor(() =>
+      expect(onModalSubmit).toHaveBeenCalledWith(
+        'saveTemporaryAndEnter',
+        expect.objectContaining({ ProjectName: 'P1', Description: 'note', folders: [] }),
+      ),
+    )
+    expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('NewProject', expect.anything())
+  })
+
+  it('关闭后再打开不保留企业版备注', async () => {
+    const user = userEvent.setup()
+    mocks.community = false
+    const props = {
+      visible: true,
+      isNew: false as const,
+      isSaveAs: true,
+      setVisible: vi.fn(),
+      loading: false,
+      setLoading: vi.fn(),
+      onModalSubmit: vi.fn(),
+    }
+    const { rerender } = render(<NewProjectAndFolder {...props} />)
+    await screen.findByText('NewProjectAndFolder.saveTemporaryProjectTitle')
+    const addButtons = screen.getAllByRole('button', { name: 'YakitButton.add' })
+    await user.click(addButtons[addButtons.length - 1])
+    expect(await screen.findByText('NewProjectAndFolder.remark 0')).toBeInTheDocument()
+
+    rerender(<NewProjectAndFolder {...props} visible={false} />)
+    rerender(<NewProjectAndFolder {...props} visible />)
+
+    expect(screen.queryByText('NewProjectAndFolder.remark 0')).not.toBeInTheDocument()
   })
 })

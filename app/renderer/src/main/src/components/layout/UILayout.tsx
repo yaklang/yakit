@@ -1,5 +1,5 @@
 import type React from 'react'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useCreation, useDebounceEffect, useMemoizedFn, useUpdateEffect } from 'ahooks'
 import { useContextMenuBoot } from './useContextMenuBoot'
 import { MacUIOp } from './MacUIOp'
@@ -14,7 +14,7 @@ import type {
   YakitSystem,
   YaklangEngineMode,
 } from '@/yakitGVDefine'
-import { failed, info, warn, yakitFailed, yakitNotify } from '@/utils/notification'
+import { failed, info, success, warn, yakitFailed, yakitNotify } from '@/utils/notification'
 import { LocalGV, RemoteGV } from '@/yakitGV'
 import { EngineModeVerbose } from '../basics/YakitLoading'
 import { YakitButton } from '../yakitUI/YakitButton/YakitButton'
@@ -35,6 +35,7 @@ import {
   isEnpriTrace,
   isEnpriTraceAgent,
   isEnterpriseEdition,
+  isIRify,
   isMemfit,
   toDefaultYakEngineDownloadVersion,
 } from '@/utils/envfile'
@@ -619,6 +620,9 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
         setProjectModalInfo({ visible: true, isNew: false, isExport: true, project: encryption })
         return
       }
+      case 'saveTemporaryProject':
+        setProjectModalInfo({ visible: true, isNew: false, isSaveAs: true })
+        return
       case 'plaintextProject': {
         // 明文导出
         if (!currentProject || !currentProject.Id) {
@@ -971,6 +975,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
   const [yakitMode, setYakitMode] = useState<'soft' | ''>('')
   // 是否展示项目管理
   const [showProjectManage, setShowProjectManage] = useState<boolean>(false)
+  const [workspaceEpoch, setWorkspaceEpoch] = useState(0)
   // 项目管理页面列表刷新
   const [projectListRefreshTrigger, setProjectListRefreshTrigger] = useState<number>(0)
   const [serverPushEnterProject, setServerPushEnterProject] = useState<{
@@ -1097,13 +1102,14 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
     }
     return ''
   }, [currentProject, showProjectManage])
-  // 项目加密导出
+  // 项目加密导出 / 临时项目另存
   const [projectModalInfo, setProjectModalInfo] = useState<{
     visible: boolean
     isNew?: boolean
     isFolder?: boolean
     isExport?: boolean
     isImport?: boolean
+    isSaveAs?: boolean
     project?: ProjectDescription
     parentNode?: ProjectDescription
   }>({ visible: false })
@@ -1123,7 +1129,88 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
     isExportTemporaryProjectFlag,
     setTemporaryProjectNoPromptFlag,
     setIsExportTemporaryProjectFlag,
+    delTemporaryProject,
   } = useTemporaryProjectStore()
+
+  const canSaveTemporaryProject = useMemo(() => {
+    if (isMemfit() || isIRify()) return false
+    if (!temporaryProjectId || !currentProject?.Id) return false
+    return temporaryProjectId === currentProject.Id + ''
+  }, [temporaryProjectId, currentProject])
+
+  const buildSaveTemporaryProjectRequest = (
+    value: { ProjectName?: string; Description?: string; FolderId?: number; ChildFolderId?: number },
+    tempId: number,
+  ) => ({
+    Type: getEnvTypeByProjects(),
+    Id: tempId,
+    ProjectName: value.ProjectName || '',
+    Description: value.Description || '',
+    FolderId: value.FolderId ? +value.FolderId : 0,
+    ChildFolderId: value.ChildFolderId ? +value.ChildFolderId : 0,
+  })
+
+  const saveTemporaryProjectOnly = useMemoizedFn(
+    async (value?: { ProjectName?: string; Description?: string; FolderId?: number; ChildFolderId?: number }) => {
+      const tempId = Number(temporaryProjectId)
+      if (!value?.ProjectName || !Number.isFinite(tempId) || tempId <= 0) {
+        failed(t('ProjectManage.saveTemporaryProjectFailed'))
+        setTimeout(() => setProjectModalLoading(false), 300)
+        return
+      }
+      try {
+        await yakitProject.saveTemporaryProjectAsProject(buildSaveTemporaryProjectRequest(value, tempId))
+        success(t('ProjectManage.saveTemporaryProjectSuccess'))
+        setProjectModalInfo((info) => ({ ...info, visible: false }))
+      } catch (e) {
+        failed(`${t('ProjectManage.saveTemporaryProjectFailed')}: ${e}`)
+      } finally {
+        setTimeout(() => setProjectModalLoading(false), 300)
+      }
+    },
+  )
+
+  const saveTemporaryProjectAndEnter = useMemoizedFn(
+    async (value?: { ProjectName?: string; Description?: string; FolderId?: number; ChildFolderId?: number }) => {
+      const tempId = Number(temporaryProjectId)
+      if (!value?.ProjectName || !Number.isFinite(tempId) || tempId <= 0) {
+        failed(t('ProjectManage.saveTemporaryProjectFailed'))
+        setTimeout(() => setProjectModalLoading(false), 300)
+        return
+      }
+      let savedProject: ProjectDescription | undefined
+      let switched = false
+      try {
+        savedProject = await yakitProject.saveTemporaryProjectAsProject(buildSaveTemporaryProjectRequest(value, tempId))
+        if (!savedProject?.Id) {
+          failed(t('ProjectManage.saveTemporaryProjectFailed'))
+          return
+        }
+        await yakitProject.setCurrentProject({ Id: +savedProject.Id, Type: getEnvTypeByProjects() })
+        switched = true
+        setCurrentProject(savedProject)
+        setNowProjectDescription(savedProject)
+        setWorkspaceEpoch((epoch) => epoch + 1)
+        await delTemporaryProject()
+        success(t('ProjectManage.switchDatabaseSuccess'))
+        setProjectModalInfo((info) => ({ ...info, visible: false }))
+      } catch (e) {
+        if (savedProject?.Id && !switched) {
+          failed(`${t('ProjectManage.saveTemporaryProjectSwitchFailed')}: ${e}`)
+          setProjectModalInfo((info) => ({ ...info, visible: false }))
+          return
+        }
+        if (switched) {
+          failed(`${t('ProjectManage.switchDatabaseFailed')}: ${e}`)
+          setProjectModalInfo((info) => ({ ...info, visible: false }))
+          return
+        }
+        failed(`${t('ProjectManage.saveTemporaryProjectFailed')}: ${e}`)
+      } finally {
+        setTimeout(() => setProjectModalLoading(false), 300)
+      }
+    },
+  )
 
   // 项目明文导出成功的回调
   const handleExportTemporaryProject = () => {
@@ -1835,6 +1922,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
                         runDynamicControlRemote={runControlRemote}
                         typeCallback={handleOperations}
                         showProjectManage={showProjectManage}
+                        canSaveTemporaryProject={canSaveTemporaryProject}
                         system={system}
                         isJudgeLicense={isJudgeLicense}
                         onDevToolRefresh={onDevToolRefresh}
@@ -1875,6 +1963,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
                         runDynamicControlRemote={runControlRemote}
                         typeCallback={handleOperations}
                         showProjectManage={showProjectManage}
+                        canSaveTemporaryProject={canSaveTemporaryProject}
                         system={system}
                         isJudgeLicense={isJudgeLicense}
                         onDevToolRefresh={onDevToolRefresh}
@@ -1958,7 +2047,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
                     />
                   </Suspense>
                 ) : (
-                  props.children
+                  <Fragment key={workspaceEpoch}>{props.children}</Fragment>
                 )}
               </YakitSpin>
             )}
@@ -2018,10 +2107,18 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
       <Suspense fallback={null}>
         <NewProjectAndFolder
           {...projectModalInfo}
-          setVisible={(open: boolean) => setProjectModalInfo({ visible: open })}
+          setVisible={(open: boolean) => setProjectModalInfo((info) => ({ ...info, visible: open }))}
           loading={projectModalLoading}
           setLoading={setProjectModalLoading}
-          onModalSubmit={() => {
+          onModalSubmit={(type, value) => {
+            if (type === 'saveTemporaryOnly') {
+              void saveTemporaryProjectOnly(value)
+              return
+            }
+            if (type === 'saveTemporaryAndEnter') {
+              void saveTemporaryProjectAndEnter(value)
+              return
+            }
             setProjectModalInfo({ visible: false })
             setTimeout(() => setProjectModalLoading(false), 300)
           }}

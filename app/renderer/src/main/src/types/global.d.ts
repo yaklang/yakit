@@ -413,6 +413,15 @@ declare global {
     Type?: string
   }
 
+  interface SaveTemporaryProjectAsProjectRequest {
+    Type?: string
+    Id?: number
+    ProjectName: string
+    Description?: string
+    FolderId?: number
+    ChildFolderId?: number
+  }
+
   interface AutoDecodeRequest {
     Data?: string
     ModifyResult?: Array<{
@@ -1172,6 +1181,7 @@ declare global {
       getCurrentProjectEx: (params: GetCurrentProjectExRequest) => Promise<ProjectDescription>
       getSSAWorkbenchDashboard: (params: GetSSAWorkbenchDashboardRequest) => Promise<GetSSAWorkbenchDashboardResponse>
       getDefaultProjectEx: (params: GetDefaultProjectExRequest) => Promise<ProjectDescription>
+      saveTemporaryProjectAsProject: (params: SaveTemporaryProjectAsProjectRequest) => Promise<ProjectDescription>
       getProjects: (params: ProjectParamsProp) => Promise<ProjectsResponse>
       exportProject: (params: ExportProjectParams, token: string) => Promise<unknown>
       cancelExportProject: (token: string) => Promise<unknown>

@@ -24,6 +24,7 @@ import { openABSFileLocated } from '@/utils/openWebsite'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import type { YaklangEngineMode } from '@/yakitGVDefine'
 import { YakitHint } from '@/components/yakitUI/YakitHint/YakitHint'
+import { YakitAlert } from '@/components/yakitUI/YakitAlert/YakitAlert'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { showByRightContext } from '@/components/yakitUI/YakitMenu/showByRightContext'
 import {
@@ -1584,6 +1585,8 @@ export default ProjectManage
 
 interface NewProjectAndFolderProps {
   isNew?: boolean
+  /** 把当前临时项目另存为新项目，不走 NewProject */
+  isSaveAs?: boolean
   isFolder?: boolean
   isExport?: boolean
   isImport?: boolean
@@ -1623,6 +1626,7 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
   const { t, i18nRefresh } = useI18nNamespaces(['projectManage', 'yakitUi'])
   const {
     isNew = true,
+    isSaveAs,
     isFolder,
     isExport,
     isImport,
@@ -1781,6 +1785,7 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
   const [isCheck, setIsCheck] = useState<boolean>(false)
   const { eeSystemConfig } = useEeSystemConfig()
   const headerTitle = useMemo(() => {
+    if (isSaveAs) return t('NewProjectAndFolder.saveTemporaryProjectTitle')
     if (isNew && isFolder && !project) return t('NewProjectAndFolder.newFolderTitle')
     if (isNew && !isFolder && !project) return t('NewProjectAndFolder.newProjectTitle')
     if (isNew && isFolder && project) return t('NewProjectAndFolder.editFolderTitle')
@@ -1788,7 +1793,7 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
     if (isExport) return t('NewProjectAndFolder.exportProjectTitle')
     if (isImport) return t('NewProjectAndFolder.importProjectTitle')
     return t('NewProjectAndFolder.unknownCase')
-  }, [isNew, isFolder, isExport, isImport, project, i18nRefresh])
+  }, [isSaveAs, isNew, isFolder, isExport, isImport, project, i18nRefresh])
 
   const submitTitle = useMemo(() => {
     if (isNew && !project) return t('NewProjectAndFolder.create')
@@ -1808,6 +1813,31 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
 
   const validateArray = useMemoizedFn((arr) => {
     return arr.every((item) => item.Key.trim() !== '' && item.Value.trim() !== '')
+  })
+
+  const submitSaveAs = useMemoizedFn((enterNewProject: boolean) => {
+    const v = form.getFieldsValue()
+    const isHasDescription = Array.isArray(v?.Description) && v.Description.length > 0
+    if (isHasDescription && !validateArray(v.Description) && !isCommunityEdition()) {
+      warn(t('NewProjectAndFolder.completeRemarks'))
+      return
+    }
+    if (!isCheck) setIsCheck(true)
+    setLoading(true)
+    if (!info.ProjectName) {
+      setTimeout(() => setLoading(false), 300)
+      return
+    }
+    if (info.ProjectName.length > 100) {
+      failed(t('NewProjectAndFolder.nameTooLong'))
+      setTimeout(() => setLoading(false), 300)
+      return
+    }
+    const saveAsData = { ...info, folders: selectedFolders }
+    if (!isCommunityEdition()) {
+      saveAsData.Description = isHasDescription ? JSON.stringify(v?.Description) : ''
+    }
+    onModalSubmit(enterNewProject ? 'saveTemporaryAndEnter' : 'saveTemporaryOnly', saveAsData)
   })
 
   const onSubmit = useMemoizedFn(() => {
@@ -1963,6 +1993,11 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
   const [dropShow, setDropShow] = useState<boolean>(false)
 
   const [form] = Form.useForm()
+  const formVisibleRef = useRef(visible)
+  useEffect(() => {
+    if (formVisibleRef.current && !visible) form.resetFields()
+    formVisibleRef.current = visible
+  }, [visible, form])
   const describeRef = useRef<any>()
   const onReset = useMemoizedFn((restValue) => {
     setInfo({
@@ -2024,12 +2059,30 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
       closable={true}
       centered={true}
       footer={null}
-      width={448}
+      width={isSaveAs ? 600 : 448}
       destroyOnHidden={true}
       open={visible}
       onCancel={onClose}
       bodyStyle={{ padding: 0 }}
     >
+      {isSaveAs && (
+        <YakitAlert
+          type="warning"
+          banner
+          showIcon={false}
+          closable={false}
+          message={
+            <>
+              <div>
+                {t('NewProjectAndFolder.saveOnly')}：{t('NewProjectAndFolder.saveOnlyHint')}
+              </div>
+              <div>
+                {t('NewProjectAndFolder.saveAndEnter')}：{t('NewProjectAndFolder.saveAndEnterHint')}
+              </div>
+            </>
+          }
+        />
+      )}
       <Form
         form={form}
         style={transferShow.visible ? { display: 'none' } : {}}
@@ -2037,10 +2090,11 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
         layout="vertical"
         onSubmitCapture={(e) => {
           e.preventDefault()
+          if (isSaveAs) return
           onSubmit()
         }}
       >
-        {isNew && (
+        {(isNew || isSaveAs) && (
           <>
             <Form.Item
               label={
@@ -2096,7 +2150,7 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
                 />
               </Form.Item>
             )}
-            {!isFolder && !parentNode && isShowExternalProjectCode && (
+            {!isSaveAs && !isFolder && !parentNode && isShowExternalProjectCode && (
               <Form.Item
                 label={
                   <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -2115,7 +2169,7 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
                 />
               </Form.Item>
             )}
-            {!isFolder && !parentNode && isShowExternalModule && (
+            {!isSaveAs && !isFolder && !parentNode && isShowExternalModule && (
               <Form.Item
                 label={
                   <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -2139,7 +2193,7 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
                 />
               </Form.Item>
             )}
-            {!isFolder && isIRify() && (
+            {!isSaveAs && !isFolder && isIRify() && (
               <Form.Item
                 label={
                   <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -2332,13 +2386,28 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
           </>
         )}
         <Form.Item label={''}>
-          <div className={styles['form-btn-wrapper']}>
+          <div
+            className={classNames(styles['form-btn-wrapper'], {
+              [styles['form-btn-wrapper-split']]: isSaveAs,
+            })}
+          >
             <YakitButton loading={loading} size="large" type="outline2" onClick={onClose}>
               {t('YakitButton.cancel')}
             </YakitButton>
-            <YakitButton loading={loading} size="large" htmlType="submit">
-              {submitTitle}
-            </YakitButton>
+            {isSaveAs ? (
+              <div className={styles['form-btn-group']}>
+                <YakitButton loading={loading} size="large" type="outline1" onClick={() => submitSaveAs(false)}>
+                  {t('NewProjectAndFolder.saveOnly')}
+                </YakitButton>
+                <YakitButton loading={loading} size="large" onClick={() => submitSaveAs(true)}>
+                  {t('NewProjectAndFolder.saveAndEnter')}
+                </YakitButton>
+              </div>
+            ) : (
+              <YakitButton loading={loading} size="large" htmlType="submit">
+                {submitTitle}
+              </YakitButton>
+            )}
           </div>
         </Form.Item>
       </Form>

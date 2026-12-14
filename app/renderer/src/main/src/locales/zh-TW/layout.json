@@ -475,6 +475,7 @@
     "changeProject": "切換項目",
     "encryptionProject": "加密匯出",
     "plaintextProject": "明文匯出",
+    "saveTemporaryProject": "儲存為新項目",
     "dbCacheManager": "資料庫與快取管理",
     "invalidCache": "刪除快取資料",
     "reclaimDatabaseSpace": "回收資料庫空間",
