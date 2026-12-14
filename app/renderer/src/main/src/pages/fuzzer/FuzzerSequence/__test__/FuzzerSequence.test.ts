@@ -86,6 +86,66 @@ it('publishes sequence edits immediately and keeps group concurrency out of the 
   }
 })
 
+it.each([false, true])('applies saved step labels without disturbing group concurrency (%s)', (concurrent) => {
+  const select = vi.fn()
+  const setList = vi.fn()
+  const bind = new Function(
+    'useMemoizedFn',
+    'isConcurrency',
+    'setSequenceList',
+    'getCurrentSequenceItem',
+    'setCurrentSequenceItem',
+    'propsGroupId',
+    'randomString',
+    `${declarations(['applySequenceSnapshot', 'emptySequenceStep'])}\nreturn applySequenceSnapshot`,
+  )
+  const apply = bind(
+    (fn: unknown) => fn,
+    concurrent,
+    setList,
+    () => ({ id: 'second' }),
+    select,
+    'g',
+    () => 'empty',
+  )
+  const saved = [
+    { id: 'first', pageId: 'a' },
+    { id: 'second', pageId: 'a', name: 'Revised' },
+  ]
+  apply(saved)
+  expect(setList).toHaveBeenLastCalledWith(saved)
+  if (!concurrent) expect(select).toHaveBeenLastCalledWith(saved[1])
+  apply([])
+  expect(setList).toHaveBeenLastCalledWith([expect.objectContaining({ pageId: '', pageGroupId: 'g' })])
+  if (concurrent) expect(select).not.toHaveBeenCalled()
+  else expect(select).toHaveBeenLastCalledWith(expect.objectContaining({ pageId: '' }))
+})
+
+it('flushes a pending display name once even if blur follows the workspace handoff', () => {
+  const update = vi.fn()
+  const pending = { current: 'Review' }
+  const save = new Function(
+    'useMemoizedFn',
+    'pendingName',
+    'item',
+    'onUpdateItem',
+    't',
+    `${declarations(['saveName'])}\nreturn saveName`,
+  )(
+    (fn: unknown) => fn,
+    pending,
+    { id: 'step', name: 'Draft' },
+    update,
+    (key: string) => key,
+  )
+  save()
+  save()
+  expect(update).toHaveBeenCalledExactlyOnceWith({ id: 'step', name: 'Review' })
+  pending.current = '  '
+  expect(save).toThrow('name_cannot_be_empty')
+  expect(update).toHaveBeenCalledTimes(1)
+})
+
 describe('browser gateway group execution boundary', () => {
   it.each([false, true])(
     'rejects an entire mixed group before state changes or IPC (concurrency=%s)',

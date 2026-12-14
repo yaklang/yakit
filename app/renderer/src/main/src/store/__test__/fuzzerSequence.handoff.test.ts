@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SequenceProps } from '@/pages/fuzzer/FuzzerSequence/FuzzerSequenceType'
 import { FuzzerRemoteGV } from '@/enums/fuzzer'
-import { flushFuzzerSequenceCache, useFuzzerSequence } from '../fuzzerSequence'
+import { flushFuzzerSequenceCache, useFuzzerSequence, watchSequenceSnapshot } from '../fuzzerSequence'
 import { createWorkspaceHandoff } from '../webFuzzerHandoff'
 
 const write = vi.hoisted(() => vi.fn(async (_key: string, _value: string) => {}))
@@ -53,6 +53,10 @@ it('flushes the latest ordered steps before ready and never echoes a pruned snap
   const steps = [step('second', 'b'), step('first', 'a'), step('again', 'b')]
   const snapshot = [{ groupId: 'group', cacheData: [step('first', 'a')] }]
   const frame = { operationId: 'op', projectId: 'project', workspaceRevision: 'rev' }
+  const sync = vi.fn()
+  const other = vi.fn()
+  const unsubscribe = watchSequenceSnapshot('group', sync)
+  const unsubscribeOther = watchSequenceSnapshot('other', other)
   const reply = vi.fn(async () => {})
   const op = createWorkspaceHandoff({
     initialize: async () => {},
@@ -77,9 +81,13 @@ it('flushes the latest ordered steps before ready and never echoes a pruned snap
     expect(store().queryFuzzerSequenceCacheDataByGroupId('group')).toEqual(steps)
     await op.receive({ ...frame, phase: 'finish' })
     await vi.advanceTimersByTimeAsync(1000)
+    expect(sync).toHaveBeenCalledExactlyOnceWith(snapshot[0].cacheData)
+    expect(other).not.toHaveBeenCalled()
     expect(store().fuzzerSequenceCacheData).toEqual(snapshot)
     expect(write).not.toHaveBeenCalled()
   } finally {
+    unsubscribe()
+    unsubscribeOther()
     op.dispose()
   }
 })

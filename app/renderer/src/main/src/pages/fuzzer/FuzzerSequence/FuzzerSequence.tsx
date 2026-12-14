@@ -99,7 +99,8 @@ import {
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { WebFuzzerNewEditor } from '../WebFuzzerNewEditor/WebFuzzerNewEditor'
 import { shallow } from 'zustand/shallow'
-import { useFuzzerSequence } from '@/store/fuzzerSequence'
+import { useFuzzerSequence, watchSequenceSnapshot } from '@/store/fuzzerSequence'
+import { registerWorkspaceEditor } from '@/store/webFuzzerHandoff'
 import { type PageNodeItemProps, type WebFuzzerPageInfoProps, usePageInfo } from '@/store/pageInfo'
 import { compareAsc } from '@/pages/yakitStore/viewers/base'
 import { YakitResizeBox } from '@/components/yakitUI/YakitResizeBox/YakitResizeBox'
@@ -176,6 +177,16 @@ const reorder = (list: any[], startIndex: number, endIndex: number) => {
   result.splice(endIndex, 0, removed)
   return result
 }
+
+const emptySequenceStep = (groupId: string): SequenceProps => ({
+  id: `${randomString(8)}-1`,
+  name: 'Step [0]',
+  pageId: '',
+  pageGroupId: groupId,
+  pageName: '',
+  inheritCookies: true,
+  inheritVariables: true,
+})
 
 const isEmptySequence = (list: SequenceProps[]) => {
   return list.findIndex((ele) => !ele.pageId) !== -1
@@ -315,6 +326,17 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
       list.filter((step) => step.pageId && members.has(step.pageId)),
     )
   })
+  // 保活视图有自己的编辑状态。快照只同步本组的序列，不能切换组并发视图的选中项。
+  const applySequenceSnapshot = useMemoizedFn((steps: SequenceProps[]) => {
+    const next = steps.length ? steps : [emptySequenceStep(propsGroupId)]
+    setSequenceList(next)
+    if (!isConcurrency) {
+      const selectedId = getCurrentSequenceItem()?.id
+      setCurrentSequenceItem(next.find((step) => step.id === selectedId) ?? next[0])
+    }
+  })
+  useEffect(() => watchSequenceSnapshot(propsGroupId, applySequenceSnapshot), [propsGroupId, applySequenceSnapshot])
+
   const setCurrentOriginList = useMemoizedFn((list: SequenceProps[]) => {
     isConcurrency ? setOriginConcurrencyList(list) : setOriginSequenceList(list)
   })
@@ -1080,15 +1102,7 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     } else {
       // 序列模式：首次初始化时创建空节点
       if (sequenceList.length === 0) {
-        const item: SequenceProps = {
-          id: `${randomString(8)}-1`,
-          name: 'Step [0]',
-          pageId: '',
-          pageGroupId: pageChildrenList[0]?.pageGroupId || props.groupId,
-          pageName: '',
-          inheritCookies: true,
-          inheritVariables: true,
-        }
+        const item = emptySequenceStep(pageChildrenList[0]?.pageGroupId || props.groupId)
         setCurrentSequenceItem({ ...item })
         setSequenceList([item])
       } else {
@@ -2313,6 +2327,22 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
   const [visible, setVisible] = useState<boolean>(false)
   const [editNameVisible, setEditNameVisible] = useState<boolean>(false)
   const [name, setName] = useState<string>(item.name)
+  const pendingName = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (pendingName.current === undefined) setName(item.name)
+  }, [item.name])
+  const saveName = useMemoizedFn(() => {
+    const value = pendingName.current
+    if (value === undefined) return
+    if (!value.trim() || value.length > 20) {
+      throw new Error(t(value.trim() ? 'SequenceItem.max_20_characters' : 'SequenceItem.name_cannot_be_empty'))
+    }
+    pendingName.current = undefined
+    if (value !== item.name) onUpdateItem({ ...item, name: value })
+  })
+  useEffect(() => {
+    if (editNameVisible) return registerWorkspaceEditor(saveName)
+  }, [editNameVisible, saveName])
 
   const selectRef = useRef(null)
   const isHovering = useHover(selectRef)
@@ -2394,7 +2424,9 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
                 color="currentColor"
               />
               <Tooltip title={item.name}>
-                <span className="content-ellipsis">{item.name}</span>
+                <span className="content-ellipsis" data-sequence-step-id={item.id}>
+                  {item.name}
+                </span>
               </Tooltip>
               <YakitPopover
                 classNames={{ root: styles['edit-name-popover'] }}
@@ -2413,19 +2445,15 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
                       maxLength={20}
                       onChange={(e) => {
                         const { value } = e.target
+                        pendingName.current = value
                         setName(value)
                       }}
-                      onBlur={(e) => {
-                        const { value } = e.target
-                        if (!value) {
-                          yakitNotify('error', t('SequenceItem.name_cannot_be_empty'))
-                          return
+                      onBlur={() => {
+                        try {
+                          saveName()
+                        } catch (error) {
+                          yakitNotify('error', error instanceof Error ? error.message : String(error))
                         }
-                        if (value.length > 20) {
-                          yakitNotify('error', t('SequenceItem.max_20_characters'))
-                          return
-                        }
-                        onUpdateItem({ ...item, name: value })
                       }}
                     />
                   </div>

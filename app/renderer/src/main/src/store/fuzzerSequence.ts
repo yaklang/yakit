@@ -7,7 +7,7 @@ import { setRemoteProjectValue } from '@/utils/kv'
 import { subscribeWithSelector, persist, createJSONStorage } from 'zustand/middleware'
 import debounce from 'lodash/debounce'
 import isEqual from 'lodash/isEqual'
-import { blockWorkspaceEdit, blockWorkspaceSave, createWorkspaceWriter } from './webFuzzerHandoff'
+import { blockWorkspaceEdit, blockWorkspaceSave, createWorkspaceWriter, workspacePhase } from './webFuzzerHandoff'
 import { yakitNotify } from '@/utils/notification'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { FuzzerRemoteGV } from '@/enums/fuzzer'
@@ -208,6 +208,17 @@ try {
 } catch (error) {
   yakitNotify('error', tOriginal('fuzzerSequence.cacheFailed', { error: String(error) }))
 }
+
+// 只接收交接期间应用的快照，避免把本地输入或视图占位项重新写回。
+export const watchSequenceSnapshot = (groupId: string, apply: (steps: SequenceProps[]) => void) =>
+  useFuzzerSequence.subscribe(
+    (state) => state.fuzzerSequenceCacheData.find((group) => group.groupId === groupId)?.cacheData,
+    (steps, previous) => {
+      const phase = workspacePhase()
+      if (phase !== 'syncing' && phase !== 'recovering') return
+      if (!isEqual(steps ?? [], previous ?? [])) apply(steps ?? [])
+    },
+  )
 
 const sequenceWriter = createWorkspaceWriter((value) =>
   setRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache, value),
