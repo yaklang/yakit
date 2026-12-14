@@ -49,7 +49,7 @@ YAKLANG_MAIN_DIR=/absolute/path/to/yaklang-main \
 ```
 
 The Web Fuzzer MCP suite uses the same source discovery and isolated databases.
-The current 16-tool contract and scenario matrices live in `e2e/fixtures/mcp/`.
+The current 20-tool contract and scenario matrices live in `e2e/fixtures/mcp/`.
 Point `YAKLANG_MAIN_DIR` at a backend checkout containing that API; the suite
 fails during setup if a required tool is missing.
 The runner starts MCP through Yakit, sends real Streamable HTTP requests, and
@@ -62,16 +62,19 @@ reload recovery and manual draft persistence. The old `pageId` and combined
 group-management tools are deliberately no longer used.
 
 The suite selects `web_fuzzer` on the interactive server and its legacy alias
-`http_fuzzer` on a second, headless server. Both expose the same 16 tool names.
+`http_fuzzer` on a second, headless server. Both expose the same 20 tool names.
 The standalone `http_fuzzer` tool leaves tabs unchanged. Workspace edits save
 tabs and groups without sending requests. Executing one tab requires a connected
 interactive editor. History queries return task summaries in either mode.
 The suite checks the guidance in `initialize.instructions` and each server's
 descriptions and revision requirements in `tools/list`. Both read the same project.
 The backend stdio tests cover standalone operation without a renderer.
+The Sequence case uses a saved display fixture. It verifies stale revision rejection,
+renaming a step in the mounted view and clearing the saved Sequence without
+changing group membership or issuing any HTTP requests.
 
 The interactive client passes the last observed `workspaceRevision` as `expectedRevision`
-on all eight workspace writes. Only explicit reads and successful writes
+on all ten workspace writes. Only explicit reads and successful writes
 advance this token. The handoff cases check that a pending Monaco edit and
 concurrent writes reject stale tokens, then retry after an explicit read.
 They also check missing tokens, transaction rollback and reload persistence.

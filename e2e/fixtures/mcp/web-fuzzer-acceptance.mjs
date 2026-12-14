@@ -13,12 +13,16 @@ export const workspaceWrites = [
   'delete_web_fuzzer_group',
   'move_web_fuzzer_tabs',
   'set_web_fuzzer_group_tabs',
+  'rename_web_fuzzer_sequence_step',
+  'clear_web_fuzzer_sequence',
 ]
 const workspaceReads = [
   'get_web_fuzzer_tab',
   'get_web_fuzzer_group',
   'list_web_fuzzer_tabs',
   'list_web_fuzzer_groups',
+  'list_web_fuzzer_sequences',
+  'get_web_fuzzer_sequence',
   'get_web_fuzzer_workspace',
 ]
 export const requiredTools = [

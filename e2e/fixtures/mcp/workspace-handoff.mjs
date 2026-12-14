@@ -300,13 +300,18 @@ export async function verifyWorkspaceHandoff(q, u) {
       browser.execute((value) => window.yakitBridge.cache.setRemoteProjectKey('fuzzer_sequence_cache', value), value)
     try {
       await setSequence('invalid-json-for-rollback-test')
+      // The fixture write itself now advances the shared workspace revision.
+      await q.call('get_web_fuzzer_workspace')
+      const corrupted = await snapshot()
       await q.expectError('create_web_fuzzer_tabs', args, /invalid Web Fuzzer sequence cache/)
+      a.deepEqual(await snapshot(), corrupted)
     } finally {
       await setSequence(sequence)
     }
     await unlocked()
     await u.absent([retryId])
-    a.deepEqual(await snapshot(), before)
+    a.deepEqual((await snapshot()).nodes, before.nodes)
+    await q.call('get_web_fuzzer_workspace')
     await q.call('create_web_fuzzer_tabs', args)
     await q.call('close_web_fuzzer_tabs', { tabIds: [retryId] })
     await u.absent([retryId])
