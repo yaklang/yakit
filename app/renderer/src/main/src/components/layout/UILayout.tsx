@@ -1159,7 +1159,13 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
         return
       }
       try {
-        await yakitProject.saveTemporaryProjectAsProject(buildSaveTemporaryProjectRequest(value, tempId))
+        const savedProject = await yakitProject.saveTemporaryProjectAsProject(
+          buildSaveTemporaryProjectRequest(value, tempId),
+        )
+        if (!savedProject?.Id) {
+          failed(t('ProjectManage.saveTemporaryProjectFailed'))
+          return
+        }
         success(t('ProjectManage.saveTemporaryProjectSuccess'))
         setProjectModalInfo((info) => ({ ...info, visible: false }))
       } catch (e) {

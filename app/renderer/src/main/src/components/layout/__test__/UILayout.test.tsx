@@ -722,6 +722,18 @@ describe('UILayout 临时项目另存', () => {
     expect(success).toHaveBeenCalledWith('ProjectManage.saveTemporaryProjectSuccess')
   })
 
+  it('仅保存返回空 Id 时不提示成功，弹窗保持打开', async () => {
+    saveTemporaryProjectAsProject.mockResolvedValue({ ProjectName: 'saved' })
+    await renderWorkspace()
+    await openAndSubmit('saveTemporaryOnly', { ProjectName: 'saved' })
+
+    await waitFor(() => expect(failed).toHaveBeenCalledWith('ProjectManage.saveTemporaryProjectFailed'))
+    expect(setCurrentProjectRpc).not.toHaveBeenCalled()
+    expect(temporaryProjectState.delTemporaryProject).not.toHaveBeenCalled()
+    expect(success).not.toHaveBeenCalled()
+    expect(projectModalProps.current?.visible).toBe(true)
+  })
+
   it('保存并进入按保存、切换新项目、删除临时项目的顺序执行', async () => {
     const order: string[] = []
     saveTemporaryProjectAsProject.mockImplementation(async () => {
