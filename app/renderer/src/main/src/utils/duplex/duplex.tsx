@@ -1,3 +1,4 @@
+import { isWFCacheEdition } from '@/utils/envfile'
 import { info, yakitFailed, yakitNotify } from '@/utils/notification'
 import { randomString } from '@/utils/randomUtil'
 import emiter from '../eventBus/eventBus'
@@ -214,6 +215,9 @@ export const startupDuplexConn = () => {
           emiter.emit('onOpenAPIParseProgress', JSON.stringify(obj))
           break
         // MCP / 后端通知前端新建 Web Fuzzer Tab
+        case 'web_fuzzer_workspace':
+          emiter.emit('onWebFuzzerWorkspace', obj)
+          break
         case 'web_fuzzer_tab':
           emiter.emit('onServerPushOpenWebFuzzerTab', JSON.stringify(obj))
           break
@@ -321,6 +325,10 @@ export const startupDuplexConn = () => {
   mitmFlowObservability.setFlowCommittedMode(flowCommittedMode)
   yakitDuplex.start(flowCommittedSubscriptionRequest(flowCommittedMode), id).then(() => {
     duplexStarted = true
+    if (isWFCacheEdition())
+      void yakitDuplex
+        .write({ MessageType: 'web_fuzzer_workspace/subscribe', Timestamp: Date.now() }, id)
+        .catch((error) => console.error(error))
     info('Server Push Enabled')
   })
 }
@@ -332,7 +340,7 @@ export interface DuplexConnectionProps {
 }
 
 export const sendDuplexConn = (params: DuplexConnectionProps) => {
-  yakitDuplex.write(params, id)
+  return yakitDuplex.write(params, id)
 }
 
 export const closeDuplexConn = () => {

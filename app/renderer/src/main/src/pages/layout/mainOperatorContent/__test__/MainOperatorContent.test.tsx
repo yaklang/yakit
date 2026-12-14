@@ -77,6 +77,7 @@ const effect = find(
 const execute = (code: string, bindings: Record<string, unknown>) => {
   bindings = {
     getWebFuzzerNodeKind,
+    blockWorkspaceEdit: () => false,
     applyRemoteFuzzerCache: (apply: () => Promise<unknown>) => apply(),
     fuzzerInitializationRef: { current: null },
     webFuzzerFocusEpochRef: { current: 0 },
@@ -2503,6 +2504,110 @@ const wfGroup = (id: string, sortFieId = 1, children: ReturnType<typeof wfTab>[]
   verbose: id,
   sortFieId,
   groupChildren: children,
+})
+
+it('records the selected Web Fuzzer tab before idle work and never restores a closed tab from that work', () => {
+  const selectionEffect = find(
+    (node) =>
+      ts.isExpressionStatement(node) &&
+      ts.isCallExpression(node.expression) &&
+      node.expression.expression.getText(source) === 'useEffect' &&
+      node.getText(source).includes('consumeSkipTailScroll()'),
+  )[0]
+  const idle: Array<() => void> = []
+  const setCurrentSelectPageId = vi.fn()
+  execute(selectionEffect.getText(source), {
+    useEffect: (fn: () => void) => fn(),
+    YakitRoute,
+    pageItem: { route: YakitRoute.HTTPFuzzer },
+    pageRouteKey: YakitRoute.HTTPFuzzer,
+    selectSubMenu: { id: 'last-member', groupId: 'closing-group' },
+    isPageRouteActive: () => true,
+    consumeSkipTailScroll: () => true,
+    onFocusPage: vi.fn(),
+    addFuzzerSequenceList: vi.fn(),
+    setSelectGroupId: vi.fn(),
+    setCurrentSelectPageId,
+    scheduleIdleTask: (fn: () => void) => idle.push(fn),
+  })
+  expect(setCurrentSelectPageId).toHaveBeenCalledExactlyOnceWith(YakitRoute.HTTPFuzzer, 'last-member')
+  setCurrentSelectPageId(YakitRoute.HTTPFuzzer, 'fallback')
+  idle.forEach((job) => job())
+  expect(setCurrentSelectPageId).toHaveBeenLastCalledWith(YakitRoute.HTTPFuzzer, 'fallback')
+})
+
+it('replaces a stale workspace with the committed snapshot while retaining mounted editor IDs', () => {
+  const oldPage = {
+    currentSelectPageId: 'removed',
+    pageList: [
+      { pageId: 'removed', id: 'gone', pageParamsInfo: {} },
+      { pageId: 'kept', id: 'mounted-editor', pageParamsInfo: { webFuzzerPageInfo: { request: 'old' } } },
+    ],
+  }
+  const setPagesData = vi.fn()
+  const setPageCache = vi.fn()
+  const setCurrentTabKey = vi.fn()
+  const emit = vi.fn()
+  const schedulePendingSubMenuItem = vi.fn()
+  const setFuzzerSequenceCacheData = vi.fn()
+  const setFuzzerSequenceList = vi.fn()
+  const sequences = {
+    fuzzerSequenceList: [{ groupId: 'g-group' }, { groupId: 'removed-group' }],
+    fuzzerSequenceCacheData: [{ groupId: 'removed-group', cacheData: [] }],
+  }
+  const apply = execute(`return (${declaration('applyWorkspaceSnapshot')!.initializer!.getText(source)})`, {
+    useMemoizedFn: (fn: unknown) => fn,
+    YakitRoute,
+    applyWebFuzzerTabMutation,
+    countWebFuzzerTabs,
+    sanitizeFuzzerCachePageParams: (v: unknown) => v,
+    usePageInfo: { getState: () => ({ pages: new Map([[YakitRoute.HTTPFuzzer, oldPage]]) }) },
+    _: { isEqual },
+    YakitRouteToPageInfo: { [YakitRoute.HTTPFuzzer]: { label: 'WF' } },
+    routeConvertKey: () => YakitRoute.HTTPFuzzer,
+    routeKeyToLabel: new Map(),
+    setPagesData,
+    setPageCache,
+    setCurrentTabKey,
+    acceptFuzzerSnapshot: vi.fn(),
+    getWebFuzzerFocusPageId,
+    useFuzzerSequence: { getState: () => sequences },
+    setFuzzerSequenceList,
+    setFuzzerSequenceCacheData,
+    emiter: { emit },
+    schedulePendingSubMenuItem,
+    isSecurityExpert: false,
+  })
+  const cache = JSON.stringify([
+    wfGroup('g-group'),
+    { ...wfTab('kept', 'g-group'), pageParams: { request: 'new' } },
+    wfTab('added', 'g-group', 2),
+  ])
+  apply({ cache, sequence: '[]' })
+  const page = setPagesData.mock.calls[0][1]
+  expect(page.pageList.map((node) => node.pageId)).toEqual(['g-group', 'kept', 'added'])
+  expect(page.pageList[1].id).toBe('mounted-editor')
+  expect(page.pageList[1].pageParamsInfo.webFuzzerPageInfo.request).toBe('new')
+  expect(emit).toHaveBeenCalledWith('onRefreshWebFuzzerPage', 'kept')
+  expect(setCurrentTabKey).not.toHaveBeenCalled()
+  expect(schedulePendingSubMenuItem).toHaveBeenCalledWith('kept')
+  const next = setPageCache.mock.calls[0][0]([{ route: YakitRoute.HTTPFuzzer, multipleNode: [wfTab('removed', '0')] }])
+  expect(next[0].multipleNode).toHaveLength(1)
+  expect(next[0].multipleLength).toBe(2)
+  expect(setFuzzerSequenceCacheData).toHaveBeenCalledWith([])
+  expect(setFuzzerSequenceList).toHaveBeenCalledExactlyOnceWith([{ groupId: 'g-group' }])
+
+  // An updated group targets its current member without closing the sequence view.
+  oldPage.currentSelectPageId = 'added'
+  sequences.fuzzerSequenceList = [{ groupId: 'g-group' }]
+  sequences.fuzzerSequenceCacheData = []
+  schedulePendingSubMenuItem.mockClear()
+  apply({ cache, sequence: '[]' }, 'g-group')
+  expect(setPagesData.mock.calls[1][1].currentSelectPageId).toBe('added')
+  expect(setCurrentTabKey).toHaveBeenCalledWith(YakitRoute.HTTPFuzzer)
+  expect(schedulePendingSubMenuItem).not.toHaveBeenCalled()
+  expect(setFuzzerSequenceList).toHaveBeenCalledTimes(1)
+  expect(setFuzzerSequenceCacheData).toHaveBeenCalledTimes(1)
 })
 
 describe('MainOperatorContent Web Fuzzer create push', () => {

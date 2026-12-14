@@ -638,6 +638,9 @@ module.exports = (win, getClient) => {
   })
 
   const streamDuplexConnectionMap = new Map()
+  // Each renderer generates a fresh token on reload. Retire the previous
+  // subscription before the new document connects to the workspace.
+  handlerHelper.bindWindowLifecycle(win, streamDuplexConnectionMap)
   ipcMain.handle('cancel-DuplexConnection', handlerHelper.cancelHandler(streamDuplexConnectionMap))
   ipcMain.handle('DuplexConnectionWrite', (e, params, token) => {
     let stream = streamDuplexConnectionMap.get(token)

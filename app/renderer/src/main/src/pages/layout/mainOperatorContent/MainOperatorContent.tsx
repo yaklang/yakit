@@ -115,7 +115,15 @@ import { isSubTabGroupNode } from './subTabOverview'
 import { useSubTabOverviewScroll } from './useSubTabOverviewScroll'
 import { isPageRouteActive } from '@/utils/getMainOperatorPageBodyContainer'
 import type { WebFuzzerType } from '@/pages/fuzzer/WebFuzzerPage/WebFuzzerPageType'
-import { type FuzzerSequenceCacheDataProps, useFuzzerSequence } from '@/store/fuzzerSequence'
+import { sendDuplexConn } from '@/utils/duplex/duplex'
+import {
+  type WorkspaceSnapshot,
+  type WorkspaceFrame,
+  blockWorkspaceEdit,
+  createWorkspaceHandoff,
+} from '@/store/webFuzzerHandoff'
+import { WebFuzzerWorkspaceBoundary } from './WebFuzzerWorkspaceBoundary'
+import { type FuzzerSequenceCacheDataProps, flushFuzzerSequenceCache, useFuzzerSequence } from '@/store/fuzzerSequence'
 import emiter from '@/utils/eventBus/eventBus'
 import { shallow } from 'zustand/shallow'
 import { RemoteGV } from '@/yakitGV'
@@ -134,6 +142,7 @@ import {
   defPage,
   getFuzzerProcessedCacheData,
   saveFuzzerCache,
+  acceptFuzzerSnapshot,
   applyRemoteFuzzerCache,
   saveAIAgentCache,
   usePageInfo,
@@ -1706,6 +1715,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
   /** ---------- 增加tab页面 start ---------- */
   /** Global Sending Function(全局发送功能|通过发送新增功能页面)*/
   const addFuzzer = useMemoizedFn(async (res: any) => {
+    if (blockWorkspaceEdit()) return
     const {
       isHttps,
       request,
@@ -1785,6 +1795,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       }
 
       const { hotPatchCode, hotPatchOpen } = await getHotPatchCodeInfo()
+      if (blockWorkspaceEdit()) return
 
       openMenuPage(
         { route: YakitRoute.HTTPFuzzer },
@@ -2834,6 +2845,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
    * @param assignRoute //ANCHOR[id=remove-menuPage] - 删除页面后指定某个页面展示(如果指定页面未打开则执行正常流程)
    */
   const removeMenuPage = useMemoizedFn((data: OnlyPageCache, assignPage?: OnlyPageCache) => {
+    if (data.route === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
     // 获取需要关闭页面的索引
     const index = pageCache.findIndex((item) => {
       if (isRouteKeyScopedTab(data.route)) {
@@ -3197,7 +3209,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     }
   })
   const getFuzzerSequenceCache = useMemoizedFn(() => {
-    getRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache).then((res: any) => {
+    return getRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache).then((res: any) => {
       try {
         const cache = JSONParseLog(res || '[]', { page: 'MainOperatorContent', fun: 'getFuzzerSequenceCache' })
         onSetFuzzerSequenceCacheData(cache)
@@ -3410,7 +3422,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       }
       setPagesData(YakitRoute.HTTPFuzzer, pageNodeInfo)
       // 存量脏数据自愈：去重后立刻写回项目 KV，不等 500ms 防抖。
-      if (cacheHealed || pageListHealed) saveFuzzerCache(pageNodeInfo, true)
+      if (!preserveIds && (cacheHealed || pageListHealed)) saveFuzzerCache(pageNodeInfo, true)
       // 函数式合并保留同批次恢复、尚未渲染的 AI 标签。
       setPageCache((current) => {
         const next = cloneDeep(current)
@@ -4004,6 +4016,96 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     }
   })
 
+  // Apply the committed tree in one pass. Reuse page identities for existing editors.
+  const applyWorkspaceSnapshot = useMemoizedFn((snapshot: WorkspaceSnapshot, focus?: string) => {
+    const route = YakitRoute.HTTPFuzzer
+    const nodes: WebFuzzerPushNode[] = JSON.parse(snapshot.cache || '[]')
+    const sequence: FuzzerSequenceCacheDataProps[] = JSON.parse(snapshot.sequence || '[]')
+    if (!Array.isArray(nodes) || !Array.isArray(sequence)) throw new Error('Invalid workspace snapshot')
+    const previous = usePageInfo.getState().pages.get(route)
+    const tree = nodes.map((node) => ({
+      ...node,
+      pageParams: node.pageParams ? sanitizeFuzzerCachePageParams(node.pageParams) : undefined,
+    }))
+    const targetGroup = tree.find((node) => node.id === focus && getWebFuzzerNodeKind(node) === 'group')
+    const preferred = targetGroup
+      ? getWebFuzzerFocusPageId([targetGroup], tree as MultipleNodeInfo[], previous?.currentSelectPageId)
+      : focus
+    const result = applyWebFuzzerTabMutation([], previous, tree, [], preferred)
+    const oldPages = new Map(previous?.pageList.map((node) => [node.pageId, node]))
+    const refresh: string[] = []
+    for (const node of result.page.pageList) {
+      const old = oldPages.get(node.pageId)
+      if (!old || !node.pageParamsInfo?.webFuzzerPageInfo) continue
+      if (!_.isEqual(old.pageParamsInfo?.webFuzzerPageInfo, node.pageParamsInfo.webFuzzerPageInfo))
+        refresh.push(node.pageId)
+    }
+    const menuName = YakitRouteToPageInfo[route]?.label || ''
+    const routeKey = routeConvertKey(route, '')
+    setPagesData(route, result.page)
+    acceptFuzzerSnapshot(result.page)
+    // An open sequence view can exist before its first step is persisted.
+    // Keep those mounted views while the group survives the snapshot.
+    const sequences = useFuzzerSequence.getState()
+    const groups = new Set(result.multipleNode.filter((n) => getWebFuzzerNodeKind(n) === 'group').map((n) => n.id))
+    const surviving = sequences.fuzzerSequenceList.filter((view) => groups.has(view.groupId))
+    if (surviving.length !== sequences.fuzzerSequenceList.length) setFuzzerSequenceList(surviving)
+    if (!_.isEqual(sequence, sequences.fuzzerSequenceCacheData)) setFuzzerSequenceCacheData(sequence)
+    setPageCache((current) => {
+      const existing = current.find((item) => item.route === route)
+      const page: PageCache = {
+        route,
+        routeKey,
+        menuName,
+        verbose: routeKeyToLabel.get(routeKey) || menuName,
+        singleNode: undefined,
+        ...existing,
+        multipleNode: result.multipleNode,
+        multipleLength: countWebFuzzerTabs(result.multipleNode),
+        openFlag: false,
+        selectSubItem: false,
+      }
+      return existing ? current.map((item) => (item === existing ? page : item)) : [...current, page]
+    })
+    emiter.emit('secondMenuTabDataChange', '')
+    refresh.forEach((id) => emiter.emit('onRefreshWebFuzzerPage', id))
+    if (focus && !isSecurityExpert) setCurrentTabKey(routeKey)
+    const changedSelection = result.selectedPageId !== previous?.currentSelectPageId
+    if (result.selectedPageId && (changedSelection || (focus && !targetGroup))) {
+      schedulePendingSubMenuItem(result.selectedPageId)
+    }
+  })
+
+  useEffect(() => {
+    const session = createWorkspaceHandoff({
+      initialize: async (projectId) => {
+        await fuzzerInitializationRef.current
+        const current = await getRemoteProjectValue('web-fuzzer-workspace/project')
+        if (current !== projectId) throw new Error('Workspace project changed before flush')
+      },
+      flush: async () => {
+        await Promise.all([saveFuzzerCache.flush(), flushFuzzerSequenceCache()])
+      },
+      read: async () => JSON.parse(await getRemoteProjectValue('web-fuzzer-workspace/snapshot')),
+      apply: applyWorkspaceSnapshot,
+      reply: (ack) =>
+        sendDuplexConn({
+          MessageType: 'web_fuzzer_workspace/ack',
+          Timestamp: Date.now(),
+          Data: new TextEncoder().encode(JSON.stringify(ack)),
+        }),
+      report: (error) => yakitNotify('error', t('MainOperatorContent.openWFFailed', { error: String(error) })),
+    })
+    const receive = (frame: WorkspaceFrame) => {
+      void session.receive(frame)
+    }
+    emiter.on('onWebFuzzerWorkspace', receive)
+    return () => {
+      emiter.off('onWebFuzzerWorkspace', receive)
+      session.dispose()
+    }
+  }, [applyWorkspaceSnapshot])
+
   const onServerPushOpenWebFuzzerTab = useMemoizedFn(async (res?: string) => {
     try {
       const payload: WebFuzzerTabPush = JSONParseLog(res || '{}', {
@@ -4233,6 +4335,7 @@ const TabContent: React.FC<TabContentProps> = React.memo((props) => {
     }
   })
   const onSetPageCache = useMemoizedFn((subMenuList: MultipleNodeInfo[], index: number) => {
+    if (pageCache[index]?.route === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
     try {
       if (subMenuList.length > 0) {
         pageCache[index].multipleNode = [...subMenuList]
@@ -4400,6 +4503,7 @@ const PageBodyItem: React.FC<PageBodyItemProps> = React.memo((props) => {
     onSaveHistory,
   } = props
   const isActive = usePageInfo((s) => s.currentPageTabRouteKey === pageItem.routeKey)
+  const Boundary = pageItem.route === YakitRoute.HTTPFuzzer ? WebFuzzerWorkspaceBoundary : React.Fragment
   const [hasMounted, setHasMounted] = useState(isActive)
   useEffect(() => {
     if (isActive) setHasMounted(true)
@@ -4421,18 +4525,20 @@ const PageBodyItem: React.FC<PageBodyItemProps> = React.memo((props) => {
         softMode={softMode}
         isSingleNode={!!pageItem.singleNode}
       />
-      {hasMounted && (
-        <PageBodyContent
-          softMode={softMode}
-          pageCacheLength={pageCacheLength}
-          pageItem={pageItem}
-          index={index}
-          openMultipleMenuPage={openMultipleMenuPage}
-          onSetPageCache={onSetPageCache}
-          onRestoreHistory={onRestoreHistory}
-          onSaveHistory={onSaveHistory}
-        />
-      )}
+      <Boundary>
+        {hasMounted && (
+          <PageBodyContent
+            softMode={softMode}
+            pageCacheLength={pageCacheLength}
+            pageItem={pageItem}
+            index={index}
+            openMultipleMenuPage={openMultipleMenuPage}
+            onSetPageCache={onSetPageCache}
+            onRestoreHistory={onRestoreHistory}
+            onSaveHistory={onSaveHistory}
+          />
+        )}
+      </Boundary>
     </div>
   )
 })
@@ -5084,6 +5190,10 @@ const SubTabs: React.FC<SubTabsProps> = React.memo(
       }
 
       if (selectSubMenu.id !== '0') {
+        // A workspace snapshot can close this tab before the idle callback runs.
+        // Publish the visible selection now so the next write can choose a fallback.
+        const isWebFuzzer = pageItem.route === YakitRoute.HTTPFuzzer
+        if (isWebFuzzer) setCurrentSelectPageId(pageRouteKey, selectSubMenu.id)
         cancels.push(
           scheduleIdleTask(() => {
             if (selectSubMenu.groupId === '0') {
@@ -5097,7 +5207,7 @@ const SubTabs: React.FC<SubTabsProps> = React.memo(
               }
               setSelectGroupId(pageRouteKey, selectSubMenu.groupId)
             }
-            setCurrentSelectPageId(pageRouteKey, selectSubMenu.id)
+            if (!isWebFuzzer) setCurrentSelectPageId(pageRouteKey, selectSubMenu.id)
           }),
         )
       }

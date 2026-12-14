@@ -9,7 +9,7 @@ vi.mock('@/pages/ai-agent/aiWorkspace/loadWorkspaceCatalog', () => ({
 }))
 const onData = vi.fn()
 const cancel = vi.fn()
-const duplexWrite = vi.fn()
+const duplexWrite = vi.fn(async (..._args: unknown[]) => {})
 
 vi.mock('@/pages/browserExtension/browserExtensionClient', () => ({
   autoApproveYTrayPairings: (...args: unknown[]) => autoApproveYTrayPairings(...args),
@@ -28,6 +28,7 @@ vi.mock('@/services/electronBridge', () => ({
   },
 }))
 
+vi.mock('@/utils/envfile', () => ({ isWFCacheEdition: () => true }))
 vi.mock('@/utils/notification', () => ({
   info: vi.fn(),
   yakitFailed: vi.fn(),
@@ -109,6 +110,30 @@ describe('duplex managed browser auto-approve', () => {
       emiter.off('onBrowserExtensionChanged', onChanged)
     },
   )
+})
+
+it('registers the Web Fuzzer editor and routes operation frames', async () => {
+  let handler: (data: { MessageType: string; Data: Uint8Array }) => void = () => {}
+  onData.mockImplementation((_token, listener) => {
+    handler = listener
+    return () => {}
+  })
+  const receive = vi.fn()
+  emiter.on('onWebFuzzerWorkspace', receive)
+  try {
+    startupDuplexConn()
+    await vi.waitFor(() =>
+      expect(duplexWrite).toHaveBeenCalledWith(
+        expect.objectContaining({ MessageType: 'web_fuzzer_workspace/subscribe' }),
+        expect.any(String),
+      ),
+    )
+    const message = { operationId: 'op', projectId: 'a', phase: 'prepare' }
+    handler({ MessageType: 'web_fuzzer_workspace', Data: new TextEncoder().encode(JSON.stringify(message)) })
+    expect(receive).toHaveBeenCalledWith(message)
+  } finally {
+    emiter.off('onWebFuzzerWorkspace', receive)
+  }
 })
 
 it('duplex 工作区变更在没有 AI stream 时仍刷新目录与会话归属', async () => {

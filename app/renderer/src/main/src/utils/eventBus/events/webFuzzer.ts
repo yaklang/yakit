@@ -1,4 +1,7 @@
+import type { WorkspaceFrame } from '@/store/webFuzzerHandoff'
+
 export type WebFuzzerEventProps = {
+  onWebFuzzerWorkspace: WorkspaceFrame
   onRefWebFuzzer?: string
   onSelectFuzzerHotPatchTemplate?: string
   /**设置fuzzer tab高级配置显示/隐藏对应得tab样式 */
