@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readWebFuzzerTabState } from './web-fuzzer.driver.mjs'
-import { replaceInputValue, enterDefaultProjectThroughUI } from './application.driver.mjs'
+import { replaceInputValue } from './application.driver.mjs'
 
 const paneSelector = (id) => `[id="${id}"]`
 const textSelector = (text) => `//*[text()=${JSON.stringify(text)}]`
@@ -38,7 +38,13 @@ export const createWebFuzzerAcceptanceUI = (q) => {
     if (!state.includes('item-active') || state.includes('advanced-config-unShow')) await config.click()
     await $(paneSelector(id)).$('input[id="actualHost"]').waitForDisplayed()
     if (!(await $(paneSelector(id)).$('input[id="concurrent"]').isDisplayed())) {
-      await $(paneSelector(id)).$(`.//*[text()="并发配置"]`).click()
+      // The accordion can still move while the request controls mount. Keep
+      // the click away from the adjacent batch-target button during layout.
+      const section = await $(paneSelector(id)).$(`.//*[text()="并发配置"]`)
+      await section.scrollIntoView({ block: 'center', behavior: 'instant' })
+      await section.waitForClickable()
+      await section.waitForStable()
+      await section.click()
     }
     let values
     await u.wait(
@@ -193,13 +199,20 @@ export const createWebFuzzerAcceptanceUI = (q) => {
   u.reload = async (anchor = q.m.anchor) => {
     await browser.refresh()
     // Saved workspaces can restore directly into Web Fuzzer, with Home hidden.
+    let opening = false
     await u.wait(async () => {
-      if (await $('[data-testid="project-manage"]').isDisplayed()) {
-        await enterDefaultProjectThroughUI()
-        return true
+      if ((await q.readUI()).exists || (await $('[data-testid="home-open-mitm-v2"]').isDisplayed())) return true
+      // Project Management can briefly appear before auto-restore. Do not
+      // wait for Home inside this poll when the editor may open directly.
+      const project = await $('[data-testid="project-open"][data-project-name="[default]"]')
+      if (!opening && (await project.isClickable())) {
+        await project.click()
+        opening = true
       }
-      return (await q.readUI()).exists || (await $('[data-testid="home-open-mitm-v2"]').isDisplayed())
+      return false
     }, 'project restored after reload')
+    // A reload starts a new editor session. Observe its committed state before requesting focus.
+    await q.call('get_web_fuzzer_workspace')
     // 重载后先通过 MCP 打开已有页，避免首页入口额外创建一个空白标签。
     await q.call('update_web_fuzzer_tab', { tabId: anchor, openFlag: true })
     await q.waitUI((s) => s.tabs.some((t) => t.id === anchor && t.active), 'workspace restored')

@@ -4,10 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { readWebFuzzerTabState } from '../../drivers/web-fuzzer.driver.mjs'
 
-export const requiredTools = [
-  'http_fuzzer',
-  'execute_web_fuzzer_tab',
-  'query_web_fuzzer_execution_result',
+export const workspaceWrites = [
   'create_web_fuzzer_tabs',
   'update_web_fuzzer_tab',
   'close_web_fuzzer_tabs',
@@ -16,11 +13,20 @@ export const requiredTools = [
   'delete_web_fuzzer_group',
   'move_web_fuzzer_tabs',
   'set_web_fuzzer_group_tabs',
+]
+const workspaceReads = [
   'get_web_fuzzer_tab',
   'get_web_fuzzer_group',
   'list_web_fuzzer_tabs',
   'list_web_fuzzer_groups',
   'get_web_fuzzer_workspace',
+]
+export const requiredTools = [
+  ...workspaceReads,
+  ...workspaceWrites,
+  'http_fuzzer',
+  'execute_web_fuzzer_tab',
+  'query_web_fuzzer_execution_result',
 ]
 
 export const createWebFuzzerAcceptance = async (client) => {
@@ -42,14 +48,30 @@ export const createWebFuzzerAcceptance = async (client) => {
         2,
       ),
     )
-  q.call = async (tool, args = {}) => {
+  // Model the agent's last observation. Never fetch a fresh revision just to make a write pass.
+  q.call = async (tool, args = {}, { uiSync = 'synced', omitRevision = false } = {}) => {
+    const write = workspaceWrites.includes(tool)
+    if (write && !omitRevision) {
+      assert.ok(q.revision, 'Read the workspace before editing')
+      args = { expectedRevision: q.revision, ...args }
+    }
     const entry = { sequence: q.calls.length + 1, tool, arguments: args, startedAt: new Date().toISOString() }
     q.calls.push(entry)
     try {
       entry.result = (await q.client.callTool(tool, args)).value
+      if (write) {
+        assert.equal(entry.result.persisted, true, tool)
+        assert.equal(entry.result.uiSync, uiSync, `${tool} must complete the UI handoff`)
+      }
+      if (write || workspaceReads.includes(tool)) {
+        assert.equal(typeof entry.result.workspaceRevision, 'string', tool)
+        assert.ok(entry.result.workspaceRevision, tool)
+        q.revision = entry.result.workspaceRevision
+      }
       return entry.result
     } catch (error) {
       entry.error = String(error)
+      if (error.value) entry.rejection = error.value
       throw error
     }
   }

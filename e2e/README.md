@@ -61,6 +61,30 @@ effects, execution/history/multiple responses/503/timeouts, sequence views,
 reload recovery and manual draft persistence. The old `pageId` and combined
 group-management tools are deliberately no longer used.
 
+The suite starts an `interactive` MCP server and a second `headless` server
+on the same engine. It checks that each server advertises its own descriptions
+and revision requirements in `tools/list`. Both read the same project.
+The backend stdio tests cover standalone operation without a renderer.
+
+The interactive client passes the last observed `workspaceRevision` as `expectedRevision`
+on all eight workspace writes. Only explicit reads and successful writes
+advance this token. The handoff cases check that a pending Monaco edit and
+concurrent writes reject stale tokens, then retry after an explicit read.
+They also check missing tokens, transaction rollback and reload persistence.
+To exercise the acknowledgement timeout, the suite temporarily holds a real
+Finish frame in Electron's main window. It compares the locked UI with the
+committed project snapshot, tries a second write while busy, then releases
+the frame and verifies recovery. This adds one acknowledgement timeout
+to the run. The suite checks that the editor stays visible behind the outline
+and the read-only indicator stays in the bottom right. It captures both palettes
+in `workspace-locked.png` and `workspace-locked-dark.png` and records the
+rejection payloads in `acceptance.json`.
+
+During the concurrent append case, the suite delays the first Finish until
+the mask appears. A DOM observer records `maskChanges` in the same report.
+Both calls together must show the mask once and remove it once. Component
+tests cover quick writes that finish before the mask appears.
+
 ```bash
 YAKLANG_MAIN_DIR=/absolute/path/to/yaklang-main yarn test:e2e:web-fuzzer-mcp
 ```

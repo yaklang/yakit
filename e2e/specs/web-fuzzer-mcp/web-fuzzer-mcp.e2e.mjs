@@ -13,13 +13,14 @@ import {
   InspectorMCPClient,
 } from '../../drivers/mcp.driver.mjs'
 import { createWebFuzzerAcceptanceUI } from '../../drivers/web-fuzzer-acceptance.driver.mjs'
-import { createWebFuzzerAcceptance, requiredTools } from '../../fixtures/mcp/web-fuzzer-acceptance.mjs'
+import { createWebFuzzerAcceptance, requiredTools, workspaceWrites } from '../../fixtures/mcp/web-fuzzer-acceptance.mjs'
 import creation from '../../fixtures/mcp/workspace-create.mjs'
 import mutation from '../../fixtures/mcp/workspace-mutate.mjs'
 import queries from '../../fixtures/mcp/workspace-query.mjs'
 import execution from '../../fixtures/mcp/workspace-execution.mjs'
 import regressions, { verifyManualPersistence } from '../../fixtures/mcp/workspace-regressions.mjs'
 import { verifyFreshProjectImport } from '../../drivers/web-fuzzer-project.driver.mjs'
+import { verifyWorkspaceHandoff } from '../../fixtures/mcp/workspace-handoff.mjs'
 
 describe('Web Fuzzer MCP and live Electron acceptance', function () {
   // Inspector starts an external process per call; the mutation matrix may
@@ -51,12 +52,18 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
     await enterDefaultProjectThroughUI()
     await connectMCP()
     const tools = await client.listTools()
-    for (const name of requiredTools)
-      assert.ok(
-        tools.tools.some((tool) => tool.name === name),
-        `Missing tool ${name}`,
-      )
+    for (const name of requiredTools) {
+      const tool = tools.tools.find((tool) => tool.name === name)
+      assert.ok(tool, `Missing tool ${name}`)
+      assert.match(tool.description, /^Interactive mode\./, name)
+    }
+    for (const name of workspaceWrites) {
+      const tool = tools.tools.find((t) => t.name === name)
+      assert.equal(tool.inputSchema.properties.expectedRevision?.type, 'string', name)
+      assert.ok(tool.inputSchema.required.includes('expectedRevision'), name)
+    }
     q = await createWebFuzzerAcceptance(client)
+    await q.call('get_web_fuzzer_workspace')
     u = createWebFuzzerAcceptanceUI(q)
     q.restartMCP = async () => {
       await client.close()
@@ -78,6 +85,32 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
         await stopMCPServerThroughYakit(server?.token)
       }
     }
+  })
+  it('keeps descriptions and schemas separate for simultaneous MCP servers', async () => {
+    await q.check('同一引擎的两种 MCP 模式分别展示界面能力和版本要求', async () => {
+      const second = await startMCPServerThroughYakit({ mode: 'headless' })
+      const other = new StreamableMCPClient(second.endpoint)
+      try {
+        await other.initialize()
+        const headless = (await other.listTools()).tools
+        const interactive = (await client.listTools()).tools
+        for (const name of requiredTools) {
+          const offline = headless.find((tool) => tool.name === name)
+          const shared = interactive.find((tool) => tool.name === name)
+          assert.match(offline.description, /^Headless mode\./, name)
+          assert.match(shared.description, /^Interactive mode\./, name)
+          if (workspaceWrites.includes(name)) {
+            assert.ok(!offline.inputSchema.required?.includes('expectedRevision'), name)
+            assert.ok(shared.inputSchema.required.includes('expectedRevision'), name)
+          }
+        }
+        const read = await other.callTool('get_web_fuzzer_workspace', {})
+        assert.equal(read.value.workspaceRevision, q.revision)
+      } finally {
+        await other.close()
+        await stopMCPServerThroughYakit(second.token)
+      }
+    })
   })
   it('creates and updates tabs/groups with complete live settings and focus combinations', async () => {
     await q.check('初始完整配置与编辑器', async () => {
@@ -164,7 +197,7 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
   })
   it('preserves sequence views, reload state and first execution', async () => {
     for (const step of regressions(q, u)) await step.run()
-    const called = new Set(q.calls.map((call) => call.tool))
+    const called = new Set(q.calls.filter((call) => !call.error && call.result !== undefined).map((call) => call.tool))
     assert.deepEqual(
       requiredTools.filter((tool) => !called.has(tool)),
       [],
@@ -172,6 +205,10 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
   })
   it('persists manual edits after MCP updates and reloads', async () => {
     await verifyManualPersistence(q, u)
+  })
+  it('serializes workspace edits and recovers from stale revisions, delayed delivery and failed saves', async () => {
+    await q.call('get_web_fuzzer_workspace')
+    await verifyWorkspaceHandoff(q, u)
   })
   it('imports a supplied project into a fresh isolated database and checks its first open', async function () {
     const projectFile = process.env.YAKIT_E2E_WEB_FUZZER_PROJECT
