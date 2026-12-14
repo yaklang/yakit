@@ -44,6 +44,8 @@ const {
     portable: true,
     ready: true,
     community: true,
+    memfit: false,
+    irify: false,
     projectManage: false,
     engineMode: 'remote',
   },
@@ -55,7 +57,7 @@ const {
   grpcFetchYakInstallResult: vi.fn().mockResolvedValue(true),
   temporaryProjectState: {
     temporaryProjectId: '',
-    delTemporaryProject: vi.fn(async () => undefined),
+    delTemporaryProject: vi.fn(async (): Promise<boolean> => true),
   },
   projectModalProps: {
     current: null as null | {
@@ -107,8 +109,8 @@ vi.mock('@/utils/envfile', async (importOriginal) => {
     isEnterpriseEdition: () => false,
     isCommunityYakit: () => false,
     isCommunityEdition: () => headerState.community,
-    isMemfit: () => false,
-    isIRify: () => false,
+    isMemfit: () => headerState.memfit,
+    isIRify: () => headerState.irify,
     getReleaseEditionName: () => 'Yakit',
     GetConnectPort: () => 9011,
   }
@@ -274,7 +276,12 @@ vi.mock('../MacUIOp', () => ({ MacUIOp: () => null }))
 vi.mock('../WinUIOp', () => ({ WinUIOp: () => null, TemporaryProjectPop: () => null }))
 vi.mock('../PerformanceDisplay', () => ({ PerformanceDisplay: () => null }))
 vi.mock('../FuncDomain', () => ({
-  FuncDomain: ({ homeIcon }: { homeIcon?: ReactNode }) => <>{homeIcon}</>,
+  FuncDomain: ({ homeIcon, canSaveTemporaryProject }: { homeIcon?: ReactNode; canSaveTemporaryProject?: boolean }) => (
+    <>
+      {homeIcon}
+      {canSaveTemporaryProject ? <span>FuncDomain.saveTemporaryProject</span> : null}
+    </>
+  ),
   UIOpNotice: () => null,
 }))
 vi.mock('../YakitGlobalHost', () => ({ YakitGlobalHost: () => null }))
@@ -369,6 +376,7 @@ import {
 import { CodeGV } from '@/yakitGV'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
 import { failed, success } from '@/utils/notification'
+import { yakitProject } from '@/services/electronBridge'
 import UILayout from '../UILayout'
 import styles from '../uiLayout.module.scss'
 
@@ -377,6 +385,8 @@ beforeEach(() => {
   vi.stubGlobal('innerHeight', MENU_VISIBLE_LARGE_SCREEN_MIN_HEIGHT + 200)
   useMenuHeight.getState().toggleMenuVisibility.cancel()
   headerState.projectManage = false
+  headerState.memfit = false
+  headerState.irify = false
   headerState.engineMode = 'remote'
   watchdogCallbacks.onReady = undefined
   watchdogCallbacks.onFailed = undefined
@@ -652,8 +662,9 @@ describe('UILayout 临时项目另存', () => {
   const savedProject = { Id: 9, ProjectName: 'saved' }
 
   beforeEach(() => {
+    headerState.portable = true
     temporaryProjectState.temporaryProjectId = '7'
-    temporaryProjectState.delTemporaryProject.mockReset().mockResolvedValue(undefined)
+    temporaryProjectState.delTemporaryProject.mockReset().mockResolvedValue(true)
     saveTemporaryProjectAsProject.mockReset()
     setCurrentProjectRpc.mockReset().mockResolvedValue(undefined)
     vi.mocked(success).mockClear()
@@ -722,6 +733,7 @@ describe('UILayout 临时项目另存', () => {
     })
     temporaryProjectState.delTemporaryProject.mockImplementation(async () => {
       order.push('delete')
+      return true
     })
     let mounts = 0
     const Child = () => {
@@ -738,11 +750,24 @@ describe('UILayout 临时项目另存', () => {
 
     await openAndSubmit('saveTemporaryAndEnter', { ProjectName: 'saved' })
 
-    await waitFor(() => expect(success).toHaveBeenCalledWith('ProjectManage.switchDatabaseSuccess'))
+    await waitFor(() => expect(success).toHaveBeenCalledWith('ProjectManage.saveTemporaryProjectAndSwitchSuccess'))
     expect(order).toEqual(['save', 'switch', 'delete'])
     expect(setCurrentProjectRpc).toHaveBeenCalledWith({ Id: 9, Type: 'project' })
     expect(mounts).toBeGreaterThan(mounted)
     expect(projectModalProps.current?.visible).toBe(false)
+  })
+
+  it('删除临时项目失败时不提示保存并切换成功', async () => {
+    saveTemporaryProjectAsProject.mockResolvedValue(savedProject)
+    temporaryProjectState.delTemporaryProject.mockResolvedValue(false)
+    await renderWorkspace()
+    await openAndSubmit('saveTemporaryAndEnter', { ProjectName: 'saved' })
+
+    await waitFor(() => expect(projectModalProps.current?.visible).toBe(false))
+    expect(setCurrentProjectRpc).toHaveBeenCalledWith({ Id: 9, Type: 'project' })
+    expect(temporaryProjectState.delTemporaryProject).toHaveBeenCalled()
+    expect(failed).toHaveBeenCalledWith('ProjectManage.saveTemporaryProjectDeleteFailed')
+    expect(success).not.toHaveBeenCalled()
   })
 
   it('切换失败时不删除临时项目，并关闭弹窗', async () => {
@@ -755,5 +780,90 @@ describe('UILayout 临时项目另存', () => {
     expect(failed).toHaveBeenCalledWith('ProjectManage.saveTemporaryProjectSwitchFailed: rpc down')
     expect(temporaryProjectState.delTemporaryProject).not.toHaveBeenCalled()
     expect(success).not.toHaveBeenCalled()
+  })
+
+  it('仅保存请求失败时不切换项目、不删除临时项目，弹窗保持打开', async () => {
+    saveTemporaryProjectAsProject.mockRejectedValue('dup')
+    await renderWorkspace()
+    await openAndSubmit('saveTemporaryOnly', { ProjectName: 'saved' })
+
+    await waitFor(() => expect(failed).toHaveBeenCalledWith('ProjectManage.saveTemporaryProjectFailed: dup'))
+    expect(setCurrentProjectRpc).not.toHaveBeenCalled()
+    expect(temporaryProjectState.delTemporaryProject).not.toHaveBeenCalled()
+    expect(success).not.toHaveBeenCalled()
+    expect(projectModalProps.current?.visible).toBe(true)
+  })
+
+  it('保存并进入请求失败时不切换项目、不删除临时项目，弹窗保持打开', async () => {
+    saveTemporaryProjectAsProject.mockRejectedValue('dup')
+    await renderWorkspace()
+    await openAndSubmit('saveTemporaryAndEnter', { ProjectName: 'saved' })
+
+    await waitFor(() => expect(failed).toHaveBeenCalledWith('ProjectManage.saveTemporaryProjectFailed: dup'))
+    expect(setCurrentProjectRpc).not.toHaveBeenCalled()
+    expect(temporaryProjectState.delTemporaryProject).not.toHaveBeenCalled()
+    expect(success).not.toHaveBeenCalled()
+    expect(projectModalProps.current?.visible).toBe(true)
+  })
+
+  it('保存并进入返回空 Id 时不切换项目、不删除临时项目，弹窗保持打开', async () => {
+    saveTemporaryProjectAsProject.mockResolvedValue({ ProjectName: 'saved' })
+    await renderWorkspace()
+    await openAndSubmit('saveTemporaryAndEnter', { ProjectName: 'saved' })
+
+    await waitFor(() => expect(failed).toHaveBeenCalledWith('ProjectManage.saveTemporaryProjectFailed'))
+    expect(setCurrentProjectRpc).not.toHaveBeenCalled()
+    expect(temporaryProjectState.delTemporaryProject).not.toHaveBeenCalled()
+    expect(success).not.toHaveBeenCalled()
+    expect(projectModalProps.current?.visible).toBe(true)
+  })
+})
+
+describe('UILayout 保存为新项目入口', () => {
+  const saveEntry = 'FuncDomain.saveTemporaryProject'
+
+  beforeEach(() => {
+    headerState.portable = false
+    headerState.ready = true
+    headerState.community = true
+    headerState.memfit = false
+    headerState.irify = false
+    headerState.system = 'Darwin'
+    headerState.projectManage = false
+    temporaryProjectState.temporaryProjectId = ''
+    vi.mocked(yakitProject.getDefaultProjectEx)
+      .mockReset()
+      .mockResolvedValue({ Id: 1, ProjectName: '[default]' } as Awaited<
+        ReturnType<typeof yakitProject.getDefaultProjectEx>
+      >)
+    setCurrentProjectRpc.mockReset().mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    headerState.portable = true
+    headerState.memfit = false
+    headerState.irify = false
+    temporaryProjectState.temporaryProjectId = ''
+  })
+
+  it('临时项目与当前项目一致且非 irify、memfit 时展示入口', async () => {
+    temporaryProjectState.temporaryProjectId = '1'
+    render(<UILayout />)
+    expect(await screen.findByText(saveEntry)).toBeInTheDocument()
+  })
+
+  it('临时项目与当前项目不一致时不展示入口', async () => {
+    temporaryProjectState.temporaryProjectId = '7'
+    render(<UILayout />)
+    expect(await screen.findByText(/\[default\]/)).toBeInTheDocument()
+    expect(screen.queryByText(saveEntry)).not.toBeInTheDocument()
+  })
+
+  it.each(['memfit', 'irify'] as const)('%s 不展示入口', async (edition) => {
+    temporaryProjectState.temporaryProjectId = '1'
+    headerState[edition] = true
+    render(<UILayout />)
+    expect(await screen.findByText(/临时项目/)).toBeInTheDocument()
+    expect(screen.queryByText(saveEntry)).not.toBeInTheDocument()
   })
 })

@@ -6,6 +6,7 @@ import type * as Store from '@/store'
 import type * as EnvFile from '@/utils/envfile'
 import type * as Notification from '@/utils/notification'
 import type { ProjectDescription } from '../projectUtils'
+import { failed } from '@/utils/notification'
 // 先于被测模块注册 window.require('electron') stub（ProjectManage 模块顶层解构 ipcRenderer）
 import { ipcRendererMock, resetIpcMocks } from '../../ai-re-act/hooks/__test__/setupElectron'
 
@@ -14,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   delTemporaryProject: vi.fn(),
   irify: false,
   community: true,
+  enpriTrace: false,
+  eeSystemConfig: [] as { configName: string; content?: string }[],
 }))
 
 // jsdom 中容器高度为 0，真实 useVirtualList 不渲染任何行；这里直接全量返回
@@ -36,14 +39,19 @@ vi.mock('@/utils/notification', async (importOriginal) => {
 
 vi.mock('@/utils/envfile', async (importOriginal) => {
   const actual = await importOriginal<typeof EnvFile>()
-  return { ...actual, isCommunityEdition: () => mocks.community, isEnpriTrace: () => false, isIRify: () => mocks.irify }
+  return {
+    ...actual,
+    isCommunityEdition: () => mocks.community,
+    isEnpriTrace: () => mocks.enpriTrace,
+    isIRify: () => mocks.irify,
+  }
 })
 
 vi.mock('@/store', async (importOriginal) => {
   const actual = await importOriginal<typeof Store>()
   return {
     ...actual,
-    useEeSystemConfig: () => ({ eeSystemConfig: [] }),
+    useEeSystemConfig: () => ({ eeSystemConfig: mocks.eeSystemConfig }),
     useStore: () => ({ userInfo: { isLogin: false } }),
   }
 })
@@ -162,6 +170,8 @@ describe('ProjectManage 新建/导入后的目录跳转与当前文件夹回显'
     resetIpcMocks()
     mocks.irify = false
     mocks.community = true
+    mocks.enpriTrace = false
+    mocks.eeSystemConfig = []
     mocks.startUpload.mockReset()
     mocks.delTemporaryProject.mockReset().mockResolvedValue(undefined)
     lists = { '/': [folderA], '5/': [], '5/12': [] }
@@ -358,6 +368,9 @@ describe('NewProjectAndFolder 临时项目另存', () => {
     resetIpcMocks()
     mocks.irify = false
     mocks.community = true
+    mocks.enpriTrace = false
+    mocks.eeSystemConfig = []
+    vi.mocked(failed).mockClear()
     mockInvoke()
     vi.stubGlobal('matchMedia', () => ({ matches: false, addListener: () => {}, removeListener: () => {} }))
   })
@@ -447,5 +460,92 @@ describe('NewProjectAndFolder 临时项目另存', () => {
     rerender(<NewProjectAndFolder {...props} visible />)
 
     expect(screen.queryByText('NewProjectAndFolder.remark 0')).not.toBeInTheDocument()
+  })
+
+  it('企业版备注按 JSON 提交', async () => {
+    const user = userEvent.setup()
+    mocks.community = false
+    const onModalSubmit = renderSaveAs()
+    await screen.findByText('NewProjectAndFolder.saveTemporaryProjectTitle')
+    const addButtons = screen.getAllByRole('button', { name: 'YakitButton.add' })
+    await user.click(addButtons[addButtons.length - 1])
+    await user.type(await screen.findByPlaceholderText('SetVariableProjectItem.remarkName'), 'k')
+    await user.type(screen.getByPlaceholderText('SetVariableProjectItem.remarkContent'), 'v')
+    await user.type(screen.getByPlaceholderText('NewProjectAndFolder.unnamed'), 'P1')
+    await user.click(screen.getByRole('button', { name: 'NewProjectAndFolder.saveOnly' }))
+
+    await waitFor(() => expect(onModalSubmit).toHaveBeenCalled())
+    const payload = onModalSubmit.mock.calls[0][1]
+    expect(onModalSubmit).toHaveBeenCalledWith('saveTemporaryOnly', expect.objectContaining({ ProjectName: 'P1' }))
+    expect(JSON.parse(payload.Description)).toEqual([expect.objectContaining({ Key: 'k', Value: 'v' })])
+  })
+
+  it('选择所属文件夹后提交带上 FolderId 和 ChildFolderId', async () => {
+    const user = userEvent.setup()
+    const onModalSubmit = renderSaveAs()
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.mouseDown(dialog.querySelector('.ant-select-selector') as Element)
+    const optionA = await waitFor(() => {
+      const el = Array.from(document.querySelectorAll<HTMLElement>('.ant-cascader-menu-item')).find(
+        (node) => node.textContent === 'A',
+      )
+      expect(el).toBeDefined()
+      return el as HTMLElement
+    })
+    fireEvent.click(optionA)
+    await waitFor(() => expect(dialog.querySelector('.ant-select-selection-item')?.textContent).toBe('A'))
+
+    await user.type(within(dialog).getByPlaceholderText('NewProjectAndFolder.unnamed'), 'P1')
+    await user.click(within(dialog).getByRole('button', { name: 'NewProjectAndFolder.saveOnly' }))
+
+    await waitFor(() =>
+      expect(onModalSubmit).toHaveBeenCalledWith(
+        'saveTemporaryOnly',
+        expect.objectContaining({
+          ProjectName: 'P1',
+          FolderId: 5,
+          ChildFolderId: 0,
+          folders: [expect.objectContaining({ Id: 5, ProjectName: 'A' })],
+        }),
+      ),
+    )
+  })
+
+  it('企业版外部编号为空或名称超长时不提交', async () => {
+    const user = userEvent.setup()
+    mocks.enpriTrace = true
+    mocks.eeSystemConfig = [
+      {
+        configName: 'projectConfig',
+        content: JSON.stringify([
+          { key: 'ExternalProjectCode', name: 'code' },
+          { key: 'ExternalModule', name: 'module' },
+        ]),
+      },
+    ]
+    const onModalSubmit = vi.fn()
+    render(
+      <NewProjectAndFolder
+        visible
+        isNew
+        setVisible={vi.fn()}
+        loading={false}
+        setLoading={vi.fn()}
+        onModalSubmit={onModalSubmit}
+      />,
+    )
+    const dialog = await screen.findByRole('dialog')
+    const name = within(dialog).getByPlaceholderText('NewProjectAndFolder.unnamed')
+    await user.type(name, 'P1')
+    await user.click(within(dialog).getByRole('button', { name: 'NewProjectAndFolder.create' }))
+    expect(onModalSubmit).not.toHaveBeenCalled()
+    expect(failed).not.toHaveBeenCalled()
+
+    await user.type(within(dialog).getByPlaceholderText('NewProjectAndFolder.externalProjectCodePlaceholder'), 'c')
+    await user.type(within(dialog).getByPlaceholderText('NewProjectAndFolder.externalModulePlaceholder'), 'm')
+    fireEvent.change(name, { target: { value: 'a'.repeat(101) } })
+    await user.click(within(dialog).getByRole('button', { name: 'NewProjectAndFolder.create' }))
+    expect(failed).toHaveBeenCalledWith('NewProjectAndFolder.nameTooLong')
+    expect(onModalSubmit).not.toHaveBeenCalled()
   })
 })

@@ -1191,9 +1191,13 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
         setCurrentProject(savedProject)
         setNowProjectDescription(savedProject)
         setWorkspaceEpoch((epoch) => epoch + 1)
-        await delTemporaryProject()
-        success(t('ProjectManage.switchDatabaseSuccess'))
+        const deleted = await delTemporaryProject({ silent: true })
         setProjectModalInfo((info) => ({ ...info, visible: false }))
+        if (deleted === false) {
+          failed(t('ProjectManage.saveTemporaryProjectDeleteFailed'))
+          return
+        }
+        success(t('ProjectManage.saveTemporaryProjectAndSwitchSuccess'))
       } catch (e) {
         if (savedProject?.Id && !switched) {
           failed(`${t('ProjectManage.saveTemporaryProjectSwitchFailed')}: ${e}`)

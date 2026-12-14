@@ -1815,10 +1815,10 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
     return arr.every((item) => item.Key.trim() !== '' && item.Value.trim() !== '')
   })
 
-  const submitSaveAs = useMemoizedFn((enterNewProject: boolean) => {
-    const v = form.getFieldsValue()
-    const isHasDescription = Array.isArray(v?.Description) && v.Description.length > 0
-    if (isHasDescription && !validateArray(v.Description) && !isCommunityEdition()) {
+  const validateProjectNameAndRemarks = useMemoizedFn((extraInvalid?: () => boolean | undefined) => {
+    const fields = form.getFieldsValue()
+    const hasDescription = Array.isArray(fields?.Description) && fields.Description.length > 0
+    if (hasDescription && !validateArray(fields.Description) && !isCommunityEdition()) {
       warn(t('NewProjectAndFolder.completeRemarks'))
       return
     }
@@ -1828,47 +1828,39 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
       setTimeout(() => setLoading(false), 300)
       return
     }
+    if (extraInvalid?.()) {
+      setTimeout(() => setLoading(false), 300)
+      return
+    }
     if (info.ProjectName.length > 100) {
       failed(t('NewProjectAndFolder.nameTooLong'))
       setTimeout(() => setLoading(false), 300)
       return
     }
-    const saveAsData = { ...info, folders: selectedFolders }
-    if (!isCommunityEdition()) {
-      saveAsData.Description = isHasDescription ? JSON.stringify(v?.Description) : ''
+    return {
+      enterpriseDescription: !isCommunityEdition()
+        ? hasDescription
+          ? JSON.stringify(fields.Description)
+          : ''
+        : undefined,
     }
+  })
+
+  const submitSaveAs = useMemoizedFn((enterNewProject: boolean) => {
+    const prepared = validateProjectNameAndRemarks()
+    if (!prepared) return
+    const saveAsData = { ...info, folders: selectedFolders }
+    if (prepared.enterpriseDescription !== undefined) saveAsData.Description = prepared.enterpriseDescription
     onModalSubmit(enterNewProject ? 'saveTemporaryAndEnter' : 'saveTemporaryOnly', saveAsData)
   })
 
   const onSubmit = useMemoizedFn(() => {
-    const v = form.getFieldsValue()
-    const isHasDescription = Array.isArray(v?.Description) && v.Description.length > 0
-
-    if (isHasDescription && !validateArray(v.Description) && !isCommunityEdition()) {
-      warn(t('NewProjectAndFolder.completeRemarks'))
-      return
-    }
-    if (!isCheck) setIsCheck(true)
-    setLoading(true)
     if (isNew) {
-      if (!info.ProjectName) {
-        setTimeout(() => setLoading(false), 300)
-        return
-      }
-      if (isShowExternalProjectCode && !info.ExternalProjectCode) {
-        setTimeout(() => setLoading(false), 300)
-        return
-      }
-      if (isShowExternalModule && !info.ExternalModule) {
-        setTimeout(() => setLoading(false), 300)
-        return
-      }
-
-      if (info.ProjectName.length > 100) {
-        failed(t('NewProjectAndFolder.nameTooLong'))
-        setTimeout(() => setLoading(false), 300)
-        return
-      }
+      const prepared = validateProjectNameAndRemarks(
+        () =>
+          (isShowExternalProjectCode && !info.ExternalProjectCode) || (isShowExternalModule && !info.ExternalModule),
+      )
+      if (!prepared) return
       const data = { ...info }
       if (parentNode && !data.Id) {
         data.parent = { ...parentNode }
@@ -1876,12 +1868,17 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
       }
       data.folders = parentNode ? undefined : selectedFolders
       const type = isFolder ? 'isNewFolder' : 'isNewProject'
-
-      if (!isCommunityEdition()) {
-        data.Description = isHasDescription ? JSON.stringify(v?.Description) : ''
-      }
-
+      if (prepared.enterpriseDescription !== undefined) data.Description = prepared.enterpriseDescription
       onModalSubmit(type, { ...data })
+    } else {
+      const fields = form.getFieldsValue()
+      const hasDescription = Array.isArray(fields?.Description) && fields.Description.length > 0
+      if (hasDescription && !validateArray(fields.Description) && !isCommunityEdition()) {
+        warn(t('NewProjectAndFolder.completeRemarks'))
+        return
+      }
+      if (!isCheck) setIsCheck(true)
+      setLoading(true)
     }
     if (isExport) {
       if (!exportInfo.Id) {

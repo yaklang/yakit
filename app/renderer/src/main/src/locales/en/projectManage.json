@@ -26,6 +26,8 @@
     "createProjectSuccess": "Created new project successfully",
     "createProjectFailed": "Failed to create new project",
     "saveTemporaryProjectSuccess": "Saved as a new project",
+    "saveTemporaryProjectAndSwitchSuccess": "Saved as a new project and switched database",
+    "saveTemporaryProjectDeleteFailed": "Saved as a new project and switched database, but the temporary project was not deleted",
     "saveTemporaryProjectFailed": "Failed to save as a new project",
     "saveTemporaryProjectSwitchFailed": "The project was saved, but switching the database failed. The temporary project was not deleted",
     "editFolderSuccess": "Edited folder successfully",

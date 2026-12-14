@@ -26,6 +26,8 @@
     "createProjectSuccess": "创建新项目成功",
     "createProjectFailed": "创建新项目失败",
     "saveTemporaryProjectSuccess": "已保存为新项目",
+    "saveTemporaryProjectAndSwitchSuccess": "已保存为新项目并切换数据库",
+    "saveTemporaryProjectDeleteFailed": "已保存为新项目并切换数据库，但临时项目未删除",
     "saveTemporaryProjectFailed": "保存为新项目失败",
     "saveTemporaryProjectSwitchFailed": "项目已保存，切换数据库失败，临时项目未删除",
     "editFolderSuccess": "编辑文件夹成功",
