@@ -6,6 +6,7 @@ import type { SequenceProps } from '@/pages/fuzzer/FuzzerSequence/FuzzerSequence
 import { setRemoteProjectValue } from '@/utils/kv'
 import { subscribeWithSelector, persist, createJSONStorage } from 'zustand/middleware'
 import debounce from 'lodash/debounce'
+import isEqual from 'lodash/isEqual'
 import { blockWorkspaceEdit, blockWorkspaceSave, createWorkspaceWriter } from './webFuzzerHandoff'
 import { yakitNotify } from '@/utils/notification'
 import { createWithEqualityFn } from 'zustand/traditional'
@@ -116,15 +117,17 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
         },
         updateFuzzerSequenceCacheData: (groupId, cacheList) => {
           if (blockWorkspaceEdit()) return
-          const allCacheList = get().fuzzerSequenceCacheData
-          const index = allCacheList.findIndex((ele) => ele.groupId === groupId)
-          if (index !== -1) {
-            allCacheList[index].cacheData = [...cacheList]
-            set({
-              ...get(),
-              fuzzerSequenceCacheData: [...allCacheList],
-            })
+          const groups = get().fuzzerSequenceCacheData
+          const index = groups.findIndex((group) => group.groupId === groupId)
+          // 空视图不会持久化，刷新快照后的第一个步骤需要重新建立缓存。
+          if (index === -1) {
+            if (cacheList.length) get().addFuzzerSequenceCacheData(groupId, cacheList)
+            return
           }
+          if (isEqual(groups[index].cacheData, cacheList)) return
+          const next = [...groups]
+          next[index] = { ...groups[index], cacheData: [...cacheList] }
+          set({ fuzzerSequenceCacheData: next })
         },
         removeFuzzerSequenceCacheData: (groupId) => {
           if (blockWorkspaceEdit()) return

@@ -1,0 +1,85 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { SequenceProps } from '@/pages/fuzzer/FuzzerSequence/FuzzerSequenceType'
+import { FuzzerRemoteGV } from '@/enums/fuzzer'
+import { flushFuzzerSequenceCache, useFuzzerSequence } from '../fuzzerSequence'
+import { createWorkspaceHandoff } from '../webFuzzerHandoff'
+
+const write = vi.hoisted(() => vi.fn(async (_key: string, _value: string) => {}))
+vi.mock('@/utils/kv', () => ({ setRemoteProjectValue: write }))
+vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
+vi.mock('@/i18n/i18n', () => ({ default: { getFixedT: () => (key: string) => key } }))
+
+const step = (id: string, pageId = id): SequenceProps => ({
+  id,
+  name: id,
+  pageId,
+  pageName: pageId,
+  pageGroupId: 'group',
+  inheritCookies: false,
+  inheritVariables: true,
+})
+const store = useFuzzerSequence.getState
+const edit = (steps: SequenceProps[]) => store().updateFuzzerSequenceCacheData('group', steps)
+
+beforeEach(async () => {
+  vi.useFakeTimers()
+  store().clearFuzzerSequence()
+  await flushFuzzerSequenceCache()
+  write.mockClear()
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+it('saves the first step even when the last snapshot omitted an empty group', async () => {
+  store().addFuzzerSequenceList({ groupId: 'group' })
+  edit([step('a')])
+  await flushFuzzerSequenceCache()
+  expect(write).toHaveBeenCalledWith(
+    FuzzerRemoteGV.FuzzerSequenceCache,
+    JSON.stringify([{ groupId: 'group', cacheData: [step('a')] }]),
+  )
+  write.mockClear()
+  edit([step('a')])
+  await flushFuzzerSequenceCache()
+  expect(write).not.toHaveBeenCalled()
+  edit([])
+  await flushFuzzerSequenceCache()
+  expect(write).toHaveBeenCalledWith(FuzzerRemoteGV.FuzzerSequenceCache, '[]')
+  expect(store().fuzzerSequenceList).toEqual([{ groupId: 'group' }])
+})
+
+it('flushes the latest ordered steps before ready and never echoes a pruned snapshot', async () => {
+  const steps = [step('second', 'b'), step('first', 'a'), step('again', 'b')]
+  const snapshot = [{ groupId: 'group', cacheData: [step('first', 'a')] }]
+  const frame = { operationId: 'op', projectId: 'project', workspaceRevision: 'rev' }
+  const reply = vi.fn(async () => {})
+  const op = createWorkspaceHandoff({
+    initialize: async () => {},
+    flush: flushFuzzerSequenceCache,
+    read: async () => ({ ...frame, cache: '[]', sequence: JSON.stringify(snapshot) }),
+    apply: () => store().setFuzzerSequenceCacheData(snapshot),
+    reply,
+    report: vi.fn(),
+  })
+  try {
+    edit([step('first')])
+    edit(steps)
+    await op.receive({ ...frame, phase: 'prepare' })
+    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ phase: 'ready' }))
+    expect(write).toHaveBeenLastCalledWith(
+      FuzzerRemoteGV.FuzzerSequenceCache,
+      JSON.stringify([{ groupId: 'group', cacheData: steps }]),
+    )
+    expect(write.mock.invocationCallOrder.at(-1)!).toBeLessThan(reply.mock.invocationCallOrder[0])
+    write.mockClear()
+    edit([step('stale')])
+    expect(store().queryFuzzerSequenceCacheDataByGroupId('group')).toEqual(steps)
+    await op.receive({ ...frame, phase: 'finish' })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(store().fuzzerSequenceCacheData).toEqual(snapshot)
+    expect(write).not.toHaveBeenCalled()
+  } finally {
+    op.dispose()
+  }
+})

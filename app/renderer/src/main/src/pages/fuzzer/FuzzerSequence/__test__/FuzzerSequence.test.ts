@@ -50,6 +50,42 @@ const sequenceStreamEffect = ts.transpileModule(
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
 ).outputText
 
+it('publishes sequence edits immediately and keeps group concurrency out of the draft', () => {
+  const update = vi.fn()
+  const bind = new Function(
+    'useMemoizedFn',
+    'isConcurrency',
+    'setConcurrencyList',
+    'setSequenceList',
+    'updateFuzzerSequenceCacheData',
+    'propsGroupId',
+    'getPagesDataByGroupId',
+    'YakitRoute',
+    `${declarations(['setCurrentList'])}\nreturn setCurrentList`,
+  )
+  const list = [{ pageId: 'a' }, { pageId: '' }, { pageId: 'moved' }, { pageId: 'a' }]
+  for (const concurrent of [false, true]) {
+    update.mockClear()
+    const setList = bind(
+      (fn: unknown) => fn,
+      concurrent,
+      vi.fn(),
+      vi.fn(),
+      update,
+      'g',
+      () => [{ pageId: 'a' }],
+      { HTTPFuzzer: 'wf' },
+    )
+    setList(list)
+    if (concurrent) expect(update).not.toHaveBeenCalled()
+    else {
+      expect(update).toHaveBeenCalledWith('g', [list[0], list[3]])
+      setList([{ pageId: '' }])
+      expect(update).toHaveBeenLastCalledWith('g', [])
+    }
+  }
+})
+
 describe('browser gateway group execution boundary', () => {
   it.each([false, true])(
     'rejects an entire mixed group before state changes or IPC (concurrency=%s)',

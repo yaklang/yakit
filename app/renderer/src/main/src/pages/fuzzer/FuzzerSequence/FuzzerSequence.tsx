@@ -26,7 +26,6 @@ import { DragDropContext, Droppable, Draggable, type DropResult, type ResponderP
 import {
   useControllableValue,
   useCreation,
-  useDebounceEffect,
   useDebounceFn,
   useHover,
   useInViewport,
@@ -192,15 +191,13 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     }),
     shallow,
   )
-  const { queryFuzzerSequenceCacheDataByGroupId, updateFuzzerSequenceCacheData, addFuzzerSequenceCacheData } =
-    useFuzzerSequence(
-      (state) => ({
-        queryFuzzerSequenceCacheDataByGroupId: state.queryFuzzerSequenceCacheDataByGroupId,
-        updateFuzzerSequenceCacheData: state.updateFuzzerSequenceCacheData,
-        addFuzzerSequenceCacheData: state.addFuzzerSequenceCacheData,
-      }),
-      shallow,
-    )
+  const { queryFuzzerSequenceCacheDataByGroupId, updateFuzzerSequenceCacheData } = useFuzzerSequence(
+    (state) => ({
+      queryFuzzerSequenceCacheDataByGroupId: state.queryFuzzerSequenceCacheDataByGroupId,
+      updateFuzzerSequenceCacheData: state.updateFuzzerSequenceCacheData,
+    }),
+    shallow,
+  )
 
   const { setType, groupId: propsGroupId } = props
   const { t, i18n } = useI18nNamespaces(['webFuzzer', 'yakitUi'])
@@ -305,7 +302,18 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
   )
 
   const setCurrentList = useMemoizedFn((list: SequenceProps[]) => {
-    isConcurrency ? setConcurrencyList(list) : setSequenceList(list)
+    if (isConcurrency) {
+      setConcurrencyList(list)
+      return
+    }
+    setSequenceList(list)
+    // 只在写入项目时防抖。交接可能紧跟在编辑之后，准备阶段必须能读到最新步骤。
+    // 常驻视图可能还保留着已移出本组的步骤，不能把它们重新写回快照。
+    const members = new Set(getPagesDataByGroupId(YakitRoute.HTTPFuzzer, propsGroupId).map((page) => page.pageId))
+    updateFuzzerSequenceCacheData(
+      propsGroupId,
+      list.filter((step) => step.pageId && members.has(step.pageId)),
+    )
   })
   const setCurrentOriginList = useMemoizedFn((list: SequenceProps[]) => {
     isConcurrency ? setOriginConcurrencyList(list) : setOriginSequenceList(list)
@@ -456,21 +464,6 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     [isConcurrency, concurrencyLoading, sequenceLoading],
   )
 
-  useDebounceEffect(
-    () => {
-      // 只有 Sequence 模式才缓存到 redux
-      if (!isConcurrency) {
-        const effectiveSequenceList = sequenceList.filter((ele) => ele.pageId)
-        if (effectiveSequenceList.length > 0) {
-          updateFuzzerSequenceCacheData(propsGroupId, effectiveSequenceList)
-        } else {
-          addFuzzerSequenceCacheData(propsGroupId, [])
-        }
-      }
-    },
-    [sequenceList, isConcurrency],
-    { wait: 200 },
-  )
   useEffect(() => {
     const handleFetchExtracted = (
       _e: unknown,
@@ -885,7 +878,7 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     }
   })
   const getCurrentGroupSequence = useMemoizedFn(() => {
-    const pageChildrenList = getPagesDataByGroupId(YakitRoute.HTTPFuzzer, selectGroupId)
+    const pageChildrenList = getPagesDataByGroupId(YakitRoute.HTTPFuzzer, propsGroupId)
     return pageChildrenList.sort((a, b) => compareAsc(a, b, 'sortFieId')) || []
   })
   const setExtractedMap = useMemoizedFn((extractedMap: Map<string, string>) => {
