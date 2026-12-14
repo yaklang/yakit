@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useState } from 'react'
-import { Button } from 'antd'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
 import { YakitPageHeader } from '../../components/YakitPageHeader'
 import type { YakScript } from '../invoker/schema'
 import MDEditor from '@uiw/react-md-editor'

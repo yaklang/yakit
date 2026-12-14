@@ -8,7 +8,9 @@ import React, {
   useCallback,
   type FC,
 } from 'react'
-import { Button, Card, Col, Descriptions, Row, Space, Tooltip } from 'antd'
+import { Button as UIButton } from '@yakit-libs/yakit-ui'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
+import { Card, Col, Descriptions, Row, Space, Tooltip } from 'antd'
 import { YakitPageHeader } from './YakitPageHeader'
 import { LeftOutlined, RightOutlined } from '@ant-design/icons'
 import type { HTTPFlow } from './HTTPFlowTable/HTTPFlowTable'
@@ -1344,7 +1346,7 @@ export const HTTPFlowDetailMini: React.FC<HTTPFlowDetailProp> = (props) => {
                         title={
                           <div className={styles['table-header']} style={{ width: '100%' }}>
                             <Space>
-                              <Button.Group size={'small'}>
+                              <UIButton.Group size={'small'}>
                                 {existedInfoType.map((i) => {
                                   return (
                                     <YakitButton
@@ -1359,7 +1361,7 @@ export const HTTPFlowDetailMini: React.FC<HTTPFlowDetailProp> = (props) => {
                                     </YakitButton>
                                   )
                                 })}
-                              </Button.Group>
+                              </UIButton.Group>
                             </Space>
                             <Space>
                               <YakitButton type="text" size="small" onClick={onOpenMarkEdit}>

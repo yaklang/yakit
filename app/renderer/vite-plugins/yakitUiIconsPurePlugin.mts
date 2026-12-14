@@ -636,7 +636,11 @@ export function yakitUiIconsPurePlugin() {
     enforce: 'pre' as const,
     transform(this: { parse(code: string, options?: { lang: string }): AstNode }, code: string, id: string) {
       const normalizedId = id.replaceAll('\\', '/')
-      if (normalizedId.includes('/node_modules/') || !code.includes(YAKIT_UI_ICONS_PACKAGE)) return null
+      // 组件库也直接引用图标，需和业务源码一起计入构建产物校验。
+      if (normalizedId.includes('/node_modules/') && !normalizedId.endsWith('/@yakit-libs/yakit-ui/dist/index.js')) {
+        return null
+      }
+      if (!code.includes(YAKIT_UI_ICONS_PACKAGE)) return null
       const extension = normalizedId.split('?', 1)[0].match(/\.([cm]?[jt]sx?)$/)?.[1]
       const lang = extension === 'tsx' || extension === 'jsx' || extension === 'ts' ? extension : 'js'
       const importMetadata = { importsOldIconBarrel: false, oldIconPerIconNames: new Set<string>() }

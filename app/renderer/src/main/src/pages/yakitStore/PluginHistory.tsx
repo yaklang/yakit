@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Button, Space, Table, Tag } from 'antd'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
+import { Space, Table, Tag } from 'antd'
 import {
   type ExecHistoryRecord,
   genDefaultPagination,
@@ -76,7 +77,6 @@ export const PluginHistoryTable: React.FC<PluginHistoryTableProp> = (props) => {
               <div>{props.script.ScriptName} 的执行历史记录</div>
               <Button
                 type={'link'}
-                ghost={true}
                 onClick={() => {
                   update()
                 }}

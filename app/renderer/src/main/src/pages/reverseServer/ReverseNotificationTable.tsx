@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { Form, Space, Table, Tag, Button } from 'antd'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
+import { Form, Space, Table, Tag } from 'antd'
 import { CopyableField, ManyMultiSelectForString, SwitchItem } from '../../utils/inputUtil'
 import { AutoSpin } from '../../components/AutoSpin'
 

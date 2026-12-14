@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Button, Space, Table, Tag, Form, Typography, Card, Tabs, Input } from 'antd'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
+import { Space, Table, Tag, Form, Typography, Card, Tabs, Input } from 'antd'
 import { genDefaultPagination, type PaginationSchema, type QueryGeneralRequest } from '../../../pages/invoker/schema'
 import { useGetState, useMemoizedFn } from 'ahooks'
 import {

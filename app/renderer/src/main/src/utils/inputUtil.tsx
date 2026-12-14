@@ -1,7 +1,7 @@
 import type React from 'react'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
 import {
-  Button,
   Checkbox,
   Col,
   Form,

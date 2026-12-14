@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, Form, Popover, Space, Tag, Tooltip, Typography } from 'antd'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
+import { Checkbox, Form, Popover, Space, Tag, Tooltip, Typography } from 'antd'
 import {
   CaretRightOutlined,
   PoweroffOutlined,

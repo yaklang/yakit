@@ -142,7 +142,7 @@ describe('FileTreeSystemItem（启用 React Compiler）', () => {
     const cancel = screen.getByRole('button', { name: 'YakitButton.cancel' })
     const search = screen.getByTestId('file-tree-root-search')
     expect(search.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(cancel.querySelector('.ant-btn-icon svg')).not.toBeNull()
+    expect(cancel.querySelector('.yakit-btn-icon svg')).not.toBeNull()
   })
 
   it('非根或非打开列表不展示根搜索按钮', () => {

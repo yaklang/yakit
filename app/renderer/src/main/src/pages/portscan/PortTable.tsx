@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Button, Col, Row, Table, Tag, Tooltip, Checkbox } from 'antd'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
+import { Col, Row, Table, Tag, Tooltip, Checkbox } from 'antd'
 import type { YakitPort } from '../../components/yakitLogSchema'
 import { CopyableField, OneLine } from '../../utils/inputUtil'
 import { formatTimestamp } from '../../utils/timeUtil'

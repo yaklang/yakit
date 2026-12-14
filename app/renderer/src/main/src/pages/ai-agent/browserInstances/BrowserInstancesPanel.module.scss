@@ -630,13 +630,13 @@
   height: 40px;
 }
 
-.pairing-card .pairing-actions .pairing-action-btn:global(.ant-btn) {
+.pairing-card .pairing-actions .pairing-action-btn:global(.yakit-btn) {
   flex: 1 1 0;
   min-width: 0;
   height: 40px;
   padding: 0;
   border-radius: 0;
-  --yakit-button-border-radius: 0;
+  --yakit-btn-border-radius: 0;
   color: var(--Colors-Use-Neutral-Text-1-Title);
 
   svg {

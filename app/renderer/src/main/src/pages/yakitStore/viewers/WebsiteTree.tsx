@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useState, useRef } from 'react'
-import { Button, Card, Col, Form, Pagination, Row, Space, Spin, Tree, Menu, Popover, Checkbox } from 'antd'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
+import { Card, Col, Form, Pagination, Row, Space, Spin, Tree, Menu, Popover, Checkbox } from 'antd'
 import { type AntDTreeData, ConvertWebsiteForestToTreeData, type WebsiteForest } from '../../../components/WebsiteTree'
 import { HTTPFlowMiniTable } from '../../../components/HTTPFlowMiniTable'
 import { genDefaultPagination, type QueryGeneralResponse } from '../../invoker/schema'

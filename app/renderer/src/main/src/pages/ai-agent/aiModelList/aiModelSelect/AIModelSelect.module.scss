@@ -40,7 +40,7 @@ div.community-model-select-popup:global(.ant-select-dropdown) {
 }
 
 .select-title-right {
-  :global(button.ant-btn) {
+  :global(button.yakit-btn) {
     height: 24px;
     padding: 4px;
     gap: 4px;
@@ -53,7 +53,7 @@ div.community-model-select-popup:global(.ant-select-dropdown) {
     }
   }
 
-  :global(button.ant-btn-icon-only) {
+  :global(button.yakit-btn-icon-only) {
     width: 24px;
   }
 }

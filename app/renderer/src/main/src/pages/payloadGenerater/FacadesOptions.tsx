@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useState, useEffect } from 'react'
-import { Form, Button } from 'antd'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
+import { Form } from 'antd'
 import { InputInteger, InputItem, SwitchItem } from '../../utils/inputUtil'
 import { getRemoteValue } from '../../utils/kv'
 import type { NetInterface } from '@/models/Traffic'

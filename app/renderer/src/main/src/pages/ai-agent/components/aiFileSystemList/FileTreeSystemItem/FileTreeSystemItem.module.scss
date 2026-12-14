@@ -71,7 +71,7 @@
     &:has(+ .added-file-action) {
       margin-right: 6px;
 
-      &:global(.yakit.ant-btn) {
+      &:global(.yakit-btn) {
         padding-inline: 0;
       }
     }
@@ -110,7 +110,7 @@
   .added-file-cancel {
     display: none;
 
-    &:global(.yakit.ant-btn) {
+    &:global(.yakit-btn) {
       padding-inline: 0;
     }
   }

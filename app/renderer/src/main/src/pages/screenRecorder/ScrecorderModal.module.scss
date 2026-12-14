@@ -1,10 +1,4 @@
 .screcorder-modal-content {
-  :global {
-    .ant-btn > .anticon + span,
-    .ant-btn > span + .anticon {
-      margin-left: 4px;
-    }
-  }
   .tip {
     padding: 8px 24px;
     background: rgba(86, 201, 145, 0.1);

@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Button, Form } from 'antd'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
+import { Form } from 'antd'
 import { InputInteger, InputItem, SwitchItem } from '../../utils/inputUtil'
 
 export interface GetTunnelServerExternalIPParams {

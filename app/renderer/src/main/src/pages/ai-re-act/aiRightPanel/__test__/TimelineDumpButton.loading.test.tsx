@@ -49,15 +49,15 @@ describe('TimelineDumpButton loading with the real YakitButton', () => {
     const button = screen.getByRole('button', { name: 'AIRightPanel.copyDump' })
 
     await act(async () => fireEvent.click(button))
-    expect(button).toHaveClass('ant-btn-loading')
-    expect(button.querySelector('.ant-btn-loading-icon .anticon-loading')).toBeVisible()
+    expect(button).toHaveClass('yakit-btn-loading')
+    expect(button.querySelector('.yakit-btn-icon svg')).toBeVisible()
     fireEvent.click(button)
     expect(mocks.notify).toHaveBeenCalledTimes(1)
 
     act(() => vi.advanceTimersByTime(499))
-    expect(button).toHaveClass('ant-btn-loading')
+    expect(button).toHaveClass('yakit-btn-loading')
     act(() => vi.advanceTimersByTime(1))
-    expect(button).not.toHaveClass('ant-btn-loading')
+    expect(button).not.toHaveClass('yakit-btn-loading')
   })
 
   it('keeps copy loading independent of dump refresh loading', async () => {
@@ -67,15 +67,15 @@ describe('TimelineDumpButton loading with the real YakitButton', () => {
     const copyButton = screen.getByRole('button', { name: 'AIRightPanel.copyDump' })
     const refreshButton = screen.getByRole('button', { name: 'YakitButton.refresh' })
 
-    expect(copyButton).not.toHaveClass('ant-btn-loading')
-    expect(refreshButton).toHaveClass('ant-btn-loading')
+    expect(copyButton).not.toHaveClass('yakit-btn-loading')
+    expect(refreshButton).toHaveClass('yakit-btn-loading')
     await act(async () => fireEvent.click(copyButton))
     expect(mocks.write).toHaveBeenCalledWith('cached dump')
-    expect(copyButton).toHaveClass('ant-btn-loading')
+    expect(copyButton).toHaveClass('yakit-btn-loading')
 
     act(() => vi.advanceTimersByTime(500))
-    expect(copyButton).not.toHaveClass('ant-btn-loading')
-    expect(refreshButton).toHaveClass('ant-btn-loading')
+    expect(copyButton).not.toHaveClass('yakit-btn-loading')
+    expect(refreshButton).toHaveClass('yakit-btn-loading')
   })
 
   it('waits for the clipboard operation to finish before starting the 500ms delay', async () => {
@@ -91,7 +91,7 @@ describe('TimelineDumpButton loading with the real YakitButton', () => {
 
     fireEvent.click(button)
     act(() => vi.advanceTimersByTime(500))
-    expect(button).toHaveClass('ant-btn-loading')
+    expect(button).toHaveClass('yakit-btn-loading')
     expect(mocks.notify).not.toHaveBeenCalled()
     fireEvent.click(button)
     expect(mocks.write).toHaveBeenCalledTimes(1)
@@ -99,8 +99,8 @@ describe('TimelineDumpButton loading with the real YakitButton', () => {
     await act(async () => resolveCopy())
     expect(mocks.notify).toHaveBeenCalledWith('success', 'AIRightPanel.dumpCopied')
     act(() => vi.advanceTimersByTime(499))
-    expect(button).toHaveClass('ant-btn-loading')
+    expect(button).toHaveClass('yakit-btn-loading')
     act(() => vi.advanceTimersByTime(1))
-    expect(button).not.toHaveClass('ant-btn-loading')
+    expect(button).not.toHaveClass('yakit-btn-loading')
   })
 })

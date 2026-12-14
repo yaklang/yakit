@@ -1,5 +1,6 @@
 import React, { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Space, Table, Tag, Form, Typography, Descriptions, Tooltip } from 'antd'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
+import { Space, Table, Tag, Form, Typography, Descriptions, Tooltip } from 'antd'
 import type { Risk } from './schema'
 import { mergeFieldNames } from './riskFieldNames'
 import { genDefaultPagination, type QueryGeneralRequest, type QueryGeneralResponse } from '../invoker/schema'

@@ -1,5 +1,5 @@
 /* 全局入口样式：应用基础 + 通用工具类
- * 该文件须在业务组件样式之前加载；antd reset 在 index.tsx 中单独引入。
+ * 在 yakit-ui.css（含 antd reset）之后、业务组件样式之前加载。
  */
 
 html,

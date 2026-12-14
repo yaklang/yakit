@@ -42,7 +42,7 @@ it('执行模式仅显示图标时，按钮占 24px，48px 最小宽度仅用于
     })
   })
   expect(widths).toEqual({
-    '.run-mode-select:global(.ant-btn.ant-btn-default)': '24px',
+    '.run-mode-select:global(.yakit-btn.yakit-btn-outline2)': '24px',
   })
   const minimumWidthQueries: string[] = []
   runModeCss.walkDecls('min-width', (decl) => {

@@ -99,7 +99,14 @@ export const createRendererConfig = (options: RendererConfigOptions): UserConfig
       ...(options.pluginsAfter ?? []),
     ],
     resolve: {
-      dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'ahooks'],
+      dedupe: [
+        'react',
+        'react-dom',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'ahooks',
+        '@yakit-libs/yakit-ui-icons',
+      ],
       alias: [
         ...(options.aliasExtra ?? []),
         { find: '@', replacement: resolveFromRoot('src') },

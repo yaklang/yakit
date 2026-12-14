@@ -1,6 +1,7 @@
 import type React from 'react'
 import { type ReactNode, useEffect, useState } from 'react'
-import { Button, Input, Radio, Avatar } from 'antd'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
+import { Input, Radio, Avatar } from 'antd'
 import locale from 'antd/es/date-picker/locale/zh_CN'
 import type { API } from '@/services/swagger/resposeType'
 import { useDebounceFn, useGetState } from 'ahooks'

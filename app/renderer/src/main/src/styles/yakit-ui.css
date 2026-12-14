@@ -1,0 +1,308 @@
+@import 'antd/dist/reset.css' layer(reset);
+@import '@yakit-libs/yakit-ui/style.css' layer(yakit-ui);
+
+/* 仅校准迁移前的按钮，页面自定义样式和新组件继续使用各自的规则。 */
+[data-yakit-button] {
+  font-family: var(--ant-font-family, inherit);
+  letter-spacing: normal;
+  vertical-align: baseline;
+  line-height: inherit;
+  gap: 4px;
+
+  /* 组件库给 children 增加了一层 span，保留复合按钮原有的 flex 布局。 */
+  > span:not(.yakit-btn-icon):has(> *) {
+    display: contents;
+  }
+
+  &.yakit-btn-loading {
+    cursor: default;
+    opacity: 0.65;
+  }
+}
+
+:where([data-yakit-button='classic']) {
+  --yakit-btn-icon-size: 16px;
+
+  &.yakit-btn-small {
+    --yakit-btn-icon-size: 12px;
+    font-size: 11px;
+  }
+  &.yakit-btn-medium {
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+  &.yakit-btn-large {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  &.yakit-btn-huge {
+    --yakit-btn-icon-size: 20px;
+    font-size: 14px;
+    padding: 5px 12px;
+  }
+  &.yakit-btn-icon-only {
+    padding: 4px;
+
+    &.yakit-btn-small {
+      --yakit-btn-icon-size: 14px;
+      padding: 2px;
+    }
+    &.yakit-btn-large {
+      --yakit-btn-icon-size: 20px;
+      padding: 3px;
+    }
+    &.yakit-btn-huge {
+      padding: 5px;
+    }
+  }
+  /* 图标容器跟随内容尺寸，避免页面放大或缩小 SVG 后仍占用默认宽度。 */
+  > .yakit-btn-icon {
+    width: auto;
+    height: auto;
+  }
+  svg {
+    width: var(--yakit-btn-icon-size);
+    height: var(--yakit-btn-icon-size);
+  }
+  svg path {
+    stroke-width: 1.5;
+  }
+}
+
+[data-yakit-button='classic'].yakit-btn-icon-only {
+  width: auto;
+}
+
+.yakit-btn[data-yakit-button='classic'] {
+  &.yakit-btn-primary {
+    background: var(--yakit-btn-color-base);
+    border-color: var(--yakit-btn-color-base);
+    color: var(--yakit-btn-color-text);
+    &.yakit-btn-color-danger {
+      --yakit-btn-color-text: var(--Colors-Use-Error-On-Primary);
+    }
+    &:is(:hover, .yakit-btn-hover) {
+      background: var(--yakit-btn-color-hover);
+      border-color: var(--yakit-btn-color-hover);
+    }
+    &:is(:active, .yakit-btn-active) {
+      background: var(--yakit-btn-color-pressed);
+      border-color: var(--yakit-btn-color-pressed);
+    }
+  }
+
+  &:is(.yakit-btn-secondary2, .yakit-btn-outline2, .yakit-btn-text2) {
+    color: var(--yakit-btn-neutral-text);
+    svg {
+      color: var(--yakit-btn-neutral-text-secondary);
+    }
+  }
+  &.yakit-btn-secondary2 {
+    background: var(--yakit-btn-neutral-bg-hover);
+    border-color: var(--yakit-btn-neutral-bg-hover);
+    &:focus {
+      background: var(--Colors-Use-Neutral-Bg);
+      border-color: var(--yakit-btn-neutral-border);
+    }
+    &:is(:hover, .yakit-btn-hover) {
+      background: var(--yakit-btn-color-bg);
+      border-color: var(--yakit-btn-color-bg);
+      color: var(--yakit-btn-color-hover);
+      svg {
+        color: var(--yakit-btn-color-base);
+      }
+    }
+    &:hover {
+      border-color: transparent;
+    }
+    &:is(:active, .yakit-btn-active) {
+      background: var(--yakit-btn-color-bg);
+      border-color: var(--yakit-btn-color-bg);
+      color: var(--yakit-btn-color-pressed);
+      svg {
+        color: inherit;
+      }
+    }
+    &:active:not(.yakit-btn-active) {
+      border-color: var(--yakit-btn-color-border);
+    }
+  }
+
+  &:is(.yakit-btn-outline1, .yakit-btn-text) {
+    background: transparent;
+    color: var(--yakit-btn-color-base);
+    &:is(:hover, .yakit-btn-hover) {
+      color: var(--yakit-btn-color-hover);
+    }
+    &:is(:active, .yakit-btn-active) {
+      color: var(--yakit-btn-color-pressed);
+    }
+  }
+  &.yakit-btn-outline1 {
+    border-color: var(--yakit-btn-color-border);
+    &:is(:hover, :active, .yakit-btn-hover, .yakit-btn-active) {
+      background: var(--yakit-btn-color-bg);
+      border-color: currentColor;
+    }
+  }
+  &.yakit-btn-outline2 {
+    background: var(--yakit-btn-surface);
+    border-color: var(--yakit-btn-neutral-border);
+    &:is(:hover, .yakit-btn-hover, :focus, :active, .yakit-btn-active) {
+      color: var(--Colors-Use-Main-Primary);
+      border-color: currentColor;
+      svg {
+        color: inherit;
+      }
+    }
+    &:focus:not(:hover, .yakit-btn-active),
+    &:active,
+    &.yakit-btn-active {
+      color: var(--Colors-Use-Main-Pressed);
+    }
+  }
+  &.yakit-btn-text2 {
+    &.yakit-btn-hover {
+      background: var(--Colors-Use-Neutral-Bg);
+      border-color: var(--yakit-btn-neutral-border);
+    }
+    &:hover {
+      background: var(--yakit-btn-neutral-bg-hover);
+      border-color: var(--yakit-btn-neutral-bg-hover);
+    }
+    &:is(:active, .yakit-btn-active) {
+      background: var(--Colors-Use-Neutral-Bg);
+      border-color: var(--yakit-btn-neutral-border);
+      color: var(--Colors-Use-Main-Primary);
+      svg {
+        color: inherit;
+      }
+    }
+  }
+
+  &.yakit-btn[data-disabled] {
+    color: var(--yakit-btn-neutral-disable);
+    border-color: var(--yakit-btn-neutral-border);
+    background: var(--Colors-Use-Neutral-Bg);
+    svg {
+      color: inherit;
+    }
+    &.yakit-btn-primary {
+      background: var(--Colors-Use-Main-Border);
+      border-color: var(--Colors-Use-Main-Border);
+      color: var(--yakit-btn-surface);
+    }
+    &.yakit-btn-secondary2 {
+      background: var(--yakit-btn-neutral-bg-hover);
+    }
+    &.yakit-btn-outline2 {
+      background: var(--yakit-btn-surface);
+    }
+    &:is(.yakit-btn-text, .yakit-btn-text2) {
+      background: transparent;
+      border-color: transparent;
+    }
+  }
+}
+
+.yakit-btn-group:has(> [data-yakit-button='classic']) {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  overflow: visible;
+  vertical-align: baseline;
+
+  > .yakit-btn {
+    border-width: 1px;
+    &:not(:first-child) {
+      margin-inline-start: -1px;
+    }
+    &:first-child {
+      border-start-start-radius: 4px;
+      border-end-start-radius: 4px;
+    }
+    &:last-child {
+      border-start-end-radius: 4px;
+      border-end-end-radius: 4px;
+    }
+    &:hover,
+    &:focus {
+      z-index: 1;
+    }
+  }
+}
+
+:where([data-yakit-button='antd'] .yakit-btn-icon) svg {
+  width: auto;
+  height: auto;
+}
+
+[data-yakit-button='antd'] {
+  font-size: 14px;
+  font-weight: 400;
+  padding: 0 15px;
+  &.yakit-btn-medium {
+    padding: 0 7px;
+  }
+  &.yakit-btn-icon-only {
+    width: var(--yakit-btn-height);
+    padding: 0;
+  }
+  > .yakit-btn-icon {
+    display: block;
+    line-height: inherit;
+    width: auto;
+    height: auto;
+  }
+  &.yakit-btn-primary {
+    box-shadow: 0 2px 0 var(--ant-control-outline);
+  }
+  &.yakit-btn-outline2 {
+    box-shadow: 0 2px 0 var(--ant-control-tmp-outline);
+  }
+  &:is(.yakit-btn-primary, .yakit-btn-outline2).yakit-btn-color-danger {
+    box-shadow: 0 2px 0 var(--ant-color-error-outline);
+  }
+  &.yakit-btn-link1:not([data-disabled]) {
+    color: var(--ant-color-link);
+    &:hover {
+      color: var(--ant-color-link-hover);
+    }
+    &:active {
+      color: var(--ant-color-link-active);
+    }
+  }
+  &.yakit-btn-text2:not([data-disabled]) {
+    color: var(--yakit-btn-neutral-text);
+  }
+  &:is(.yakit-btn-link1, .yakit-btn-text2).yakit-btn-color-danger:not([data-disabled]) {
+    color: var(--yakit-btn-color-base);
+  }
+  &[data-dashed] {
+    border-style: dashed;
+  }
+  &.yakit-btn-outline2 {
+    background: var(--yakit-btn-surface);
+    border-color: var(--yakit-btn-neutral-border);
+    color: var(--yakit-btn-neutral-text);
+    &.yakit-btn-color-danger,
+    &:hover {
+      color: var(--yakit-btn-color-base);
+      border-color: currentColor;
+    }
+    &:active {
+      color: var(--yakit-btn-color-pressed);
+      border-color: currentColor;
+    }
+  }
+  &.yakit-btn-primary.yakit-btn-loading {
+    background: var(--yakit-btn-color-base);
+    color: var(--yakit-btn-color-text);
+  }
+  &[data-disabled]:not(.yakit-btn-link1, .yakit-btn-text2) {
+    box-shadow: none;
+    background: var(--Colors-Use-Neutral-Bg);
+    color: var(--yakit-btn-neutral-disable);
+    border-color: var(--yakit-btn-neutral-border);
+  }
+}

@@ -17,7 +17,8 @@ import {
   ScorpioSuccessIcon,
 } from '@yakit-libs/yakit-ui-icons/oldicon'
 import { TableVirtualResize } from '@/components/TableVirtualResize/TableVirtualResize'
-import { Button, Space, Tooltip } from 'antd'
+import { LegacyButton as Button } from '@/components/yakitUI/YakitButton/LegacyButton'
+import { Space, Tooltip } from 'antd'
 import type { ColumnsTypeProps, SortProps } from '@/components/TableVirtualResize/TableVirtualResizeType'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { useDebounceEffect, useDebounceFn, useInViewport, useMemoizedFn, useUpdateEffect } from 'ahooks'

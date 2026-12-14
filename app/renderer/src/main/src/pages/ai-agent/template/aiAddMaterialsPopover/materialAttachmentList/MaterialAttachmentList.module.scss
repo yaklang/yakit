@@ -67,7 +67,7 @@
   flex-shrink: 0;
 }
 
-.item .remove:global(.yakit.ant-btn.ant-btn-icon-only) {
+.item .remove:global(.yakit-btn.yakit-btn-icon-only) {
   svg {
     color: var(--Colors-Use-Neutral-Text-4-Help-text);
   }
