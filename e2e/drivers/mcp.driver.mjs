@@ -185,7 +185,7 @@ export class StreamableMCPClient {
   }
 }
 
-export const startMCPServerThroughYakit = async ({ toolSets = ['http_fuzzer'], mode = 'interactive' } = {}) => {
+export const startMCPServerThroughYakit = async ({ toolSets = ['web_fuzzer'], mode = 'interactive' } = {}) => {
   const token = `web-fuzzer-mcp-e2e-${Date.now()}-${Math.random().toString(16).slice(2)}`
   const result = await browser.execute(
     (streamToken, tools, serverMode) =>

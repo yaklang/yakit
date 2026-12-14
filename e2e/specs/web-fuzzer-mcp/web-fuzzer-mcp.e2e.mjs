@@ -28,10 +28,17 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
   this.timeout(15 * 60_000)
   let server, client, q, u
   const connectMCP = async () => {
-    server = await startMCPServerThroughYakit({ toolSets: ['http_fuzzer'] })
+    server = await startMCPServerThroughYakit()
     const inspector = process.env.YAKIT_E2E_MCP_INSPECTOR_CLI
     client = inspector ? new InspectorMCPClient(server.endpoint, inspector) : new StreamableMCPClient(server.endpoint)
-    await client.initialize()
+    const init = await client.initialize()
+    // Inspector owns its handshake and only exposes tools/list.
+    if (!inspector) {
+      assert.match(init.instructions, /Web Fuzzer \(interactive\)/)
+      assert.match(init.instructions, /Standalone HTTP.*http_fuzzer/)
+      assert.match(init.instructions, /Saved workspace/)
+      assert.match(init.instructions, /query_web_fuzzer_execution_result/)
+    }
   }
   before(async () => {
     if (process.env.YAKIT_E2E_ENGINE_FIXTURE !== 'external') throw new Error('Run with --with-yak-engine')
@@ -88,12 +95,18 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
   })
   it('keeps descriptions and schemas separate for simultaneous MCP servers', async () => {
     await q.check('同一引擎的两种 MCP 模式分别展示界面能力和版本要求', async () => {
-      const second = await startMCPServerThroughYakit({ mode: 'headless' })
+      // Older Yakit profiles use the standalone tool name as the set selector.
+      const second = await startMCPServerThroughYakit({ mode: 'headless', toolSets: ['http_fuzzer'] })
       const other = new StreamableMCPClient(second.endpoint)
       try {
-        await other.initialize()
+        const init = await other.initialize()
+        assert.match(init.instructions, /Web Fuzzer \(headless\)/)
+        assert.match(init.instructions, /execute_web_fuzzer_tab is unavailable/)
         const headless = (await other.listTools()).tools
         const interactive = (await client.listTools()).tools
+        for (const tools of [interactive, headless]) {
+          assert.deepEqual(tools.map((tool) => tool.name).sort(), [...requiredTools].sort())
+        }
         for (const name of requiredTools) {
           const offline = headless.find((tool) => tool.name === name)
           const shared = interactive.find((tool) => tool.name === name)
