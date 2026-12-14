@@ -385,6 +385,7 @@ declare global {
   }
 
   interface StartMcpServerRequest {
+    Mode?: 'interactive' | 'headless'
     Host?: string
     Port?: number
     Tool?: string[]

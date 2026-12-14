@@ -7,6 +7,7 @@ import { useMemoizedFn } from 'ahooks'
 import { yakitMcp, yakitStream } from '@/services/electronBridge'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { getRemoteValue } from '@/utils/kv'
+import { isWFCacheEdition } from '@/utils/envfile'
 
 export interface YakMCPStartConfig {
   autoStart: boolean
@@ -35,19 +36,6 @@ export interface StartMcpServerOptions {
   /** AITool-framework builtin tools (fs, ssa, yakscript, etc.) */
   EnableAIToolFramework?: boolean
   /** Bridge external MCP servers enabled in AI Agent */
-  EnableBridgeExternalMCP?: boolean
-}
-
-interface StartMcpServerRequest {
-  Host: string
-  Port: number
-  Tool?: string[]
-  DisableTool?: string[]
-  Resource?: string[]
-  DisableResource?: string[]
-  Script?: string[]
-  EnableAll: boolean
-  EnableAIToolFramework?: boolean
   EnableBridgeExternalMCP?: boolean
 }
 
@@ -165,6 +153,7 @@ export default function useMcpStream(props: useMcpHooks) {
     }
 
     const params: StartMcpServerRequest = {
+      Mode: isWFCacheEdition() ? 'interactive' : 'headless',
       Host: host,
       Port: port,
       EnableAll: !!options?.EnableAll,

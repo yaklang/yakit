@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/services/electronBridge', () => ({
+  yakitRelease: { setEditionRaw: vi.fn() },
   yakitStream: {
     onData: vi.fn(() => vi.fn()),
     onError: vi.fn(() => vi.fn()),
