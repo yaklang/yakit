@@ -1,3 +1,4 @@
+import { registerWorkspaceEditor } from '@/store/webFuzzerHandoff'
 import type { PreviewNetwork } from '../../utils/httpPreviewResources'
 import React, {
   type CSSProperties,
@@ -2271,6 +2272,7 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
     { wait: 500 },
   )
   flushFuzzerSettingInfoRef.current = flushFuzzerSettingInfo
+  useEffect(() => registerWorkspaceEditor(flushFuzzerSettingInfo), [flushFuzzerSettingInfo])
   useUpdateEffect(() => {
     sendFuzzerSettingInfo()
   }, [advancedConfigValue, browserTransformSelection])

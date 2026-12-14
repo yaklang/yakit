@@ -1,0 +1,202 @@
+// A single renderer owns the editable workspace. Only synchronous draft collection
+// and snapshot application may update it between prepare and release.
+type Phase = 'idle' | 'preparing' | 'locked' | 'syncing' | 'recovering'
+let phase: Phase = 'idle'
+const listeners = new Set<() => void>()
+const editors = new Set<() => void>()
+const historyWrites = new Set<Promise<unknown>>()
+export const trackWorkspaceHistory = <T>(write: () => Promise<T>): Promise<T> => {
+  if (phase !== 'idle') return Promise.reject(new Error('Workspace is busy'))
+  const job = write()
+  historyWrites.add(job)
+  const done = () => historyWrites.delete(job)
+  job.then(done, done)
+  return job
+}
+let internalUpdate = false
+export const workspacePhase = () => phase
+export const watchWorkspace = (fn: () => void) => {
+  listeners.add(fn)
+  return () => {
+    listeners.delete(fn)
+  }
+}
+export const registerWorkspaceEditor = (flush: () => void) => {
+  editors.add(flush)
+  return () => {
+    editors.delete(flush)
+  }
+}
+export const blockWorkspaceEdit = () => phase !== 'idle' && !internalUpdate
+export const blockWorkspaceSave = () => phase !== 'idle' && !(phase === 'preparing' && internalUpdate)
+
+const transition = (value: Phase) => {
+  phase = value
+  listeners.forEach((fn) => fn())
+}
+const update = (fn: () => void) => {
+  internalUpdate = true
+  try {
+    fn()
+  } finally {
+    internalUpdate = false
+  }
+}
+
+// Keep the leading write synchronous. Later IPC requests for this key must
+// complete in submission order, even when the first one is still in flight.
+export const createWorkspaceWriter = (write: (value: string) => Promise<unknown>) => {
+  let pending: Promise<void> | undefined
+  let failed: string | undefined
+  const enqueue = (value: string) => {
+    const run = async () => {
+      try {
+        await write(value)
+        failed = undefined
+      } catch (error) {
+        failed = value
+        throw error
+      }
+    }
+    const job = pending ? pending.then(run, run) : run()
+    pending = job
+    const done = () => {
+      if (pending === job) pending = undefined
+    }
+    job.then(done, done)
+    return job
+  }
+  return {
+    enqueue,
+    drain: async () => {
+      if (!pending && failed !== undefined) await enqueue(failed)
+      while (pending) await pending
+    },
+  }
+}
+
+export interface WorkspaceFrame {
+  operationId: string
+  projectId: string
+  phase: 'prepare' | 'finish' | 'abort'
+  workspaceRevision?: string
+  focusPageId?: string
+}
+export interface WorkspaceSnapshot {
+  projectId: string
+  workspaceRevision: string
+  cache: string
+  sequence: string
+}
+interface Hooks {
+  initialize: (projectId: string) => Promise<void>
+  flush: () => Promise<void>
+  read: () => Promise<WorkspaceSnapshot>
+  apply: (snapshot: WorkspaceSnapshot, focus?: string) => void
+  reply: (ack: {
+    operationId: string
+    projectId: string
+    phase: 'ready' | 'synced'
+    error?: string
+    workspaceRevision?: string
+  }) => Promise<unknown>
+  report: (error: unknown) => void
+}
+
+export function createWorkspaceHandoff(hooks: Hooks) {
+  let active: WorkspaceFrame | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const release = () => {
+    clearTimeout(timer)
+    active = undefined
+    transition('idle')
+  }
+  const reply = (frame: WorkspaceFrame, phase: 'ready' | 'synced', error?: string) =>
+    hooks
+      .reply({
+        operationId: frame.operationId,
+        projectId: frame.projectId,
+        phase,
+        workspaceRevision: frame.workspaceRevision,
+        error,
+      })
+      .catch(hooks.report)
+
+  const readSnapshot = async () => {
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    try {
+      const timeout = new Promise<never>((_, reject) => {
+        deadline = setTimeout(() => reject(new Error('Workspace reload timed out')), 6000)
+      })
+      return await Promise.race([hooks.read(), timeout])
+    } finally {
+      clearTimeout(deadline)
+    }
+  }
+  // A lost Finish/abort is ambiguous. Never write the old view back on timeout.
+  const refresh = async (frame: WorkspaceFrame, recovering = false) => {
+    transition(recovering ? 'recovering' : 'syncing')
+    clearTimeout(timer)
+    try {
+      const snapshot = await readSnapshot()
+      if (active !== frame) return
+      if (snapshot.projectId !== frame.projectId) {
+        release()
+        if (!recovering) await reply(frame, 'synced', 'project changed')
+        return
+      }
+      if (!recovering && snapshot.workspaceRevision !== frame.workspaceRevision)
+        throw new Error('Workspace revision mismatch')
+      update(() => hooks.apply(snapshot, frame.focusPageId))
+      release()
+      if (!recovering) await reply(frame, 'synced')
+    } catch (error) {
+      if (active !== frame) return
+      transition('recovering')
+      if (!recovering) {
+        hooks.report(error)
+        void reply(frame, 'synced', 'refresh failed')
+      }
+      timer = setTimeout(() => void refresh(frame, true), 2000)
+    }
+  }
+  const receive = async (frame: WorkspaceFrame) => {
+    if (!frame?.operationId || !frame.projectId) return
+    if (frame.phase === 'prepare') {
+      if (active) {
+        if (active.operationId !== frame.operationId) await reply(frame, 'ready', 'workspace busy')
+        return
+      }
+      active = frame
+      transition('preparing')
+      timer = setTimeout(() => {
+        if (phase === 'preparing') release()
+        else void refresh(frame, true)
+      }, 30000)
+      try {
+        // Collect the drafts before the first await. Otherwise a pending editor
+        // debounce can run during the identity check and be rejected by the lock.
+        update(() => editors.forEach((flush) => flush()))
+        await Promise.all([hooks.initialize(frame.projectId), ...historyWrites])
+        if (active !== frame) return
+        await hooks.flush()
+        if (active !== frame) return
+        transition('locked')
+        await reply(frame, 'ready')
+      } catch (error) {
+        if (active !== frame) return
+        release()
+        hooks.report(error)
+        await reply(frame, 'ready', 'flush failed')
+      }
+      return
+    }
+    if (active?.operationId !== frame.operationId || active.projectId !== frame.projectId) return
+    if (frame.phase === 'abort' && (phase === 'preparing' || phase === 'locked')) release()
+    if (frame.phase === 'finish' && phase === 'locked') {
+      active = frame
+      await refresh(frame)
+    }
+  }
+  return { receive, dispose: release }
+}

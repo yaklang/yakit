@@ -6,6 +6,7 @@ import type { SequenceProps } from '@/pages/fuzzer/FuzzerSequence/FuzzerSequence
 import { setRemoteProjectValue } from '@/utils/kv'
 import { subscribeWithSelector, persist, createJSONStorage } from 'zustand/middleware'
 import debounce from 'lodash/debounce'
+import { blockWorkspaceEdit, blockWorkspaceSave, createWorkspaceWriter } from './webFuzzerHandoff'
 import { yakitNotify } from '@/utils/notification'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { FuzzerRemoteGV } from '@/enums/fuzzer'
@@ -52,6 +53,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
         fuzzerSequenceList: [],
         fuzzerSequenceCacheData: [],
         addFuzzerSequenceList: (val) => {
+          if (blockWorkspaceEdit()) return
           const s = get()
           if (!s) return
           const isHave = s.fuzzerSequenceList.filter((ele) => ele.groupId === val.groupId).length > 0
@@ -62,6 +64,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           })
         },
         removeFuzzerSequenceList: (val) => {
+          if (blockWorkspaceEdit()) return
           const s = get()
           if (!s) return
           set({
@@ -71,6 +74,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           })
         },
         setFuzzerSequenceList: (values) => {
+          if (blockWorkspaceEdit()) return
           const s = get()
           if (!s) return
           set({
@@ -79,6 +83,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           })
         },
         setFuzzerSequenceCacheData: (values) => {
+          if (blockWorkspaceEdit()) return
           const s = get()
           if (!s) return
           set({
@@ -92,6 +97,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           return queryCacheData ? queryCacheData.cacheData : []
         },
         addFuzzerSequenceCacheData: (groupId, values) => {
+          if (blockWorkspaceEdit()) return
           let allCacheList = get().fuzzerSequenceCacheData
           const index = allCacheList.findIndex((ele) => ele.groupId === groupId)
           if (index === -1) {
@@ -109,6 +115,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           }
         },
         updateFuzzerSequenceCacheData: (groupId, cacheList) => {
+          if (blockWorkspaceEdit()) return
           const allCacheList = get().fuzzerSequenceCacheData
           const index = allCacheList.findIndex((ele) => ele.groupId === groupId)
           if (index !== -1) {
@@ -120,6 +127,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           }
         },
         removeFuzzerSequenceCacheData: (groupId) => {
+          if (blockWorkspaceEdit()) return
           const newVal = get().fuzzerSequenceCacheData || []
           const newPageList = newVal.filter((ele) => ele.groupId !== groupId)
           set({
@@ -128,12 +136,14 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           })
         },
         clearFuzzerSequence: () => {
+          if (blockWorkspaceEdit()) return
           set({
             fuzzerSequenceCacheData: [],
             fuzzerSequenceList: [],
           })
         },
         onlySaveFuzzerSequenceCacheDataIncomingGroupId: (groupId) => {
+          if (blockWorkspaceEdit()) return
           const newVal = get().fuzzerSequenceCacheData || []
           const newPageList = newVal.filter((ele) => ele.groupId === groupId)
           set({
@@ -142,6 +152,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           })
         },
         removeGroupOther: (groupId, id) => {
+          if (blockWorkspaceEdit()) return
           const newVal = get().fuzzerSequenceCacheData || []
           const index = newVal.findIndex((ele) => ele.groupId === groupId)
           if (index !== -1) {
@@ -157,6 +168,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           }
         },
         removeWithinGroupDataById: (groupId, id) => {
+          if (blockWorkspaceEdit()) return
           const newVal = get().fuzzerSequenceCacheData || []
           const index = newVal.findIndex((ele) => ele.groupId === groupId)
           if (index !== -1) {
@@ -184,24 +196,29 @@ try {
   /**
    *  @description 打开软化后这个订阅会一直存在，直到关闭软件;后续再看看优化方法
    */
-  const unFuzzerSequenceCacheData = useFuzzerSequence.subscribe(
+  useFuzzerSequence.subscribe(
     (state) => state.fuzzerSequenceCacheData,
     (selectedState, previousSelectedState) => {
-      saveFuzzerSequenceCache(selectedState)
+      if (!blockWorkspaceSave()) saveFuzzerSequenceCache(selectedState)
     },
-  )
-
-  const saveFuzzerSequenceCache = debounce(
-    (selectedState) => {
-      const sequenceCache = getFuzzerSequenceProcessedCacheData(selectedState)
-      // console.log("saveFuzzerSequenceCache", sequenceCache)
-      setRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache, JSON.stringify(sequenceCache)).catch((error) => {})
-    },
-    500,
-    { leading: true },
   )
 } catch (error) {
   yakitNotify('error', tOriginal('fuzzerSequence.cacheFailed', { error: String(error) }))
+}
+
+const sequenceWriter = createWorkspaceWriter((value) =>
+  setRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache, value),
+)
+const saveFuzzerSequenceCache = debounce(
+  (values: FuzzerSequenceCacheDataProps[]) => {
+    void sequenceWriter.enqueue(JSON.stringify(getFuzzerSequenceProcessedCacheData(values)))
+  },
+  500,
+  { leading: true },
+)
+export const flushFuzzerSequenceCache = async () => {
+  saveFuzzerSequenceCache.flush()
+  await sequenceWriter.drain()
 }
 
 /**处理WF-Sequence需要缓存的数据 */

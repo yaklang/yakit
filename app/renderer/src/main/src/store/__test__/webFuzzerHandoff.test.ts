@@ -1,0 +1,124 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  blockWorkspaceSave,
+  createWorkspaceHandoff,
+  workspacePhase,
+  registerWorkspaceEditor,
+} from '../webFuzzerHandoff'
+
+const start = { phase: 'prepare', operationId: 'first', projectId: 'one' } as const
+const finish = { ...start, phase: 'finish', workspaceRevision: 'one/2' } as const
+const snapshot = { projectId: 'one', workspaceRevision: 'one/2', cache: '[]', sequence: '[]' }
+const setup = () => {
+  const hooks = {
+    initialize: vi.fn(async () => {}),
+    flush: vi.fn(async () => {}),
+    read: vi.fn(async () => snapshot),
+    apply: vi.fn(),
+    reply: vi.fn(async () => {}),
+    report: vi.fn(),
+  }
+  const session = createWorkspaceHandoff(hooks)
+  return { ...hooks, ...session }
+}
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+it('captures pending drafts before waiting for initialization', async () => {
+  const op = setup()
+  let captured = false
+  const dispose = registerWorkspaceEditor(() => {
+    captured = true
+  })
+  try {
+    const pending = op.receive(start)
+    expect(captured).toBe(true)
+    await pending
+  } finally {
+    dispose()
+    op.dispose()
+  }
+})
+
+it('recovers a stalled IPC read and ignores its late response', async () => {
+  const op = setup()
+  let resolve!: (value: typeof snapshot) => void
+  op.read.mockReturnValueOnce(
+    new Promise((done) => {
+      resolve = done
+    }),
+  )
+  await op.receive(start)
+  const pending = op.receive(finish)
+  await vi.advanceTimersByTimeAsync(6001)
+  await pending
+  expect(workspacePhase()).toBe('recovering')
+  await vi.advanceTimersByTimeAsync(2001)
+  resolve(snapshot)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(op.apply).toHaveBeenCalledTimes(1)
+  expect(workspacePhase()).toBe('idle')
+})
+
+it('does not apply an old operation to another project', async () => {
+  const op = setup()
+  op.read.mockResolvedValueOnce({ ...snapshot, projectId: 'new-project' })
+  await op.receive(start)
+  await op.receive(finish)
+  expect(op.apply).not.toHaveBeenCalled()
+  expect(op.reply).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'synced', error: 'project changed' }))
+  expect(workspacePhase()).toBe('idle')
+})
+
+it('never acknowledges an aborted prepare that resolves late', async () => {
+  const op = setup()
+  let resolve!: () => void
+  op.flush.mockReturnValueOnce(
+    new Promise<void>((done) => {
+      resolve = done
+    }),
+  )
+  const ready = op.receive(start)
+  await vi.advanceTimersByTimeAsync(0)
+  await op.receive({ ...start, phase: 'abort' })
+  resolve()
+  await ready
+  expect(op.reply).not.toHaveBeenCalled()
+  expect(workspacePhase()).toBe('idle')
+})
+
+it('rejects a failed flush without losing the local view', async () => {
+  const op = setup()
+  op.flush.mockRejectedValueOnce(new Error('offline'))
+  await op.receive(start)
+  expect(op.reply).toHaveBeenCalledWith(expect.objectContaining({ phase: 'ready', error: 'flush failed' }))
+  expect(op.read).not.toHaveBeenCalled()
+  expect(blockWorkspaceSave()).toBe(false)
+})
+
+it('ignores stale and cross-project messages, then recovers a lost Finish from storage', async () => {
+  const op = setup()
+  await op.receive(start)
+  await op.receive({ ...finish, projectId: 'two' })
+  await op.receive({ ...start, operationId: 'other', phase: 'abort' })
+  expect(workspacePhase()).toBe('locked')
+  await vi.advanceTimersByTimeAsync(30001)
+  expect(op.apply).toHaveBeenCalledTimes(1)
+  expect(workspacePhase()).toBe('idle')
+})
+
+it('prevents stale saves until a failed refresh has recovered', async () => {
+  const op = setup()
+  op.read.mockRejectedValueOnce(new Error('offline'))
+  await op.receive(start)
+  await op.receive(finish)
+  expect(op.reply).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'synced', error: 'refresh failed' }))
+  expect(blockWorkspaceSave()).toBe(true)
+  await vi.advanceTimersByTimeAsync(2001)
+  expect(op.apply).toHaveBeenCalledTimes(1)
+  expect(workspacePhase()).toBe('idle')
+})

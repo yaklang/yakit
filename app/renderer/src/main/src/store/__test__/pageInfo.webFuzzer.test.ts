@@ -52,6 +52,58 @@ afterEach(() => {
 })
 
 describe('Web Fuzzer cache persistence', () => {
+  it('drains both pending and in-flight writes before Ready, suppresses even forced writes until Synced', async () => {
+    const { createWorkspaceHandoff, registerWorkspaceEditor, workspacePhase } = await import('../webFuzzerHandoff')
+    let complete!: () => void
+    write.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          complete = resolve
+        }),
+    )
+    setPage(page('a'))
+    const dispose = registerWorkspaceEditor(() => setPage(page('a', 'manual')))
+    const reply = vi.fn(async () => {})
+    const frame = { operationId: 'one', projectId: 'project', phase: 'prepare' } as const
+    const session = createWorkspaceHandoff({
+      initialize: async () => {},
+      flush: api.saveFuzzerCache.flush,
+      read: async () => ({ projectId: 'project', workspaceRevision: 'project/2', cache: '[]', sequence: '[]' }),
+      apply: () => {
+        const snapshot = page('a', 'manual', 'mcp')
+        setPage(snapshot)
+        api.saveFuzzerCache(snapshot, true)
+        api.acceptFuzzerSnapshot(snapshot)
+      },
+      report: vi.fn(),
+      reply,
+    })
+    try {
+      const ready = session.receive(frame)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(reply).not.toHaveBeenCalled()
+      expect(write).toHaveBeenCalledTimes(1)
+      complete()
+      await ready
+      expect(saved().map((n) => n.id)).toEqual(['a', 'manual'])
+      expect(reply).toHaveBeenCalledWith(expect.objectContaining({ phase: 'ready' }))
+      expect(workspacePhase()).toBe('locked')
+      setPage(page('stale'))
+      expect(api.usePageInfo.getState().queryPagesDataById(YakitRoute.HTTPFuzzer, 'manual')).toBeDefined()
+      await session.receive({ ...frame, phase: 'finish', workspaceRevision: 'project/2' })
+      expect(reply).toHaveBeenLastCalledWith(
+        expect.objectContaining({ phase: 'synced', workspaceRevision: 'project/2' }),
+      )
+      api.usePageInfo.getState().setCurrentSelectPageId(YakitRoute.HTTPFuzzer, 'mcp')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(write).toHaveBeenCalledTimes(2)
+      expect(workspacePhase()).toBe('idle')
+    } finally {
+      dispose()
+      session.dispose()
+    }
+  })
+
   it('does not echo restored or pushed snapshots, including subsequent selection changes', async () => {
     await api.applyRemoteFuzzerCache(async () => setPage(page('a', 'b')))
     api.usePageInfo.getState().setCurrentSelectPageId(YakitRoute.HTTPFuzzer, 'b')
