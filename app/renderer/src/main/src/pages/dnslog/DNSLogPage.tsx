@@ -25,6 +25,7 @@ import { YakitEditor } from '@/components/yakitUI/YakitEditor/YakitEditor'
 import useGetSetState from '../pluginHub/hooks/useGetSetState'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { DNS_LOG_PAGE_UPDATE_TOKEN } from './dnslogDefaults'
+import { QuitIcon } from '@yakit-libs/yakit-ui-icons/oldicon/QuitIcon'
 export interface DNSLogPageProp {}
 
 const { ipcRenderer } = window.require('electron')
@@ -63,27 +64,69 @@ export interface SendMenuDnslogProps {
   onlyARecord: boolean
   DNSMode?: string
   UseLocal?: boolean
+  isReset?: boolean
 }
 
 export const DNS_LOG_COMMON_CACHE = 'DNS_LOG_COMMON_CACHE'
 
+const useDNSLogData = (cacheKey: string) => {
+  const [address, setAddress, getAddress] = useGetSetState({ token: '', domain: '' })
+  const [records, setRecords, getRecords] = useGetState<DNSLogEvent[]>([])
+  const [selectCurDnss, setSelectCurDns] = useState<DNSLogEvent>()
+  const [autoQuery, setAutoQuery] = useState(false)
+  const clearTimestamp = useRef(0)
+
+  useEffect(() => {
+    getRemoteValue(cacheKey).then((data) => {
+      if (!data) return
+      try {
+        setAutoQuery(JSON.parse(data).autoQuery)
+      } catch (error) {}
+    })
+  }, [cacheKey])
+
+  const changeDomain = (token = '', domain = '') => {
+    setAddress({ token, domain })
+    setRecords([])
+    setSelectCurDns(undefined)
+    clearTimestamp.current = 0
+  }
+
+  return {
+    ...address,
+    getAddress,
+    changeDomain,
+    records,
+    setRecords,
+    getRecords,
+    selectCurDnss,
+    setSelectCurDns,
+    clearTimestamp,
+    cacheKey,
+    autoQuery,
+    setAutoQuery,
+    onlyARecord: useGetSetState(false),
+    loading: useState(false),
+    btnLoading: useState(false),
+  }
+}
+
 export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
   const { t } = useI18nNamespaces(['dns', 'yakitUi'])
-  const [token, setToken, getToken] = useGetState('')
-  const [domain, setDomain, getDomain] = useGetState('')
-  const [records, setRecords, getRecords] = useGetState<DNSLogEvent[]>([])
-  const [loading, setLoading] = useState(false)
-  const [btnLoading, setBtnLoading] = useState(false)
-  const [onlyARecord, setOnlyARecord, getOnlyARecord] = useGetSetState(false)
-  const [autoQuery, setAutoQuery] = useState(false)
+  const [dnsLogType, setDnsLogType] = useState<SendMenuDnslogProps['dnsLogType']>('builtIn')
+  const builtIn = useDNSLogData(DNS_LOG_COMMON_CACHE)
+  const custom = useDNSLogData(DNS_LOG_COMMON_CACHE + '_CUSTOM')
+  const current = dnsLogType === 'builtIn' ? builtIn : custom
+  const { token, domain, records, setRecords, clearTimestamp, autoQuery, setAutoQuery } = current
+  const [loading, setLoading] = current.loading
+  const [btnLoading, setBtnLoading] = current.btnLoading
+  const [onlyARecord, setOnlyARecord, getOnlyARecord] = current.onlyARecord
   const [isLocal, setIsLocal, getIsLocal] = useGetState(true)
   const [expandRows, setExpandRows] = useState<string[]>([])
-  const [dnsLogType, setDnsLogType, getDnsLogType] = useGetState<'builtIn' | 'custom'>('builtIn')
   const [selectedMode, setSelectedMode, getSelectedMode] = useGetState<string>() // 在组件状态中保存选中的值
   const DNS_LOG_PAGE_UPDATE_TOKEN_CACHE = 'DNS_LOG_PAGE_UPDATE_TOKEN_CACHE'
   const DNS_LOG_PAGE_UPDATE_TOKEN_SCRIPT_CACHE = 'DNS_LOG_PAGE_UPDATE_TOKEN_SCRIPT_CACHE'
   const openDetails = useRef<DNSLogEvent>()
-  const clearTimestamp = useRef<number>(0)
 
   useEffect(() => {
     // 初始化-查看菜单是否开启dnslog并请求获取参数fDNS_LOG_PAGE_UPDATE_TOKEN_SCRIPT_CACHE
@@ -91,14 +134,13 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
     // 获取菜单发送的配置参数
     ipcRenderer.on('dnslog-menu-to-page-callback', (e, data: DnslogMenuToPage) => {
       if (data.isReset) {
-        // 重置
-        reset()
+        builtIn.changeDomain()
       } else {
         setOnlyARecord(data.onlyARecord)
-        if (getToken() !== data.token || getDomain() !== data.domain) {
-          setToken(data.token || '')
-          setDomain(data.domain || '')
-          setDnsLogType('builtIn')
+        const address = builtIn.getAddress()
+        if (address.token !== data.token || address.domain !== data.domain) {
+          if (data.token && data.domain) custom.changeDomain()
+          builtIn.changeDomain(data.token, data.domain)
           setSelectedMode(data.dnsMode)
           setIsLocal(data.useLocal)
           queryDNSLogByToken()
@@ -108,12 +150,11 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
     // 查看单条数据的详情
     ipcRenderer.on('dnslog-info-details-callback', (e, info: DNSLogEvent) => {
       openDetails.current = info
-      if (getRecords().length > 0) {
+      setDnsLogType('builtIn')
+      if (builtIn.getRecords().length > 0) {
         openDetailsItem()
-      } else {
-        if (token) {
-          dnsLogType === 'builtIn' ? queryDNSLogByToken() : queryDNSLogTokenByScript()
-        }
+      } else if (builtIn.getAddress().token) {
+        queryDNSLogByToken()
       }
     })
 
@@ -122,22 +163,19 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
     }
   }, [])
 
-  // 重置
-  const reset = useMemoizedFn(() => {
-    setToken('')
-    setDomain('')
-    setSelectCurDns(undefined)
-    setRecords([])
-    setLoading(false)
-    setBtnLoading(false)
-    setDnsLogType('builtIn')
+  const closeBuiltIn = useMemoizedFn(() => {
+    if (!builtIn.getAddress().token) return
+    builtIn.changeDomain()
     setExpandRows([])
+    sendMenuDnslog({ dnsLogType: 'builtIn', token: '', domain: '', onlyARecord: builtIn.onlyARecord[0], isReset: true })
   })
+
+  const onClose = () => (dnsLogType === 'builtIn' ? closeBuiltIn() : custom.changeDomain())
 
   // 打开单条数据
   const openDetailsItem = useMemoizedFn(() => {
     if (openDetails.current) {
-      for (const item of getRecords()) {
+      for (const item of builtIn.getRecords()) {
         if (item.RemoteAddr === openDetails.current.RemoteAddr && item.Timestamp === openDetails.current.Timestamp) {
           setExpandRows(item.Index !== undefined ? [`${item.Index}`] : [])
           break
@@ -149,6 +187,7 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
 
   // 同步给菜单里dnslog新的参数
   const sendMenuDnslog = useMemoizedFn((data: SendMenuDnslogProps) => {
+    if (data.dnsLogType !== 'builtIn') return
     ipcRenderer.invoke('dnslog-page-change-menu', data)
   })
 
@@ -165,10 +204,11 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
         UseLocal,
       })
       .then((rsp: { Domain: string; Token: string }) => {
-        setToken(rsp.Token)
-        setDomain(rsp.Domain)
+        if (!rsp.Token || !rsp.Domain) return
+        custom.changeDomain()
+        builtIn.changeDomain(rsp.Token, rsp.Domain)
         sendMenuDnslog({
-          dnsLogType: getDnsLogType(),
+          dnsLogType: 'builtIn',
           token: rsp.Token,
           domain: rsp.Domain,
           onlyARecord: getOnlyARecord(),
@@ -178,8 +218,6 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
       })
       .catch((e) => {
         failed(`error: ${e}`)
-        setToken('')
-        setDomain('')
       })
       .finally(() => {
         // 用于 MenuDNSLog 生成域名时读取此处数据
@@ -205,17 +243,19 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
   })
 
   const queryDNSLogByToken = (loading = true) => {
+    const address = builtIn.getAddress()
     loading && setLoading(true)
 
     ipcRenderer
       .invoke('QueryDNSLogByToken', {
-        Token: getToken(),
+        Token: address.token,
         DNSMode: getSelectedMode() || '',
         UseLocal: getSelectedMode() === '内置' ? false : getIsLocal(),
       })
       .then((rsp: { Events: DNSLogEvent[] }) => {
-        const clearTime = clearTimestamp.current
-        setRecords(
+        if (builtIn.getAddress() !== address) return
+        const clearTime = builtIn.clearTimestamp.current
+        builtIn.setRecords(
           rsp.Events.filter((i) => {
             // 筛选时间戳之后的记录
             if (clearTime > 0 && +i.Timestamp <= clearTime) {
@@ -319,42 +359,21 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
     )
   }, [])
 
-  useEffect(() => {
-    getRemoteValue(DNS_LOG_COMMON_CACHE).then((data) => {
-      if (!data) return
-      else {
-        try {
-          const obj = JSON.parse(data)
-          setAutoQuery(obj.autoQuery)
-        } catch (error) {}
-      }
-    })
-  }, [])
-
   const updateTokenByScript = useMemoizedFn(() => {
     setLoading(true)
     setBtnLoading(true)
     ipcRenderer
       .invoke('RequireDNSLogDomainByScript', { ScriptName: params || '' })
       .then((rsp: { Domain: string; Token: string }) => {
-        setToken(rsp.Token)
-        setDomain(rsp.Domain)
-        sendMenuDnslog({
-          dnsLogType: getDnsLogType(),
-          token: rsp.Token,
-          domain: rsp.Domain,
-          onlyARecord: getOnlyARecord(),
-        })
+        if (!rsp.Token || !rsp.Domain) return
+        closeBuiltIn()
+        custom.changeDomain(rsp.Token, rsp.Domain)
       })
       .catch((e) => {
         failed(`error: ${e}`)
-        setToken('')
-        setDomain('')
       })
       .finally(() => {
         if (params && params?.length > 0) {
-          // 用于 MenuDNSLog 生成域名时读取此处数据
-          setRemoteValue(DNS_LOG_PAGE_UPDATE_TOKEN, JSON.stringify({ type: 'custom', ScriptName: params }))
           // 用于缓存历史勾选项
           setRemoteValue(DNS_LOG_PAGE_UPDATE_TOKEN_SCRIPT_CACHE, JSON.stringify({ ScriptName: params }))
         }
@@ -366,12 +385,14 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
   })
 
   const queryDNSLogTokenByScript = (loading = true) => {
+    const address = custom.getAddress()
     loading && setLoading(true)
     ipcRenderer
-      .invoke('QueryDNSLogTokenByScript', { Token: token, ScriptName: params || '' })
+      .invoke('QueryDNSLogTokenByScript', { Token: address.token, ScriptName: params || '' })
       .then((rsp: { Events: DNSLogEvent[] }) => {
-        const clearTime = clearTimestamp.current
-        setRecords(
+        if (custom.getAddress() !== address) return
+        const clearTime = custom.clearTimestamp.current
+        custom.setRecords(
           rsp.Events.filter((i) => {
             // 筛选时间戳之后的记录
             if (clearTime > 0 && +i.Timestamp <= clearTime) {
@@ -397,8 +418,6 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
     if (!token || !autoQuery) {
       return
     }
-    setRecords([])
-    setSelectCurDns(undefined)
     dnsLogType === 'builtIn' ? queryDNSLogByToken() : queryDNSLogTokenByScript()
     const id = setInterval(() => {
       dnsLogType === 'builtIn' ? queryDNSLogByToken(false) : queryDNSLogTokenByScript(false)
@@ -407,15 +426,16 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
     return () => {
       clearInterval(id)
     }
-  }, [token, autoQuery])
+  }, [dnsLogType, token, autoQuery])
 
-  const [selectCurDnss, setSelectCurDns] = useState<DNSLogEvent>()
-  const onSetCurrentRow = useDebounceFn(
+  const { selectCurDnss, setSelectCurDns } = current
+  const { run: onSetCurrentRow, cancel } = useDebounceFn(
     (rowDate: DNSLogEvent | undefined) => {
       setSelectCurDns(rowDate ? { ...rowDate, RawStr: Uint8ArrayToString(rowDate.Raw) } : undefined)
     },
     { wait: 200, leading: true },
-  ).run
+  )
+  useEffect(() => cancel, [dnsLogType, cancel])
 
   const ResizeBoxProps = useCreation(() => {
     const p = {
@@ -481,11 +501,7 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
               >
                 <YakitRadioButtons
                   value={dnsLogType}
-                  onChange={(e) => {
-                    setToken('')
-                    setDomain('')
-                    setDnsLogType(e.target.value)
-                  }}
+                  onChange={(e) => setDnsLogType(e.target.value)}
                   buttonStyle="solid"
                   options={[
                     {
@@ -514,7 +530,7 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
                         optionFilterProp="children"
                         value={selectedMode}
                         onChange={(value) => {
-                          setToken('')
+                          closeBuiltIn()
                           setSelectedMode(value)
                         }} // 保存选中的值
                         style={{ width: 240 }}
@@ -577,6 +593,11 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
                     </Form.Item>
                   </Form>
                 )}
+                {token !== '' && (
+                  <YakitButton danger icon={<QuitIcon />} onClick={onClose} style={{ marginLeft: -16 }}>
+                    {t('YakitButton.close')}
+                  </YakitButton>
+                )}
               </div>
               {token !== '' && (
                 <Row style={{ marginTop: 5 }} align="bottom" gutter={8}>
@@ -623,10 +644,8 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
                                 })
                                 .reverse()
                             })
-                          } else {
-                            setTimeout(() => {
-                              manuallyRefresh()
-                            }, 100)
+                          } else if (token) {
+                            manuallyRefresh()
                           }
                         }}
                       />
@@ -642,7 +661,7 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
                         checked={autoQuery}
                         onChange={(val) => {
                           setAutoQuery(val)
-                          setRemoteValue(DNS_LOG_COMMON_CACHE, JSON.stringify({ autoQuery: val }))
+                          setRemoteValue(current.cacheKey, JSON.stringify({ autoQuery: val }))
                         }}
                       />
                     </Form.Item>

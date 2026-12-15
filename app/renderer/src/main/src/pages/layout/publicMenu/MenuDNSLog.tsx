@@ -95,23 +95,20 @@ export const MenuDNSLog: React.FC<MenuDNSLogProps> = React.memo((props) => {
     // 接收dnslog页面改变参数后的新参数
     ipcRenderer.on('dnslog-page-change-menu-callback', (e, data: SendMenuDnslogProps) => {
       const { dnsLogType, onlyARecord, token, domain, DNSMode, UseLocal } = data
-      setOnlyARecord(onlyARecord)
       if (dnsLogType === 'builtIn') {
-        if (getToken() === '' && token === '' && getDomain() === '' && domain === '') {
-          DNSMode && setDNSMode(DNSMode)
-          UseLocal !== undefined && setUseLocal(UseLocal)
-          return
-        }
-        if (getToken() && token === '' && getDomain() && domain === '') {
-          DNSMode && setDNSMode(DNSMode)
-          UseLocal !== undefined && setUseLocal(UseLocal)
+        setOnlyARecord(onlyARecord)
+        DNSMode && setDNSMode(DNSMode)
+        UseLocal !== undefined && setUseLocal(UseLocal)
+        if (data.isReset) {
+          setLoading(false)
+          setTokenLoading(false)
+          isQueryDNSLogLoad.current = false
+        } else if (!token || !domain) {
           return
         }
         if (getToken() !== token || getDomain() !== domain) {
           setToken(token || '')
           setDomain(domain || '')
-          DNSMode && setDNSMode(DNSMode)
-          UseLocal !== undefined && setUseLocal(UseLocal)
           setRecords([])
           setTotal(0)
         }
@@ -120,6 +117,7 @@ export const MenuDNSLog: React.FC<MenuDNSLogProps> = React.memo((props) => {
 
     return () => {
       ipcRenderer.removeAllListeners('dnslog-page-to-menu-callback')
+      ipcRenderer.removeAllListeners('dnslog-page-change-menu-callback')
     }
   }, [])
 
@@ -163,49 +161,10 @@ export const MenuDNSLog: React.FC<MenuDNSLogProps> = React.memo((props) => {
       })
   }
 
-  const updateTokenByScript = (params) => {
-    setTokenLoading(true)
-    ipcRenderer
-      .invoke('RequireDNSLogDomainByScript', { ScriptName: params.ScriptName })
-      .then((rsp: { Domain: string; Token: string }) => {
-        setToken(rsp.Token)
-        setDomain(rsp.Domain)
-        sendPageDnslog({
-          token: rsp.Token,
-          domain: rsp.Domain,
-          onlyARecord: getOnlyARecord(),
-          dnsMode: getDNSMode(),
-          useLocal: getUseLocal(),
-        })
-      })
-      .catch((e) => {
-        yakitNotify('error', `error: ${e}`)
-        setToken('')
-        setDomain('')
-      })
-      .finally(() => {
-        setTimeout(() => setTokenLoading(false), 100)
-      })
-  }
-
   const update = useMemoizedFn(() => {
     getRemoteValue(DNS_LOG_PAGE_UPDATE_TOKEN).then((data) => {
-      if (!data) {
-        // 默认内置
-        updateToken()
-      } else {
-        const obj = JSONParseLog(data, { page: 'MenuDNSLog', fun: 'DNS_LOG_PAGE_UPDATE_TOKEN' })
-        // 内置
-        if (obj.type === 'builtIn') {
-          updateToken(obj)
-        }
-        // 自定义
-        else if (obj.type === 'custom' && obj.ScriptName.length > 0) {
-          updateTokenByScript(obj)
-        } else {
-          updateToken()
-        }
-      }
+      const params = data && JSONParseLog(data, { page: 'MenuDNSLog', fun: 'DNS_LOG_PAGE_UPDATE_TOKEN' })
+      updateToken(params?.type === 'builtIn' ? params : undefined)
     })
   })
 
@@ -216,6 +175,7 @@ export const MenuDNSLog: React.FC<MenuDNSLogProps> = React.memo((props) => {
     ipcRenderer
       .invoke('QueryDNSLogByToken', { Token: token, DNSMode: getDNSMode(), UseLocal: getUseLocal() })
       .then((rsp: { Events: DNSLogEvent[] }) => {
+        if (getToken() !== token) return
         setTotal(rsp.Events.length)
         const lists = rsp.Events.filter((i) => {
           if (getOnlyARecord()) {
