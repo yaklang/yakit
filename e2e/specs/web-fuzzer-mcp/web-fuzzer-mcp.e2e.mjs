@@ -55,7 +55,7 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
     }
     await browser.execute((credentials) => window.yakitBridge.engine.connectYaklangEngine(credentials), credentials)
     await completeShellHandoff(credentials)
-    await waitForMainWindow()
+    await waitForMainWindow({ requireFocus: process.env.YAKIT_E2E_BACKGROUND !== '1' })
     await enterDefaultProjectThroughUI()
     await connectMCP()
     const tools = await client.listTools()

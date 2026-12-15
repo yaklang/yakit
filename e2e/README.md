@@ -96,6 +96,11 @@ tests cover quick writes that finish before the mask appears.
 YAKLANG_MAIN_DIR=/absolute/path/to/yaklang-main yarn test:e2e:web-fuzzer-mcp
 ```
 
+By default the suite requires the visible Electron window to have OS focus at
+startup. On a background desktop, `YAKIT_E2E_BACKGROUND=1` skips that single
+startup focus check for this suite. The main window must still be visible.
+The tests still check the focused editor, active tab, selected step and input.
+
 The command builds both Renderer bundles, runs the E2E preflight checks, starts
 the isolated Yak/Electron/MCP processes, verifies the UI, then shuts everything
 down. Use `test:e2e:electron:web-fuzzer-mcp` only for a shorter rerun after the

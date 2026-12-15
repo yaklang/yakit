@@ -112,13 +112,17 @@ export const connectRemoteEngineThroughUI = async (credentials) => {
   await $('[data-testid="remote-engine-connect"]').click()
 }
 
-export const waitForMainWindow = async ({ timeout = 15_000 } = {}) => {
+export const waitForMainWindow = async ({ timeout = 15_000, requireFocus = true } = {}) => {
   await browser.waitUntil(
     async () => {
       try {
         const windows = await runIdempotentElectronCDPCommand(() => browser.getYakitWindowState())
         const { linkWindow, mainWindow } = findApplicationWindows(windows)
-        return linkWindow?.visible === false && mainWindow?.visible === true && mainWindow?.focused === true
+        return (
+          linkWindow?.visible === false &&
+          mainWindow?.visible === true &&
+          (!requireFocus || mainWindow.focused === true)
+        )
       } catch (error) {
         if (isTransientElectronCDPError(error)) return false
         throw error
