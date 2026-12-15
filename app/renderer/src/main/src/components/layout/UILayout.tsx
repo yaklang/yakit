@@ -621,7 +621,9 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
         return
       }
       case 'saveTemporaryProject':
-        setProjectModalInfo({ visible: true, isNew: false, isSaveAs: true })
+        if (canSaveTemporaryProject) {
+          setProjectModalInfo({ visible: true, isNew: false, saveAsSourceId: temporaryProjectId })
+        }
         return
       case 'plaintextProject': {
         // 明文导出
@@ -1007,7 +1009,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
 
   const changeYakitMode = useMemoizedFn((type: 'soft') => {
     if (type === 'soft' && yakitMode !== 'soft') {
-      if (temporaryProjectId && !temporaryProjectNoPromptFlag) {
+      if (isCurrentTemporaryProject && !temporaryProjectNoPromptFlag) {
         setCloseTemporaryProjectVisible(true)
       } else {
         setLinkDatabaseHint(true)
@@ -1090,7 +1092,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
   }, [])
 
   // 当前使用的项目
-  const [currentProject, setCurrentProject] = useState<ProjectDescription>()
+  const [currentProject, setCurrentProject, getCurrentProject] = useGetSetState<ProjectDescription>()
   const [projectModalLoading, setProjectModalLoading] = useState<boolean>(false)
   // 项目名字
   // eslint-disable-next-line react-hooks/preserve-manual-memoization
@@ -1109,7 +1111,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
     isFolder?: boolean
     isExport?: boolean
     isImport?: boolean
-    isSaveAs?: boolean
+    saveAsSourceId?: string
     project?: ProjectDescription
     parentNode?: ProjectDescription
   }>({ visible: false })
@@ -1132,92 +1134,73 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
     delTemporaryProject,
   } = useTemporaryProjectStore()
 
-  const canSaveTemporaryProject = useMemo(() => {
-    if (isMemfit() || isIRify()) return false
-    if (!temporaryProjectId || !currentProject?.Id) return false
-    return temporaryProjectId === currentProject.Id + ''
-  }, [temporaryProjectId, currentProject])
+  const isCurrentTemporaryProject = !!temporaryProjectId && temporaryProjectId === String(currentProject?.Id)
+  const canSaveTemporaryProject = isCurrentTemporaryProject && !isMemfit() && !isIRify()
 
-  const buildSaveTemporaryProjectRequest = (
-    value: { ProjectName?: string; Description?: string; FolderId?: number; ChildFolderId?: number },
-    tempId: number,
-  ) => ({
-    Type: getEnvTypeByProjects(),
-    Id: tempId,
-    ProjectName: value.ProjectName || '',
-    Description: value.Description || '',
-    FolderId: value.FolderId ? +value.FolderId : 0,
-    ChildFolderId: value.ChildFolderId ? +value.ChildFolderId : 0,
-  })
+  const saveTemporaryProject = useMemoizedFn(
+    async (value: Partial<SaveTemporaryProjectAsProjectRequest>, enter: boolean) => {
+      const sourceId = projectModalInfo.saveAsSourceId
+      const tempId = Number(sourceId)
+      const isSourceCurrent = () =>
+        getEngineLink() &&
+        sourceId === String(getCurrentProject()?.Id) &&
+        sourceId === useTemporaryProjectStore.getState().temporaryProjectId
 
-  const saveTemporaryProjectOnly = useMemoizedFn(
-    async (value?: { ProjectName?: string; Description?: string; FolderId?: number; ChildFolderId?: number }) => {
-      const tempId = Number(temporaryProjectId)
-      if (!value?.ProjectName || !Number.isFinite(tempId) || tempId <= 0) {
-        failed(t('ProjectManage.saveTemporaryProjectFailed'))
-        setTimeout(() => setProjectModalLoading(false), 300)
-        return
-      }
+      let saved = false
       try {
-        const savedProject = await yakitProject.saveTemporaryProjectAsProject(
-          buildSaveTemporaryProjectRequest(value, tempId),
-        )
-        if (!savedProject?.Id) {
+        if (!value.ProjectName || !Number.isSafeInteger(tempId) || tempId <= 0 || !isSourceCurrent()) {
           failed(t('ProjectManage.saveTemporaryProjectFailed'))
           return
         }
-        success(t('ProjectManage.saveTemporaryProjectSuccess'))
-        setProjectModalInfo((info) => ({ ...info, visible: false }))
-      } catch (e) {
-        failed(`${t('ProjectManage.saveTemporaryProjectFailed')}: ${e}`)
-      } finally {
-        setTimeout(() => setProjectModalLoading(false), 300)
-      }
-    },
-  )
-
-  const saveTemporaryProjectAndEnter = useMemoizedFn(
-    async (value?: { ProjectName?: string; Description?: string; FolderId?: number; ChildFolderId?: number }) => {
-      const tempId = Number(temporaryProjectId)
-      if (!value?.ProjectName || !Number.isFinite(tempId) || tempId <= 0) {
-        failed(t('ProjectManage.saveTemporaryProjectFailed'))
-        setTimeout(() => setProjectModalLoading(false), 300)
-        return
-      }
-      let savedProject: ProjectDescription | undefined
-      let switched = false
-      try {
-        savedProject = await yakitProject.saveTemporaryProjectAsProject(buildSaveTemporaryProjectRequest(value, tempId))
-        if (!savedProject?.Id) {
+        const type = getEnvTypeByProjects()
+        const result = await yakitProject.saveTemporaryProjectAsProject({
+          Type: type,
+          Id: tempId,
+          ProjectName: value.ProjectName,
+          Description: value.Description || '',
+          FolderId: Number(value.FolderId || 0),
+          ChildFolderId: Number(value.ChildFolderId || 0),
+        })
+        // gRPC 将 int64 解码为字符串，未赋值的 Id 为 '0'。
+        const savedId = Number(result?.Id)
+        if (!Number.isSafeInteger(savedId) || savedId <= 0 || savedId === tempId) {
           failed(t('ProjectManage.saveTemporaryProjectFailed'))
           return
         }
-        await yakitProject.setCurrentProject({ Id: +savedProject.Id, Type: getEnvTypeByProjects() })
-        switched = true
+        saved = true
+        if (!enter) {
+          success(t('ProjectManage.saveTemporaryProjectSuccess'))
+          return
+        }
+        if (!isSourceCurrent()) {
+          warn(t('ProjectManage.saveTemporaryProjectSourceChanged'))
+          return
+        }
+        await yakitProject.setCurrentProject({ Id: savedId, Type: type })
+        if (!isSourceCurrent()) {
+          warn(t('ProjectManage.saveTemporaryProjectSourceChanged'))
+          return
+        }
+        const savedProject = { ...result, Id: savedId }
         setCurrentProject(savedProject)
         setNowProjectDescription(savedProject)
         setWorkspaceEpoch((epoch) => epoch + 1)
-        const deleted = await delTemporaryProject({ silent: true })
-        setProjectModalInfo((info) => ({ ...info, visible: false }))
-        if (deleted === false) {
+        const deleted = await delTemporaryProject({ expectedId: sourceId, silent: true })
+        if (!deleted) {
           failed(t('ProjectManage.saveTemporaryProjectDeleteFailed'))
           return
         }
         success(t('ProjectManage.saveTemporaryProjectAndSwitchSuccess'))
       } catch (e) {
-        if (savedProject?.Id && !switched) {
-          failed(`${t('ProjectManage.saveTemporaryProjectSwitchFailed')}: ${e}`)
-          setProjectModalInfo((info) => ({ ...info, visible: false }))
-          return
-        }
-        if (switched) {
-          failed(`${t('ProjectManage.switchDatabaseFailed')}: ${e}`)
-          setProjectModalInfo((info) => ({ ...info, visible: false }))
-          return
-        }
-        failed(`${t('ProjectManage.saveTemporaryProjectFailed')}: ${e}`)
+        const message = saved
+          ? t('ProjectManage.saveTemporaryProjectSwitchFailed')
+          : t('ProjectManage.saveTemporaryProjectFailed')
+        failed(`${message}: ${e}`)
       } finally {
-        setTimeout(() => setProjectModalLoading(false), 300)
+        if (saved) {
+          setProjectModalInfo((info) => (info.saveAsSourceId === sourceId ? { ...info, visible: false } : info))
+        }
+        setProjectModalLoading(false)
       }
     },
   )
@@ -1238,16 +1221,12 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
   const getAppTitleName: string = useMemo(() => {
     // 引擎未连接或便携版 显示默认title
     if (!engineLink || isEnpriTraceAgent()) return getReleaseEditionName()
-    else if (
-      !isExportTemporaryProjectFlag &&
-      temporaryProjectId &&
-      temporaryProjectId === (currentProject?.Id ? currentProject?.Id + '' : '')
-    ) {
+    else if (!isExportTemporaryProjectFlag && isCurrentTemporaryProject) {
       return '临时项目'
     } else {
       return projectName ? projectName : getReleaseEditionName()
     }
-  }, [projectName, engineLink, temporaryProjectId, currentProject])
+  }, [projectName, engineLink, isExportTemporaryProjectFlag, isCurrentTemporaryProject])
   /**  yakit是否进入首页 */
   const pageShowHome = useMemo(() => {
     const flag = engineLink && !isJudgeLicense && !showProjectManage
@@ -2117,16 +2096,13 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
       <Suspense fallback={null}>
         <NewProjectAndFolder
           {...projectModalInfo}
+          isSaveAs={!!projectModalInfo.saveAsSourceId}
           setVisible={(open: boolean) => setProjectModalInfo((info) => ({ ...info, visible: open }))}
           loading={projectModalLoading}
           setLoading={setProjectModalLoading}
           onModalSubmit={(type, value) => {
-            if (type === 'saveTemporaryOnly') {
-              void saveTemporaryProjectOnly(value)
-              return
-            }
-            if (type === 'saveTemporaryAndEnter') {
-              void saveTemporaryProjectAndEnter(value)
+            if (type === 'saveTemporaryOnly' || type === 'saveTemporaryAndEnter') {
+              void saveTemporaryProject(value, type === 'saveTemporaryAndEnter')
               return
             }
             setProjectModalInfo({ visible: false })

@@ -1181,7 +1181,9 @@ declare global {
       getCurrentProjectEx: (params: GetCurrentProjectExRequest) => Promise<ProjectDescription>
       getSSAWorkbenchDashboard: (params: GetSSAWorkbenchDashboardRequest) => Promise<GetSSAWorkbenchDashboardResponse>
       getDefaultProjectEx: (params: GetDefaultProjectExRequest) => Promise<ProjectDescription>
-      saveTemporaryProjectAsProject: (params: SaveTemporaryProjectAsProjectRequest) => Promise<ProjectDescription>
+      saveTemporaryProjectAsProject: (
+        params: SaveTemporaryProjectAsProjectRequest,
+      ) => Promise<Omit<ProjectDescription, 'Id'> & { Id: string }>
       getProjects: (params: ProjectParamsProp) => Promise<ProjectsResponse>
       exportProject: (params: ExportProjectParams, token: string) => Promise<unknown>
       cancelExportProject: (token: string) => Promise<unknown>

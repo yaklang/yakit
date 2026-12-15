@@ -1847,6 +1847,7 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
   })
 
   const submitSaveAs = useMemoizedFn((enterNewProject: boolean) => {
+    if (loading) return
     const prepared = validateProjectNameAndRemarks()
     if (!prepared) return
     const saveAsData = { ...info, folders: selectedFolders }
@@ -1981,7 +1982,9 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
     }
   }
 
+  const saving = isSaveAs && loading
   const onClose = useMemoizedFn(() => {
+    if (saving) return
     form.resetFields()
     setVisible(false)
     handleExportTemporaryProject()
@@ -2052,8 +2055,8 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
   return (
     <YakitModal
       title={headerTitle}
-      maskClosable={true}
-      closable={true}
+      maskClosable={!saving}
+      closable={!saving}
       centered={true}
       footer={null}
       width={isSaveAs ? 600 : 448}

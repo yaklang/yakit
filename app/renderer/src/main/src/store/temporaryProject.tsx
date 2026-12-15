@@ -12,7 +12,7 @@ interface TemporaryProjectStoreProps {
   setTemporaryProjectId: (id: string) => void
   setTemporaryProjectNoPromptFlag: (flag: boolean) => void
   setIsExportTemporaryProjectFlag: (flag: boolean) => void
-  delTemporaryProject: (options?: { silent?: boolean }) => Promise<boolean>
+  delTemporaryProject: (options?: { expectedId?: string; silent?: boolean }) => Promise<boolean>
 }
 
 export const useTemporaryProjectStore = create<TemporaryProjectStoreProps>((set, get) => ({
@@ -29,6 +29,7 @@ export const useTemporaryProjectStore = create<TemporaryProjectStoreProps>((set,
   setIsExportTemporaryProjectFlag: (flag: boolean) => set({ isExportTemporaryProjectFlag: flag }),
   delTemporaryProject: async (options) => {
     const temporaryProjectId = get().temporaryProjectId
+    if (options?.expectedId !== undefined && options.expectedId !== temporaryProjectId) return false
     if (!temporaryProjectId) return true
     try {
       await ipcRenderer.invoke('DeleteProject', {
@@ -36,7 +37,7 @@ export const useTemporaryProjectStore = create<TemporaryProjectStoreProps>((set,
         IsDeleteLocal: true,
         Type: getEnvTypeByProjects(),
       })
-      set({ temporaryProjectId: '' })
+      if (get().temporaryProjectId === temporaryProjectId) set({ temporaryProjectId: '' })
       return true
     } catch (error) {
       if (!options?.silent) yakitFailed(error + '')

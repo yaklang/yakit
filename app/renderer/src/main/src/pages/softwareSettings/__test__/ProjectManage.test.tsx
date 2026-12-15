@@ -408,6 +408,28 @@ describe('NewProjectAndFolder 临时项目另存', () => {
     expect(screen.queryByText(/NewProjectAndFolder.mysqlAddress/)).not.toBeInTheDocument()
   })
 
+  it('另存中隐藏关闭按钮，点击遮罩或取消均不关闭弹窗', async () => {
+    const setVisible = vi.fn()
+    render(
+      <NewProjectAndFolder
+        visible
+        isNew={false}
+        isSaveAs
+        setVisible={setVisible}
+        loading
+        setLoading={vi.fn()}
+        onModalSubmit={vi.fn()}
+      />,
+    )
+    const dialog = await screen.findByRole('dialog')
+    const header = within(dialog).getByText('NewProjectAndFolder.saveTemporaryProjectTitle').parentElement!
+    expect(within(header).queryByRole('button')).not.toBeInTheDocument()
+    fireEvent.click(dialog.closest('.ant-modal-wrap')!)
+    const form = dialog.querySelector('form')!
+    fireEvent.click(within(form).getByRole('button', { name: /YakitButton.cancel/ }))
+    expect(setVisible).not.toHaveBeenCalled()
+  })
+
   it('名称为空时不提交，填写后只回调另存数据', async () => {
     const user = userEvent.setup()
     const onModalSubmit = renderSaveAs()

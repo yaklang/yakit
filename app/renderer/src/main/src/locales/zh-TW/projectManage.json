@@ -26,6 +26,7 @@
     "createProjectSuccess": "建立新專案成功",
     "createProjectFailed": "建立新專案失敗",
     "saveTemporaryProjectSuccess": "已儲存為新項目",
+    "saveTemporaryProjectSourceChanged": "已儲存為新項目。目前項目已變更，已停止後續操作。",
     "saveTemporaryProjectAndSwitchSuccess": "已儲存為新項目並切換資料庫",
     "saveTemporaryProjectDeleteFailed": "已儲存為新項目並切換資料庫，但臨時項目未刪除",
     "saveTemporaryProjectFailed": "儲存為新項目失敗",
