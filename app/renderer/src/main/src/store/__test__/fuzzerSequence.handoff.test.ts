@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SequenceProps } from '@/pages/fuzzer/FuzzerSequence/FuzzerSequenceType'
 import { FuzzerRemoteGV } from '@/enums/fuzzer'
-import { flushFuzzerSequenceCache, useFuzzerSequence, watchSequenceSnapshot } from '../fuzzerSequence'
+import {
+  applyRemoteFuzzerSequenceCache,
+  flushFuzzerSequenceCache,
+  useFuzzerSequence,
+  watchSequenceSnapshot,
+} from '../fuzzerSequence'
 import { createWorkspaceHandoff } from '../webFuzzerHandoff'
 
 const write = vi.hoisted(() => vi.fn(async (_key: string, _value: string) => {}))
@@ -109,4 +114,40 @@ it('flushes the latest ordered steps before ready and never echoes a pruned snap
     unsubscribeOther()
     op.dispose()
   }
+})
+
+it('never writes an empty or stale sequence while restoring a project cache', async () => {
+  edit([step('old')])
+  edit([step('pending')])
+  write.mockClear()
+  const snapshot = [{ groupId: 'group', cacheData: [step('saved')] }]
+  await applyRemoteFuzzerSequenceCache(async () => {
+    store().clearFuzzerSequence()
+    // The database read can outlive the debounce; clearing UI state must not erase it.
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(write).not.toHaveBeenCalled()
+    store().setFuzzerSequenceList([{ groupId: 'group' }])
+    store().setFuzzerSequenceCacheData(snapshot)
+  })
+  await flushFuzzerSequenceCache()
+  expect(store().fuzzerSequenceCacheData).toEqual(snapshot)
+  expect(write).not.toHaveBeenCalled()
+  edit([step('manual')])
+  await flushFuzzerSequenceCache()
+  expect(write).toHaveBeenCalledExactlyOnceWith(
+    FuzzerRemoteGV.FuzzerSequenceCache,
+    JSON.stringify([{ groupId: 'group', cacheData: [step('manual')] }]),
+  )
+})
+
+it('allows manual saves after a failed cache restore', async () => {
+  await expect(
+    applyRemoteFuzzerSequenceCache(async () => {
+      store().clearFuzzerSequence()
+      throw new Error('read failed')
+    }),
+  ).rejects.toThrow('read failed')
+  edit([step('manual')])
+  await flushFuzzerSequenceCache()
+  expect(write).toHaveBeenCalledTimes(1)
 })

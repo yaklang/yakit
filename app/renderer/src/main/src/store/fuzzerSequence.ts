@@ -199,6 +199,19 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
   ),
   Object.is,
 )
+let remoteSequenceCacheDepth = 0
+
+// 恢复项目缓存时，清空旧状态和应用新状态都不能触发数据库回写。
+export const applyRemoteFuzzerSequenceCache = async <T>(apply: () => Promise<T>): Promise<T> => {
+  saveFuzzerSequenceCache.cancel()
+  remoteSequenceCacheDepth++
+  try {
+    return await apply()
+  } finally {
+    remoteSequenceCacheDepth--
+  }
+}
+
 try {
   /**
    *  @description 打开软化后这个订阅会一直存在，直到关闭软件;后续再看看优化方法
@@ -206,7 +219,7 @@ try {
   useFuzzerSequence.subscribe(
     (state) => state.fuzzerSequenceCacheData,
     (selectedState, previousSelectedState) => {
-      if (!blockWorkspaceSave()) saveFuzzerSequenceCache(selectedState)
+      if (!blockWorkspaceSave() && remoteSequenceCacheDepth === 0) saveFuzzerSequenceCache(selectedState)
     },
   )
 } catch (error) {

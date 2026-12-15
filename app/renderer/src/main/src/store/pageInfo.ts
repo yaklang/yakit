@@ -29,6 +29,7 @@ import type { AISession } from '@/pages/ai-agent/type/aiChat'
 import { omitAIAgentDraftSessionId, serializeAIAgentTabCache } from './aiAgentTabCache'
 import { dedupePageNodesByPageId } from '@/pages/layout/mainOperatorContent/cacheNodeDedupe'
 import { blockWorkspaceEdit, blockWorkspaceSave, createWorkspaceWriter } from './webFuzzerHandoff'
+import { applyRemoteFuzzerSequenceCache } from './fuzzerSequence'
 const tOriginal = i18n.getFixedT(null, 'store')
 
 /**
@@ -795,7 +796,7 @@ export const applyRemoteFuzzerCache = async <T>(apply: () => Promise<T>): Promis
   writeFuzzerCache.cancel()
   remoteFuzzerCacheDepth++
   try {
-    return await apply()
+    return await applyRemoteFuzzerSequenceCache(apply)
   } finally {
     remoteFuzzerCacheDepth--
     lastFuzzerCacheValue = serializeFuzzerCache(usePageInfo.getState().pages.get(YakitRoute.HTTPFuzzer))
