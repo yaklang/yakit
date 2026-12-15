@@ -122,6 +122,7 @@ import {
   blockWorkspaceEdit,
   createWorkspaceHandoff,
 } from '@/store/webFuzzerHandoff'
+import { type SequenceFocus, useSequenceFocus } from '@/store/webFuzzerSequenceFocus'
 import { WebFuzzerWorkspaceBoundary } from './WebFuzzerWorkspaceBoundary'
 import { type FuzzerSequenceCacheDataProps, flushFuzzerSequenceCache, useFuzzerSequence } from '@/store/fuzzerSequence'
 import emiter from '@/utils/eventBus/eventBus'
@@ -4017,64 +4018,74 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
   })
 
   // Apply the committed tree in one pass. Reuse page identities for existing editors.
-  const applyWorkspaceSnapshot = useMemoizedFn((snapshot: WorkspaceSnapshot, focus?: string) => {
-    const route = YakitRoute.HTTPFuzzer
-    const nodes: WebFuzzerPushNode[] = JSON.parse(snapshot.cache || '[]')
-    const sequence: FuzzerSequenceCacheDataProps[] = JSON.parse(snapshot.sequence || '[]')
-    if (!Array.isArray(nodes) || !Array.isArray(sequence)) throw new Error('Invalid workspace snapshot')
-    const previous = usePageInfo.getState().pages.get(route)
-    const tree = nodes.map((node) => ({
-      ...node,
-      pageParams: node.pageParams ? sanitizeFuzzerCachePageParams(node.pageParams) : undefined,
-    }))
-    const targetGroup = tree.find((node) => node.id === focus && getWebFuzzerNodeKind(node) === 'group')
-    const preferred = targetGroup
-      ? getWebFuzzerFocusPageId([targetGroup], tree as MultipleNodeInfo[], previous?.currentSelectPageId)
-      : focus
-    const result = applyWebFuzzerTabMutation([], previous, tree, [], preferred)
-    const oldPages = new Map(previous?.pageList.map((node) => [node.pageId, node]))
-    const refresh: string[] = []
-    for (const node of result.page.pageList) {
-      const old = oldPages.get(node.pageId)
-      if (!old || !node.pageParamsInfo?.webFuzzerPageInfo) continue
-      if (!_.isEqual(old.pageParamsInfo?.webFuzzerPageInfo, node.pageParamsInfo.webFuzzerPageInfo))
-        refresh.push(node.pageId)
-    }
-    const menuName = YakitRouteToPageInfo[route]?.label || ''
-    const routeKey = routeConvertKey(route, '')
-    setPagesData(route, result.page)
-    acceptFuzzerSnapshot(result.page)
-    // An open sequence view can exist before its first step is persisted.
-    // Keep those mounted views while the group survives the snapshot.
-    const sequences = useFuzzerSequence.getState()
-    const groups = new Set(result.multipleNode.filter((n) => getWebFuzzerNodeKind(n) === 'group').map((n) => n.id))
-    const surviving = sequences.fuzzerSequenceList.filter((view) => groups.has(view.groupId))
-    if (surviving.length !== sequences.fuzzerSequenceList.length) setFuzzerSequenceList(surviving)
-    if (!_.isEqual(sequence, sequences.fuzzerSequenceCacheData)) setFuzzerSequenceCacheData(sequence)
-    setPageCache((current) => {
-      const existing = current.find((item) => item.route === route)
-      const page: PageCache = {
-        route,
-        routeKey,
-        menuName,
-        verbose: routeKeyToLabel.get(routeKey) || menuName,
-        singleNode: undefined,
-        ...existing,
-        multipleNode: result.multipleNode,
-        multipleLength: countWebFuzzerTabs(result.multipleNode),
-        openFlag: false,
-        selectSubItem: false,
+  const applyWorkspaceSnapshot = useMemoizedFn(
+    (snapshot: WorkspaceSnapshot, requestedPage?: string, sequenceFocus?: SequenceFocus) => {
+      const focus = sequenceFocus?.groupId ?? requestedPage
+      const route = YakitRoute.HTTPFuzzer
+      const nodes: WebFuzzerPushNode[] = JSON.parse(snapshot.cache || '[]')
+      const sequence: FuzzerSequenceCacheDataProps[] = JSON.parse(snapshot.sequence || '[]')
+      if (!Array.isArray(nodes) || !Array.isArray(sequence)) throw new Error('Invalid workspace snapshot')
+      const previous = usePageInfo.getState().pages.get(route)
+      const tree = nodes.map((node) => ({
+        ...node,
+        pageParams: node.pageParams ? sanitizeFuzzerCachePageParams(node.pageParams) : undefined,
+      }))
+      const targetGroup = tree.find((node) => node.id === focus && getWebFuzzerNodeKind(node) === 'group')
+      const preferred = targetGroup
+        ? getWebFuzzerFocusPageId([targetGroup], tree as MultipleNodeInfo[], previous?.currentSelectPageId)
+        : focus
+      const result = applyWebFuzzerTabMutation([], previous, tree, [], preferred)
+      const oldPages = new Map(previous?.pageList.map((node) => [node.pageId, node]))
+      const refresh: string[] = []
+      for (const node of result.page.pageList) {
+        const old = oldPages.get(node.pageId)
+        if (!old || !node.pageParamsInfo?.webFuzzerPageInfo) continue
+        if (!_.isEqual(old.pageParamsInfo?.webFuzzerPageInfo, node.pageParamsInfo.webFuzzerPageInfo))
+          refresh.push(node.pageId)
       }
-      return existing ? current.map((item) => (item === existing ? page : item)) : [...current, page]
-    })
-    emiter.emit('secondMenuTabDataChange', '')
-    refresh.forEach((id) => emiter.emit('onRefreshWebFuzzerPage', id))
-    if (focus && !isSecurityExpert) setCurrentTabKey(routeKey)
-    const changedSelection = result.selectedPageId !== previous?.currentSelectPageId
-    if (result.selectedPageId && (changedSelection || (focus && !targetGroup))) {
-      schedulePendingSubMenuItem(result.selectedPageId)
-    }
-  })
+      const menuName = YakitRouteToPageInfo[route]?.label || ''
+      const routeKey = routeConvertKey(route, '')
+      setPagesData(route, result.page)
+      acceptFuzzerSnapshot(result.page)
+      // An open sequence view can exist before its first step is persisted.
+      // Keep those mounted views while the group survives the snapshot.
+      const sequences = useFuzzerSequence.getState()
+      const groups = new Set(result.multipleNode.filter((n) => getWebFuzzerNodeKind(n) === 'group').map((n) => n.id))
+      const surviving = sequences.fuzzerSequenceList.filter((view) => groups.has(view.groupId))
+      if (sequenceFocus && groups.has(sequenceFocus.groupId)) {
+        cancelPendingSubMenuItem()
+        if (!surviving.some((item) => item.groupId === sequenceFocus.groupId)) {
+          surviving.push({ groupId: sequenceFocus.groupId })
+        }
+        setSelectGroupId(route, sequenceFocus.groupId)
+      }
+      if (!_.isEqual(surviving, sequences.fuzzerSequenceList)) setFuzzerSequenceList(surviving)
+      if (!_.isEqual(sequence, sequences.fuzzerSequenceCacheData)) setFuzzerSequenceCacheData(sequence)
+      setPageCache((current) => {
+        const existing = current.find((item) => item.route === route)
+        const page: PageCache = {
+          route,
+          routeKey,
+          menuName,
+          verbose: routeKeyToLabel.get(routeKey) || menuName,
+          singleNode: undefined,
+          ...existing,
+          multipleNode: result.multipleNode,
+          multipleLength: countWebFuzzerTabs(result.multipleNode),
+          openFlag: false,
+          selectSubItem: false,
+        }
+        return existing ? current.map((item) => (item === existing ? page : item)) : [...current, page]
+      })
+      emiter.emit('secondMenuTabDataChange', '')
+      refresh.forEach((id) => emiter.emit('onRefreshWebFuzzerPage', id))
+      if (focus && !isSecurityExpert) setCurrentTabKey(routeKey)
+      const changedSelection = result.selectedPageId !== previous?.currentSelectPageId
+      if (!sequenceFocus && result.selectedPageId && (changedSelection || (focus && !targetGroup))) {
+        schedulePendingSubMenuItem(result.selectedPageId)
+      }
+    },
+  )
 
   useEffect(() => {
     const session = createWorkspaceHandoff({
@@ -4952,6 +4963,16 @@ const SubTabList: React.FC<SubTabListProps> = React.memo(
       })
       return newData
     }, [subPage])
+    const sequenceFocus = useSequenceFocus()
+    useEffect(() => {
+      if (pageItem.route !== YakitRoute.HTTPFuzzer || !sequenceFocus) return
+      const selectedId = usePageInfo.getState().pages.get(YakitRoute.HTTPFuzzer)?.currentSelectPageId
+      const members = flatSubPage.filter((node) => node.groupId === sequenceFocus.groupId)
+      const tab = members.find((node) => node.id === selectedId) ?? members[0]
+      if (!tab) return
+      setSelectSubMenu((current) => (current.id === tab.id && current.groupId === tab.groupId ? current : { ...tab }))
+      setType('sequence')
+    }, [sequenceFocus, flatSubPage, pageItem.route])
     const onSelectSubMenuById = useMemoizedFn((resVal) => {
       try {
         const res: SwitchSubMenuItemProps = JSONParseLog(resVal, {

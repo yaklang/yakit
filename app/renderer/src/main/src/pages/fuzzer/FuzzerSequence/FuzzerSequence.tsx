@@ -100,6 +100,7 @@ import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { WebFuzzerNewEditor } from '../WebFuzzerNewEditor/WebFuzzerNewEditor'
 import { shallow } from 'zustand/shallow'
 import { useFuzzerSequence, watchSequenceSnapshot } from '@/store/fuzzerSequence'
+import { finishSequenceFocus, useSequenceFocus } from '@/store/webFuzzerSequenceFocus'
 import { registerWorkspaceEditor } from '@/store/webFuzzerHandoff'
 import { type PageNodeItemProps, type WebFuzzerPageInfoProps, usePageInfo } from '@/store/pageInfo'
 import { compareAsc } from '@/pages/yakitStore/viewers/base'
@@ -279,7 +280,7 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     validate: () => new Promise(() => {}),
   })
 
-  const fuzzerSequenceRef = useRef(null)
+  const fuzzerSequenceRef = useRef<HTMLDivElement>(null)
   const [inViewport] = useInViewport(fuzzerSequenceRef)
   const inViewportRef = useRef<boolean>(inViewport === true)
   const droppedSequenceIndexMapRef = useRef<Map<string, Map<string, number>>>(new Map()) //序列丢弃:中间缓存的数据用于计算最后的丢弃数
@@ -323,7 +324,7 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     const members = new Set(getPagesDataByGroupId(YakitRoute.HTTPFuzzer, propsGroupId).map((page) => page.pageId))
     updateFuzzerSequenceCacheData(
       propsGroupId,
-      list.filter((step) => step.pageId && members.has(step.pageId)),
+      list.filter((step) => (step.pageId ? members.has(step.pageId) : step.draft === true)),
     )
   })
   // 保活视图有自己的编辑状态。快照只同步本组的序列，不能切换组并发视图的选中项。
@@ -1112,6 +1113,23 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     }
   }, [isConcurrency])
 
+  const focus = useSequenceFocus()
+  useEffect(() => {
+    if (!focus || focus.groupId !== propsGroupId || isConcurrency || !inViewport) return
+    const target = sequenceList.find((step) => step.id === focus.stepId)
+    if (!target) return
+    if (currentSequenceItem?.id !== focus.stepId) {
+      setCurrentSequenceItem(target)
+      return
+    }
+    const row = fuzzerSequenceRef.current?.querySelector<HTMLElement>(
+      `[data-sequence-step-id="${CSS.escape(focus.stepId)}"]`,
+    )
+    if (!row?.getClientRects().length) return
+    row.scrollIntoView({ block: 'nearest' })
+    finishSequenceFocus(focus, true)
+  }, [focus, propsGroupId, isConcurrency, inViewport, sequenceList, currentSequenceItem?.id, setCurrentSequenceItem])
+
   const getPageNodeInfoByPageIdByRoute = useMemoizedFn(() => {
     const pageChildrenList = getCurrentGroupSequence()
     onSetOriginSequence(pageChildrenList)
@@ -1155,10 +1173,9 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     const originItem = currentOriginList.find((ele) => ele.pageId === item.pageId)
     if (!originItem) return
     const newList = [...currentList]
-    newList[index] = {
-      ...item,
-    }
-    setCurrentSequenceItem({ ...item })
+    const { draft: _draft, ...selected } = item
+    newList[index] = selected
+    setCurrentSequenceItem({ ...selected })
     setCurrentList(newList)
   })
   const onUpdateItem = useMemoizedFn((item: SequenceProps, index: number) => {

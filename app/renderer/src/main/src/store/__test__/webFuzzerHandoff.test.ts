@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { finishSequenceFocus } from '../webFuzzerSequenceFocus'
 import {
   blockWorkspaceSave,
   createWorkspaceHandoff,
@@ -120,5 +121,50 @@ it('prevents stale saves until a failed refresh has recovered', async () => {
   expect(blockWorkspaceSave()).toBe(true)
   await vi.advanceTimersByTimeAsync(2001)
   expect(op.apply).toHaveBeenCalledTimes(1)
+  expect(workspacePhase()).toBe('idle')
+})
+
+it('waits for the visible step to confirm this exact selection before unlocking', async () => {
+  const op = setup()
+  await op.receive(start)
+  const focusSequence = { groupId: 'group', stepId: 'step' }
+  const job = op.receive({ ...finish, focusSequence })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(op.apply).toHaveBeenCalledWith(snapshot, undefined, focusSequence)
+  finishSequenceFocus({ ...focusSequence }, true)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(workspacePhase()).toBe('syncing')
+  expect(blockWorkspaceSave()).toBe(true)
+  expect(op.reply).toHaveBeenCalledTimes(1)
+  finishSequenceFocus(focusSequence, true)
+  await job
+  expect(op.reply).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'synced', focusSequence }))
+  expect(workspacePhase()).toBe('idle')
+})
+
+it('releases an unconfirmed selection without claiming focus or replaying it', async () => {
+  const op = setup()
+  await op.receive(start)
+  const focusSequence = { groupId: 'group', stepId: 'step' }
+  const job = op.receive({ ...finish, focusSequence })
+  await vi.advanceTimersByTimeAsync(5000)
+  await job
+  expect(op.reply).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'synced', error: expect.any(String) }))
+  expect(op.reply).not.toHaveBeenCalledWith(expect.objectContaining({ focusSequence }))
+  expect(workspacePhase()).toBe('idle')
+  finishSequenceFocus(focusSequence, true)
+  await vi.advanceTimersByTimeAsync(30000)
+  expect(op.reply).toHaveBeenCalledTimes(2)
+  expect(op.apply).toHaveBeenCalledTimes(1)
+})
+
+it('cancels a pending selection when the editor unmounts', async () => {
+  const op = setup()
+  await op.receive(start)
+  const job = op.receive({ ...finish, focusSequence: { groupId: 'group', stepId: 'step' } })
+  await vi.advanceTimersByTimeAsync(0)
+  op.dispose()
+  await job
+  expect(op.reply).toHaveBeenCalledTimes(1)
   expect(workspacePhase()).toBe('idle')
 })

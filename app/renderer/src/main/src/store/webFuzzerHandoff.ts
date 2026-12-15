@@ -1,3 +1,5 @@
+import { finishSequenceFocus, requestSequenceFocus, type SequenceFocus } from './webFuzzerSequenceFocus'
+
 // A single renderer owns the editable workspace. Only synchronous draft collection
 // and snapshot application may update it between prepare and release.
 type Phase = 'idle' | 'preparing' | 'locked' | 'syncing' | 'recovering'
@@ -81,6 +83,7 @@ export interface WorkspaceFrame {
   phase: 'prepare' | 'finish' | 'abort'
   workspaceRevision?: string
   focusPageId?: string
+  focusSequence?: SequenceFocus
 }
 export interface WorkspaceSnapshot {
   projectId: string
@@ -92,12 +95,13 @@ interface Hooks {
   initialize: (projectId: string) => Promise<void>
   flush: () => Promise<void>
   read: () => Promise<WorkspaceSnapshot>
-  apply: (snapshot: WorkspaceSnapshot, focus?: string) => void
+  apply: (snapshot: WorkspaceSnapshot, focus?: string, sequence?: SequenceFocus) => void
   reply: (ack: {
     operationId: string
     projectId: string
     phase: 'ready' | 'synced'
     error?: string
+    focusSequence?: SequenceFocus
     workspaceRevision?: string
   }) => Promise<unknown>
   report: (error: unknown) => void
@@ -108,6 +112,7 @@ export function createWorkspaceHandoff(hooks: Hooks) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const release = () => {
     clearTimeout(timer)
+    if (active?.focusSequence) finishSequenceFocus(active.focusSequence, false)
     active = undefined
     transition('idle')
   }
@@ -118,6 +123,7 @@ export function createWorkspaceHandoff(hooks: Hooks) {
         projectId: frame.projectId,
         phase,
         workspaceRevision: frame.workspaceRevision,
+        ...(phase === 'synced' && !error && frame.focusSequence ? { focusSequence: frame.focusSequence } : {}),
         error,
       })
       .catch(hooks.report)
@@ -147,7 +153,18 @@ export function createWorkspaceHandoff(hooks: Hooks) {
       }
       if (!recovering && snapshot.workspaceRevision !== frame.workspaceRevision)
         throw new Error('Workspace revision mismatch')
-      update(() => hooks.apply(snapshot, frame.focusPageId))
+      // Recovery may be much later. Never replay a stale navigation request.
+      const focus = recovering ? undefined : frame.focusSequence
+      update(() => hooks.apply(snapshot, frame.focusPageId, focus))
+      if (focus) {
+        const selected = await requestSequenceFocus(focus)
+        if (active !== frame) return
+        if (!selected) {
+          release()
+          await reply(frame, 'synced', 'sequence selection was not confirmed')
+          return
+        }
+      }
       release()
       if (!recovering) await reply(frame, 'synced')
     } catch (error) {
