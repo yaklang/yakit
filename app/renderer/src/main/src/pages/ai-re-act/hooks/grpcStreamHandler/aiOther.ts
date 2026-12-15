@@ -19,6 +19,7 @@ import {
 import { ensureToolResultOnUI } from './aiToolResult'
 import i18n from '@/i18n/i18n'
 import { yakitNotify } from '@/utils/notification'
+import { notifyAIRunStatus } from '../aiSystemNotification'
 
 const tAgent = i18n.getFixedT(null, 'aiAgent')
 
@@ -485,12 +486,18 @@ const handleReactTaskStatusChanged: AIMessageHandler = (request) => {
         meta.taskPlanEndGate.pendingStatus = info.react_task_now_status as NonNullable<
           AIAgentChatMetaData['taskPlanEndGate']['pendingStatus']
         >
-        trySettleTaskPlanEnd(store, meta)
+        trySettleTaskPlanEnd(store, meta, rawData, request.request, request.sessionId)
       } else {
         // 该问题对话不存在异步任务
         store.getState().updateCurrentLoadingTitle({ casualTitle: '' })
         store.getState().updateCurrentChatStatus({ status: info.react_task_now_status })
         store.getState().updateState({ focusMode: '', cancelChatLoading: false, pendingReply: false })
+        notifyAIRunStatus(info.react_task_now_status, {
+          store,
+          rawData,
+          request: request.request,
+          sessionId: request.sessionId,
+        })
       }
     }
   }

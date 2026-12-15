@@ -7,11 +7,15 @@ import { aiInteractiveUIHandlers } from '../../hooks/grpcStreamHandler/aiInterac
 import { clearAllUIDrafts, setUIDraft } from '../../hooks/persist/uiDraftStore'
 import { aiOtherDataHandlers } from '../../hooks/grpcStreamHandler/aiOther'
 import { deletePersistedContent, persistIndependentItem } from '../../hooks/persist/contentPersistHelper'
+import { notifyAISystemFromChat } from '../../hooks/aiSystemNotification'
 
 vi.mock('../../hooks/persist/contentPersistHelper', () => ({
   persistGetSessionContent: vi.fn().mockResolvedValue(undefined),
   persistIndependentItem: vi.fn(),
   deletePersistedContent: vi.fn(),
+}))
+vi.mock('../../hooks/aiSystemNotification', () => ({
+  notifyAISystemFromChat: vi.fn(),
 }))
 const bytes = (text: string) => new TextEncoder().encode(text)
 let contents = new Map()
@@ -75,6 +79,7 @@ beforeEach(() => {
   dispatch.mockClear()
   vi.mocked(persistIndependentItem).mockClear()
   vi.mocked(deletePersistedContent).mockClear()
+  vi.mocked(notifyAISystemFromChat).mockClear()
   clearAllUIDrafts()
 })
 describe('UI event integration', () => {
@@ -139,6 +144,26 @@ describe('UI event integration', () => {
       }),
     )
     expect(contents.get('ui-question:question').uiState).toEqual(draft)
+    expect(notifyAISystemFromChat).not.toHaveBeenCalled()
+  })
+  it('notifies needUser for a live pending questionnaire, not history replay', async () => {
+    const live = info({
+      Type: 'ui_question',
+      IsSync: false,
+      ID: 1,
+      Content: bytes(JSON.stringify({ id: 'question', state: 'pending', questions: [] })),
+    })
+    await aiInteractiveUIHandlers.ui_question(live)
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith('needUser', live)
+    vi.mocked(notifyAISystemFromChat).mockClear()
+    const replay = info({
+      Type: 'ui_question',
+      IsSync: true,
+      ID: 2,
+      Content: bytes(JSON.stringify({ id: 'history', state: 'pending', questions: [] })),
+    })
+    await aiInteractiveUIHandlers.ui_question(replay)
+    expect(notifyAISystemFromChat).not.toHaveBeenCalled()
   })
   it.each([true, false])(
     'deduplicates a late answer and dequeue regardless of arrival order (%s)',

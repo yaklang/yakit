@@ -5,6 +5,8 @@ import { genBaseAIChatData, generateTaskNodeDataID, genExecTasks, isAutoExecuteR
 import { type AIChatQSData, AIChatQSDataTypeEnum } from '../aiRender'
 import cloneDeep from 'lodash/cloneDeep'
 import { AIReviewJudgeLevelMap } from '../defaultConstant'
+import { notifyAISystemFromChat } from '../aiSystemNotification'
+import { dismissOSNotification } from '@/utils/osNotification'
 
 const handlePlanReviewRequire: AIMessageHandler = (requestInfo) => {
   const { res, chatType, store, rawData, request } = requestInfo
@@ -40,6 +42,7 @@ const handlePlanReviewRequire: AIMessageHandler = (requestInfo) => {
     }
     rawData.contents.set(chatData.id, cloneDeep(chatData))
     store.getState().updateState({ currentReviewDetail: { token: chatData.id, renderNum: 0 } })
+    notifyAISystemFromChat('needUser', requestInfo)
   }
 }
 const handlePlanTaskAnalysis: AIMessageHandler = (requestInfo) => {
@@ -152,6 +155,7 @@ const handleToolReview: AIMessageHandler = (requestInfo) => {
       rawData.contents.set(chatData.id, cloneDeep(chatData))
       // 操作后会从列表删除，展示态不落库
       store.getState().updateState({ currentReviewDetail: { token: chatData.id, renderNum: 0 } })
+      notifyAISystemFromChat('needUser', requestInfo)
     }
   }
 }
@@ -184,6 +188,7 @@ const handleUserInteractive: AIMessageHandler = (requestInfo) => {
   // 将数据存入hook里的缓存变量中
   rawData.contents.set(chatData.id, cloneDeep(chatData))
   store.getState().updateState({ currentReviewDetail: { token: chatData.id, renderNum: 0 } })
+  notifyAISystemFromChat('needUser', requestInfo)
 }
 
 const handleAIForgeReviewRequire: AIMessageHandler = (requestInfo) => {
@@ -219,6 +224,7 @@ const handleAIForgeReviewRequire: AIMessageHandler = (requestInfo) => {
   }
   rawData.contents.set(chatData.id, cloneDeep(chatData))
   store.getState().updateState({ currentReviewDetail: { token: chatData.id, renderNum: 0 } })
+  notifyAISystemFromChat('needUser', requestInfo)
 }
 
 const handleAIReviewJudgement: AIMessageHandler = (requestInfo) => {
@@ -313,6 +319,7 @@ const handleReviewRelease: AIMessageHandler = (requestInfo) => {
   }
   rawData.contents.delete(reviewDetail.id)
   store.getState().updateState({ currentReviewDetail: { token: '', renderNum: 0 } })
+  dismissOSNotification({ sessionId: requestInfo.sessionId, reviewId: reviewDetail.id })
 }
 
 const handleDetachedPlanReview: AIMessageHandler = (requestInfo) => {
@@ -354,6 +361,7 @@ const handleDetachedPlanReview: AIMessageHandler = (requestInfo) => {
     if (chatType === 'reAct') {
       rawData.contents.set(chatData.id, cloneDeep(chatData))
       store.getState().updateState({ currentReviewDetail: { token: chatData.id, renderNum: 0 } })
+      notifyAISystemFromChat('needUser', requestInfo)
     }
   }
 }

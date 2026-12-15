@@ -369,6 +369,15 @@
     "sessionIdOccupied": "引擎返回了已存在的会话 ID",
     "invalidHistoryCursor": "历史恢复未返回有效游标"
   },
+  "AISystemNotification": {
+    "title": "Memfit",
+    "imageTitle": "图片",
+    "complete": "AI 任务已完成",
+    "needUser": "AI 需要你回答",
+    "runNow": "立即执行",
+    "dismiss": "关闭",
+    "error": "AI 运行出错"
+  },
   "AIScheduledTasks": {
     "executionCycle": "执行周期",
     "runningGroup": "运行中",

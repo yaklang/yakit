@@ -14,6 +14,7 @@ import { persistGetSessionContent, persistIndependentItem } from '../persist/con
 import { browserHandoffQuestion } from '../../interactive-ui/browserHandoff'
 import { syncQuestionPanel } from '../../interactive-ui/questionPanel'
 import { handleToolImageAttachments, handleToolImageRegistration } from './aiToolResult'
+import { notifyAISystemFromChat } from '../aiSystemNotification'
 
 const handleThought: AIMessageHandler = (requestInfo) => {
   const { res, chatType, store, rawData, meta } = requestInfo
@@ -146,6 +147,7 @@ const handleFailReactTask: AIMessageHandler = (requestInfo) => {
       isHistory: res.IsSync,
     },
   })
+  if (!res.IsSync) notifyAISystemFromChat('error', { ...requestInfo, body: ipcContent })
 }
 
 const handleToolCallDecision: AIMessageHandler = (requestInfo) => {
@@ -220,6 +222,7 @@ const handleFailPlanAndExecution: AIMessageHandler = (requestInfo) => {
       isHistory: res.IsSync,
     },
   })
+  if (!res.IsSync) notifyAISystemFromChat('error', { ...requestInfo, body: ipcContent })
 }
 
 const handleApiRequestFailed: AIMessageHandler = (requestInfo) => {
@@ -254,6 +257,7 @@ const handleApiRequestFailed: AIMessageHandler = (requestInfo) => {
       isHistory: res.IsSync,
     },
   })
+  notifyAISystemFromChat('error', { ...requestInfo, body: data.cause || data.error_code })
 }
 
 const handleHttpFlowFuzzStatus: AIMessageHandler = (requestInfo) => {

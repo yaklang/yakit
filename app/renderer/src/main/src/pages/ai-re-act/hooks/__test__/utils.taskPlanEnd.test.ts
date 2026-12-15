@@ -5,8 +5,14 @@ import { DefaultTaskPlanEndGate } from '../defaultConstant'
 import { createTestSession } from './fixtures'
 import { persistIndependentItem } from '../persist/contentPersistHelper'
 import { AIChatQSDataTypeEnum } from '../aiRender'
+import { notifyAIRunStatus } from '../aiSystemNotification'
 
 vi.mock('../persist/contentPersistHelper', () => ({ persistIndependentItem: vi.fn() }))
+vi.mock('../aiSystemNotification', () => ({
+  notifyAISystem: vi.fn(),
+  notifyAISystemFromChat: vi.fn(),
+  notifyAIRunStatus: vi.fn(),
+}))
 
 describe('trySettleTaskPlanEnd / handleTaskPlanEnd', () => {
   beforeEach(() => {
@@ -59,6 +65,12 @@ describe('trySettleTaskPlanEnd / handleTaskPlanEnd', () => {
     expect(store.getState().currentChatStatus.status).toBe('completed')
     expect(store.getState().cancelChatLoading).toBe(false)
     expect(meta.taskPlanEndGate).toEqual(DefaultTaskPlanEndGate)
+    expect(notifyAIRunStatus).toHaveBeenCalledWith('completed', {
+      store,
+      rawData: undefined,
+      request: undefined,
+      sessionId: undefined,
+    })
   })
 
   it('B2: handleTaskPlanEnd sets endReceived and settles when pending exists', () => {

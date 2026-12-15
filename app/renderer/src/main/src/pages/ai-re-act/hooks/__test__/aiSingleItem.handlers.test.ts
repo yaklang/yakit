@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { aiSingleItemDataHandlers } from '../grpcStreamHandler/aiSingleItem'
 import { aiToolResultDataHandlers } from '../grpcStreamHandler/aiToolResult'
-import { makeGrpcJsonRes, makeHandlerRequest } from './fixtures'
+import { makeGrpcJsonRes, makeGrpcRes, makeHandlerRequest } from './fixtures'
+import { notifyAISystemFromChat } from '../aiSystemNotification'
 import { AIChatQSDataTypeEnum, type ChatTaskNodeGroup } from '../aiRender'
 import {
   persistIndependentItem,
@@ -14,6 +15,11 @@ vi.mock('../persist/contentPersistHelper', () => ({
   persistIndependentItem: vi.fn(),
   persistToolResultIfTerminal: vi.fn(),
   upsertSessionContent: vi.fn(),
+}))
+vi.mock('../aiSystemNotification', () => ({
+  notifyAISystemFromChat: vi.fn(),
+  notifyAISystem: vi.fn(),
+  notifyAIRunStatus: vi.fn(),
 }))
 
 describe('aiSingleItem handlers', () => {
@@ -440,6 +446,59 @@ describe('aiSingleItem handlers', () => {
     expect(node?.type).toBe(AIChatQSDataTypeEnum.TASK_NODE_GROUP)
     expect(node?.data.loadingTitle).toBe('')
     expect(persistIndependentItem).toHaveBeenLastCalledWith(req.sessionId, node, req.meta.lifecycle)
+  })
+
+  it('notifies an error toast for live fail_react_task', () => {
+    const req = makeHandlerRequest({
+      res: makeGrpcRes({ Type: 'fail_react_task', Content: new TextEncoder().encode('react boom') }),
+    })
+    aiSingleItemDataHandlers.fail_react_task(req)
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ sessionId: req.sessionId, body: 'react boom' }),
+    )
+  })
+
+  it('notifies an error toast for live fail_plan_and_execution', () => {
+    const req = makeHandlerRequest({
+      res: makeGrpcRes({ Type: 'fail_plan_and_execution', Content: new TextEncoder().encode('plan boom') }),
+    })
+    aiSingleItemDataHandlers.fail_plan_and_execution(req)
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ sessionId: req.sessionId, body: 'plan boom' }),
+    )
+  })
+
+  it('notifies an error toast for live api_request_failed', () => {
+    const req = makeHandlerRequest({
+      res: makeGrpcJsonRes('api_request_failed', { cause: 'timeout', error_code: 'E1' }, { NodeId: 'ai_call_failure' }),
+    })
+    aiSingleItemDataHandlers.ai_call_failure(req)
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ sessionId: req.sessionId, body: 'timeout' }),
+    )
+  })
+
+  it('does not notify error toasts for synced fail events', () => {
+    vi.mocked(notifyAISystemFromChat).mockClear()
+    aiSingleItemDataHandlers.fail_react_task(
+      makeHandlerRequest({
+        res: makeGrpcRes({ Type: 'fail_react_task', IsSync: true, Content: new TextEncoder().encode('old') }),
+      }),
+    )
+    aiSingleItemDataHandlers.fail_plan_and_execution(
+      makeHandlerRequest({
+        res: makeGrpcRes({ Type: 'fail_plan_and_execution', IsSync: true, Content: new TextEncoder().encode('old') }),
+      }),
+    )
+    aiSingleItemDataHandlers.ai_call_failure(
+      makeHandlerRequest({
+        res: makeGrpcJsonRes('api_request_failed', { cause: 'timeout' }, { NodeId: 'ai_call_failure', IsSync: true }),
+      }),
+    )
+    expect(notifyAISystemFromChat).not.toHaveBeenCalled()
   })
 
   it('D5: map registers push/pop/fail handlers', () => {

@@ -8,10 +8,22 @@ import { AIInputEventSyncTypeEnum, AITaskStatus } from '../grpcApi'
 import { DefaultCurrentExecTaskTree } from '../defaultConstant'
 import { makeGrpcJsonRes } from './fixtures'
 import i18n from '@/i18n/i18n'
+import { notifyAISystemFromChat } from '../aiSystemNotification'
+import { dismissOSNotification } from '@/utils/osNotification'
 
 const tAgent = i18n.getFixedT(null, 'aiAgent')
 
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
+vi.mock('../aiSystemNotification', () => ({
+  notifyAISystemFromChat: vi.fn(),
+  notifyAISystem: vi.fn(),
+  notifyAIRunStatus: vi.fn(),
+}))
+vi.mock('@/utils/osNotification', () => ({
+  dismissOSNotification: vi.fn(),
+  showOSNotification: vi.fn(),
+  setOSNotificationActionHandler: vi.fn(),
+}))
 vi.mock('@/pages/ai-agent/grpc', () => ({
   grpcQueryAIEvent: vi.fn().mockResolvedValue({ Events: [] }),
 }))
@@ -174,6 +186,7 @@ describe('ChatMultiSessionController session api / dispatch', async () => {
 
   beforeEach(async () => {
     resetIpcMocks()
+    vi.clearAllMocks()
     ctrl = new ChatMultiSessionController()
     ctrl.handleStartSession(startParams('s-api'))
     await ctrl.ensureSession('s-api').meta.lifecycle.preparation
@@ -303,9 +316,14 @@ describe('ChatMultiSessionController session api / dispatch', async () => {
     expect(rawData.contents.get('rev-stale')).toBeTruthy()
     expect(store.getState().currentReviewDetail.token).toBe('rev-1')
 
+    expect(ctrl.closeChatReview('s-api', 'missing-rev')).toBe(false)
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-api', reviewId: 'missing-rev' })
+
+    vi.mocked(dismissOSNotification).mockClear()
     ctrl.closeChatReview('s-api', 'rev-1')
     expect(rawData.contents.get('rev-1')).toBeUndefined()
     expect(store.getState().currentReviewDetail.token).toBe('')
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-api', reviewId: 'rev-1' })
 
     rawData.contents.set('tool-1', {
       id: 'tool-1',
@@ -315,6 +333,52 @@ describe('ChatMultiSessionController session api / dispatch', async () => {
     } as any)
     ctrl.updateToolResult('s-api', 'tool-1', { status: 'success' })
     expect((rawData.contents.get('tool-1') as any).data.tool.status).toBe('success')
+  })
+
+  it('A9: respondCurrentReview submits continue when the selector exists', () => {
+    const { store, rawData } = ctrl.ensureSession('s-api')
+    rawData.contents.set('rev-run', {
+      id: 'rev-run',
+      type: 'tool_use_review_require',
+      chatType: 'reAct',
+      data: { selectors: [{ value: 'continue' }] },
+    } as any)
+    store.getState().updateState({ currentReviewDetail: { token: 'rev-run', renderNum: 0 } })
+    const spy = vi.spyOn(ctrl, 'handleSendMessage').mockReturnValue(true)
+    expect(ctrl.respondCurrentReview('s-api', 'continue', 'rev-run')).toBe(true)
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: 's-api',
+        optionValue: 'continue',
+      }),
+    )
+    expect(ctrl.respondCurrentReview('s-api', 'cancel', 'rev-run')).toBe(false)
+    spy.mockRestore()
+  })
+
+  it('A9: respondCurrentReview does not create a session for an expired toast', () => {
+    expect(ctrl.respondCurrentReview('ghost-session', 'continue', 'rev-1')).toBe(false)
+    expect((ctrl as any).storePool.has('ghost-session')).toBe(false)
+  })
+
+  it('A9: closeChatReview dismisses expired toasts without creating a session', () => {
+    expect(ctrl.closeChatReview('ghost-session', 'rev-1')).toBe(false)
+    expect((ctrl as any).storePool.has('ghost-session')).toBe(false)
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 'ghost-session', reviewId: 'rev-1' })
+  })
+
+  it('notifies OS error toasts on session error and init failure', () => {
+    ctrl.handleSessionError('s-api', new Error('boom'))
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ sessionId: 's-api', body: tAgent('ChatSessionNotify.connectFailed') }),
+    )
+    vi.mocked(notifyAISystemFromChat).mockClear()
+    ;(ctrl as any).failSessionStart('s-api', new Error('init'))
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ sessionId: 's-api', body: tAgent('ChatSessionNotify.initFailed') }),
+    )
   })
 })
 
@@ -864,6 +928,7 @@ describe('ChatMultiSessionController start / send / history', async () => {
     expect(session.meta.planReviewExtraData.size).toBe(0)
     expect(session.rawData.contents.get('plan-rev-1')).toBeUndefined()
     expect(session.store.getState().currentReviewDetail.token).toBe('')
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-plan-cont' })
   })
 
   it('A23: task plan-review non-continue skips currentPlan but still clears extra', async () => {
@@ -908,6 +973,7 @@ describe('ChatMultiSessionController start / send / history', async () => {
     expect(session.meta.planReviewExtraData.size).toBe(0)
     expect(session.rawData.contents.get('plan-rev-2')).toBeUndefined()
     expect(session.store.getState().currentReviewDetail.token).toBe('')
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-plan-chg' })
   })
 })
 

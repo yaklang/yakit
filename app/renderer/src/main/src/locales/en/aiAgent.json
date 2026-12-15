@@ -369,6 +369,15 @@
     "sessionIdOccupied": "The engine returned a session ID that already exists.",
     "invalidHistoryCursor": "History recovery did not return a valid cursor."
   },
+  "AISystemNotification": {
+    "title": "Memfit",
+    "imageTitle": "Image",
+    "complete": "AI task finished",
+    "needUser": "AI needs your reply",
+    "runNow": "Run now",
+    "dismiss": "Dismiss",
+    "error": "AI run failed"
+  },
   "AIScheduledTasks": {
     "executionCycle": "Execution cycle",
     "runningGroup": "Running",

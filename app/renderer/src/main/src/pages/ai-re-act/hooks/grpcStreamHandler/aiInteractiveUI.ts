@@ -10,6 +10,7 @@ import {
 import { getUIDraft } from '../persist/uiDraftStore'
 import type { QuestionRequest, UISubmission } from '../../interactive-ui/types'
 import { syncQuestionPanel } from '../../interactive-ui/questionPanel'
+import { notifyAISystemFromChat } from '../aiSystemNotification'
 
 const acceptedQuestions = new WeakMap<object, Map<string, UISubmission>>()
 async function recordQuestionSubmission(info: AIMessageHandlerParams, receipt?: UISubmission) {
@@ -109,7 +110,10 @@ const handleInteractiveUI: AIMessageHandler = async (info) => {
     node: { token: id, kind: 'item', type: item.type, isHistory: res.IsSync },
   })
   if (previous) store.getState().incrementNodeVersion(id, 'item')
-  if (item.type === AIChatQSDataTypeEnum.UI_QUESTION) syncQuestionPanel(store, item)
+  if (item.type === AIChatQSDataTypeEnum.UI_QUESTION) {
+    syncQuestionPanel(store, item)
+    if (!previous && !res.IsSync && request.state !== 'submitted') notifyAISystemFromChat('needUser', info)
+  }
 }
 
 export const aiInteractiveUIHandlers: Record<string, AIMessageHandler> = {

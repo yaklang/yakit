@@ -19,7 +19,14 @@ import { AIAgentSettingDefault } from '@/pages/ai-agent/defaultConstant'
 import cloneDeep from 'lodash/cloneDeep'
 import { DefaultDraftMaterials } from '../defaultConstant'
 
+import { notifyAISystemFromChat } from '../aiSystemNotification'
+
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
+vi.mock('../aiSystemNotification', () => ({
+  notifyAISystemFromChat: vi.fn(),
+  notifyAISystem: vi.fn(),
+  notifyAIRunStatus: vi.fn(),
+}))
 vi.mock('@/pages/ai-agent/grpc', () => ({
   grpcGetAIModelContext: vi.fn(),
   grpcSetAIModelContext: vi.fn(),
@@ -1202,6 +1209,12 @@ describe('frontend allocated session identity', () => {
       expect(aiChatPersistStore.setSessionContent).not.toHaveBeenCalled()
       expect(ipcRendererMock.invoke.mock.calls.some(([, , input]) => input?.IsFreeInput)).toBe(false)
       expect(yakitNotify).toHaveBeenCalledTimes(1)
+      expect(notifyAISystemFromChat).toHaveBeenCalledWith(
+        'error',
+        expect.objectContaining({
+          body: failure === 'end' ? tAgent('ChatSessionNotify.endedBeforeReady') : 'connect failed',
+        }),
+      )
     },
   )
 
