@@ -47,7 +47,8 @@ import { JSONParseLog } from '@/utils/tool'
 import { isMemfit } from '@/utils/envfile'
 import { BrowserPairingNotify } from './browserPairingNotify/BrowserPairingNotify'
 import { alignCurrentWorkspace } from './aiWorkspace/alignCurrentWorkspace'
-import { useEnsureWorkspaceCatalog } from './aiWorkspace/loadWorkspaceCatalog'
+import { useActiveSessionWorkspace, useEnsureWorkspaceCatalog } from './aiWorkspace/loadWorkspaceCatalog'
+import { selectSidebarPageId } from './hooks/useSidebarSession'
 
 const { ipcRenderer } = window.require('electron')
 
@@ -65,6 +66,8 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
   useEnsureWorkspaceCatalog()
   // 当前展示对话
   const [activeChat, updateActiveChat] = useState<AISession>(() => props.initialSession || createWelcomeChat())
+  const isActivePage = usePageInfo((state) => selectSidebarPageId(state) === pageId)
+  useActiveSessionWorkspace(isActivePage && isChatSession(activeChat) ? activeChat.SessionID : undefined)
   useEffect(() => {
     const onSessionData = (data: string) => {
       const event = JSONParseLog(data, { throwOnError: false })

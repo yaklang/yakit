@@ -1,3 +1,4 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   beginWorkspaceCatalogLoad,
@@ -5,6 +6,7 @@ import {
   refreshSessionWorkspace,
   refreshWorkspaceCatalog,
   resetWorkspaceCatalogLoadState,
+  useActiveSessionWorkspace,
 } from '../loadWorkspaceCatalog'
 import { alignCurrentWorkspace } from '../alignCurrentWorkspace'
 import { getCurrentWorkspace, setCurrentWorkspace, setWorkspaceNames } from '../currentWorkspace'
@@ -33,6 +35,53 @@ beforeEach(() => {
   setCurrentWorkspace({ id: '0', name: '', directories: [] })
   mocks.queryWorkspace.mockResolvedValue({ Total: 1, Data: [{ Id: 2, Name: 'project', Directories: ['/z', '/a'] }] })
   mocks.querySession.mockResolvedValue({ Data: [{ SessionID: 'active', WorkSpaceId: 2 }] })
+})
+
+describe('useActiveSessionWorkspace', () => {
+  const alpha = { id: '1', name: 'Alpha', directories: ['/a'] }
+  const bravo = { id: '2', name: 'Bravo', directories: ['/b'] }
+
+  beforeEach(() => {
+    setWorkspaceNames([alpha, bravo])
+    setCurrentWorkspace(alpha)
+  })
+
+  it('切回后台已迁移的会话时重新读取归属，同一标签重新渲染不覆盖手选工作区', async () => {
+    sessionWorkSpaceIndex.setState({ ids: { active: 1 } })
+    const { rerender } = renderHook((id?: string) => useActiveSessionWorkspace(id))
+    expect(mocks.querySession).not.toHaveBeenCalled()
+    rerender('active')
+    await waitFor(() => expect(getCurrentWorkspace()).toEqual(bravo))
+    setCurrentWorkspace(alpha)
+    rerender('active')
+    expect(getCurrentWorkspace()).toEqual(alpha)
+    expect(mocks.querySession).toHaveBeenCalledTimes(1)
+  })
+
+  it('已有最新归属时立即对齐，切走后迟到的查询不能覆盖新标签', async () => {
+    let resolveSession: (value: unknown) => void = () => {}
+    mocks.querySession.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSession = resolve
+      }),
+    )
+    sessionWorkSpaceIndex.setState({ ids: { active: 2 } })
+    const { rerender } = renderHook((id?: string) => useActiveSessionWorkspace(id), { initialProps: 'active' })
+    expect(getCurrentWorkspace()).toEqual(bravo)
+    rerender(undefined)
+    setCurrentWorkspace(alpha)
+    await act(async () => resolveSession({ Data: [{ SessionID: 'active', WorkSpaceId: 0 }] }))
+    expect(getCurrentWorkspace()).toEqual(alpha)
+  })
+
+  it('切到未绑定会话清空目录，查询期间手选的工作区优先', async () => {
+    sessionWorkSpaceIndex.setState({ ids: { active: 0 } })
+    renderHook(() => useActiveSessionWorkspace('active'))
+    expect(getCurrentWorkspace()).toMatchObject({ id: '0', directories: [] })
+    setCurrentWorkspace(alpha)
+    await act(async () => {})
+    expect(getCurrentWorkspace()).toEqual(alpha)
+  })
 })
 
 describe('workspace change invalidation', () => {
