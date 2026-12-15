@@ -127,9 +127,9 @@ export async function verifySequenceUI(q, u) {
     const list = await visible(view)
     const selects = await list.$$('[class*="fuzzer-sequence-list-item-body"] .ant-select')
     const select = selects[selects.length - 1]
-    await select.click()
+    await (await select.$('.ant-select-selector')).click()
     const option = await select.$(`.ant-select-item-option[title="${name}"]`)
-    await option.waitForDisplayed()
+    await option.waitForClickable()
     await option.click()
   }
   let stepId, secondId

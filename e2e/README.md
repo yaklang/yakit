@@ -49,7 +49,7 @@ YAKLANG_MAIN_DIR=/absolute/path/to/yaklang-main \
 ```
 
 The Web Fuzzer MCP suite uses the same source discovery and isolated databases.
-The current 25-tool contract and scenario matrices live in `e2e/fixtures/mcp/`.
+The current 27-tool contract and scenario matrices live in `e2e/fixtures/mcp/`.
 Point `YAKLANG_MAIN_DIR` at a backend checkout containing that API; the suite
 fails during setup if a required tool is missing.
 The runner starts MCP through Yakit, sends real Streamable HTTP requests, and
@@ -62,10 +62,11 @@ reload recovery and manual draft persistence. The old `pageId` and combined
 group-management tools are deliberately no longer used.
 
 The suite selects `web_fuzzer` on the interactive server and its legacy alias
-`http_fuzzer` on a second, headless server. Both expose the same 25 tool names.
+`http_fuzzer` on a second, headless server. Both expose the same 27 tool names.
 The standalone `http_fuzzer` tool leaves tabs unchanged. Workspace edits save
-tabs and groups without sending requests. Executing one tab requires a connected
-interactive editor. History queries return task summaries in either mode.
+tabs and groups without sending requests. Headless tab execution captures the
+saved settings and runs in the engine. Interactive tab execution activates the
+connected editor. History queries return task summaries in either mode.
 The suite checks the guidance in `initialize.instructions` and each server's
 descriptions and revision requirements in `tools/list`. Both read the same project.
 The backend stdio tests cover standalone operation without a renderer.
@@ -80,14 +81,20 @@ the revision. Removing the last step leaves the tabs intact. The case checks
 that no requests reach the loopback target.
 A separate Electron case runs two fixed loopback steps through the Sequence UI.
 It checks the arrival order, each visible response and the workspace revision.
-MCP has no Sequence execution tool. The test keeps step two selected while
-renaming step one, checks tab focus with both `openFlag` values and races a
+The test keeps step two selected while renaming step one, checks tab focus with
+both `openFlag` values and races a
 step rename against a tab edit. It also tries real keyboard and pointer input
 while the editor is locked, including an already open rename popover.
+The engine execution case runs a Headless tab and the same two-step Sequence
+through both MCP modes with a live editor attached. It checks all five loopback
+requests, separate persisted task IDs, missing-revision rejection, unchanged
+step focus and revision, and the edit lock with a standalone tab still open.
+MCP Sequence responses are read from task history; they are not streamed into
+the frontend response table.
 
 The interactive client passes the last observed `workspaceRevision` as `expectedRevision`
-on all 14 workspace writes and on explicit Sequence focus. Only explicit reads and successful writes
-advance this token. The handoff cases check that a pending Monaco edit and
+on all 15 workspace writes, Sequence execution and explicit Sequence focus.
+Only explicit reads and successful writes advance this token. The handoff cases check that a pending Monaco edit and
 concurrent writes reject stale tokens, then retry after an explicit read.
 They also check missing tokens, transaction rollback and reload persistence.
 To exercise the acknowledgement timeout, the suite temporarily holds a real

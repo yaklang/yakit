@@ -13,6 +13,7 @@ export const workspaceWrites = [
   'delete_web_fuzzer_group',
   'move_web_fuzzer_tabs',
   'set_web_fuzzer_group_tabs',
+  'set_web_fuzzer_sequence',
   'create_web_fuzzer_sequence_draft',
   'add_web_fuzzer_sequence_draft_step',
   'move_web_fuzzer_sequence_draft_step',
@@ -35,6 +36,7 @@ export const requiredTools = [
   'http_fuzzer',
   'focus_web_fuzzer_sequence',
   'execute_web_fuzzer_tab',
+  'execute_web_fuzzer_sequence',
   'query_web_fuzzer_execution_result',
 ]
 
@@ -61,7 +63,7 @@ export const createWebFuzzerAcceptance = async (client) => {
   q.call = async (tool, args = {}, { uiSync = 'synced', omitRevision = false } = {}) => {
     const write = workspaceWrites.includes(tool)
     const focus = tool === 'focus_web_fuzzer_sequence'
-    if ((write || focus) && !omitRevision) {
+    if ((write || focus || tool === 'execute_web_fuzzer_sequence') && !omitRevision) {
       assert.ok(q.revision, 'Read the workspace before editing')
       args = { expectedRevision: q.revision, ...args }
     }

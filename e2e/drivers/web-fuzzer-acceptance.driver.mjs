@@ -240,7 +240,10 @@ export const createWebFuzzerAcceptanceUI = (q) => {
   u.editRequestAndConcurrency = async (id, request, concurrent) => {
     await u.select(id)
     await u.controls(id, {})
-    await replaceInputValue(await $(paneSelector(id)).$('input[id="concurrent"]'), String(concurrent), 'concurrent')
+    const input = await $(paneSelector(id)).$('input[id="concurrent"]')
+    await input.scrollIntoView({ block: 'center', inline: 'nearest' })
+    await input.waitForClickable()
+    await replaceInputValue(input, String(concurrent), 'concurrent')
     await browser.keys('Tab')
     const editor = await $(paneSelector(id)).$('.monaco-editor textarea')
     // Monaco's textarea is covered by rendered token spans; focus the

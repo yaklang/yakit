@@ -20,6 +20,7 @@ import queries from '../../fixtures/mcp/workspace-query.mjs'
 import execution from '../../fixtures/mcp/workspace-execution.mjs'
 import regressions, { verifyManualPersistence } from '../../fixtures/mcp/workspace-regressions.mjs'
 import { verifyFreshProjectImport } from '../../drivers/web-fuzzer-project.driver.mjs'
+import { verifyEngineExecution } from '../../fixtures/mcp/engine-execution.mjs'
 import { verifySequenceDrafts } from '../../fixtures/mcp/sequence-drafts.mjs'
 import { verifySequenceUI } from '../../fixtures/mcp/sequence-ui.mjs'
 import { verifyWorkspaceHandoff } from '../../fixtures/mcp/workspace-handoff.mjs'
@@ -103,7 +104,7 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
       try {
         const init = await other.initialize()
         assert.match(init.instructions, /Web Fuzzer \(headless\)/)
-        assert.match(init.instructions, /execute_web_fuzzer_tab is unavailable/)
+        assert.match(init.instructions, /execute_web_fuzzer_tab executes saved settings directly in the engine/)
         const headless = (await other.listTools()).tools
         const interactive = (await client.listTools()).tools
         for (const tools of [interactive, headless]) {
@@ -114,7 +115,11 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
           const shared = interactive.find((tool) => tool.name === name)
           assert.match(offline.description, /^Headless mode\./, name)
           assert.match(shared.description, /^Interactive mode\./, name)
-          if (workspaceWrites.includes(name) || name === 'focus_web_fuzzer_sequence') {
+          if (
+            workspaceWrites.includes(name) ||
+            name === 'focus_web_fuzzer_sequence' ||
+            name === 'execute_web_fuzzer_sequence'
+          ) {
             assert.ok(!offline.inputSchema.required?.includes('expectedRevision'), name)
             assert.ok(shared.inputSchema.required.includes('expectedRevision'), name)
           }
@@ -216,6 +221,17 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
   })
   it('checks saved Sequence drafts and confirmed focus', async () => {
     await verifySequenceDrafts(q, u)
+  })
+  it('executes headless tabs and sequences with a synchronized live editor', async () => {
+    const service = await startMCPServerThroughYakit({ mode: 'headless', toolSets: ['web_fuzzer'] })
+    const headless = new StreamableMCPClient(service.endpoint)
+    try {
+      await headless.initialize()
+      await verifyEngineExecution(q, u, headless)
+    } finally {
+      await headless.close()
+      await stopMCPServerThroughYakit(service.token)
+    }
   })
   it('preserves sequence views, reload state and first execution', async () => {
     for (const step of regressions(q, u)) await step.run()
