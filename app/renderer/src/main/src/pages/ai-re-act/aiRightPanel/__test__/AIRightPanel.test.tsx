@@ -162,6 +162,14 @@ vi.mock('@/pages/ai-agent/aiChatContent/AIContextToken/AIMainModelTokens', () =>
   default: () => <div data-testid="main-model-tokens" />,
 }))
 
+vi.mock('@/pages/ai-agent/aiChatContent/AIContextToken/AIEchartsDetails', () => ({
+  default: () => <div>上下文详情面板</div>,
+}))
+
+vi.mock('@/pages/ai-agent/utils', () => ({
+  formatNumberUnits: (value: number) => String(value),
+}))
+
 vi.mock('@/pages/ai-re-act/hooks/useAIGlobalConfig', () => ({
   default: () => [{ queryLoading: false, updateLoading: false, aiGlobalConfig: {} }, { onRefresh: vi.fn() }],
 }))
@@ -334,6 +342,7 @@ vi.mock('i18next-resources-to-backend', () => {
       yakitUi: {
         YakitButton: {
           close: '关闭',
+          viewDetail: '查看详情',
         },
         YakitEmpty: {
           noData: '暂无数据',
@@ -519,6 +528,35 @@ describe('AIRightPanel', () => {
   afterEach(() => {
     clearSessionSnapshotExecutionClocks()
     vi.useRealTimers()
+  })
+
+  it('运行数据标题旁的上下文详情入口打开弹层并同步数据，折叠操作互不干扰', async () => {
+    sessionIdState.id = 'session-context-detail'
+    await renderPanel(<AIRightPanel />)
+    const toggle = screen.getByRole('button', { name: '运行数据' })
+    const detailButton = within(toggle.parentElement!).getByRole('button', { name: '查看详情' })
+    expect(within(detailButton).getByText('查看详情')).toBeVisible()
+    expect(toggle).not.toContainElement(detailButton)
+
+    fireEvent.click(detailButton)
+    await waitFor(() => expect(screen.getByText('上下文详情面板')).toBeVisible())
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(mockOnSend).toHaveBeenCalledWith({
+      token: 'session-context-detail',
+      type: '',
+      params: {
+        IsSyncMessage: true,
+        SyncType: 'consumption',
+        SyncID: expect.any(String),
+      },
+    })
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(detailButton.closest('[inert]')).toBeNull()
+    expect(detailButton).toBeVisible()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
   })
 
   it.each([false, true])('异步任务按总数显隐，角标只展示执行中数量（小屏：%s）', (small) => {

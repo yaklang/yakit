@@ -9,6 +9,7 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import AIMainModelTokens from '@/pages/ai-agent/aiChatContent/AIContextToken/AIMainModelTokens'
+import ContextDetailPopover from '@/pages/ai-agent/aiChatContent/AIContextToken/ContextDetailPopover'
 import { NetWorkApi } from '@/services/fetch'
 import type { API } from '@/services/swagger/resposeType'
 import { useStore as useUserStore } from '@/store'
@@ -189,7 +190,10 @@ const DataCards: React.FC<{ executionData?: AIAgentGrpcApi.SessionSnapshot['exec
     )
 
     return (
-      <AIContextCollapse title={t('AIRightPanel.runtimeData')}>
+      <AIContextCollapse
+        title={t('AIRightPanel.runtimeData')}
+        extra={<ContextDetailPopover buttonProps={{ size: 'small', className: styles['view-detail'] }} />}
+      >
         <Flex vertical gap={4}>
           <Flex vertical className={panelStyles['runtime-summary']}>
             <Flex align="center" justify="space-between" gap={8} className={panelStyles['runtime-summary-head']}>

@@ -40,13 +40,13 @@ describe('AIHorizontalScrollCard', () => {
     expect(title.nextElementSibling).toHaveTextContent('场景:fast_context')
   })
 
-  it('头部保留上下文与新建会话入口，不展示任务详情和更多操作', () => {
+  it('头部保留新建会话入口，上下文详情移到运行数据标题旁', () => {
     render(<AIHorizontalScrollCard />)
     expect(screen.getByText('当前会话')).toBeVisible()
-    expect(screen.getByRole('button', { name: '上下文详情' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '上下文详情' })).not.toBeInTheDocument()
     const buttons = screen.getAllByRole('button')
-    expect(buttons).toHaveLength(2)
-    fireEvent.click(buttons[1])
+    expect(buttons).toHaveLength(1)
+    fireEvent.click(buttons[0])
     expect(newChat).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('执行结果')).not.toBeInTheDocument()
   })
@@ -55,7 +55,7 @@ describe('AIHorizontalScrollCard', () => {
     isMemfitMock.mockReturnValue(true)
     render(<AIHorizontalScrollCard />)
     const buttons = screen.getAllByRole('button')
-    expect(buttons).toHaveLength(3)
+    expect(buttons).toHaveLength(2)
     fireEvent.click(buttons[0])
     expect(emit).toHaveBeenCalledWith('openMemfitWhatsNew')
   })

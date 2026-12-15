@@ -238,6 +238,7 @@
     "basicCheck": "工具基础检测"
   },
   "AIChatTextarea": {
+    "waitingReviewHint": "先处理上方的审阅请求，才能继续发送提问",
     "otherMaterials": "其他资料",
     "materials": "资料",
     "dropToAddToChat": "松开以添加到对话",

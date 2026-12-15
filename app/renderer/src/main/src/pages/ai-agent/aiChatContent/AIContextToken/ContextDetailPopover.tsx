@@ -1,16 +1,16 @@
 import type React from 'react'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { useCreation, useMemoizedFn } from 'ahooks'
-import { PresentationChartLineOutlined } from '@yakit-libs/yakit-ui-icons/outline'
-import { Tooltip } from 'antd'
-import { YakitButton, type YakitButtonProp } from '@/components/yakitUI/YakitButton/YakitButton'
+import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import type { YakitButtonProp } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import type { AIAgentChatData } from '../../type/aiChat'
 import { formatNumberUnits } from '../../utils'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useRafPolling } from '@/hook/useRafPolling/useRafPolling'
 import { isPerfDataChanged } from './utils'
-import { CONTEXT_PERF_POLL_INTERVAL, type ContextPerfPanelProps, useContextPerfStore } from './useContextPerfStore'
+import { CONTEXT_PERF_POLL_INTERVAL, useContextPerfStore } from './useContextPerfStore'
+import type { ContextPerfPanelProps } from './useContextPerfStore'
 import AIEchartsDetails from './AIEchartsDetails'
 import styles from '../AIChatContent.module.scss'
 import { useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
@@ -102,14 +102,9 @@ const ContextDetailPopover: React.FC<ContextDetailPopoverProps> = ({ buttonProps
       arrow={false}
       align={{ offset: [0, 0] }}
     >
-      <Tooltip title={t('YakitButton.viewDetail')}>
-        <YakitButton
-          isHover={visible}
-          icon={<PresentationChartLineOutlined color="currentColor" />}
-          type="text2"
-          {...buttonProps}
-        />
-      </Tooltip>
+      <YakitButton type="text" isHover={visible} aria-expanded={visible} {...buttonProps}>
+        {t('YakitButton.viewDetail')}
+      </YakitButton>
     </YakitPopover>
   )
 }

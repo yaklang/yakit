@@ -27,7 +27,7 @@ describe('AIContextCollapse', () => {
     expect(screen.getByRole('button', { name: '本次产出' })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('内容')).toBeInTheDocument()
     expect(screen.getByText('内容').closest('.body')).toHaveClass('expanded')
-    expect(screen.getByRole('button', { name: '本次产出' })).not.toHaveClass('collapsed')
+    expect(screen.getByRole('button', { name: '本次产出' }).parentElement).not.toHaveClass('collapsed')
   })
 
   it('divider 为 false 时不渲染分割线', () => {
@@ -48,7 +48,7 @@ describe('AIContextCollapse', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: '本次产出' }))
     expect(screen.getByRole('button', { name: '本次产出' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByRole('button', { name: '本次产出' })).toHaveClass('collapsed')
+    expect(screen.getByRole('button', { name: '本次产出' }).parentElement).toHaveClass('collapsed')
     expect(screen.getByText('内容')).toBeInTheDocument()
     const collapsed = screen.getByText('内容').closest('.body')
     expect(collapsed).not.toHaveClass('expanded')
@@ -57,7 +57,7 @@ describe('AIContextCollapse', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '本次产出' }))
     expect(screen.getByRole('button', { name: '本次产出' })).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: '本次产出' })).not.toHaveClass('collapsed')
+    expect(screen.getByRole('button', { name: '本次产出' }).parentElement).not.toHaveClass('collapsed')
     const expanded = screen.getByText('内容').closest('.body')
     expect(expanded).toHaveClass('expanded')
     expect(expanded).toHaveAttribute('aria-hidden', 'false')

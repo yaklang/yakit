@@ -238,6 +238,7 @@
     "basicCheck": "Tool Basic Check"
   },
   "AIChatTextarea": {
+    "waitingReviewHint": "Respond to the review request above before sending another question.",
     "otherMaterials": "Other materials",
     "materials": "Materials",
     "dropToAddToChat": "Release to add to chat",

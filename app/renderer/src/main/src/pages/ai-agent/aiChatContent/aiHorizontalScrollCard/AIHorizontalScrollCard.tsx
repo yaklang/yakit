@@ -12,7 +12,6 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { ExpandAndRetract } from '@/pages/plugins/operator/expandAndRetract/ExpandAndRetract'
 import useAIAgentStore from '../../useContext/useStore'
 import { useMemoizedFn } from 'ahooks'
-import ContextDetailPopover from '../AIContextToken/ContextDetailPopover'
 import { onNewChat } from '../../historyChat/HistoryChat'
 import { Tooltip } from 'antd'
 import { isMemfit } from '@/utils/envfile'
@@ -64,7 +63,6 @@ export const AIHorizontalScrollCard = memo(() => {
                 />
               </Tooltip>
             )}
-            <ContextDetailPopover />
             <Tooltip title={t('AIChatContent.newChat')}>
               <YakitButton
                 type="text2"

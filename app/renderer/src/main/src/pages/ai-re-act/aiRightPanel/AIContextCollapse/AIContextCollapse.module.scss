@@ -13,18 +13,41 @@
 }
 
 .header {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   width: 100%;
   min-height: 24px;
   padding: 8px 12px 0;
-  border: none;
+  box-sizing: border-box;
+  transition: padding-bottom 0.2s ease;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
   background: transparent;
   cursor: pointer;
-  box-sizing: border-box;
   text-align: left;
-  transition: padding-bottom 0.2s ease;
+
+  // 标题行的空白也可折叠，后面的 extra 保留独立点击区域。
+  &::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+}
+
+.extra {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
 }
 
 .collapsed {
