@@ -6,6 +6,7 @@ const DISMISS_CHANNEL = 'dismiss-os-notification'
 const ACTION_CHANNEL = 'os-notification-action'
 const APP_NAME = 'Memfit'
 const liveNotifications = new Set()
+const MAX_LIVE_NOTIFICATIONS = 32
 const pendingActions = []
 let activationBound = false
 let toastAumidBound = false
@@ -67,6 +68,16 @@ const closeLiveNotification = (entry) => {
 const nextToastId = () => {
   toastSeq += 1
   return `n${toastSeq.toString(36)}${Date.now().toString(36)}`
+}
+
+/** 超时提醒会在应用内处理完后 close() 清理；极端情况下也不能让主进程对象无界增长。 */
+const trackLiveNotification = (entry) => {
+  liveNotifications.add(entry)
+  while (liveNotifications.size > MAX_LIVE_NOTIFICATIONS) {
+    const oldest = liveNotifications.values().next().value
+    if (!oldest) break
+    liveNotifications.delete(oldest)
+  }
 }
 
 const matchesDismiss = (item, sessionId, reviewId) => {
@@ -172,7 +183,7 @@ const showOsNotification = (win, payload = {}) => {
     ...(actions.length ? { actions: actions.map(({ type, text }) => ({ type, text })) } : {}),
   })
   const liveEntry = { notification, sessionId, reviewId, toastId }
-  liveNotifications.add(liveEntry)
+  trackLiveNotification(liveEntry)
   const pending = actions.length ? { toastId, actions, sessionId, reviewId } : undefined
   if (pending) {
     pendingActions.push(pending)
@@ -185,9 +196,11 @@ const showOsNotification = (win, payload = {}) => {
     win.show()
     win.focus()
   }
-  // 超时进 Action Center 也会发 close；留下 liveEntry，应用内审核结束后才能再 close() 清掉。
+  // 超时进 Action Center / 被前台隐藏时，只有带 reviewId 的审核/问题提醒需要留到应用内处理完再 close() 清掉；
+  // 普通完成/错误通知没有后续撤回动作，直接释放，避免长期占用主进程内存。
   notification.on('close', (details) => {
-    if (details?.reason === 'timedOut' || details?.reason === 'applicationHidden') return
+    const reason = details?.reason
+    if ((reason === 'timedOut' || reason === 'applicationHidden') && reviewId) return
     release()
   })
   notification.on('failed', release)

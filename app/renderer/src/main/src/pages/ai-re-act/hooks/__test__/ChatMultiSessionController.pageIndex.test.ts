@@ -1083,3 +1083,82 @@ describe('ChatMultiSessionController restore / renderPersist / collect', async (
     expect(store.getState().currentChatStatus.status).toBe(AITaskStatus.error)
   })
 })
+
+describe('ChatMultiSessionController review notification cleanup', async () => {
+  let ctrl: ChatMultiSessionController
+
+  const prepareSession = async (sessionId: string, pageId = 'page-1') => {
+    ctrl.handleStartSession(startParams(sessionId, pageId))
+    await ctrl.ensureSession(sessionId).meta.lifecycle.preparation
+    return ctrl.ensureSession(sessionId)
+  }
+
+  beforeEach(async () => {
+    resetIpcMocks()
+    vi.clearAllMocks()
+    ctrl = new ChatMultiSessionController()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('收尾只按 reviewId 撤回本会话审核/问题提醒，不动其他会话', async () => {
+    const { store } = await prepareSession('s-notify')
+    await prepareSession('s-keep')
+    store.getState().updateState({
+      currentReviewDetail: { token: 'rev-1', renderNum: 0 },
+      questionPanelTokens: ['ui-question:q1', 'ui-question:q2'],
+    })
+
+    await ctrl.handleSessionEnd('s-notify')
+
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-notify', reviewId: 'rev-1' })
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-notify', reviewId: 'ui-question:q1' })
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-notify', reviewId: 'ui-question:q2' })
+    expect(dismissOSNotification).not.toHaveBeenCalledWith({ sessionId: 's-notify' })
+    expect(dismissOSNotification).not.toHaveBeenCalledWith({ sessionId: 's-keep' })
+  })
+
+  it('5 秒兜底收尾同样撤回待处理审核提醒', async () => {
+    vi.useFakeTimers()
+    const { store } = await prepareSession('s-fallback')
+    store.getState().updateState({ currentReviewDetail: { token: 'rev-2', renderNum: 0 } })
+
+    ctrl.forceCloseSession({ sessionIds: ['s-fallback'] })
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-fallback', reviewId: 'rev-2' })
+  })
+
+  it('关页收尾撤回审核与排队问题提醒', async () => {
+    vi.useFakeTimers()
+    const { store } = await prepareSession('s-page', 'page-close')
+    store.getState().updateState({
+      currentReviewDetail: { token: 'rev-page', renderNum: 0 },
+      questionPanelTokens: ['ui-question:q-page'],
+    })
+
+    const done = ctrl.onPageUnload(YakitRoute.AI_Agent, 'page-close')
+    await vi.advanceTimersByTimeAsync(5000)
+    await done
+
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-page', reviewId: 'rev-page' })
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-page', reviewId: 'ui-question:q-page' })
+    expect(dismissOSNotification).not.toHaveBeenCalledWith({ sessionId: 's-page' })
+  })
+
+  it('报错收尾保留错误通知，只撤回审核提醒', async () => {
+    vi.useFakeTimers()
+    const { store } = await prepareSession('s-error')
+    store.getState().updateState({ currentReviewDetail: { token: 'rev-err', renderNum: 0 } })
+    vi.mocked(notifyAISystemFromChat).mockClear()
+
+    ctrl.handleSessionError('s-error', new Error('offline'))
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith('error', expect.objectContaining({ sessionId: 's-error' }))
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-error', reviewId: 'rev-err' })
+    expect(dismissOSNotification).not.toHaveBeenCalledWith({ sessionId: 's-error' })
+  })
+})

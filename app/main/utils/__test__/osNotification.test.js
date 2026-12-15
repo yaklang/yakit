@@ -474,6 +474,35 @@ describe('osNotification', () => {
     expect(instances[0].close).toHaveBeenCalledOnce()
   })
 
+  it('releases a timed-out status toast without reviewId', () => {
+    const { api, on, instances } = loadOsNotification()
+    api.showOsNotification(winStub(), { title: 'AI 任务已完成', body: 'done', sessionId: 's1' })
+    const close = on.mock.calls.find(([event]) => event === 'close')?.[1]
+    close({ reason: 'timedOut' })
+    api.dismissOsNotifications({ sessionId: 's1' })
+    expect(instances[0].close).not.toHaveBeenCalled()
+  })
+
+  it('caps retained timed-out review toasts', () => {
+    const { api, on, instances } = loadOsNotification()
+    const win = winStub()
+    const total = 33
+    for (let i = 0; i < total; i++) {
+      api.showOsNotification(win, {
+        title: `会话 ${i}`,
+        body: 'need reply',
+        sessionId: `s${i}`,
+        reviewId: `rev-${i}`,
+      })
+    }
+    const closeHandlers = on.mock.calls.filter(([event]) => event === 'close').map(([, fn]) => fn)
+    closeHandlers.forEach((close) => close({ reason: 'timedOut' }))
+    api.dismissOsNotifications({ sessionId: 's0', reviewId: 'rev-0' })
+    expect(instances[0].close).not.toHaveBeenCalled()
+    api.dismissOsNotifications({ sessionId: `s${total - 1}`, reviewId: `rev-${total - 1}` })
+    expect(instances[total - 1].close).toHaveBeenCalledOnce()
+  })
+
   it('registers prefixed and unprefixed IPC channels', async () => {
     const { api, handlers, stubs } = loadOsNotification()
     const win = winStub()

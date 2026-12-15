@@ -2315,6 +2315,7 @@ export class ChatMultiSessionController {
     clearThoughtDurationCache(sessionId)
     this.readyChannels.delete(sessionId)
     if (this.activeShowSession === sessionId) this.activeShowSession = ''
+    this.dismissSessionReviewNotifications(sessionId)
     this.removeSessionData(sessionId)
     const owner = this.sessionOwnerMap.get(sessionId)
     if (owner) {
@@ -2401,6 +2402,20 @@ export class ChatMultiSessionController {
   }
 
   /**
+   * 撤回本会话仍未处理的审核/问题提醒。
+   * 只按 reviewId 精确撤回：完成/错误通知不带 reviewId，收尾时不会被误关。
+   */
+  private dismissSessionReviewNotifications(sessionId: string) {
+    const store = this.storePool.get(sessionId)
+    if (!store) return
+    const { currentReviewDetail, questionPanelTokens } = store.getState()
+    const tokens = new Set<string>()
+    if (currentReviewDetail?.token) tokens.add(currentReviewDetail.token)
+    for (const token of questionPanelTokens || []) if (token) tokens.add(token)
+    for (const token of tokens) dismissOSNotification({ sessionId, reviewId: token })
+  }
+
+  /**
    * 真实 end / 兜底共用的收尾：停止接收 → 排完事件 → 最终快照 → 写事务 → 可选删除。
    * ready 占位直到全部收尾结束，保证相同 sessionId 的下一轮不会与旧事务交错。
    */
@@ -2459,6 +2474,7 @@ export class ChatMultiSessionController {
       } finally {
         lifecycle.writable = false
         this.sessionRestoreLoading.delete(sessionId)
+        this.dismissSessionReviewNotifications(sessionId)
         this.pendingDisposeSessions.delete(sessionId)
         this.readyChannels.delete(sessionId)
         this.resolveSessionEndWaiters(sessionId, failure)
