@@ -358,6 +358,7 @@ vi.mock('i18next-resources-to-backend', () => {
         },
       },
       aiAgent: {
+        AIContextToken: { dataDetails: '数据详情' },
         AIContextHeader: {
           title: '本次上下文',
         },
@@ -431,6 +432,7 @@ vi.mock('i18next-resources-to-backend', () => {
 import { compileReactModule } from '@/utils/__test__/helpers/compileReactModule'
 import { clearSessionSnapshotExecutionClocks } from '../../hooks/sessionSnapshotExecution'
 import { AIRightPanelPane } from '../AIRightPanelPane'
+import AIContextMenuList, { MAIN_MENUS } from '../AIContextMenuList/AIContextMenuList'
 const { AIRightPanel } = await compileReactModule<typeof AIRightPanelModule>(import.meta.url, '../AIRightPanel.tsx')
 
 vi.mock('@/pages/ai-agent/chatTemplate/historyTaskTree/TaskListPane', () => ({
@@ -528,6 +530,31 @@ describe('AIRightPanel', () => {
   afterEach(() => {
     clearSessionSnapshotExecutionClocks()
     vi.useRealTimers()
+  })
+
+  it('窄版菜单没有工作空间项时也能展示上下文详情入口', async () => {
+    const menus = MAIN_MENUS.filter((item) => item.key !== 'workspace')
+    render(<AIContextMenuList menus={menus} small onMenuClick={vi.fn()} />)
+    expect(await screen.findByRole('button', { name: '查看详情' })).toBeVisible()
+  })
+
+  it('窄版在工作空间上方显示详情图标，点击打开当前会话的上下文详情', async () => {
+    sessionIdState.id = 'small-context-detail'
+    render(<AIRightPanel small />)
+    const button = await screen.findByRole('button', { name: '查看详情' })
+    expect(button.parentElement?.nextElementSibling).toBe(screen.getByLabelText('工作空间'))
+    expect(button.querySelector('svg')).not.toBeNull()
+    expect(button.textContent).toBe('')
+    fireEvent.mouseEnter(button)
+    await waitFor(() => expect(screen.getByRole('tooltip', { name: '数据详情' })).toBeVisible())
+    fireEvent.click(button)
+    await waitFor(() => expect(screen.getByText('上下文详情面板')).toBeVisible())
+    expect(mockOnSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: 'small-context-detail',
+        params: expect.objectContaining({ SyncType: 'consumption' }),
+      }),
+    )
   })
 
   it('运行数据标题旁的上下文详情入口打开弹层并同步数据，折叠操作互不干扰', async () => {

@@ -7,6 +7,7 @@ import {
   MessageCircleWarningOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitRoute } from '@/enums/yakitRoute'
+import tagStyles from '@/components/yakitUI/YakitTag/YakitTag.module.scss'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import { setWorkspaceNames } from '@/pages/ai-agent/aiWorkspace/currentWorkspace'
 import { rememberSessionWorkSpaces } from '@/pages/ai-agent/sessionWorkSpaceIndex'
@@ -111,6 +112,73 @@ describe('MemfitTabItem', () => {
     expect(slot.hidden).toBe(false)
   })
 
+  it('同栏会话共享监听，最后一个页签卸载时才断开', ({ onTestFinished }) => {
+    const { container, props, rerender } = setup(false, YakitRoute.AI_Agent)
+    container.className = tabStyles['tab-menu-first-bar']
+    act(() => setWorkspaceNames([{ id: '11', name: 'Workspace' }]))
+
+    const barResizes = vi.fn<(notify: () => void, observer: ResizeObserver) => void>()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class extends ResizeObserver {
+        constructor(private readonly notify: ResizeObserverCallback) {
+          super(notify)
+        }
+        observe(target: Element) {
+          super.observe(target)
+          if (target === container) barResizes(() => this.notify([], this), this)
+        }
+      },
+    )
+    const observeChanges = vi.spyOn(MutationObserver.prototype, 'observe')
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+      observeChanges.mockRestore()
+    })
+
+    const renderTabs = (...ids: string[]) =>
+      rerender(
+        <>
+          {ids.map((id, index) => {
+            const session = { SessionID: id, WorkSpaceId: 11 } as AISession
+            const item = { ...props.item, routeKey: id, pageParams: { id, aiAgentPageInfo: { session } } }
+            return <MemfitTabItem key={id} {...props} index={index} item={item} />
+          })}
+        </>,
+      )
+    renderTabs('first', 'second')
+    expect(barResizes).toHaveBeenCalledTimes(1)
+    const [notifyResize, resizeObserver] = barResizes.mock.calls[0]
+    const mutations = observeChanges.mock.contexts.filter(
+      (observer, index): observer is MutationObserver =>
+        observer instanceof MutationObserver && observeChanges.mock.calls[index][0] === container,
+    )
+    expect(mutations).toHaveLength(1)
+    const stopResize = vi.spyOn(resizeObserver, 'disconnect')
+    const stopChanges = vi.spyOn(mutations[0], 'disconnect')
+    const [first, second] = container.querySelectorAll<HTMLElement>(`.${styles.tagSlot}`)
+    const measureFirst = vi.spyOn(first, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 28, 16))
+    const measureSecond = vi.spyOn(second, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 27, 16))
+    notifyResize()
+    expect(first.hidden).toBe(false)
+    expect(second.hidden).toBe(true)
+
+    renderTabs('second')
+    expect(first).not.toBeInTheDocument()
+    expect(second).toBeInTheDocument()
+    expect(stopResize).not.toHaveBeenCalled()
+    expect(stopChanges).not.toHaveBeenCalled()
+    measureFirst.mockClear()
+    measureSecond.mockReturnValue(new DOMRect(0, 0, 28, 16))
+    notifyResize()
+    expect(second.hidden).toBe(false)
+    expect(measureFirst).not.toHaveBeenCalled()
+
+    renderTabs()
+    expect(stopResize).toHaveBeenCalledTimes(1)
+    expect(stopChanges).toHaveBeenCalledTimes(1)
+  })
+
   it('切换语言时刷新已缓存的页签标题', () => {
     const { rerender, props } = setup(true)
     expect(screen.getByText('Knowledge Base')).toBeInTheDocument()
@@ -180,7 +248,7 @@ describe('MemfitTabItem', () => {
       store.getState().updateState({ execute: true, pendingReply: true, focusMode: '场景 A' })
     })
     expect(container.querySelector('[data-session-status="running"]')).toBeInTheDocument()
-    expect(screen.getByText('场景 A').closest('.ant-tag')).toHaveClass('tag-yellow')
+    expect(screen.getByText('场景 A').closest('.ant-tag')).toHaveClass(tagStyles['yakit-tag-yellow'])
     expect(screen.queryByText('Yak 联调开发')).toBeNull()
     fireEvent.mouseEnter(container.firstElementChild!)
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Knowledge Base · 场景 A$/)
@@ -189,7 +257,7 @@ describe('MemfitTabItem', () => {
       rememberSessionWorkSpaces([{ SessionID: 'tab-a', WorkSpaceId: 12 }])
       store.getState().updateState({ focusMode: '  ', currentReviewDetail: { token: 'review', renderNum: 0 } })
     })
-    expect(screen.getByText('新工作区').closest('.ant-tag')).toHaveClass('tag-blue')
+    expect(screen.getByText('新工作区').closest('.ant-tag')).toHaveClass(tagStyles['yakit-tag-blue'])
     expect(container.querySelector('[data-session-status="review"]')).toBeInTheDocument()
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Knowledge Base · 新工作区$/)
     bind('tab-b')

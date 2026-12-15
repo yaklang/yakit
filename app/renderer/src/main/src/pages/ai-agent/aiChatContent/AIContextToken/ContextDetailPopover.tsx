@@ -2,6 +2,7 @@ import type React from 'react'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { PresentationChartBarOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import type { YakitButtonProp } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import type { AIAgentChatData } from '../../type/aiChat'
@@ -24,9 +25,10 @@ import { randomString } from '@/utils/randomUtil'
 
 interface ContextDetailPopoverProps extends ContextPerfPanelProps {
   buttonProps?: Omit<YakitButtonProp, 'icon' | 'children'>
+  iconOnly?: boolean
 }
 
-const ContextDetailPopover: React.FC<ContextDetailPopoverProps> = ({ buttonProps }) => {
+const ContextDetailPopover: React.FC<ContextDetailPopoverProps> = ({ buttonProps, iconOnly }) => {
   const { t } = useI18nNamespaces(['yakitUi'])
   const [visible, setVisible] = useState(false)
 
@@ -102,8 +104,19 @@ const ContextDetailPopover: React.FC<ContextDetailPopoverProps> = ({ buttonProps
       arrow={false}
       align={{ offset: [0, 0] }}
     >
-      <YakitButton type="text" isHover={visible} aria-expanded={visible} {...buttonProps}>
-        {t('YakitButton.viewDetail')}
+      <YakitButton
+        type="text"
+        isHover={visible}
+        aria-expanded={visible}
+        aria-label={iconOnly ? t('YakitButton.viewDetail') : undefined}
+        icon={
+          iconOnly ? (
+            <PresentationChartBarOutlined size={16} style={{ color: 'var(--Colors-Use-Neutral-Text-1-Title)' }} />
+          ) : undefined
+        }
+        {...buttonProps}
+      >
+        {!iconOnly && t('YakitButton.viewDetail')}
       </YakitButton>
     </YakitPopover>
   )
