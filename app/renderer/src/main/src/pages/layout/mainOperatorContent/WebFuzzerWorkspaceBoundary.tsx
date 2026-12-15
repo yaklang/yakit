@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { type FC, type ReactNode, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { LockClosedOutlined, RefreshOutlined, SparklesOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { watchWorkspace, workspacePhase } from '@/store/webFuzzerHandoff'
@@ -10,7 +10,7 @@ const IDLE_GRACE_MS = 180
 
 // Only the visual feedback is delayed. Prepare always locks the editor immediately,
 // and the handoff never waits for a timer before acknowledging a write.
-export const WebFuzzerWorkspaceBoundary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const WebFuzzerWorkspaceBoundary: FC<{ children: ReactNode }> = ({ children }) => {
   const { t } = useI18nNamespaces(['layout'])
   const phase = useSyncExternalStore(watchWorkspace, workspacePhase, workspacePhase)
   const busy = phase !== 'idle'
@@ -38,7 +38,7 @@ export const WebFuzzerWorkspaceBoundary: React.FC<{ children: React.ReactNode }>
 
   return (
     <>
-      <div style={{ display: 'contents' }} inert={busy || !!mask}>
+      <div data-web-fuzzer-workspace="" style={{ display: 'contents' }} inert={busy || !!mask}>
         {children}
       </div>
       {mask && (

@@ -2305,6 +2305,10 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
 
 export default FuzzerSequence
 
+// Ant Design 默认把浮层挂在 body 下，会绕过工作区的 inert 编辑锁。
+const sequencePopupContainer = (trigger: HTMLElement) =>
+  trigger.closest<HTMLElement>('[data-web-fuzzer-workspace]') ?? document.body
+
 const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
   const {
     item,
@@ -2429,6 +2433,7 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
                 </span>
               </Tooltip>
               <YakitPopover
+                getPopupContainer={sequencePopupContainer}
                 classNames={{ root: styles['edit-name-popover'] }}
                 content={
                   <div
@@ -2439,7 +2444,7 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
                   >
                     <div style={{ color: 'var(--Colors-Use-Neutral-Text-1-Title)' }}>{t('SequenceItem.edit_name')}</div>
                     <YakitInput
-                      defaultValue={item.name}
+                      data-testid="web-fuzzer-sequence-name"
                       value={name}
                       showCount
                       maxLength={20}
@@ -2547,6 +2552,7 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
                       if (!item.pageId) return
                       setVisible(v)
                     }}
+                    getPopupContainer={sequencePopupContainer}
                     classNames={{ root: styles['cog-popover'] }}
                   >
                     <YakitButton
@@ -3004,6 +3010,7 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
       <>
         {+(firstNodeSize?.width || 0) < 350 ? (
           <YakitPopover
+            getPopupContainer={sequencePopupContainer}
             trigger={'click'}
             content={
               <>
