@@ -17,7 +17,7 @@ const { onSend, setSetting, currentSessionId } = vi.hoisted(() => ({
 vi.mock('@/pages/ai-agent/useContext/useDispatcher', () => ({ default: () => ({ onSend, setSetting }) }))
 vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: currentSessionId }))
 vi.mock('../AIRunningStatus/AIRunningStatus.module.scss', () => ({
-  default: { round: 'round', time: 'time' },
+  default: { round: 'round', time: 'time', review: 'review' },
 }))
 const serverTime = 1795413600
 const initialPolicy = {
@@ -667,6 +667,51 @@ it('keeps the deadline preview available when the remaining time cannot be calcu
   fireEvent.click(screen.getByRole('button', { name: 'AIRunningStatus.state 12m36s' }))
   expect(screen.getByText('AIRunningStatus.remaining').nextElementSibling).toHaveTextContent('—')
   await waitFor(() => expect(screen.getByRole('button', { name: '+15m' })).toBeVisible())
+})
+
+it('keeps the open preview and elapsed clock when a running round enters and leaves review', () => {
+  vi.useFakeTimers()
+  try {
+    store.setState({ sessionSnapshot: { ...snapshot, current_round: 5 }, sessionSnapshotReceivedAtMs: Date.now() })
+    render(<AIRunningStatus />)
+    const button = screen.getByRole('button', { name: 'AIRunningStatus.label 5 12m36s' })
+    fireEvent.click(button)
+    act(() => store.setState({ currentReviewDetail: { token: 'review', renderNum: 1 } }))
+    expect(screen.getByRole('status')).toHaveClass(styles.review)
+    expect(within(button).getByText('SessionSpace.waitingReview')).toBeInTheDocument()
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(button).toHaveAccessibleName('SessionSpace.waitingReview AIRunningStatus.round 5 · 12m37s')
+    expect(button).toHaveTextContent(/AIRunningStatus.round 5\s*· 12m37s$/)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    act(() => store.setState({ currentReviewDetail: { token: '', renderNum: 1 } }))
+    expect(button).toHaveAccessibleName('AIRunningStatus.label 5 12m37s')
+    expect(screen.getByRole('status')).not.toHaveClass(styles.review)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('shows a static review badge without a running task or Goal and hides it on disconnect or review completion', () => {
+  rawData.agentPolicySnapshot = undefined
+  store.getState().updateCurrentChatStatus({ status: AITaskStatus.success })
+  store.setState({
+    currentReviewDetail: { token: 'review', renderNum: 1 },
+    sessionSnapshot: { ...snapshot, execution: { ...execution, status: 'completed' } },
+  })
+  render(<AIRunningStatus />)
+  const badge = screen.getByRole('status', { name: 'SessionSpace.waitingReview 12m36s' })
+  expect(badge).toHaveClass(styles.review)
+  expect(within(badge).getByText('SessionSpace.waitingReview')).toBeInTheDocument()
+  expect(screen.queryByRole('button')).toBeNull()
+  act(() => store.setState({ execute: false }))
+  expect(screen.queryByRole('status')).toBeNull()
+  act(() => store.setState({ execute: true }))
+  expect(screen.getByRole('status')).toHaveAccessibleName('SessionSpace.waitingReview 12m36s')
+  act(() => store.setState({ currentReviewDetail: { token: '', renderNum: 1 } }))
+  expect(screen.queryByRole('status')).toBeNull()
 })
 
 it('removes the running status and its open preview on disconnect with a stale processing snapshot', async () => {

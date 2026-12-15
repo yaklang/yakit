@@ -16,6 +16,8 @@ import { v4 as uuidv4 } from 'uuid'
 // state 里有 Map（execFileRecord），Immer 操作 Map/Set 前必须加载 MapSet 插件
 enableMapSet()
 
+export const selectWaitingReview = (state: ChatStoreState) => !!state.currentReviewDetail?.token
+
 export type CreateChatStoreOptions = {
   /** 渲染树结构变更时回调（dispatch / delete / replaceItemToken），用于 dirty debounce 落库 */
   onRenderStructureChange?: () => void

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
+import { selectWaitingReview } from '@/pages/ai-re-act/hooks/chatStore'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import type { ChatStoreState } from '@/pages/ai-re-act/hooks/aiRender'
 import { activeSessionWorkSpaceId, sessionWorkSpaceIndex } from '../../sessionWorkSpaceIndex'
@@ -17,7 +18,7 @@ const isWorkingState = (state: ChatStoreState, starting: boolean) =>
 /** 审阅令牌优先。执行中与 isSessionWorking 相同，另外历史列表的 processing 转圈也算活跃。 */
 export const sessionItemKindFromState = (state: ChatStoreState | undefined, starting: boolean): SessionItemKind => {
   if (!state) return 'idle'
-  if (state.currentReviewDetail?.token) return 'review'
+  if (selectWaitingReview(state)) return 'review'
   if (isWorkingState(state, starting) || state.currentChatStatus.status === AITaskStatus.inProgress) return 'running'
   return 'idle'
 }

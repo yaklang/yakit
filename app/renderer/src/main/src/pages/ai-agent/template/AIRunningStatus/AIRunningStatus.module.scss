@@ -17,7 +17,12 @@
   border-radius: 9999px;
   font-size: 12px;
   color: var(--Colors-Use-Neutral-Text-1-Title);
-  background: var(--Colors-Use-Success-Bg);
+  background: var(--ai-running-status-bg, var(--Colors-Use-Success-Bg));
+}
+
+.review {
+  --ai-running-status-bg: var(--Colors-Use-Warning-Bg);
+  --ai-running-status-dot: var(--Colors-Use-Warning-Primary);
 }
 
 .badge:global(.ant-btn):hover {
@@ -29,7 +34,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--Colors-Use-Success-Primary);
+  background: var(--ai-running-status-dot, var(--Colors-Use-Success-Primary));
 }
 
 .targetReached {
