@@ -97,6 +97,19 @@ const controls = (id) =>
     popup,
   )
 
+export const verifySequenceEditLock = (q, u, id, write) =>
+  duringHandoff(q, u, write, async () => {
+    const active = await u.active()
+    const before = await controls(id)
+    q.assert.ok(before.headerLocked && before.sequenceLocked, JSON.stringify(before))
+    await q.shot(active === id ? 'sequence-draft-locked' : 'sequence-and-tabs-locked')
+    await clickAt(before.header)
+    await clickAt(before.add)
+    q.assert.equal(await u.active(), active)
+    q.assert.deepEqual((await controls(id)).steps, before.steps)
+    return before
+  })
+
 export async function verifySequenceUI(q, u) {
   const a = q.assert
   const count = q.requests.length
@@ -249,20 +262,8 @@ export async function verifySequenceUI(q, u) {
     await u.tabs([other])
     a.equal(await u.active(), page)
     a.equal(await label(), 'QA saved')
-    const locked = await duringHandoff(
-      q,
-      u,
-      () => q.call('update_web_fuzzer_tab', { tabId: other, tabName: 'QA changed', openFlag: false }),
-      async () => {
-        const before = await controls(other)
-        await q.shot('sequence-and-tabs-locked')
-        a.ok(before.headerLocked && before.sequenceLocked, JSON.stringify(before))
-        await clickAt(before.header)
-        await clickAt(before.add)
-        a.equal(await u.active(), page)
-        a.deepEqual((await controls(other)).steps, before.steps)
-        return before
-      },
+    const locked = await verifySequenceEditLock(q, u, other, () =>
+      q.call('update_web_fuzzer_tab', { tabId: other, tabName: 'QA changed', openFlag: false }),
     )
     await q.waitUI((s) => s.tabs.some((t) => t.id === other && t.name === 'QA changed'), 'background tab renamed')
     a.equal(await u.active(), page)

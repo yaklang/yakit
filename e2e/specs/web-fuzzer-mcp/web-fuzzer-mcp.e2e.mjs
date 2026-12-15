@@ -20,6 +20,7 @@ import queries from '../../fixtures/mcp/workspace-query.mjs'
 import execution from '../../fixtures/mcp/workspace-execution.mjs'
 import regressions, { verifyManualPersistence } from '../../fixtures/mcp/workspace-regressions.mjs'
 import { verifyFreshProjectImport } from '../../drivers/web-fuzzer-project.driver.mjs'
+import { verifySequenceDrafts } from '../../fixtures/mcp/sequence-drafts.mjs'
 import { verifySequenceUI } from '../../fixtures/mcp/sequence-ui.mjs'
 import { verifyWorkspaceHandoff } from '../../fixtures/mcp/workspace-handoff.mjs'
 
@@ -65,7 +66,7 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
       assert.ok(tool, `Missing tool ${name}`)
       assert.match(tool.description, /^Interactive mode\./, name)
     }
-    for (const name of workspaceWrites) {
+    for (const name of [...workspaceWrites, 'focus_web_fuzzer_sequence']) {
       const tool = tools.tools.find((t) => t.name === name)
       assert.equal(tool.inputSchema.properties.expectedRevision?.type, 'string', name)
       assert.ok(tool.inputSchema.required.includes('expectedRevision'), name)
@@ -113,11 +114,15 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
           const shared = interactive.find((tool) => tool.name === name)
           assert.match(offline.description, /^Headless mode\./, name)
           assert.match(shared.description, /^Interactive mode\./, name)
-          if (workspaceWrites.includes(name)) {
+          if (workspaceWrites.includes(name) || name === 'focus_web_fuzzer_sequence') {
             assert.ok(!offline.inputSchema.required?.includes('expectedRevision'), name)
             assert.ok(shared.inputSchema.required.includes('expectedRevision'), name)
           }
         }
+        await assert.rejects(
+          other.callTool('focus_web_fuzzer_sequence', { groupId: 'missing' }),
+          /INTERACTIVE_MODE_REQUIRED/,
+        )
         const read = await other.callTool('get_web_fuzzer_workspace', {})
         assert.equal(read.value.workspaceRevision, q.revision)
       } finally {
@@ -208,6 +213,9 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
     })
     await u.members('e2e-exec-group', ['e2e-exec', 'e2e-exec-other'])
     for (const step of execution(q, u)) await step.run()
+  })
+  it('checks saved Sequence drafts and confirmed focus', async () => {
+    await verifySequenceDrafts(q, u)
   })
   it('preserves sequence views, reload state and first execution', async () => {
     for (const step of regressions(q, u)) await step.run()

@@ -13,6 +13,10 @@ export const workspaceWrites = [
   'delete_web_fuzzer_group',
   'move_web_fuzzer_tabs',
   'set_web_fuzzer_group_tabs',
+  'create_web_fuzzer_sequence_draft',
+  'add_web_fuzzer_sequence_draft_step',
+  'move_web_fuzzer_sequence_draft_step',
+  'remove_web_fuzzer_sequence_step',
   'rename_web_fuzzer_sequence_step',
   'clear_web_fuzzer_sequence',
 ]
@@ -29,6 +33,7 @@ export const requiredTools = [
   ...workspaceReads,
   ...workspaceWrites,
   'http_fuzzer',
+  'focus_web_fuzzer_sequence',
   'execute_web_fuzzer_tab',
   'query_web_fuzzer_execution_result',
 ]
@@ -55,7 +60,8 @@ export const createWebFuzzerAcceptance = async (client) => {
   // Model the agent's last observation. Never fetch a fresh revision just to make a write pass.
   q.call = async (tool, args = {}, { uiSync = 'synced', omitRevision = false } = {}) => {
     const write = workspaceWrites.includes(tool)
-    if (write && !omitRevision) {
+    const focus = tool === 'focus_web_fuzzer_sequence'
+    if ((write || focus) && !omitRevision) {
       assert.ok(q.revision, 'Read the workspace before editing')
       args = { expectedRevision: q.revision, ...args }
     }
@@ -63,6 +69,11 @@ export const createWebFuzzerAcceptance = async (client) => {
     q.calls.push(entry)
     try {
       entry.result = (await q.client.callTool(tool, args)).value
+      if (focus) {
+        assert.equal(entry.result.workspaceRevision, q.revision)
+        assert.equal(entry.result.persisted, undefined)
+        assert.equal(entry.result.uiSync, uiSync)
+      }
       if (write) {
         assert.equal(entry.result.persisted, true, tool)
         assert.equal(entry.result.uiSync, uiSync, `${tool} must complete the UI handoff`)
