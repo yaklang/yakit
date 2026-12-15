@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRequest } from 'ahooks'
-import { DesktopComputerOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { ChevronRightOutlined, DesktopComputerOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
+import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { YakitSwitch } from '@/components/yakitUI/YakitSwitch/YakitSwitch'
 import { SystemInfo } from '@/constants/hardware'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
@@ -91,9 +92,13 @@ export function YTrayMCPPanel({ onRefresh }: { onRefresh: () => Promise<void> })
   const { data, mutate, refresh } = useYTrayStatus()
   const [busyId, setBusyId] = useState<YTrayMcpServiceId>()
   const [replacement, setReplacement] = useState<PortReplacement>()
-  const services = data?.state === 'running' ? data.services : undefined
+  const remembered = useRef<YTrayMcpService[]>()
+  if (data?.state === 'missing' || data?.state === 'unsupported') remembered.current = undefined
+  else if (data?.services?.length) remembered.current = data.services
+  const services = remembered.current
+  const live = data?.state === 'running'
   const readyIds = services?.filter(({ ready }) => ready).map(({ id }) => id) ?? []
-  const canConnect = SystemInfo.mode === 'local'
+  const canConnect = live && SystemInfo.mode === 'local'
 
   const readConfiguration = async (id: YTrayMcpServiceId) => {
     const configuration = parseMCPImportConfig(await yakitManagedBrowser.getYTrayMcpConfiguration(id))
@@ -161,14 +166,14 @@ export function YTrayMCPPanel({ onRefresh }: { onRefresh: () => Promise<void> })
   }
 
   const run = async (id: YTrayMcpServiceId, enabled?: boolean, approved?: PortReplacement) => {
-    if (busyId) return
+    if (busyId || !live) return
     setBusyId(id)
     try {
       if (enabled === undefined) {
         await connect(id, approved)
       } else {
         const services = await yakitManagedBrowser.setYTrayMcpEnabled(id, enabled)
-        mutate({ ...data, services })
+        mutate({ ...data, state: 'running', services })
         if (enabled && services.some((service) => service.id === id && service.ready)) {
           await connect(id)
         }
@@ -182,51 +187,95 @@ export function YTrayMCPPanel({ onRefresh }: { onRefresh: () => Promise<void> })
     }
   }
 
+  const started = services.filter(({ enabled }) => enabled).length
+  const title = t('YTray.localYTray')
+  const statusHint =
+    data.state === 'stopped'
+      ? t('YTray.stopped')
+      : data.state === 'downloading'
+        ? t('YTray.downloading', { progress: data.progress ?? 0 })
+        : undefined
+
   return (
-    <section className={styles['ytray-mcp']} aria-label={t('YTray.localYTray')}>
-      <header className={styles['ytray-mcp-header']}>
-        <DesktopComputerOutlined size={15} color="currentColor" />
-        {t('YTray.localYTray')}
-      </header>
-      {services.map(({ id, enabled, ready }) => {
-        const label = t(serviceLabels[id])
-        const connected = ready && canConnect && connectedIds?.includes(id)
-        return (
-          <div key={id} className={styles['ytray-mcp-row']}>
-            <div className={styles['details']}>
-              <strong>{label}</strong>
-              <span>
-                {t(
-                  connected
-                    ? 'YTray.mcpConnected'
-                    : ready
-                      ? 'YTray.running'
-                      : enabled
-                        ? 'YTray.mcpStarting'
-                        : 'YTray.mcpOff',
-                )}
-              </span>
-            </div>
-            <div className={styles['ytray-mcp-actions']}>
-              {ready && !connected && canConnect && (
-                <YakitButton size="small" type="text2" disabled={!!busyId} onClick={() => void run(id)}>
-                  {t('YTray.connectMcp')}
-                </YakitButton>
-              )}
-              <YakitSwitch
-                aria-label={label}
-                checked={enabled}
-                loading={busyId === id}
-                disabled={!!busyId}
-                onChange={(checked) => void run(id, checked)}
+    <section className={styles['ytray-mcp']} aria-label={title}>
+      <YakitPopover
+        trigger="click"
+        placement="right"
+        destroyOnHidden
+        classNames={{ root: styles['ytray-mcp-popover'] }}
+        content={
+          <div className={styles['ytray-mcp-detail']} onClick={(event) => event.stopPropagation()}>
+            <div className={styles['ytray-mcp-detail-header']}>
+              <span
+                className={live ? styles['ytray-mcp-detail-dot'] : styles['ytray-mcp-detail-dot-inactive']}
+                aria-hidden
               />
+              <strong>{title}</strong>
+              {statusHint && <span className={styles['ytray-mcp-detail-status']}>{statusHint}</span>}
+            </div>
+            <div className={styles['ytray-mcp-detail-card']}>
+              {services.map(({ id, enabled, ready }) => {
+                const label = t(serviceLabels[id])
+                const connected = ready && canConnect && connectedIds?.includes(id)
+                return (
+                  <div key={id} className={styles['ytray-mcp-row']}>
+                    <span className={styles['ytray-mcp-row-name']}>{label}</span>
+                    <div className={styles['ytray-mcp-actions']}>
+                      <span>
+                        {t(
+                          connected
+                            ? 'YTray.mcpConnected'
+                            : ready
+                              ? 'YTray.running'
+                              : enabled
+                                ? 'YTray.mcpStarting'
+                                : 'YTray.mcpOff',
+                        )}
+                      </span>
+                      {ready && !connected && canConnect && (
+                        <YakitButton size="small" type="text2" disabled={!!busyId} onClick={() => void run(id)}>
+                          {t('YTray.connectMcp')}
+                        </YakitButton>
+                      )}
+                      <YakitSwitch
+                        wrapperClassName={styles['ytray-mcp-switch']}
+                        aria-label={label}
+                        checked={enabled}
+                        loading={busyId === id}
+                        disabled={!live || !!busyId}
+                        onChange={(checked) => void run(id, checked)}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           </div>
-        )
-      })}
+        }
+      >
+        <div className={styles['ytray-mcp-trigger']}>
+          <div className={styles['ytray-mcp-trigger-info']}>
+            <span className={styles['ytray-mcp-trigger-icon']} aria-hidden>
+              <DesktopComputerOutlined size={14} color="currentColor" />
+            </span>
+            <span className={styles['ytray-mcp-trigger-name']}>{title}</span>
+          </div>
+          <span className={styles['ytray-mcp-trigger-meta']}>
+            <span>{t('YTray.mcpOn')}</span>
+            <em className={styles['ytray-mcp-count-on']}>{started}</em>
+            <span>/</span>
+            <span>{t('YTray.mcpOff')}</span>
+            <em>{services.length - started}</em>
+            <ChevronRightOutlined size={12} color="currentColor" />
+          </span>
+        </div>
+      </YakitPopover>
       {replacement && canConnect && (
         <YakitModal
           open
+          centered
+          width={480}
+          wrapClassName={styles['ytray-mcp-replace-modal']}
           title={t('YTray.replaceMcpTitle', { name: serverNames[replacement.service] })}
           okText={t('YTray.replaceMcp')}
           onCancel={() => setReplacement(undefined)}
@@ -235,13 +284,15 @@ export function YTrayMCPPanel({ onRefresh }: { onRefresh: () => Promise<void> })
             void run(replacement.service, undefined, replacement)
           }}
         >
-          <p>{t('YTray.replaceMcpHint')}</p>
-          <dl>
-            <dt>{t('YTray.oldMcpAddress')}</dt>
-            <dd>{localMcpAddress(replacement.oldURL)}</dd>
-            <dt>{t('YTray.newMcpAddress')}</dt>
-            <dd>{replacement.newURL}</dd>
-          </dl>
+          <div className={styles['ytray-mcp-replace-body']}>
+            <p>{t('YTray.replaceMcpHint')}</p>
+            <dl>
+              <dt>{t('YTray.oldMcpAddress')}</dt>
+              <dd>{localMcpAddress(replacement.oldURL)}</dd>
+              <dt>{t('YTray.newMcpAddress')}</dt>
+              <dd>{replacement.newURL}</dd>
+            </dl>
+          </div>
         </YakitModal>
       )}
     </section>

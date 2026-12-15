@@ -594,6 +594,7 @@
     "mcpConnected": "已接入 Memfit",
     "mcpStarting": "啟動中",
     "mcpOff": "未開啟",
+    "mcpOn": "已開啟",
     "connectMcp": "接入 Memfit",
     "replaceMcpTitle": "取代 {{name}} 的連線設定",
     "replaceMcpHint": "無法確認原設定來自同一個 YTray。取代後，此記錄將使用新的本機位址與授權。",

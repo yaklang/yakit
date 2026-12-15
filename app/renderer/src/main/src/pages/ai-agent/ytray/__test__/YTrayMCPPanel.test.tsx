@@ -1,3 +1,4 @@
+import type React from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SystemInfo } from '@/constants/hardware'
@@ -34,6 +35,14 @@ vi.mock('../../aiMCP/utils', () => ({
 }))
 vi.mock('../YTraySetup', () => ({
   useYTrayStatus: () => ({ data: mocks.status(), refresh: mocks.refreshStatus, mutate: mocks.mutateStatus }),
+}))
+vi.mock('@/components/yakitUI/YakitPopover/YakitPopover', () => ({
+  YakitPopover: ({ children, content }: { children: React.ReactNode; content: React.ReactNode }) => (
+    <>
+      {children}
+      {content}
+    </>
+  ),
 }))
 vi.mock('@/components/yakitUI/YakitSwitch/YakitSwitch', () => ({
   YakitSwitch: (props: {
@@ -79,6 +88,10 @@ describe('Memfit YTray MCP controls', () => {
     const refresh = vi.fn(async () => {})
     render(<YTrayMCPPanel onRefresh={refresh} />)
 
+    expect(screen.getByLabelText('YTray.localYTray')).toBeVisible()
+    expect(screen.getByText('YTray.mcpOn')).toBeVisible()
+    expect(screen.getByText('1')).toBeVisible()
+    expect(screen.getByText('2')).toBeVisible()
     expect(screen.getAllByRole('switch')).toHaveLength(3)
     expect(screen.getByRole('switch', { name: 'YTray.mcpInstances' })).toBeChecked()
     fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
@@ -94,6 +107,49 @@ describe('Memfit YTray MCP controls', () => {
     )
     expect(mocks.setEnabled).toHaveBeenCalledWith('browser', true)
     expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the local YTray row while a status poll briefly reports stopped', () => {
+    const { rerender } = render(<YTrayMCPPanel onRefresh={async () => {}} />)
+    expect(screen.getByLabelText('YTray.localYTray')).toBeVisible()
+
+    mocks.status.mockReturnValue({ state: 'stopped', canInstall: true })
+    rerender(<YTrayMCPPanel onRefresh={async () => {}} />)
+    expect(screen.getByLabelText('YTray.localYTray')).toBeVisible()
+    expect(screen.getByText('YTray.stopped')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'YTray.connectMcp' })).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'YTray.mcpBrowser' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
+    expect(mocks.setEnabled).not.toHaveBeenCalled()
+
+    mocks.status.mockReturnValue({ state: 'missing', canInstall: true })
+    rerender(<YTrayMCPPanel onRefresh={async () => {}} />)
+    expect(screen.queryByLabelText('YTray.localYTray')).not.toBeInTheDocument()
+  })
+
+  it('counts an enabling service as on in the summary while the row says starting', () => {
+    mocks.status.mockReturnValue({ state: 'running', services: [{ id: 'browser', enabled: true, ready: false }] })
+    render(<YTrayMCPPanel onRefresh={async () => {}} />)
+
+    expect(screen.getByText('YTray.mcpOn')).toBeVisible()
+    expect(screen.getByText('1')).toBeVisible()
+    expect(screen.getByText('0')).toBeVisible()
+    expect(screen.getByText('YTray.mcpStarting')).toBeVisible()
+    expect(screen.queryByText('YTray.running')).not.toBeInTheDocument()
+  })
+
+  it('accepts a service snapshot from a non-running poll without enabling controls', () => {
+    const { rerender } = render(<YTrayMCPPanel onRefresh={async () => {}} />)
+    mocks.status.mockReturnValue({
+      state: 'stopped',
+      canInstall: true,
+      services: services.map((item) => (item.id === 'browser' ? { ...item, enabled: true, ready: true } : item)),
+    })
+    rerender(<YTrayMCPPanel onRefresh={async () => {}} />)
+
+    expect(screen.getByRole('switch', { name: 'YTray.mcpBrowser' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'YTray.mcpBrowser' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'YTray.connectMcp' })).not.toBeInTheDocument()
   })
 
   it('keeps the YTray service switch available with a remote engine without forwarding credentials', async () => {
