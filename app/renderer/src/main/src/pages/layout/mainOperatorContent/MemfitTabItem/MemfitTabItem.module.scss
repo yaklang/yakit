@@ -33,7 +33,6 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  overflow: hidden;
 }
 
 .icon {
@@ -52,6 +51,55 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.tab[data-session-label] {
+  gap: 0;
+
+  .close {
+    margin-inline-start: 8px;
+  }
+}
+
+.tagSlot {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.tagSlot .context {
+  gap: 4px;
+  min-width: 0;
+  max-width: 100px;
+  overflow: hidden;
+  margin: 0 0 0 4px;
+  font-weight: 400;
+  line-height: 14px;
+
+  &.workspaceTag {
+    background: var(--Colors-Use-Blue-Focus);
+    color: var(--yakit-colors-Blue-80);
+  }
+
+  > :first-child {
+    flex-shrink: 0;
+  }
+
+  svg {
+    color: inherit;
+  }
+
+  > :last-child {
+    margin-inline-start: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 }
 
 .tab button.close {

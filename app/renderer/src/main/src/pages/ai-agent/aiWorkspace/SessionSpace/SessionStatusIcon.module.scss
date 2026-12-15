@@ -1,0 +1,17 @@
+.icon {
+  position: relative;
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+}
+
+.badge {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--Colors-Use-Warning-Primary);
+  box-shadow: 0 0 0 1px var(--Colors-Use-Basic-Background);
+}

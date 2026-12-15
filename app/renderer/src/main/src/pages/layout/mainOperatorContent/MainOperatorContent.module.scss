@@ -183,6 +183,12 @@
   }
 
   &.memfit-tab-menu {
+    .tab-menu-first [data-session-label] {
+      flex-shrink: 1;
+      min-width: 60px;
+      max-width: 360px;
+    }
+
     // 保留 4px 滑块，末尾 1px 留给整栏的底部分隔线。
     .tab-menu-first::-webkit-scrollbar:horizontal {
       height: 5px;

@@ -1,10 +1,19 @@
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { LogoOutlined, MessageCircleTextOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import {
+  LogoOutlined,
+  MessageCircleTextOutlined,
+  MessageCircleWarningOutlined,
+} from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitRoute } from '@/enums/yakitRoute'
+import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
+import { setWorkspaceNames } from '@/pages/ai-agent/aiWorkspace/currentWorkspace'
+import { rememberSessionWorkSpaces } from '@/pages/ai-agent/sessionWorkSpaceIndex'
+import type { AISession } from '@/pages/ai-agent/type/aiChat'
 import type { PageCache } from '../MainOperatorContentType'
 import MemfitTabItem from '../MemfitTabItem/MemfitTabItem'
+import styles from '../MemfitTabItem/MemfitTabItem.module.scss'
 import tabStyles from '../MainOperatorContent.module.scss'
 
 let language = 'en'
@@ -15,7 +24,16 @@ const translate = (key: string) => {
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: translate, i18nRefresh: language }),
 }))
-vi.mock('../MainOperatorContent.module.scss', () => ({ default: { 'toolTip-overlay': 'shared-tab-tooltip' } }))
+// 根 Vitest 配置将所有 SCSS 模块解析到同一个样式替身。
+vi.mock('../MainOperatorContent.module.scss', () => ({
+  default: {
+    'toolTip-overlay': 'shared-tab-tooltip',
+    'yakit-tag-yellow': 'tag-yellow',
+    'yakit-tag-blue': 'tag-blue',
+    tagSlot: 'tag-slot',
+    'tab-menu-first-bar': 'tab-bar',
+  },
+}))
 vi.mock('@hello-pangea/dnd', () => ({
   Draggable: ({ children, draggableId }: { children: (...args: unknown[]) => ReactNode; draggableId: string }) =>
     children(
@@ -60,12 +78,65 @@ describe('MemfitTabItem', () => {
     language = 'en'
   })
 
+  it('绑定空间后在标题和关闭按钮之间显示 Tag，解除绑定后移除整个 tagSlot', () => {
+    const { container, props, rerender } = setup(false, YakitRoute.AI_Agent)
+    act(() => setWorkspaceNames([{ id: '11', name: 'Workspace' }]))
+    const session = { SessionID: 'width-test', WorkSpaceId: 11 } as AISession
+    const item = { ...props.item, pageParams: { id: props.item.routeKey, aiAgentPageInfo: { session } } }
+    rerender(<MemfitTabItem {...props} item={item} />)
+    const slot = container.querySelector(`.${styles.tagSlot}`)
+    expect(slot).toHaveTextContent('Workspace')
+    expect(slot?.nextElementSibling).toBe(screen.getByRole('button'))
+    rerender(<MemfitTabItem {...props} />)
+    expect(slot).not.toBeInTheDocument()
+  })
+
+  it('新增相邻页签后隐藏不足 28px 的 Tag，移除相邻页签后恢复', async () => {
+    const { container, props, rerender } = setup(false, YakitRoute.AI_Agent)
+    container.className = tabStyles['tab-menu-first-bar']
+    act(() => setWorkspaceNames([{ id: '11', name: 'Workspace' }]))
+    const session = { SessionID: 'narrow-tab', WorkSpaceId: 11 } as AISession
+    const item = { ...props.item, pageParams: { id: props.item.routeKey, aiAgentPageInfo: { session } } }
+    rerender(<MemfitTabItem {...props} item={item} />)
+    const slot = container.querySelector<HTMLElement>(`.${styles.tagSlot}`)!
+    const neighbor = document.createElement('div')
+    vi.spyOn(slot, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 0, slot.hidden ? 0 : container.contains(neighbor) ? 27.75 : 28, 16),
+    )
+    container.append(neighbor)
+    await Promise.resolve()
+    expect(slot.hidden).toBe(true)
+    neighbor.remove()
+    await Promise.resolve()
+    expect(slot.hidden).toBe(false)
+  })
+
   it('切换语言时刷新已缓存的页签标题', () => {
     const { rerender, props } = setup(true)
     expect(screen.getByText('Knowledge Base')).toBeInTheDocument()
     language = 'zh'
     rerender(<MemfitTabItem {...props} />)
     expect(screen.getByText('知识库')).toBeInTheDocument()
+  })
+
+  it('从列表打开 error 会话时页签显示同一错误图标', () => {
+    const { container, props, rerender } = setup(false, YakitRoute.AI_Agent)
+    const session = {
+      Id: 'failed-session',
+      SessionID: 'failed-session',
+      Title: '测试会话',
+      question: '',
+      CreatedAt: 0,
+      UpdatedAt: 0,
+      LastUsedAt: 0,
+      TitleInitialized: true,
+      Source: 'ai',
+      kind: 'error',
+    } as const
+    const item = { ...props.item, pageParams: { id: props.item.routeKey, aiAgentPageInfo: { session } } }
+    rerender(<MemfitTabItem {...props} item={item} />)
+    const expected = render(<MessageCircleWarningOutlined size={16} />).container.querySelector('svg')
+    expect(container.querySelector('[data-session-status="error"] svg')).toEqual(expected)
   })
 
   it('Web Fuzzer 页签优先排列路由图标，其后是标题和子页签数量', () => {
@@ -90,6 +161,44 @@ describe('MemfitTabItem', () => {
     expect(iconPaths(container)).toEqual(expected)
   })
 
+  it('只订阅绑定会话，场景优先于工作区，场景清空后恢复最新工作区名', async () => {
+    setWorkspaceNames([
+      { id: '11', name: 'Yak 联调开发' },
+      { id: '12', name: '新工作区' },
+    ])
+    const { container, props, rerender } = setup(false, YakitRoute.AI_Agent)
+    const bind = (id: string) => {
+      const session = { SessionID: id, WorkSpaceId: 11 } as AISession
+      const item = { ...props.item, pageParams: { id: props.item.routeKey, aiAgentPageInfo: { session } } }
+      rerender(<MemfitTabItem {...props} item={item} />)
+    }
+    bind('tab-a')
+    expect(globalSessionEngine.getSession('tab-a')).toBeUndefined()
+    expect(screen.getByText('Yak 联调开发')).toBeInTheDocument()
+    act(() => {
+      const { store } = globalSessionEngine.ensureSession('tab-a')
+      store.getState().updateState({ execute: true, pendingReply: true, focusMode: '场景 A' })
+    })
+    expect(container.querySelector('[data-session-status="running"]')).toBeInTheDocument()
+    expect(screen.getByText('场景 A').closest('.ant-tag')).toHaveClass('tag-yellow')
+    expect(screen.queryByText('Yak 联调开发')).toBeNull()
+    fireEvent.mouseEnter(container.firstElementChild!)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Knowledge Base · 场景 A$/)
+    const { store } = globalSessionEngine.ensureSession('tab-a')
+    act(() => {
+      rememberSessionWorkSpaces([{ SessionID: 'tab-a', WorkSpaceId: 12 }])
+      store.getState().updateState({ focusMode: '  ', currentReviewDetail: { token: 'review', renderNum: 0 } })
+    })
+    expect(screen.getByText('新工作区').closest('.ant-tag')).toHaveClass('tag-blue')
+    expect(container.querySelector('[data-session-status="review"]')).toBeInTheDocument()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Knowledge Base · 新工作区$/)
+    bind('tab-b')
+    act(() => store.getState().updateState({ focusMode: '旧会话' }))
+    expect(screen.queryByText('旧会话')).toBeNull()
+    expect(screen.getByText('Yak 联调开发')).toBeInTheDocument()
+    expect(container.querySelector('[data-session-status="idle"]')).toBeInTheDocument()
+  })
+
   it('固定页显示路由图标与翻译标题，点击可选中', () => {
     const { container, item, onSelect } = setup(true)
     expect(container.firstElementChild).toHaveClass('shared-tab-size')
@@ -106,6 +215,8 @@ describe('MemfitTabItem', () => {
     const tooltip = await screen.findByRole('tooltip')
     expect(tooltip).toHaveTextContent('Knowledge Base')
     expect(tooltip.closest('.ant-tooltip')).toHaveClass(tabStyles['toolTip-overlay'])
+    expect(tooltip.closest('.ant-tooltip')).toHaveStyle({ maxWidth: '50vw' })
+    expect(tooltip).toHaveStyle({ whiteSpace: 'normal', overflowWrap: 'anywhere' })
   })
 
   it('额外 AI 页签保留拖动、右键与独立关闭操作', () => {

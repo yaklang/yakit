@@ -110,7 +110,8 @@ vi.mock('../../../useContext/useDispatcher', () => ({
     getSetting: () => ({ Source: 'ai' }),
   }),
 }))
-vi.mock('../sessionActivity', () => ({
+vi.mock('../sessionActivity', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../sessionActivity')>()),
   useSessionItemKinds: (ids: string[]) => Object.fromEntries(ids.map((id) => [id, mocks.kinds[id] ?? 'idle'])),
 }))
 vi.mock('../../../grpc', () => ({ grpcUpdateAISessionTitle: (...args: unknown[]) => mocks.updateTitle(...args) }))

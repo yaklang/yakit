@@ -36,7 +36,6 @@
 }
 
 .item-icon {
-  position: relative;
   width: 16px;
   height: 16px;
   margin-top: 2px;
@@ -45,45 +44,6 @@
   align-items: center;
   justify-content: center;
   color: var(--Colors-Use-Neutral-Text-3-Secondary);
-}
-
-.item-icon-running {
-  color: var(--Colors-Use-Success-Primary);
-}
-
-.item-icon-error {
-  color: var(--Colors-Use-Error-Primary);
-}
-
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--Colors-Use-Success-Primary);
-}
-
-.badge {
-  position: absolute;
-  top: -1px;
-  right: -1px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--Colors-Use-Warning-Primary);
-  box-shadow: 0 0 0 1px var(--Colors-Use-Basic-Background);
-}
-
-.error-mark {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--Colors-Use-Basic-Background);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  pointer-events: none;
 }
 
 .item-body {
