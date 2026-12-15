@@ -54,6 +54,9 @@ Var /Global ENV_VAR_NAME
 !else if "${APP_ID}" S== "io.yaklang.integratedFullstackSecurityTool"  ; integratedFullstackSecurityTool
     !define EDITION_REG_KEY_NAME "一体化全栈安全检测工具_InstallPath"
     !define EDITION_ENV_VAR_NAME "INTEGRATEDFULLSTACKSECURITYTOOL_HOME"
+!else if "${APP_ID}" S== "io.yaklang.ceintegratedFullstackSecurityTool"  ; integratedFullstackSecurityTool
+    !define EDITION_REG_KEY_NAME "一体化全栈安全检测工具_InstallPath"
+    !define EDITION_ENV_VAR_NAME "CEINTEGRATEDFULLSTACKSECURITYTOOL_HOME"
 !else
     ; 未按 appId 登记的版本直接中止打包：沿用 Yakit 身份会让定制包读写同机 Yakit 的 InstallPath 与
     ; YAKIT_HOME（安装时回填并改写、卸载时删除），所以客户定制版本必须像上面那样显式登记一条。

@@ -26,6 +26,7 @@ const getVersionEnvVarName = () => {
     irify: 'IRIFY_HOME',
     irifyee: 'IRIFYENPRITRACE_HOME',
     memfit: 'MEMFITAI_HOME',
+    ceintegratedFullstackSecurityTool: 'CEINTEGRATEDFULLSTACKSECURITYTOOL_HOME',
     integratedFullstackSecurityTool: 'INTEGRATEDFULLSTACKSECURITYTOOL_HOME',
   }
   const envVar = envVarMap[appName] || 'YAKIT_HOME'

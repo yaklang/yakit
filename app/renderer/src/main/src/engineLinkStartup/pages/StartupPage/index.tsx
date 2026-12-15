@@ -65,7 +65,6 @@ import yakitRight from '@/engineLinkStartup/assets/yakit-right.png'
 import RollingBlinds from '@/engineLinkStartup/components/reactBits/rolling-blinds'
 import { SolidIrifyFontLogoIcon } from '@yakit-libs/yakit-ui-icons/oldicon/SolidIrifyFontLogoIcon'
 import { SolidMemfitFontLogoIcon } from '@yakit-libs/yakit-ui-icons/oldicon/SolidMemfitFontLogoIcon'
-import { SolidYakitFontLogoIcon } from '@yakit-libs/yakit-ui-icons/oldicon/SolidYakitFontLogoIcon'
 import { useTheme } from '@/hook/useTheme'
 import { SoftwareBasics } from './components/SoftwareBasics'
 import { yakitApp, yakitEngine } from '@/engineLinkStartup/utils/bridgeFacade'
@@ -1198,7 +1197,7 @@ export const StartupPage: React.FC = () => {
       } else if (isCommunityMemfit()) {
         return { type: 'svg', component: SolidMemfitFontLogoIcon, width: 112, height: 41 }
       } else {
-        return { type: 'svg', component: SolidYakitFontLogoIcon, width: 112, height: 41 }
+        return { type: 'img', src: yakitEELogo, width: 137 }
       }
     }
 
@@ -1218,7 +1217,7 @@ export const StartupPage: React.FC = () => {
       return { type: 'img', src: theme === 'light' ? yakitSELogo : yakitSEDarkLogo, width: 190, height: 40 }
     }
 
-    return { type: 'svg', component: SolidYakitFontLogoIcon, width: 112, height: 41 }
+    return { type: 'img', src: yakitEELogo, width: 137 }
   }, [theme])
 
   const startupRightImg = useMemo(() => {

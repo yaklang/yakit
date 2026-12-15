@@ -93,8 +93,9 @@ switch (platform) {
   default:
     // yakit
     appInfoOption = {
-      appId: 'io.yaklang.yakit',
-      productName: 'Yakit',
+      appId: 'io.yaklang.ceintegratedFullstackSecurityTool',
+      extraMetadata: { name: 'ceintegratedFullstackSecurityTool' },
+      productName: '一体化全栈安全检测工具',
       copyright: 'Copyright © 2024 yaklang.io',
     }
     files = [

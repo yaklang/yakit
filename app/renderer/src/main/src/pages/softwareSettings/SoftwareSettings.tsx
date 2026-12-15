@@ -3,7 +3,6 @@ import { memo, type ReactNode, useEffect, useState } from 'react'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import {
   DesktopComputerSvgIcon,
-  YakitLogoSvgIcon,
   SoftwareRemoteSvgIcon,
   SolidIrifyFontLogoIcon,
   SolidIrifyMiniLogoIcon,
@@ -43,7 +42,7 @@ const ProjectLogo = (showMini: boolean) => {
   } else if (isMemfit() || isCommunityMemfit()) {
     return showMini ? <SolidMemfitMiniLogoIcon className={styles['prject-logo-mini']} /> : <SolidMemfitFontLogoIcon />
   } else {
-    return <YakitLogoSvgIcon />
+    return <img style={{ height: '100%' }} src={showMini ? yakitEEMiniProject : yakitEEProject} alt="暂无图片" />
   }
 }
 const getSettingsMenu = (t: TFunction): SettingsMenuProp[] => [
