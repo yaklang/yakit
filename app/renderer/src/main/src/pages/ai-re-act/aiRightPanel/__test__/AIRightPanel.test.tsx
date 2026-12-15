@@ -1230,6 +1230,16 @@ describe('AIRightPanel', () => {
     expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
   })
 
+  it('宽屏打开 AI 文件后切为小屏时内容面板保持打开', async () => {
+    setPinnedFiles(1)
+    const { rerender } = await renderPanel(<AIRightPanel small={false} />)
+    fireEvent.click(screen.getByText('AI 文件'))
+    expect(await screen.findByTestId('ai-files-pane')).toBeInTheDocument()
+    rerender(<AIRightPanel small />)
+    expect(screen.getByTestId('ai-files-pane')).toBeInTheDocument()
+    expect(screen.getByTestId('ai-files-pane').closest('section')?.parentElement).toHaveClass('pane-slot-small')
+  })
+
   it('正常态点击 AI 文件打开空白面板，关闭后恢复菜单', async () => {
     setPinnedFiles(1)
     await renderPanel(<AIRightPanel />)
@@ -1311,12 +1321,17 @@ describe('AIRightPanel', () => {
     expect(screen.getByLabelText('工作空间')).toBeInTheDocument()
   })
 
-  it('切换屏幕模式时清理打开的任务浮层', () => {
+  it('切换屏幕模式时保持打开的任务浮层', () => {
     mockRunningTaskStore.setState({ total: 1, running: 1 })
     const result = render(<AIRightPanel small />)
     fireEvent.click(screen.getByLabelText('异步任务'))
+    expect(screen.getByTestId('task-list-pane')).toBeInTheDocument()
     result.rerender(<AIRightPanel small={false} />)
-    expect(screen.queryByTestId('task-list-pane')).not.toBeInTheDocument()
+    expect(screen.getByTestId('task-list-pane')).toBeInTheDocument()
+    expect(screen.getByTestId('task-list-pane').closest('section')?.parentElement).not.toHaveClass('pane-slot-small')
+    result.rerender(<AIRightPanel small />)
+    expect(screen.getByTestId('task-list-pane')).toBeInTheDocument()
+    expect(screen.getByTestId('task-list-pane').closest('section')?.parentElement).toHaveClass('pane-slot-small')
   })
 
   it.each([false, true])('加载技能与浏览器实例仅小屏菜单展示，宽屏跟在工作空间后是时间线（小屏：%s）', (small) => {
