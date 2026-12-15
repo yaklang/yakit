@@ -31,6 +31,25 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('keeps transient disabled flags out of project revisions and restored steps', async () => {
+  const item = step('a')
+  store().setFuzzerSequenceCacheData([{ groupId: 'group', cacheData: [{ ...item, disabled: true }] }])
+  await flushFuzzerSequenceCache()
+  expect(store().queryFuzzerSequenceCacheDataByGroupId('group')).toEqual([item])
+  write.mockClear()
+  for (const disabled of [true, false]) {
+    edit([{ ...item, disabled }])
+    await flushFuzzerSequenceCache()
+  }
+  expect(write).not.toHaveBeenCalled()
+  edit([{ ...item, name: 'edited', disabled: true }])
+  await flushFuzzerSequenceCache()
+  expect(write).toHaveBeenCalledWith(
+    FuzzerRemoteGV.FuzzerSequenceCache,
+    JSON.stringify([{ groupId: 'group', cacheData: [{ ...item, name: 'edited' }] }]),
+  )
+})
+
 it('saves the first step even when the last snapshot omitted an empty group', async () => {
   store().addFuzzerSequenceList({ groupId: 'group' })
   edit([step('a')])

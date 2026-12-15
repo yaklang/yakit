@@ -47,6 +47,9 @@ export interface FuzzerSequenceCacheDataProps {
   cacheData: SequenceProps[]
 }
 
+// disabled 只描述本轮运行时的可编辑状态。同步到项目会误报人工编辑，还会让重开的步骤保持禁用。
+const savedSteps = (steps: SequenceProps[]) => steps.map(({ disabled: _disabled, ...step }) => step)
+
 export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
   subscribeWithSelector(
     persist(
@@ -89,7 +92,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           if (!s) return
           set({
             ...s,
-            fuzzerSequenceCacheData: values,
+            fuzzerSequenceCacheData: values.map((group) => ({ ...group, cacheData: savedSteps(group.cacheData) })),
           })
         },
         queryFuzzerSequenceCacheDataByGroupId: (groupId) => {
@@ -106,7 +109,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
               ...allCacheList,
               {
                 groupId,
-                cacheData: values,
+                cacheData: savedSteps(values),
               },
             ]
             set({
@@ -124,9 +127,10 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
             if (cacheList.length) get().addFuzzerSequenceCacheData(groupId, cacheList)
             return
           }
-          if (isEqual(groups[index].cacheData, cacheList)) return
+          const steps = savedSteps(cacheList)
+          if (isEqual(groups[index].cacheData, steps)) return
           const next = [...groups]
-          next[index] = { ...groups[index], cacheData: [...cacheList] }
+          next[index] = { ...groups[index], cacheData: steps }
           set({ fuzzerSequenceCacheData: next })
         },
         removeFuzzerSequenceCacheData: (groupId) => {
