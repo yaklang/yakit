@@ -69,9 +69,14 @@ interactive editor. History queries return task summaries in either mode.
 The suite checks the guidance in `initialize.instructions` and each server's
 descriptions and revision requirements in `tools/list`. Both read the same project.
 The backend stdio tests cover standalone operation without a renderer.
-The Sequence case uses a saved display fixture. It verifies stale revision rejection,
-renaming a step in the mounted view and clearing the saved Sequence without
-changing group membership or issuing any HTTP requests.
+The Sequence management case checks stale revisions, renaming a mounted step and
+clearing saved steps without changing group membership or sending requests.
+A separate Electron case runs two fixed loopback steps through the Sequence UI.
+It checks the arrival order, each visible response and the workspace revision.
+MCP has no Sequence execution tool. The test keeps step two selected while
+renaming step one, checks tab focus with both `openFlag` values and races a
+step rename against a tab edit. It also tries real keyboard and pointer input
+while the editor is locked, including an already open rename popover.
 
 The interactive client passes the last observed `workspaceRevision` as `expectedRevision`
 on all ten workspace writes. Only explicit reads and successful writes

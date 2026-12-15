@@ -20,6 +20,7 @@ import queries from '../../fixtures/mcp/workspace-query.mjs'
 import execution from '../../fixtures/mcp/workspace-execution.mjs'
 import regressions, { verifyManualPersistence } from '../../fixtures/mcp/workspace-regressions.mjs'
 import { verifyFreshProjectImport } from '../../drivers/web-fuzzer-project.driver.mjs'
+import { verifySequenceUI } from '../../fixtures/mcp/sequence-ui.mjs'
 import { verifyWorkspaceHandoff } from '../../fixtures/mcp/workspace-handoff.mjs'
 
 describe('Web Fuzzer MCP and live Electron acceptance', function () {
@@ -222,6 +223,9 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
   it('serializes workspace edits and recovers from stale revisions, delayed delivery and failed saves', async () => {
     await q.call('get_web_fuzzer_workspace')
     await verifyWorkspaceHandoff(q, u)
+  })
+  it('checks Sequence UI results, focus and the editor lock with coexisting tabs', async () => {
+    await verifySequenceUI(q, u)
   })
   it('imports a supplied project into a fresh isolated database and checks its first open', async function () {
     const projectFile = process.env.YAKIT_E2E_WEB_FUZZER_PROJECT

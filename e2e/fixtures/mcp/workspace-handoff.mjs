@@ -1,6 +1,6 @@
 // Electron-only, scoped to one isolated main window. Hold the real outbound
 // frame so assertions run on the two sides of the same committed mutation.
-const holdFinish = () =>
+export const holdFinish = () =>
   browser.electron.execute((electron) => {
     const window = electron.BrowserWindow.getAllWindows().find((win) => {
       const url = win.webContents.getURL()
@@ -24,7 +24,7 @@ const holdFinish = () =>
     }
   })
 
-const restoreDelivery = () =>
+export const restoreDelivery = () =>
   browser.electron.execute(() => {
     const probe = globalThis.__wfDelivery
     if (!probe) return
@@ -40,7 +40,7 @@ const snapshot = () =>
     return { revision: state.workspaceRevision, source: state.changedBy, nodes: JSON.parse(state.cache || '[]') }
   })
 
-const mask = () =>
+export const mask = () =>
   browser.execute(() => {
     const list = document.querySelector('[data-testid="web-fuzzer-tab-list"]')
     const boundary = list?.closest('[inert]')
@@ -115,7 +115,7 @@ const stopObservingMask = () =>
     return changes
   })
 
-const conflict = async (q, action, expectedRevision) => {
+export const conflict = async (q, action, expectedRevision) => {
   let rejection
   await q.assert.rejects(action, (error) => {
     rejection = error.value
