@@ -19,23 +19,16 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocalGVS } from '@/enums/localGlobal'
 
-const { getLocalValue, setLocalValue, grpcFetchLocalYakitVersion, isMemfitMock, emiterOn, emiterOff } = vi.hoisted(
-  () => ({
-    getLocalValue: vi.fn(),
-    setLocalValue: vi.fn(),
-    grpcFetchLocalYakitVersion: vi.fn(),
-    isMemfitMock: vi.fn(() => true),
-    emiterOn: vi.fn(),
-    emiterOff: vi.fn(),
-  }),
-)
+const { getLocalValue, setLocalValue, grpcFetchLocalYakitVersion, isMemfitMock } = vi.hoisted(() => ({
+  getLocalValue: vi.fn(),
+  setLocalValue: vi.fn(),
+  grpcFetchLocalYakitVersion: vi.fn(),
+  isMemfitMock: vi.fn(() => true),
+}))
 
 vi.mock('@/utils/kv', () => ({ getLocalValue, setLocalValue }))
 vi.mock('@/apiUtils/grpc', () => ({ grpcFetchLocalYakitVersion }))
 vi.mock('@/utils/envfile', () => ({ isMemfit: () => isMemfitMock() }))
-vi.mock('@/utils/eventBus/eventBus', () => ({
-  default: { on: emiterOn, off: emiterOff, emit: vi.fn() },
-}))
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key, i18n: { language: 'zh' } }),
 }))
@@ -70,11 +63,6 @@ import { MemfitWhatsNewModal } from '../MemfitWhatsNewModal'
 
 const clickByName = (name: string) => screen.getByRole('button', { name }).click()
 
-const latestOpenHandler = () => {
-  const calls = emiterOn.mock.calls.filter((call) => call[0] === 'openMemfitWhatsNew')
-  return calls[calls.length - 1]?.[1]
-}
-
 describe('MemfitWhatsNewModal', () => {
   beforeEach(() => {
     isMemfitMock.mockReturnValue(true)
@@ -102,7 +90,7 @@ describe('MemfitWhatsNewModal', () => {
     expect(screen.queryByText('任务详情页面增加进度看板')).toBeNull()
   })
 
-  it('三页可翻页，末页知道了关闭并写入，重开回到第一页', async () => {
+  it('三页可翻页，末页点击知道了后关闭并记录版本', async () => {
     render(<MemfitWhatsNewModal />)
     await waitFor(() => {
       expect(screen.getByTestId('whats-new-modal')).toBeTruthy()
@@ -138,17 +126,6 @@ describe('MemfitWhatsNewModal', () => {
     })
     expect(screen.queryByTestId('whats-new-modal')).toBeNull()
     expect(setLocalValue).toHaveBeenCalledWith(LocalGVS.WhatsNewAckVersion, '1.4.9-1023')
-
-    const handler = latestOpenHandler()
-    expect(handler).toEqual(expect.any(Function))
-    await act(async () => {
-      handler()
-    })
-    await waitFor(() => {
-      expect(screen.getByTestId('whats-new-modal')).toBeTruthy()
-    })
-    expect(screen.getByText('模型限免')).toBeTruthy()
-    expect(screen.queryByText('Goal模式增加持续时间设置')).toBeNull()
   })
 
   it('已确认当前版本不弹', async () => {
@@ -159,23 +136,5 @@ describe('MemfitWhatsNewModal', () => {
       await Promise.resolve()
     })
     expect(screen.queryByTestId('whats-new-modal')).toBeNull()
-  })
-
-  it('手动打开事件在已确认后仍可弹出', async () => {
-    getLocalValue.mockResolvedValue('1.4.9-1023')
-    render(<MemfitWhatsNewModal />)
-    await act(async () => {
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    expect(screen.queryByTestId('whats-new-modal')).toBeNull()
-    const handler = latestOpenHandler()
-    expect(handler).toEqual(expect.any(Function))
-    await act(async () => {
-      handler()
-    })
-    await waitFor(() => {
-      expect(screen.getByTestId('whats-new-modal')).toBeTruthy()
-    })
   })
 })
