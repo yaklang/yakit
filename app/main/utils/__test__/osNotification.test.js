@@ -72,6 +72,8 @@ function loadOsNotification({
   }
 }
 
+const createdId = (created, index = 0) => created[index]?.id
+
 const winStub = () => ({
   isDestroyed: () => false,
   isVisible: () => true,
@@ -102,6 +104,12 @@ describe('osNotification', () => {
     const { api, app } = loadOsNotification({ platform: 'darwin', isPackaged: true, appName: 'memfit' })
     api.bindOsNotificationRuntime()
     expect(app.setAppUserModelId).not.toHaveBeenCalled()
+  })
+
+  it('falls back to Memfit when the title is empty', () => {
+    const { api, created } = loadOsNotification({ appName: 'yakit' })
+    expect(api.showOsNotification(winStub(), { title: '', body: 'done' })).toEqual({ shown: true })
+    expect(created[0].title).toBe('Memfit')
   })
 
   it('does not attach a large toast image', () => {
@@ -168,7 +176,7 @@ describe('osNotification', () => {
   })
 
   it('dispatches Windows toast activation even if the Notification instance was collected', () => {
-    const { api, getAllWindows, Notification } = loadOsNotification()
+    const { api, created, getAllWindows, Notification } = loadOsNotification()
     const win = winStub()
     getAllWindows.mockReturnValue([win])
     api.showOsNotification(win, {
@@ -182,7 +190,7 @@ describe('osNotification', () => {
       ],
     })
     const onActivation = Notification.handleActivation.mock.calls[0][0]
-    onActivation({ type: 'action', actionIndex: 0 })
+    onActivation({ type: 'action', actionIndex: 0, arguments: createdId(created) })
     expect(win.webContents.send).toHaveBeenCalledWith('os-notification-action', {
       actionId: 'continue',
       sessionId: 's1',
@@ -221,8 +229,48 @@ describe('osNotification', () => {
     )
   })
 
+  it.each([
+    ['activation then instance', true],
+    ['instance then activation', false],
+  ])('forwards only session A once when Windows fires both callbacks (%s)', (_order, activationFirst) => {
+    const { api, created, on, getAllWindows, Notification } = loadOsNotification()
+    const win = winStub()
+    getAllWindows.mockReturnValue([win])
+    api.showOsNotification(win, {
+      title: '会话一',
+      body: 'need reply',
+      sessionId: 's1',
+      reviewId: 'rev-1',
+      actions: [{ id: 'continue', text: '立即执行' }],
+    })
+    api.showOsNotification(win, {
+      title: '会话二',
+      body: 'need reply',
+      sessionId: 's2',
+      reviewId: 'rev-2',
+      actions: [{ id: 'continue', text: '立即执行' }],
+    })
+    const actionA = on.mock.calls.filter(([event]) => event === 'action').map(([, fn]) => fn)[0]
+    const onActivation = Notification.handleActivation.mock.calls[0][0]
+    const fireActivation = () => onActivation({ type: 'action', actionIndex: 0, arguments: createdId(created, 0) })
+    const fireInstance = () => actionA({ actionIndex: 0 }, 0)
+    if (activationFirst) {
+      fireActivation()
+      fireInstance()
+    } else {
+      fireInstance()
+      fireActivation()
+    }
+    expect(win.webContents.send).toHaveBeenCalledTimes(1)
+    expect(win.webContents.send).toHaveBeenCalledWith('os-notification-action', {
+      actionId: 'continue',
+      sessionId: 's1',
+      reviewId: 'rev-1',
+    })
+  })
+
   it('does not forward the same Windows toast action twice', () => {
-    const { api, on, getAllWindows, Notification } = loadOsNotification()
+    const { api, created, on, getAllWindows, Notification } = loadOsNotification()
     const win = winStub()
     getAllWindows.mockReturnValue([win])
     api.showOsNotification(win, {
@@ -235,8 +283,51 @@ describe('osNotification', () => {
     const action = on.mock.calls.find(([event]) => event === 'action')?.[1]
     const onActivation = Notification.handleActivation.mock.calls[0][0]
     action({ actionIndex: 0 }, 0)
+    onActivation({ type: 'action', actionIndex: 0, arguments: createdId(created) })
+    expect(win.webContents.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('matches Windows toast activation by notification id, not the latest pending toast', () => {
+    const { api, created, getAllWindows, Notification } = loadOsNotification()
+    const win = winStub()
+    getAllWindows.mockReturnValue([win])
+    api.showOsNotification(win, {
+      title: '会话一',
+      body: 'need reply',
+      sessionId: 's1',
+      reviewId: 'rev-1',
+      actions: [{ id: 'continue', text: '立即执行' }],
+    })
+    api.showOsNotification(win, {
+      title: '会话二',
+      body: 'need reply',
+      sessionId: 's2',
+      reviewId: 'rev-2',
+      actions: [{ id: 'continue', text: '立即执行' }],
+    })
+    const onActivation = Notification.handleActivation.mock.calls[0][0]
+    onActivation({ type: 'action', actionIndex: 0, arguments: createdId(created, 0) })
+    expect(win.webContents.send).toHaveBeenCalledWith('os-notification-action', {
+      actionId: 'continue',
+      sessionId: 's1',
+      reviewId: 'rev-1',
+    })
+    expect(win.webContents.send).not.toHaveBeenCalledWith(
+      'os-notification-action',
+      expect.objectContaining({ sessionId: 's2' }),
+    )
     onActivation({ type: 'action', actionIndex: 0 })
     expect(win.webContents.send).toHaveBeenCalledTimes(1)
+    onActivation({
+      type: 'action',
+      actionIndex: 0,
+      arguments: `type=action&action=0&tag=${createdId(created, 1)}`,
+    })
+    expect(win.webContents.send).toHaveBeenCalledWith('os-notification-action', {
+      actionId: 'continue',
+      sessionId: 's2',
+      reviewId: 'rev-2',
+    })
   })
 
   it('does not dismiss all toasts when sessionId is empty', () => {
@@ -299,7 +390,7 @@ describe('osNotification', () => {
   })
 
   it('dismisses leftover review toasts after the UI already continued', () => {
-    const { api, instances, getAllWindows, Notification } = loadOsNotification()
+    const { api, created, instances, getAllWindows, Notification } = loadOsNotification()
     const win = winStub()
     getAllWindows.mockReturnValue([win])
     api.showOsNotification(win, {
@@ -312,8 +403,75 @@ describe('osNotification', () => {
     api.dismissOsNotifications({ sessionId: 's1' })
     expect(instances[0].close).toHaveBeenCalledOnce()
     const onActivation = Notification.handleActivation.mock.calls[0][0]
-    onActivation({ type: 'action', actionIndex: 0 })
+    onActivation({ type: 'action', actionIndex: 0, arguments: createdId(created) })
     expect(win.webContents.send).not.toHaveBeenCalled()
+  })
+
+  it('dismisses by session and review id together', () => {
+    const { api, instances } = loadOsNotification()
+    const win = winStub()
+    api.showOsNotification(win, {
+      title: '会话一',
+      body: 'need reply',
+      sessionId: 's1',
+      reviewId: 'rev-1',
+      actions: [{ id: 'continue', text: '立即执行' }],
+    })
+    api.showOsNotification(win, {
+      title: '会话二',
+      body: 'need reply',
+      sessionId: 's2',
+      reviewId: 'rev-2',
+      actions: [{ id: 'continue', text: '立即执行' }],
+    })
+    api.dismissOsNotifications({ sessionId: 's1', reviewId: 'rev-1' })
+    expect(instances[0].close).toHaveBeenCalledOnce()
+    expect(instances[1].close).not.toHaveBeenCalled()
+    api.dismissOsNotifications({ sessionId: 's2', reviewId: 'rev-other' })
+    expect(instances[1].close).not.toHaveBeenCalled()
+  })
+
+  it('keeps a timed-out Windows toast so dismiss can still clear Action Center', () => {
+    const { api, on, instances } = loadOsNotification()
+    const win = winStub()
+    api.showOsNotification(win, {
+      title: '问点什么',
+      body: 'need reply',
+      sessionId: 's1',
+      reviewId: 'rev-1',
+    })
+    const close = on.mock.calls.find(([event]) => event === 'close')?.[1]
+    close({ reason: 'timedOut' })
+    api.dismissOsNotifications({ sessionId: 's1', reviewId: 'rev-1' })
+    expect(instances[0].close).toHaveBeenCalledOnce()
+  })
+
+  it('releases a user-canceled toast so dismiss does not close it again', () => {
+    const { api, on, instances } = loadOsNotification()
+    const win = winStub()
+    api.showOsNotification(win, {
+      title: '问点什么',
+      body: 'need reply',
+      sessionId: 's1',
+      reviewId: 'rev-1',
+    })
+    const close = on.mock.calls.find(([event]) => event === 'close')?.[1]
+    close({ reason: 'userCanceled' })
+    api.dismissOsNotifications({ sessionId: 's1', reviewId: 'rev-1' })
+    expect(instances[0].close).not.toHaveBeenCalled()
+  })
+
+  it('closes a buttonless review toast by the same session and review id', () => {
+    const { api, instances } = loadOsNotification()
+    const win = winStub()
+    api.showOsNotification(win, {
+      title: '问点什么',
+      body: 'need reply',
+      sessionId: 'handler-session',
+      reviewId: 'rev-ui-1',
+    })
+    api.dismissOsNotifications({ sessionId: 'handler-session', reviewId: 'rev-ui-1' })
+    expect(instances[0].close).toHaveBeenCalledOnce()
   })
 
   it('registers prefixed and unprefixed IPC channels', async () => {

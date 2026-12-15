@@ -48,6 +48,9 @@ describe('grpcAIMessageHandlers', () => {
       ),
     })
     await aiInteractiveUIHandlers.ui_question(req)
-    expect(notifyAISystemFromChat).toHaveBeenCalledWith('needUser', req)
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith('needUser', {
+      ...req,
+      reviewId: 'ui-question:question',
+    })
   })
 })

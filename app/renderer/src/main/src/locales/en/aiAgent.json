@@ -375,7 +375,9 @@
     "complete": "AI task finished",
     "needUser": "AI needs your reply",
     "runNow": "Run now",
-    "dismiss": "Dismiss",
+    "rejectRun": "Reject execution",
+    "closeReview": "Close review",
+    "dismissToast": "Dismiss notification",
     "error": "AI run failed"
   },
   "AIScheduledTasks": {

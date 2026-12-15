@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   formatAISystemNotificationTitle,
   notifyAIRunStatus,
@@ -30,6 +30,10 @@ describe('notifyAISystem', () => {
   beforeEach(() => {
     show.mockReset()
     aiSystemNotificationTest.resetStatusToastDedupe()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('maps complete / needUser / error kinds to OS notifications', () => {
@@ -85,6 +89,42 @@ describe('notifyAISystem', () => {
     expect(show).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps an interleaved A/B/A error pair as two toasts', () => {
+    const source = (questionID: string, body: string) => ({
+      sessionId: 's1',
+      body,
+      store: { getState: () => ({ currentChatStatus: { questionID } }) },
+      rawData: { contents: new Map<string, AIChatQSData>() },
+    })
+    notifyAISystemFromChat('error', source('qA', 'A-1'))
+    notifyAISystemFromChat('error', source('qB', 'B'))
+    notifyAISystemFromChat('error', source('qA', 'A-2'))
+    expect(show).toHaveBeenCalledTimes(2)
+    expect(show.mock.calls[0][0].body).toContain('A-1')
+    expect(show.mock.calls[1][0].body).toContain('B')
+  })
+
+  it('notifies two questions that complete in the same session within 2s', () => {
+    const source = (questionID: string) => ({
+      sessionId: 's1',
+      store: { getState: () => ({ currentChatStatus: { questionID } }) },
+      rawData: { contents: new Map<string, AIChatQSData>() },
+    })
+    notifyAISystemFromChat('complete', source('q1'))
+    notifyAISystemFromChat('complete', source('q2'))
+    expect(show).toHaveBeenCalledTimes(2)
+  })
+
+  it('allows the same status toast again when the gap is exactly 2s', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+    notifyAISystemFromChat('error', { sessionId: 's1', body: 'first' })
+    vi.setSystemTime(3_000)
+    notifyAISystemFromChat('error', { sessionId: 's1', body: 'second' })
+    expect(show).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+
   it('only notifies AI Agent sessions, not knowledgeBase or history', () => {
     notifyAISystemFromChat('complete', { request: { Source: 'ai' } })
     notifyAISystemFromChat('needUser', { request: { Source: 'knowledgeBase' } })
@@ -119,7 +159,7 @@ describe('notifyAISystem', () => {
     notifyAISystemFromChat('needUser', { store, rawData: { contents }, sessionId: 's1' })
     expect(show.mock.calls[0][0].actions).toEqual([
       { id: 'continue', text: 'AISystemNotification.runNow' },
-      { id: 'cancel', text: 'AISystemNotification.dismiss' },
+      { id: 'cancel', text: 'AISystemNotification.rejectRun' },
     ])
     expect(show.mock.calls[0][0].title).toBe('cmd')
     expect(show.mock.calls[0][0].body).toBe('AIReActChatReview.toolCall：检查关键目录 ACL 是否存在普通用户可写项')
@@ -135,7 +175,20 @@ describe('notifyAISystem', () => {
     notifyAISystemFromChat('needUser', { store, rawData: { contents }, sessionId: 's1' })
     expect(show.mock.calls[1][0].actions).toEqual([
       { id: 'continue', text: 'AISystemNotification.runNow' },
-      { id: 'dismiss', text: 'AISystemNotification.dismiss' },
+      { id: 'dismiss', text: 'AISystemNotification.dismissToast' },
+    ])
+    expect(show.mock.calls[1][0].reviewId).toBe('rev-1')
+
+    contents.set('rev-1', {
+      ...question('review'),
+      id: 'rev-1',
+      type: AIChatQSDataTypeEnum.TOOL_USE_REVIEW_REQUIRE,
+      data: { selectors: [{ value: 'continue' }, { value: 'close' }] },
+    } as AIChatQSData)
+    notifyAISystemFromChat('needUser', { store, rawData: { contents }, sessionId: 's1' })
+    expect(show.mock.calls[2][0].actions).toEqual([
+      { id: 'continue', text: 'AISystemNotification.runNow' },
+      { id: 'close', text: 'AISystemNotification.closeReview' },
     ])
 
     contents.set('rev-1', {
@@ -145,7 +198,8 @@ describe('notifyAISystem', () => {
       data: { options: [{ prompt: 'A' }] },
     } as AIChatQSData)
     notifyAISystemFromChat('needUser', { store, rawData: { contents }, sessionId: 's1' })
-    expect(show.mock.calls[2][0].actions).toBeUndefined()
+    expect(show.mock.calls[3][0].actions).toBeUndefined()
+    expect(show.mock.calls[3][0].reviewId).toBe('rev-1')
   })
 
   it('uses plan / forge / detached plan names as toast copy', () => {
@@ -200,5 +254,64 @@ describe('notifyAISystem', () => {
     expect(show.mock.calls[2][0].title).toBe('独立计划')
     expect(show.mock.calls[2][0].body).toBe('AIReActChatReview.planReview：继续执行')
     expect(show.mock.calls[2][0].actions).toBeUndefined()
+    expect(show.mock.calls[2][0].reviewId).toBe('rev-1')
+  })
+
+  it('prefers an explicit reviewId over leftover current review', () => {
+    const contents = new Map<string, AIChatQSData>([
+      [
+        'rev-1',
+        {
+          ...question('review'),
+          id: 'rev-1',
+          type: AIChatQSDataTypeEnum.TOOL_USE_REVIEW_REQUIRE,
+          data: { selectors: [{ value: 'continue' }] },
+        } as AIChatQSData,
+      ],
+    ])
+    const store = {
+      getState: () => ({
+        currentChatStatus: { questionID: 'q1' },
+        currentReviewDetail: { token: 'rev-1' },
+      }),
+    }
+    notifyAISystemFromChat('needUser', {
+      store,
+      rawData: { contents },
+      sessionId: 's1',
+      reviewId: 'ui-question:q',
+    })
+    expect(show.mock.calls[0][0].reviewId).toBe('ui-question:q')
+    expect(show.mock.calls[0][0].actions).toBeUndefined()
+    expect(show.mock.calls[0][0].title).toBe('AISystemNotification.title')
+  })
+
+  it('buttonless reviews still emit a reviewId that dismiss can match', () => {
+    const contents = new Map<string, AIChatQSData>([
+      [
+        'rev-ui-1',
+        {
+          ...question('qs'),
+          id: 'rev-ui-1',
+          type: AIChatQSDataTypeEnum.REQUIRE_USER_INTERACTIVE,
+          data: { options: [{ prompt: 'A' }] },
+        } as AIChatQSData,
+      ],
+    ])
+    notifyAISystemFromChat('needUser', {
+      store: {
+        getState: () => ({
+          currentChatStatus: { questionID: 'q1' },
+          currentReviewDetail: { token: 'rev-ui-1' },
+        }),
+      },
+      rawData: { contents },
+      sessionId: 'handler-session',
+    })
+    expect(show.mock.calls[0][0]).toMatchObject({
+      sessionId: 'handler-session',
+      reviewId: 'rev-ui-1',
+      actions: undefined,
+    })
   })
 })

@@ -9,8 +9,9 @@ import {
 } from '../persist/contentPersistHelper'
 import { getUIDraft } from '../persist/uiDraftStore'
 import type { QuestionRequest, UISubmission } from '../../interactive-ui/types'
-import { syncQuestionPanel } from '../../interactive-ui/questionPanel'
+import { isQueuedQuestion, syncQuestionPanel } from '../../interactive-ui/questionPanel'
 import { notifyAISystemFromChat } from '../aiSystemNotification'
+import { dismissOSNotification } from '@/utils/osNotification'
 
 const acceptedQuestions = new WeakMap<object, Map<string, UISubmission>>()
 async function recordQuestionSubmission(info: AIMessageHandlerParams, receipt?: UISubmission) {
@@ -36,6 +37,7 @@ async function recordQuestionSubmission(info: AIMessageHandlerParams, receipt?: 
   persistIndependentItem(info.sessionId, previous, info.meta.lifecycle)
   info.store.getState().incrementNodeVersion(token, 'item')
   syncQuestionPanel(info.store, previous)
+  dismissOSNotification({ sessionId: info.sessionId, reviewId: token })
 }
 
 const handleInteractiveUI: AIMessageHandler = async (info) => {
@@ -112,7 +114,12 @@ const handleInteractiveUI: AIMessageHandler = async (info) => {
   if (previous) store.getState().incrementNodeVersion(id, 'item')
   if (item.type === AIChatQSDataTypeEnum.UI_QUESTION) {
     syncQuestionPanel(store, item)
-    if (!previous && !res.IsSync && request.state !== 'submitted') notifyAISystemFromChat('needUser', info)
+    if (res.IsSync) return
+    if (isQueuedQuestion(item)) {
+      if (!previous) notifyAISystemFromChat('needUser', { ...info, reviewId: id })
+      return
+    }
+    dismissOSNotification({ sessionId, reviewId: id })
   }
 }
 

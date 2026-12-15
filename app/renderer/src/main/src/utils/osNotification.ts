@@ -67,3 +67,10 @@ export const dismissOSNotification = (payload: { sessionId?: string; reviewId?: 
     // 非 Electron 或 IPC 不可用时不影响业务
   }
 }
+
+export const osNotificationBridgeTest = {
+  reset() {
+    actionHandler = undefined
+    listening = false
+  },
+}

@@ -375,7 +375,9 @@
     "complete": "AI 任务已完成",
     "needUser": "AI 需要你回答",
     "runNow": "立即执行",
-    "dismiss": "关闭",
+    "rejectRun": "拒绝执行",
+    "closeReview": "关闭审核",
+    "dismissToast": "关闭通知",
     "error": "AI 运行出错"
   },
   "AIScheduledTasks": {

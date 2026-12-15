@@ -9,6 +9,7 @@ const liveNotifications = new Set()
 const pendingActions = []
 let activationBound = false
 let toastAumidBound = false
+let toastSeq = 0
 
 // 与 packageScript/electron-builder.config.js 的 appId / extraMetadata.name 对齐
 const PACKAGED_APP_AUMID = {
@@ -63,12 +64,33 @@ const closeLiveNotification = (entry) => {
   liveNotifications.delete(entry)
 }
 
-const isReviewToast = (item) => !!sanitizeText(item?.reviewId)
+const nextToastId = () => {
+  toastSeq += 1
+  return `n${toastSeq.toString(36)}${Date.now().toString(36)}`
+}
 
 const matchesDismiss = (item, sessionId, reviewId) => {
   if (!sessionId && !reviewId) return false
-  if (reviewId) return isReviewToast(item) && item.reviewId === reviewId
-  return item.sessionId === sessionId
+  if (sessionId && item.sessionId !== sessionId) return false
+  if (reviewId && item.reviewId !== reviewId) return false
+  return true
+}
+
+const pendingFromToastId = (toastId) => {
+  const id = sanitizeText(toastId)
+  if (!id) return undefined
+  return pendingActions.find((item) => item.toastId === id)
+}
+
+const toastIdFromActivation = (details) => {
+  const args = sanitizeText(details?.arguments)
+  if (!args) return ''
+  const ids = pendingActions.map((item) => item.toastId).filter(Boolean)
+  if (ids.includes(args)) return args
+  const tagged = /(?:^|[?&])tag=([^&]*)/.exec(args)
+  const tag = sanitizeText(tagged ? tagged[1] : '')
+  if (ids.includes(tag)) return tag
+  return ''
 }
 
 const dismissOsNotifications = (payload = {}) => {
@@ -103,11 +125,12 @@ const bindWindowsActivation = () => {
   activationBound = true
   Notification.handleActivation((details) => {
     if (!details || details.type !== 'action') return
-    // 仅覆盖本进程内 Notification 被 GC 的情况，落到当前内存里最近一条带按钮的 toast。
+    // Windows 先走全局回调再派发实例事件；按 toast id 查找，对不上则忽略，避免批到另一会话。
     // 进程重启后 pendingActions 为空：Action Center 残留通知点按钮不会继续/取消审核。
-    // 不持久化 toast id/arguments，因此不支持冷启动激活。
+    const pending = pendingFromToastId(toastIdFromActivation(details))
+    if (!pending) return
     const actionIndex = typeof details.actionIndex === 'number' ? details.actionIndex : -1
-    dispatchActionFromPending(pendingActions[pendingActions.length - 1], actionIndex)
+    dispatchActionFromPending(pending, actionIndex)
   })
 }
 
@@ -140,15 +163,17 @@ const showOsNotification = (win, payload = {}) => {
   const sessionId = sanitizeText(payload.sessionId)
   const reviewId = sanitizeText(payload.reviewId)
   if (sessionId) dismissOsNotifications({ sessionId })
+  const toastId = nextToastId()
   const notification = new Notification({
+    id: toastId,
     title: title || APP_NAME,
     body,
     urgency: payload.urgency === 'critical' ? 'critical' : 'normal',
     ...(actions.length ? { actions: actions.map(({ type, text }) => ({ type, text })) } : {}),
   })
-  const liveEntry = { notification, sessionId, reviewId }
+  const liveEntry = { notification, sessionId, reviewId, toastId }
   liveNotifications.add(liveEntry)
-  const pending = actions.length ? { actions, sessionId, reviewId } : undefined
+  const pending = actions.length ? { toastId, actions, sessionId, reviewId } : undefined
   if (pending) {
     pendingActions.push(pending)
     if (pendingActions.length > 8) pendingActions.shift()
@@ -160,7 +185,11 @@ const showOsNotification = (win, payload = {}) => {
     win.show()
     win.focus()
   }
-  notification.on('close', release)
+  // 超时进 Action Center 也会发 close；留下 liveEntry，应用内审核结束后才能再 close() 清掉。
+  notification.on('close', (details) => {
+    if (details?.reason === 'timedOut' || details?.reason === 'applicationHidden') return
+    release()
+  })
   notification.on('failed', release)
   notification.on('click', focusWindow)
   if (pending) {

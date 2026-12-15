@@ -37,6 +37,7 @@ type ChatNotifySource = {
   source?: string
   request?: { Source?: string }
   sessionId?: string
+  reviewId?: string
 }
 
 const questionMarkdown = (question?: AIChatQSData | string) => {
@@ -121,11 +122,11 @@ const resolveAuditReviewActions = (source?: ChatNotifySource, review?: AIChatQSD
   if (!source?.sessionId) return undefined
   const actions = [{ id: 'continue', text: tAgent('AISystemNotification.runNow') }]
   if (selectors.some((item) => item?.value === 'cancel')) {
-    actions.push({ id: 'cancel', text: tAgent('AISystemNotification.dismiss') })
+    actions.push({ id: 'cancel', text: tAgent('AISystemNotification.rejectRun') })
   } else if (selectors.some((item) => item?.value === 'close')) {
-    actions.push({ id: 'close', text: tAgent('AISystemNotification.dismiss') })
+    actions.push({ id: 'close', text: tAgent('AISystemNotification.closeReview') })
   } else {
-    actions.push({ id: 'dismiss', text: tAgent('AISystemNotification.dismiss') })
+    actions.push({ id: 'dismiss', text: tAgent('AISystemNotification.dismissToast') })
   }
   return {
     sessionId: source.sessionId,
@@ -150,21 +151,24 @@ export const notifyAISystem = (kind: AISystemNotificationKind, options?: string 
   })
 }
 
+const STATUS_TOAST_DEDUPE_MS = 2000
+
 const createStatusToastDedupe = () => {
-  let lastKey = ''
-  let lastAt = 0
+  const lastAtByKey = new Map<string, number>()
   return {
-    shouldSkip(kind: AISystemNotificationKind, sessionId: string) {
-      const key = `${sessionId}:${kind}`
+    shouldSkip(kind: AISystemNotificationKind, sessionId: string, questionId?: string) {
+      const key = `${sessionId}:${questionId || ''}:${kind}`
       const now = Date.now()
-      if (key === lastKey && now - lastAt < 2000) return true
-      lastKey = key
-      lastAt = now
+      for (const [item, at] of lastAtByKey) {
+        if (now - at >= STATUS_TOAST_DEDUPE_MS) lastAtByKey.delete(item)
+      }
+      const lastAt = lastAtByKey.get(key)
+      if (lastAt != null && now - lastAt < STATUS_TOAST_DEDUPE_MS) return true
+      lastAtByKey.set(key, now)
       return false
     },
     reset() {
-      lastKey = ''
-      lastAt = 0
+      lastAtByKey.clear()
     },
   }
 }
@@ -175,11 +179,14 @@ export const notifyAISystemFromChat = (kind: AISystemNotificationKind, source?: 
   if (!shouldNotifyAgentSession(source)) return
   const questionID = source?.store?.getState().currentChatStatus?.questionID
   const question = questionID ? source?.rawData?.contents.get(questionID) : undefined
+  const explicitReviewId = kind === 'needUser' ? source?.reviewId : undefined
   const review = kind === 'needUser' ? getCurrentReview(source) : undefined
-  const audit = kind === 'needUser' ? resolveAuditReviewActions(source, review) : undefined
-  const notice = review ? formatAuditReviewNotice(review) : undefined
+  const reviewMatchesExplicit = !explicitReviewId || !review || review.id === explicitReviewId
+  const matchedReview = reviewMatchesExplicit ? review : undefined
+  const audit = kind === 'needUser' ? resolveAuditReviewActions(source, matchedReview) : undefined
+  const notice = matchedReview ? formatAuditReviewNotice(matchedReview) : undefined
   if ((kind === 'complete' || kind === 'error') && source?.sessionId) {
-    if (statusToastDedupe.shouldSkip(kind, source.sessionId)) return
+    if (statusToastDedupe.shouldSkip(kind, source.sessionId, questionID)) return
   }
   notifyAISystem(kind, {
     title: audit?.title || notice?.title,
@@ -187,7 +194,7 @@ export const notifyAISystemFromChat = (kind: AISystemNotificationKind, source?: 
     question,
     actions: audit?.actions,
     sessionId: audit?.sessionId || source?.sessionId,
-    reviewId: audit?.reviewId,
+    reviewId: kind === 'needUser' ? explicitReviewId || audit?.reviewId || review?.id : undefined,
   })
 }
 
