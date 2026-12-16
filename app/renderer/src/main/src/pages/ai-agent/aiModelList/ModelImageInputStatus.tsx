@@ -2,8 +2,8 @@ import type { FC } from 'react'
 import { Tooltip } from 'antd'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import type { AIModelConfig } from './utils'
-import { ModelImageInputIcon } from './ModelImageInputIcon'
 import styles from './ModelImageInputStatus.module.scss'
+import { ImageDone02Outlined } from '@yakit-libs/yakit-ui-icons/outline'
 
 const capabilityStatus = (value?: boolean) =>
   value === true ? 'supported' : value === false ? 'unsupported' : 'unknown'
@@ -58,7 +58,7 @@ export const ModelImageInputStatus: FC<{
           tabIndex={focusable ? 0 : undefined}
           onClick={focusable ? (event) => event.stopPropagation() : undefined}
         >
-          <ModelImageInputIcon className={styles.glyph} />
+          <ImageDone02Outlined size={14} />
         </span>
       </Tooltip>
     </>

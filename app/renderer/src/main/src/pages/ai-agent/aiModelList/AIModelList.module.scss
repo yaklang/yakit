@@ -70,9 +70,15 @@
       font-size: 14px;
       color: var(--Colors-Use-Neutral-Text-1-Title);
       line-height: 16px;
-      svg {
-        width: 24px;
-        height: 24px;
+      .model-type-icon {
+        display: flex;
+        flex: none;
+        line-height: 0;
+
+        svg {
+          width: 24px;
+          height: 24px;
+        }
       }
     }
     &-type {

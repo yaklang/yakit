@@ -341,10 +341,11 @@ const AIOnlineModelListItem: React.FC<AIOnlineModelListItemProps> = React.memo((
   const isShowRemove = useCreation(() => {
     return item.ExtraParams.find((param) => param.Key === 'isBuildin')?.Value !== 'true'
   }, [item.ExtraParams])
+  const typeIcon = AIOnlineModelIconMap[config.Type]
   return (
     <div className={styles['ai-online-model-list-item']}>
       <div className={styles['ai-online-model-list-item-header']}>
-        {AIOnlineModelIconMap[config.Type] || <OutlineAtomIconByStatus />}
+        {typeIcon ? <span className={styles['model-type-icon']}>{typeIcon}</span> : <OutlineAtomIconByStatus />}
         <div className={styles['ai-online-model-list-item-type']}>{modelName}</div>
         <ModelImageInputStatus model={item} focusable />
 
