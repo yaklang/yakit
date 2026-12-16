@@ -820,6 +820,13 @@ export const getFuzzerProcessedCacheData = (pageList: PageNodeItemProps[]) => {
       expand: ele.expand,
       color: ele.color,
       pageParams: {
+        // Persist every editor setting, including explicit resets to defaults.
+        // batchTarget is a transient uploaded file; page/request metadata is saved below.
+        ...Object.fromEntries(
+          Object.keys(defaultAdvancedConfigValue)
+            .filter((key) => key !== 'batchTarget')
+            .map((key) => [key, advancedConfigValue[key as keyof AdvancedConfigValueProps]]),
+        ),
         actualHost: advancedConfigValue.actualHost || '',
         id: ele.pageId,
         isHttps: advancedConfigValue.isHttps,
