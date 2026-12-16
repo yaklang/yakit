@@ -1,4 +1,5 @@
 const { ipcMain } = require('electron')
+const { Metadata } = require('@grpc/grpc-js')
 const { getLocalYaklangEngine, loadExtraFilePath, getYakitHome } = require('../filePath.js')
 const fs = require('fs')
 const path = require('path')
@@ -226,9 +227,11 @@ module.exports = (win, getClient) => {
   })
 
   // asyncSetProjectKey wrapper
-  const asyncSetProjectKey = (params) => {
+  const asyncSetProjectKey = (params, workspaceProject) => {
     return new Promise((resolve, reject) => {
-      getClient().SetProjectKey(params, (err, data) => {
+      const metadata = new Metadata()
+      if (workspaceProject) metadata.set('x-yak-web-fuzzer-project', workspaceProject)
+      getClient().SetProjectKey(params, metadata, (err, data) => {
         if (err) {
           reject(err)
           return
@@ -237,8 +240,8 @@ module.exports = (win, getClient) => {
       })
     })
   }
-  ipcMain.handle('SetProjectKey', async (e, params) => {
-    return await asyncSetProjectKey(params)
+  ipcMain.handle('SetProjectKey', async (e, params, workspaceProject) => {
+    return await asyncSetProjectKey(params, workspaceProject)
   })
 
   // asyncGetEngineDefaultProxy wrapper

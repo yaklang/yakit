@@ -1010,7 +1010,7 @@ declare global {
       setRemoteKey: (key: string, value: string) => Promise<unknown>
       setRemoteKeyWithTTL: (key: string, value: string, ttl: number) => Promise<unknown>
       getRemoteProjectKey: (key: string) => Promise<any>
-      setRemoteProjectKey: (key: string, value: string) => Promise<unknown>
+      setRemoteProjectKey: (key: string, value: string, workspaceProject?: string) => Promise<unknown>
     }
     clipboard: {
       setText: (text: string) => Promise<unknown>

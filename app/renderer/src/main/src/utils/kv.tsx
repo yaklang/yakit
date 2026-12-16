@@ -26,6 +26,6 @@ export const getRemoteProjectValue = (k: string) => {
   return yakitCache.getRemoteProjectKey(k)
 }
 
-export const setRemoteProjectValue = (k: string, v: string) => {
-  return yakitCache.setRemoteProjectKey(k, v)
+export const setRemoteProjectValue = (k: string, v: string, workspaceProject?: string) => {
+  return yakitCache.setRemoteProjectKey(k, v, workspaceProject)
 }
