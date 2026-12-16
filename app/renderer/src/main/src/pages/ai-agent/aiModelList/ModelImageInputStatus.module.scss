@@ -9,20 +9,6 @@
   background: var(--Colors-Use-Success-Bg-Hover);
   cursor: help;
 
-  .glyph {
-    display: block;
-    width: 14px;
-    height: 14px;
-    line-height: 0;
-    pointer-events: none;
-
-    :global(svg) {
-      display: block;
-      width: 14px;
-      height: 14px;
-    }
-  }
-
   &:focus-visible {
     outline: 2px solid var(--Colors-Use-Main-Primary);
     outline-offset: 1px;

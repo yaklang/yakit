@@ -58,7 +58,7 @@ export const ModelImageInputStatus: FC<{
           tabIndex={focusable ? 0 : undefined}
           onClick={focusable ? (event) => event.stopPropagation() : undefined}
         >
-          <ImageDone02Outlined className={styles.glyph} size={14} />
+          <ImageDone02Outlined size={14} />
         </span>
       </Tooltip>
     </>
