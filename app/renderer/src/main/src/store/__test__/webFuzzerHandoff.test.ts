@@ -185,3 +185,15 @@ it('cancels a pending selection when the editor unmounts', async () => {
   expect(op.reply).toHaveBeenCalledTimes(1)
   expect(workspacePhase()).toBe('idle')
 })
+
+it('does not replay tab or sequence navigation on a later recovery snapshot', async () => {
+  const op = setup()
+  op.read.mockRejectedValueOnce(new Error('offline'))
+  await op.receive(start)
+  await op.receive({ ...finish, focusPageId: 'old-tab', focusSequence: { groupId: 'old-group', stepId: 'old-step' } })
+  const latest = { ...snapshot, workspaceRevision: 'one/3' }
+  op.read.mockResolvedValueOnce(latest)
+  await vi.advanceTimersByTimeAsync(2001)
+  expect(op.apply).toHaveBeenCalledExactlyOnceWith(latest, undefined, undefined)
+  expect(workspacePhase()).toBe('idle')
+})

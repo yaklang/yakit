@@ -155,7 +155,7 @@ export function createWorkspaceHandoff(hooks: Hooks) {
         throw new Error('Workspace revision mismatch')
       // Recovery may be much later. Never replay a stale navigation request.
       const focus = recovering ? undefined : frame.focusSequence
-      update(() => hooks.apply(snapshot, frame.focusPageId, focus))
+      update(() => hooks.apply(snapshot, recovering ? undefined : frame.focusPageId, focus))
       if (focus) {
         const selected = await requestSequenceFocus(focus)
         if (active !== frame) return
