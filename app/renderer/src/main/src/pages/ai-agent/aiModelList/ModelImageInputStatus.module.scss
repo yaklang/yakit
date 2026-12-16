@@ -13,7 +13,14 @@
     display: block;
     width: 14px;
     height: 14px;
+    line-height: 0;
     pointer-events: none;
+
+    :global(svg) {
+      display: block;
+      width: 14px;
+      height: 14px;
+    }
   }
 
   &:focus-visible {
