@@ -25,6 +25,26 @@ import { verifySequenceDrafts } from '../../fixtures/mcp/sequence-drafts.mjs'
 import { verifySequenceUI } from '../../fixtures/mcp/sequence-ui.mjs'
 import { verifyWorkspaceHandoff } from '../../fixtures/mcp/workspace-handoff.mjs'
 
+async function readToolGuide(client, init) {
+  assert.ok(init.capabilities.resources)
+  assert.match(init.instructions, /resources\/list/)
+  assert.match(init.instructions, /resources\/read/)
+  assert.doesNotMatch(init.instructions, /Web Fuzzer|web_fuzzer/)
+  const { resources } = await client.request('resources/list', {})
+  const guide = resources.find(({ uri }) => uri === 'yaklang://docs/toolsets/web_fuzzer.md')
+  assert.equal(guide?.mimeType, 'text/markdown')
+  const { contents } = await client.request('resources/read', { uri: guide.uri })
+  assert.equal(contents[0].uri, guide.uri)
+  assert.equal(contents[0].mimeType, guide.mimeType)
+  const text = contents[0].text
+  assert.match(text, /edit_web_fuzzer_sequence_draft/)
+  assert.match(text, /action=add/)
+  assert.match(text, /action=move/)
+  assert.match(text, /structureStatus/)
+  assert.match(text, /nextAfterResponseId/)
+  return text
+}
+
 describe('Web Fuzzer MCP and live Electron acceptance', function () {
   // Inspector starts an external process per call; the mutation matrix may
   // contain dozens of calls, especially on CI or under Rosetta.
@@ -37,10 +57,11 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
     const init = await client.initialize()
     // Inspector owns its handshake and only exposes tools/list.
     if (!inspector) {
-      assert.match(init.instructions, /Web Fuzzer \(interactive\)/)
-      assert.match(init.instructions, /Standalone HTTP.*http_fuzzer/)
-      assert.match(init.instructions, /Saved workspace/)
-      assert.match(init.instructions, /query_web_fuzzer_execution_result/)
+      const guide = await readToolGuide(client, init)
+      assert.match(guide, /Web Fuzzer \(interactive\)/)
+      assert.match(guide, /Standalone HTTP[\s\S]*http_fuzzer/)
+      assert.match(guide, /Saved workspace/)
+      assert.match(guide, /query_web_fuzzer_execution_result/)
     }
   }
   before(async () => {
@@ -102,8 +123,9 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
       const other = new StreamableMCPClient(second.endpoint)
       try {
         const init = await other.initialize()
-        assert.match(init.instructions, /Web Fuzzer \(headless\)/)
-        assert.match(init.instructions, /execute_web_fuzzer_tab executes saved settings directly in the engine/)
+        const guide = await readToolGuide(other, init)
+        assert.match(guide, /Web Fuzzer \(headless\)/)
+        assert.match(guide, /unavailable in headless mode/)
         const headless = (await other.listTools()).tools
         const interactive = (await client.listTools()).tools
         for (const tools of [interactive, headless]) {

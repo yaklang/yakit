@@ -40,16 +40,34 @@ export async function verifySequenceDrafts(q, u) {
       openFlag: true,
     })
     await u.waitPane(other)
-    const { stepId: first } = await q.call('create_web_fuzzer_sequence_draft', { groupId, name: 'First' })
+    const { stepId: first } = await q.call('edit_web_fuzzer_sequence_draft', { groupId, action: 'add', name: 'First' })
     const oldRevision = q.revision
-    const { stepId: second } = await q.call('add_web_fuzzer_sequence_draft_step', { groupId, name: 'Second' })
+    const { stepId: second } = await q.call('edit_web_fuzzer_sequence_draft', {
+      groupId,
+      action: 'add',
+      name: 'Second',
+    })
     a.notEqual(first, second)
-    const { steps } = await read()
+    const { steps, structureStatus, draftCount, tabsById } = await read()
+    a.equal(structureStatus, 'draft')
+    a.equal(draftCount, 2)
+    a.deepEqual(tabsById, {})
     a.deepEqual(
       steps.map((s) => s.stepId),
       [first, second],
     )
     a.ok(steps.every((s) => s.draft === true && s.tabId === ''))
+    const { stepId: middle } = await q.call('edit_web_fuzzer_sequence_draft', {
+      groupId,
+      action: 'add',
+      name: 'Middle',
+      beforeStepId: second,
+    })
+    a.deepEqual(
+      (await read()).steps.map((s) => s.stepId),
+      [first, middle, second],
+    )
+    await q.call('remove_web_fuzzer_sequence_step', { groupId, stepId: middle, confirm: true })
     a.equal(await u.active(), other)
     a.equal(await u.sequenceVisible(), false)
     await q.expectError(
@@ -60,7 +78,7 @@ export async function verifySequenceDrafts(q, u) {
     a.equal(await u.active(), other)
     a.equal(await u.sequenceVisible(), false)
     await focus(second)
-    await q.call('move_web_fuzzer_sequence_draft_step', { groupId, stepId: second, beforeStepId: first })
+    await q.call('edit_web_fuzzer_sequence_draft', { groupId, action: 'move', stepId: second, beforeStepId: first })
     await verifySequenceEditLock(q, u, other, () =>
       q.call('rename_web_fuzzer_sequence_step', { groupId, stepId: second, name: 'Revised' }),
     )
@@ -97,7 +115,9 @@ export async function verifySequenceDrafts(q, u) {
         await u.wait(async () => (await visibleRows()).find((row) => row.selected)?.id === first, 'surviving draft')
       }
     }
-    a.equal((await read()).stepCount, 0)
+    const cleared = await read()
+    a.equal(cleared.stepCount, 0)
+    a.equal(cleared.structureStatus, 'empty')
     await u.members(groupId, [tabId])
     await q.call('close_web_fuzzer_tabs', { tabIds: [tabId] })
     await u.absent([groupId, other, tabId])

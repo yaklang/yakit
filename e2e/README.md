@@ -49,7 +49,7 @@ YAKLANG_MAIN_DIR=/absolute/path/to/yaklang-main \
 ```
 
 The Web Fuzzer MCP suite uses the same source discovery and isolated databases.
-The current 27-tool contract and scenario matrices live in `e2e/fixtures/mcp/`.
+The current 25-tool contract and scenario matrices live in `e2e/fixtures/mcp/`.
 Point `YAKLANG_MAIN_DIR` at a backend checkout containing that API; the suite
 fails during setup if a required tool is missing.
 The runner starts MCP through Yakit, sends real Streamable HTTP requests, and
@@ -62,17 +62,20 @@ reload recovery and manual draft persistence. The old `pageId` and combined
 group-management tools are deliberately no longer used.
 
 The suite selects `web_fuzzer` on both the interactive and headless servers.
-Both expose the same 27 tool names.
+Both expose the same 25 tool names.
 The standalone `http_fuzzer` tool leaves tabs unchanged. Workspace edits save
 tabs and groups without sending requests. Headless tab execution captures the
 saved settings and runs in the engine. Interactive tab execution activates the
 connected editor. History queries return task summaries in either mode.
-The suite checks the guidance in `initialize.instructions` and each server's
-descriptions and revision requirements in `tools/list`. Both read the same project.
+The suite checks that `initialize.instructions` contains only a discovery hint.
+It discovers each server's Markdown guide with `resources/list`, loads the guide
+with `resources/read`, and checks descriptions and revision requirements in
+`tools/list`. Both servers read the same project.
 The backend stdio tests cover standalone operation without a renderer.
 The Sequence management case checks stale revisions, renaming a mounted step and
 clearing saved steps without changing group membership or sending requests.
-The saved draft case creates, appends and moves unbound rows, checks explicit
+The saved draft case uses `edit_web_fuzzer_sequence_draft` to add and move
+unbound rows. It checks the group-wide draft count, structural status, explicit
 step selection from a standalone tab and confirms the visible selection after
 a rename, reload and removal. It also checks stale focus rejection and tries
 to click the tab header and add button while the workspace is locked, both
