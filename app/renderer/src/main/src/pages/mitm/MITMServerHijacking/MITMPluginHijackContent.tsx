@@ -1030,6 +1030,7 @@ export const MITMPluginHijackContent: React.FC<MITMPluginHijackContentProps> = R
           className={classNames(styles['mitm-hijack-tab-cont-item'])}
           style={{
             overflowY: 'hidden',
+            display: openTabsFlag ? 'flex' : 'none',
           }}
         >
           <div className={styles['mitm-plugin-hijack-heard']}>{onRenderHeardExtra()}</div>
