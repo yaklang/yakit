@@ -176,7 +176,7 @@ export async function verifySequenceUI(q, u) {
       'Sequence has finished and step selection is enabled',
     )
     a.deepEqual(
-      q.requests.slice(count),
+      q.requests.slice(count).map(({ method, url, body }) => ({ method, url, body })),
       [path, secondPath].map((url) => ({ method: 'GET', url, body: '' })),
     )
     for (const [id, expectedPath] of [

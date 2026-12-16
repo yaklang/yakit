@@ -36,6 +36,7 @@ export const requiredTools = [
   'execute_web_fuzzer_tab',
   'execute_web_fuzzer_sequence',
   'query_web_fuzzer_execution_result',
+  'get_web_fuzzer_response',
 ]
 
 export const createWebFuzzerAcceptance = async (client) => {
@@ -142,7 +143,7 @@ export const createWebFuzzerAcceptance = async (client) => {
   q.target = http.createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
-    q.requests.push({ method: req.method, url: req.url, body })
+    q.requests.push({ method: req.method, url: req.url, body, headers: req.headers })
     if (req.url.startsWith('/slow')) await new Promise((resolve) => setTimeout(resolve, 2500))
     res.writeHead(req.url.startsWith('/failure') ? 503 : 200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ qa: 'webfuzzer-local', method: req.method, path: req.url, body }))

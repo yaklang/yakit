@@ -22,6 +22,7 @@ import regressions, { verifyManualPersistence } from '../../fixtures/mcp/workspa
 import { verifyFreshProjectImport } from '../../drivers/web-fuzzer-project.driver.mjs'
 import { verifyEngineExecution } from '../../fixtures/mcp/engine-execution.mjs'
 import { verifyExtractors } from '../../fixtures/mcp/extractors.mjs'
+import { verifyConfiguration } from '../../fixtures/mcp/configuration.mjs'
 import { verifySequenceDrafts } from '../../fixtures/mcp/sequence-drafts.mjs'
 import { verifySequenceUI } from '../../fixtures/mcp/sequence-ui.mjs'
 import { verifyWorkspaceHandoff } from '../../fixtures/mcp/workspace-handoff.mjs'
@@ -234,6 +235,9 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
   })
   it('writes extractor rules through MCP and inherits actual extracted values', async () => {
     await verifyExtractors(q, u)
+  })
+  it('edits complete configuration and inspects actual response details', async () => {
+    await verifyConfiguration(q, u)
   })
   it('keeps the selected step during interactive Sequence execution', async () => {
     await verifyEngineExecution(q, u)
