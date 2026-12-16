@@ -1,9 +1,7 @@
 name: Prepare Memfit Release
 
 on:
-  push:
-    tags:
-      - 'v*-memfit'
+  workflow_dispatch:
 
 permissions:
   contents: write
