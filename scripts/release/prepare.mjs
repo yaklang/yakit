@@ -1,11 +1,13 @@
 import { appendFile, mkdir, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { assertReady, createPlan, readJson, releaseVersion, writeJson } from './model.mjs'
+import { assertReady, assertVersion, createPlan, readJson, releaseVersion, writeJson } from './model.mjs'
 import { run } from './io.mjs'
 
 export async function setVersion(version) {
+  assertVersion(version, 'release version')
   const manifest = await readJson('package.json')
+  if (manifest.version === version) return
   manifest.version = version
   await writeJson('package.json', manifest)
 }

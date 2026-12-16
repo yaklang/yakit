@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { cp, mkdtemp, mkdir, readFile, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -28,6 +28,7 @@ import {
   validateStapledTicket,
 } from '../../../scripts/release/engine.mjs'
 import { makeConfig } from '../../../scripts/release/package.mjs'
+import { createReleasePlan, setVersion } from '../../../scripts/release/prepare.mjs'
 import {
   assertReleaseBinding,
   assertResults,
@@ -62,6 +63,43 @@ async function directory() {
 afterEach(async () => {
   vi.unstubAllEnvs()
   await Promise.all(temporary.splice(0).map((file) => rm(file, { recursive: true, force: true })))
+})
+
+describe('release package.json version', () => {
+  const cwd = process.cwd()
+  const manifest = { name: 'yakit', version: '1.0.0' }
+  const readManifest = async () => JSON.parse(await readFile('package.json', 'utf8'))
+
+  beforeEach(async () => {
+    const root = await directory()
+    await writeFile(path.join(root, 'package.json'), JSON.stringify(manifest))
+    process.chdir(root)
+  })
+  afterEach(() => process.chdir(cwd))
+
+  it.each([
+    ['v1.4.9-1211', 'yakit,yakitEE', '1.4.9-1211'],
+    ['v1.1.2-1211-memfit', 'memfit', '1.1.2-1211'],
+    ['v1.2.4-1120-irify', 'irify,irifyEE', '1.2.4-1120'],
+  ])('writes the planned version for %s even on a different ref', async (tag, editions, version) => {
+    const plan = await createReleasePlan({
+      GITHUB_REF_TYPE: 'tag',
+      GITHUB_REF_NAME: tag,
+      GITHUB_SHA: 'a'.repeat(40),
+      GITHUB_RUN_ID: '123',
+      RELEASE_EDITIONS: editions,
+    })
+    vi.stubEnv('CI_COMMIT_TAG', 'v9.9.9')
+    vi.stubEnv('GITHUB_REF_TYPE', 'tag')
+    vi.stubEnv('GITHUB_REF_NAME', 'v9.9.9')
+    await setVersion(plan.version)
+    expect(await readManifest()).toEqual({ ...manifest, version })
+  })
+
+  it.each([undefined, 'v1.2.3'])('rejects an invalid plan version %s before writing', async (version) => {
+    await expect(setVersion(version)).rejects.toThrow('Invalid release version')
+    expect(await readManifest()).toEqual(manifest)
+  })
 })
 
 describe('release identity and native matrix', () => {
