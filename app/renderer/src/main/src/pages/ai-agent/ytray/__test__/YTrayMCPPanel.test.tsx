@@ -34,7 +34,11 @@ vi.mock('../../aiMCP/utils', () => ({
   grpcUpdateMCPServer: mocks.updateMcp,
 }))
 vi.mock('../YTraySetup', () => ({
-  useYTrayStatus: () => ({ data: mocks.status(), refresh: mocks.refreshStatus, mutate: mocks.mutateStatus }),
+  useYTrayStatus: (enabled = true) => ({
+    data: enabled ? mocks.status() : undefined,
+    refresh: mocks.refreshStatus,
+    mutate: mocks.mutateStatus,
+  }),
 }))
 vi.mock('@/components/yakitUI/YakitPopover/YakitPopover', () => ({
   YakitPopover: ({ children, content }: { children: React.ReactNode; content: React.ReactNode }) => (
@@ -107,6 +111,22 @@ describe('Memfit YTray MCP controls', () => {
     )
     expect(mocks.setEnabled).toHaveBeenCalledWith('browser', true)
     expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it('uses the supplied YTray status without starting another status request', async () => {
+    const status = {
+      data: { state: 'running' as const, canInstall: true, services },
+      refresh: mocks.refreshStatus,
+      mutate: mocks.mutateStatus,
+    }
+    render(<YTrayMCPPanel status={status} />)
+
+    expect(screen.getByRole('switch', { name: 'YTray.mcpInstances' })).toBeChecked()
+    fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
+    await waitFor(() => expect(mocks.refreshStatus).toHaveBeenCalled())
+    expect(mocks.mutateStatus).toHaveBeenCalled()
+    expect(mocks.addMcp).toHaveBeenCalled()
+    expect(mocks.status).not.toHaveBeenCalled()
   })
 
   it('keeps the local YTray row while a status poll briefly reports stopped', () => {

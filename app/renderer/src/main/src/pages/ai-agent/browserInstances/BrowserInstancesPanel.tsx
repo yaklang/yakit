@@ -56,6 +56,7 @@ import {
 } from './BrowserInstancesGuideEmpty/BrowserInstancesGuideEmpty'
 import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
 import { useYTrayStatus, YTraySetup } from '../ytray/YTraySetup'
+import { YTrayMCPPanel } from '../ytray/YTrayMCPPanel'
 import styles from './BrowserInstancesPanel.module.scss'
 import { Tooltip } from 'antd'
 
@@ -657,10 +658,11 @@ export const BrowserInstancesPanel: React.FC = () => {
   const memfit = isMemfit()
   const { instances, history, historyError, pending, loading, error, autoApprovalErrors, connectingId } =
     useBrowserInstances()
-  const { data: ytray, loading: checkingYTray, refresh: refreshYTray } = useYTrayStatus(memfit)
+  const ytrayStatus = useYTrayStatus(memfit)
+  const { data: ytray, loading: checkingYTray, refresh: refreshYTray } = ytrayStatus
   const [onlineExpanded, setOnlineExpanded] = useState(true)
   const [pendingExpanded, setPendingExpanded] = useState(true)
-  const [historyExpanded, setHistoryExpanded] = useState(false)
+  const [historyExpanded, setHistoryExpanded] = useState(true)
   const [manualVisible, setManualVisible] = useState(false)
   const online = useMemo(() => instances.filter((instance) => instance.online), [instances])
   const showSetup = memfit && ytray !== undefined && ytray.state !== 'unsupported'
@@ -699,6 +701,11 @@ export const BrowserInstancesPanel: React.FC = () => {
       }
     >
       {showSetup && <YTraySetup status={ytray} onRefresh={refreshYTray} onLaunch={awaitInstance} />}
+      {memfit && ytray?.state === 'running' && (
+        <div className={styles['ytray-mcp-panel']}>
+          <YTrayMCPPanel status={ytrayStatus} />
+        </div>
+      )}
       <YakitSpin spinning={loading && !hasContent} wrapperClassName={styles['panel-spin']}>
         <div className={styles['panel-body']}>
           {connectingId && (

@@ -87,9 +87,15 @@ interface PortReplacement {
   newURL: string
 }
 
-export function YTrayMCPPanel({ onRefresh }: { onRefresh: () => Promise<void> }) {
+interface YTrayMCPPanelProps {
+  onRefresh?: () => Promise<void>
+  status?: Pick<ReturnType<typeof useYTrayStatus>, 'data' | 'mutate' | 'refresh'>
+}
+
+export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const { data, mutate, refresh } = useYTrayStatus()
+  const ownStatus = useYTrayStatus(!status)
+  const { data, mutate, refresh } = status ?? ownStatus
   const [busyId, setBusyId] = useState<YTrayMcpServiceId>()
   const [replacement, setReplacement] = useState<PortReplacement>()
   const remembered = useRef<YTrayMcpService[]>()
@@ -162,7 +168,7 @@ export function YTrayMCPPanel({ onRefresh }: { onRefresh: () => Promise<void> })
       ? await grpcUpdateMCPServer({ ...params, ID: existing.ID }, true)
       : await grpcAddMCPServer(params, true)
     if (!result.Ok) throw new Error(result.Reason || t('YTray.invalidMcpConfiguration'))
-    await onRefresh()
+    await onRefresh?.()
   }
 
   const run = async (id: YTrayMcpServiceId, enabled?: boolean, approved?: PortReplacement) => {
