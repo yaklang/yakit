@@ -85,6 +85,7 @@ const restore = async (cache: unknown, add: boolean) => {
     getWebFuzzerNodeKind,
     debugToPrintLogs: vi.fn(),
     saveFuzzerCache: vi.fn(),
+    rememberInheritedFuzzerSettings: vi.fn(),
     randomString: () => `id-${id++}`,
     generateGroupId: () => `group-${id++}`,
     generateTabIdentity: () => ({ tabId: `tab-${id++}` }),

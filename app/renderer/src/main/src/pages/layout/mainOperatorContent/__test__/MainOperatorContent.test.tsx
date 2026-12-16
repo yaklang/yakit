@@ -77,6 +77,7 @@ const effect = find(
 const execute = (code: string, bindings: Record<string, unknown>) => {
   bindings = {
     getWebFuzzerNodeKind,
+    rememberInheritedFuzzerSettings: vi.fn(),
     blockWorkspaceEdit: () => false,
     applyRemoteFuzzerCache: (apply: () => Promise<unknown>) => apply(),
     fuzzerInitializationRef: { current: null },

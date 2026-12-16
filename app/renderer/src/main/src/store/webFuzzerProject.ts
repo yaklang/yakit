@@ -14,6 +14,7 @@ export const openWebFuzzerProject = (identity: string | Promise<string>) => {
     })
   const project = {
     identity,
+    inheritedSettings: new Map<string, Map<string, unknown>>(),
     tabs: writer(FuzzerRemoteGV.FuzzerCache),
     sequence: writer(FuzzerRemoteGV.FuzzerSequenceCache),
   }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defaultAdvancedConfigValue } from '@/defaultConstants/HTTPFuzzerPage'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { FuzzerRemoteGV } from '@/enums/fuzzer'
 import type { PageNodeItemProps, PageProps } from '../pageInfo'
@@ -10,7 +11,16 @@ vi.mock('@/utils/envfile', () => ({ isMemfit: () => false }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/utils/tool', () => ({ JSONParseLog: JSON.parse }))
 vi.mock('@/i18n/i18n', () => ({ default: { getFixedT: () => (key: string) => key } }))
-vi.mock('@/defaultConstants/HTTPFuzzerPage', () => ({ defaultAdvancedConfigValue: {}, defaultPostTemplate: '' }))
+vi.mock('@/defaultConstants/HTTPFuzzerPage', () => ({
+  defaultAdvancedConfigValue: {
+    proxy: [],
+    dnsServers: [],
+    etcHosts: [],
+    noSystemProxy: false,
+    disableUseConnPool: false,
+  },
+  defaultPostTemplate: '',
+}))
 
 let api: typeof PageInfoModule
 let unsubscribe: () => void
@@ -116,6 +126,50 @@ describe('Web Fuzzer cache persistence', () => {
     api.usePageInfo.getState().setCurrentSelectPageId(YakitRoute.HTTPFuzzer, 'mcp-new')
     await vi.advanceTimersByTimeAsync(1000)
     expect(write).not.toHaveBeenCalled()
+  })
+
+  it('keeps omitted profile settings inherited across unrelated edits and persists explicit resets', async () => {
+    const settings = {
+      proxy: ['inherited'],
+      dnsServers: [],
+      etcHosts: [],
+      noSystemProxy: false,
+      disableUseConnPool: false,
+    }
+    const render = (name: string, noSystemProxy = false, proxy = ['inherited']) => {
+      const view = page('a', 'b')
+      view.pageList[0].pageName = name
+      for (const item of view.pageList) {
+        item.pageParamsInfo = {
+          webFuzzerPageInfo: {
+            pageId: item.pageId,
+            advancedConfigValue: { ...defaultAdvancedConfigValue, ...settings, noSystemProxy, proxy },
+            request: '',
+            hotPatchCode: '',
+          },
+        }
+      }
+      return view
+    }
+    const initial = render('a')
+    api.rememberInheritedFuzzerSettings(initial, [
+      { id: 'a', pageParams: {} },
+      { id: 'b', pageParams: settings },
+    ])
+    api.acceptFuzzerSnapshot(initial)
+    setPage(render('a'))
+    await api.saveFuzzerCache.flush()
+    expect(write).not.toHaveBeenCalled()
+    const persist = async (next: PageProps) => {
+      setPage(next)
+      await api.saveFuzzerCache.flush()
+      return JSON.parse(write.mock.calls.at(-1)![1]).map((item: { pageParams: object }) => item.pageParams)
+    }
+    const [inherited, explicit] = await persist(render('renamed'))
+    for (const key of Object.keys(settings)) expect(inherited).not.toHaveProperty(key)
+    expect(explicit).toMatchObject(settings)
+    expect((await persist(render('renamed', true, [])))[0]).toMatchObject({ noSystemProxy: true, proxy: [] })
+    expect((await persist(render('renamed')))[0]).toMatchObject({ noSystemProxy: false, proxy: ['inherited'] })
   })
 
   it('cancels an older pending snapshot when a remote mutation is applied', async () => {

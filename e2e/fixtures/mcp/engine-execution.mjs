@@ -18,6 +18,8 @@ export async function verifyEngineExecution(q, u) {
       openFlag: true,
     })
     await u.waitPane(other)
+    // Earlier UI cases persist a test proxy in the profile. Keep this loopback fixture independent.
+    await q.call('update_web_fuzzer_tab', { tabId, proxy: '', openFlag: false })
     const start = q.requests.length
     await q.call('set_web_fuzzer_sequence', {
       groupId,

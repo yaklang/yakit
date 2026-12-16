@@ -9,6 +9,7 @@ import { isMemfit } from '@/utils/envfile'
 import debounce from 'lodash/debounce'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import cloneDeep from 'lodash/cloneDeep'
+import isEqual from 'lodash/isEqual'
 import { createWithEqualityFn } from 'zustand/traditional'
 import type { HybridScanControlAfterRequest, HybridScanModeType } from '@/models/HybridScan'
 import { defaultAdvancedConfigValue, defaultPostTemplate } from '@/defaultConstants/HTTPFuzzerPage'
@@ -745,13 +746,50 @@ export const saveAIAgentCache = debounce(
 let remoteFuzzerCacheDepth = 0
 let lastFuzzerCacheValue: string | undefined
 let serializationFailure: unknown
-const serializeFuzzerCache = (page?: PageProps) => JSON.stringify(getFuzzerProcessedCacheData(page?.pageList || []))
+
+// 编辑器会补齐配置。缓存中未指定的字段继续继承用户配置，显式的 false 和 [] 则表示重置。
+const profileFields = ['proxy', 'dnsServers', 'etcHosts', 'noSystemProxy', 'disableUseConnPool'] as const
+export const rememberInheritedFuzzerSettings = (
+  page: PageProps,
+  nodes: { id: string; pageParams?: object | null }[],
+) => {
+  const project = currentWebFuzzerProject()
+  if (!project) return
+  const source = new Map(nodes.map((node) => [node.id, node.pageParams || {}]))
+  project.inheritedSettings.clear()
+  for (const node of page.pageList) {
+    const params = source.get(node.pageId)
+    const config = node.pageParamsInfo?.webFuzzerPageInfo?.advancedConfigValue
+    if (!params || !config) continue
+    const inherited = new Map<string, unknown>()
+    for (const key of profileFields) {
+      if (!Object.hasOwn(params, key)) inherited.set(key, cloneDeep(config[key]))
+    }
+    if (inherited.size) project.inheritedSettings.set(node.pageId, inherited)
+  }
+}
+
+const serializeFuzzerCache = (page?: PageProps, saving = false) => {
+  const cache = getFuzzerProcessedCacheData(page?.pageList || [])
+  const project = currentWebFuzzerProject()
+  for (const node of cache) {
+    const inherited = project?.inheritedSettings.get(node.id)
+    if (!inherited) continue
+    const params: Record<string, unknown> = node.pageParams
+    for (const [key, initial] of inherited) {
+      if (isEqual(initial, params[key])) delete params[key]
+      // 一旦保存过显式修改，之后改回初始值也要保留该字段。
+      else if (saving) inherited.delete(key)
+    }
+  }
+  return JSON.stringify(cache)
+}
 
 const writeFuzzerCache = debounce(
   (project: WebFuzzerProject, selectedState: PageProps, force = false) => {
     if (currentWebFuzzerProject() !== project) return
     try {
-      const value = serializeFuzzerCache(selectedState)
+      const value = serializeFuzzerCache(selectedState, true)
       serializationFailure = undefined
       if (!force && value === lastFuzzerCacheValue) return
       lastFuzzerCacheValue = value

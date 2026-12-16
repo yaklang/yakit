@@ -150,6 +150,7 @@ import {
   getFuzzerProcessedCacheData,
   saveFuzzerCache,
   acceptFuzzerSnapshot,
+  rememberInheritedFuzzerSettings,
   applyRemoteFuzzerCache,
   saveAIAgentCache,
   usePageInfo,
@@ -3428,6 +3429,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       ) {
         yakitNotify('info', t('MainOperatorContent.maxTabsReached'))
       }
+      if (!add) rememberInheritedFuzzerSettings(pageNodeInfo, newCache)
       setPagesData(YakitRoute.HTTPFuzzer, pageNodeInfo)
       // 存量脏数据自愈：去重后立刻写回项目 KV，不等 500ms 防抖。
       if (!preserveIds && (cacheHealed || pageListHealed)) saveFuzzerCache(pageNodeInfo, true)
@@ -4053,6 +4055,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       const menuName = YakitRouteToPageInfo[route]?.label || ''
       const routeKey = routeConvertKey(route, '')
       setPagesData(route, result.page)
+      rememberInheritedFuzzerSettings(result.page, nodes)
       acceptFuzzerSnapshot(result.page)
       // An open sequence view can exist before its first step is persisted.
       // Keep those mounted views while the group survives the snapshot.
