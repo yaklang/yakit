@@ -25,7 +25,11 @@ import { verifyExtractors } from '../../fixtures/mcp/extractors.mjs'
 import { verifyConfiguration } from '../../fixtures/mcp/configuration.mjs'
 import { verifySequenceDrafts } from '../../fixtures/mcp/sequence-drafts.mjs'
 import { verifySequenceUI } from '../../fixtures/mcp/sequence-ui.mjs'
-import { verifyWorkspaceHandoff } from '../../fixtures/mcp/workspace-handoff.mjs'
+import {
+  leaveFailedWorkspaceDraft,
+  verifyProjectIsolation,
+  verifyWorkspaceHandoff,
+} from '../../fixtures/mcp/workspace-handoff.mjs'
 
 async function readToolGuide(client, init) {
   assert.ok(init.capabilities.resources)
@@ -266,6 +270,10 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
       this.skip()
       return
     }
+    const previousProject = await leaveFailedWorkspaceDraft(q, u)
     await q.check('原项目清除数据库后重新导入并首次打开', () => verifyFreshProjectImport(projectFile))
+    await q.check('切库后首次同步不会重试上个项目的失败写入或丢失序列', () =>
+      verifyProjectIsolation(q, previousProject),
+    )
   })
 })

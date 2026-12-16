@@ -325,3 +325,71 @@ export async function verifyWorkspaceHandoff(q, u) {
     a.equal(q.requests.length, callsBefore)
   })
 }
+
+// Exercise the failed editor-save path before leaving the disposable source
+// project. The next project's first prepare must never retry this draft.
+export async function leaveFailedWorkspaceDraft(q, u) {
+  const id = 'e2e-previous-project-draft'
+  await q.call('get_web_fuzzer_workspace')
+  await q.call('create_web_fuzzer_tabs', {
+    tabs: [id, 'e2e-switch-anchor'].map((tabId) => ({
+      tabId,
+      tabName: tabId,
+      isHttps: false,
+      request: q.request('/ui/before-switch'),
+    })),
+    openFlag: true,
+  })
+  await u.tabs([id])
+  await u.select(id)
+  await u.request(id, '/ui/before-switch')
+  const original = await browser.execute(() => window.yakitBridge.cache.getRemoteProjectKey('fuzzer_sequence_cache'))
+  const setSequence = (value) =>
+    browser.execute((value) => window.yakitBridge.cache.setRemoteProjectKey('fuzzer_sequence_cache', value), value)
+  try {
+    await setSequence('invalid-json-for-rollback-test')
+    await u.editRequestAndConcurrency(id, q.request('/ui/failed-save'), 7)
+    await u.request(id, '/ui/failed-save')
+    await browser.pause(1600) // Allow the renderer's trailing save to fail before restoring the sequence.
+    const before = await snapshot()
+    q.assert.match(before.nodes.find((node) => node.id === id).pageParams.request, /before-switch/)
+    return before.revision.split('/')[0]
+  } finally {
+    await setSequence(original)
+  }
+}
+
+export async function verifyProjectIsolation(q, previousProject) {
+  const read = () =>
+    browser.execute(async () => {
+      const state = JSON.parse(await window.yakitBridge.cache.getRemoteProjectKey('web-fuzzer-workspace/snapshot'))
+      return {
+        projectId: state.projectId,
+        ids: JSON.parse(state.cache)
+          .map((node) => node.id)
+          .sort(),
+        sequence: state.sequence,
+      }
+    })
+  const before = await read()
+  q.assert.notEqual(before.projectId, previousProject)
+  const tab = (await q.readUI()).tabs[0]
+  q.assert.ok(tab)
+  // Exercise the real preload -> IPC -> gRPC metadata guard. Use the current
+  // cache as the value so that a broken guard never destroys the test fixture.
+  const rejected = await browser.execute(async (previousProject) => {
+    const cache = window.yakitBridge.cache
+    const value = await cache.getRemoteProjectKey('fuzzer-list-cache')
+    try {
+      await cache.setRemoteProjectKey('fuzzer-list-cache', value, previousProject)
+      return false
+    } catch (error) {
+      return String(error).includes('project changed')
+    }
+  }, previousProject)
+  q.assert.equal(rejected, true)
+  await q.call('get_web_fuzzer_workspace')
+  await q.call('update_web_fuzzer_tab', { tabId: tab.id, openFlag: false })
+  q.assert.deepEqual(await read(), before)
+  return { nodes: before.ids.length, groupsWithSequences: JSON.parse(before.sequence || '[]').length }
+}
