@@ -146,6 +146,7 @@ export const handleToolImageRegistration = async (
 export const handleToolImageAttachments = async (
   requestInfo: AIMessageHandlerParams,
   event: {
+    scope?: unknown
     images?: Array<{
       image_id?: unknown
       source?: { tool_call_id?: unknown; original_name?: unknown; original_image_id?: unknown }
@@ -153,13 +154,15 @@ export const handleToolImageAttachments = async (
   },
 ) => {
   const images = Array.isArray(event?.images) ? event.images : []
+  // 子 Agent 图片在独立作用域；旧事件省略 scope 时仍用当前会话，避免主会话预览失效
+  const scope = isNonEmptyString(event?.scope) ? event.scope : requestInfo.sessionId
   for (const image of images) {
     const imageId = image?.image_id
     const source = image?.source
     if (!isNonEmptyString(imageId) || source?.original_image_id || !isNonEmptyString(source?.tool_call_id)) continue
     await registerToolImage(requestInfo, {
       callToolId: source.tool_call_id,
-      scope: requestInfo.sessionId,
+      scope,
       resourceId: imageId,
       imageId,
       originalName: isNonEmptyString(source?.original_name) ? source.original_name : undefined,
