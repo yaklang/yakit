@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DNS_LOG_PAGE_UPDATE_TOKEN } from '@/pages/dnslog/dnslogDefaults'
 import type { SendMenuDnslogProps } from '@/pages/dnslog/DNSLogPage'
 import { getRemoteValue } from '@/utils/kv'
+import { yakitNotify } from '@/utils/notification'
 import { MenuDNSLog } from '../MenuDNSLog'
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
@@ -45,6 +46,7 @@ describe('MenuDNSLog', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
     resetIpcMocks()
+    vi.mocked(yakitNotify).mockClear()
     ipc.on.mockImplementation((channel, handler) => events.on(channel, handler))
     ipc.removeAllListeners.mockImplementation((channel) => events.removeAllListeners(channel))
     ipc.invoke.mockResolvedValue({ Events: [record] })
@@ -75,6 +77,43 @@ describe('MenuDNSLog', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000)
     })
+    expect(ipc.invoke).not.toHaveBeenCalled()
+  })
+
+  it('菜单生成期间页面同步并关闭域名，迟到的成功响应不能回传地址或重启轮询', async () => {
+    const pending = Promise.withResolvers<{ Token: string; Domain: string }>()
+    ipc.invoke.mockReturnValueOnce(pending.promise)
+    await generate()
+    expect(ipc.invoke).toHaveBeenCalledWith('RequireDNSLogDomain', { Addr: '' })
+    await syncPage(builtIn)
+    expect(screen.getByText(builtIn.domain)).toBeInTheDocument()
+    await syncPage({ ...builtIn, isReset: true, token: '', domain: '' })
+    ipc.invoke.mockClear()
+
+    await act(async () => pending.resolve({ Token: 'late-token', Domain: 'late.example.com' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(screen.getByRole('button', { name: 'Layout.MenuDNSLog.generateDomain' })).toBeInTheDocument()
+    expect(ipc.invoke).not.toHaveBeenCalled()
+  })
+
+  it('页面同步新地址后，菜单旧请求失败不会清空地址或提示错误', async () => {
+    const pending = Promise.withResolvers<never>()
+    ipc.invoke.mockReturnValueOnce(pending.promise)
+    await generate()
+    await syncPage(builtIn)
+    await act(async () => pending.reject(new Error('late failure')))
+    expect(screen.getByText(builtIn.domain)).toBeInTheDocument()
+    expect(yakitNotify).not.toHaveBeenCalled()
+  })
+
+  it('读取生成配置期间收到重置，缓存返回后不再发起生成', async () => {
+    const pending = Promise.withResolvers<string>()
+    vi.mocked(getRemoteValue).mockReturnValueOnce(pending.promise)
+    await generate()
+    await syncPage({ ...builtIn, isReset: true, token: '', domain: '' })
+    await act(async () => pending.resolve(''))
     expect(ipc.invoke).not.toHaveBeenCalled()
   })
 
