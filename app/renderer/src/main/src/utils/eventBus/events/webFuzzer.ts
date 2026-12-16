@@ -48,6 +48,7 @@ export type WebFuzzerEventProps = {
 }
 
 export interface McpWebFuzzerExecution {
+  projectId?: string
   executionId: string
   pageId: string
   expiresAt: number
@@ -79,6 +80,8 @@ export const assertValidMcpWebFuzzerExecution = (execution: McpWebFuzzerExecutio
 }
 
 const pendingMcpWebFuzzerExecutions = new Map<string, McpWebFuzzerExecution[]>()
+
+export const clearMcpWebFuzzerExecutions = () => pendingMcpWebFuzzerExecutions.clear()
 
 export const queueMcpWebFuzzerExecution = (execution: McpWebFuzzerExecution) => {
   if (!execution.executionId || !execution.pageId || execution.expiresAt <= Date.now()) return

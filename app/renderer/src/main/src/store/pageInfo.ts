@@ -14,7 +14,7 @@ import type { HybridScanControlAfterRequest, HybridScanModeType } from '@/models
 import { defaultAdvancedConfigValue, defaultPostTemplate } from '@/defaultConstants/HTTPFuzzerPage'
 import type { HTTPResponseMatcher } from '@/pages/fuzzer/MatcherAndExtractionCard/MatcherAndExtractionCardType'
 import type { PluginSourceType } from '@/pages/pluginHub/type'
-import { FuzzerRemoteGV } from '@/enums/fuzzer'
+import { currentWebFuzzerProject, type WebFuzzerProject } from './webFuzzerProject'
 import type { SyntaxFlowScanModeType } from '@/pages/yakRunnerCodeScan/YakRunnerCodeScanType'
 import type { ConcurrencyAdvancedConfigValue } from '@/pages/fuzzer/FuzzerSequence/FuzzerPageConcurrency'
 import type { FilterLibRuleKind } from '@/pages/ruleManagement/RuleManagementType'
@@ -28,8 +28,8 @@ import type { CodecResponseProps, RightItemsProps } from '@/pages/codec/NewCodec
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
 import { omitAIAgentDraftSessionId, serializeAIAgentTabCache } from './aiAgentTabCache'
 import { dedupePageNodesByPageId } from '@/pages/layout/mainOperatorContent/cacheNodeDedupe'
-import { blockWorkspaceEdit, blockWorkspaceSave, createWorkspaceWriter } from './webFuzzerHandoff'
-import { applyRemoteFuzzerSequenceCache } from './fuzzerSequence'
+import { blockWorkspaceEdit, blockWorkspaceSave, flushWorkspaceDrafts } from './webFuzzerHandoff'
+import { applyRemoteFuzzerSequenceCache, flushFuzzerSequenceCache } from './fuzzerSequence'
 const tOriginal = i18n.getFixedT(null, 'store')
 
 /**
@@ -747,16 +747,16 @@ let lastFuzzerCacheValue: string | undefined
 let serializationFailure: unknown
 const serializeFuzzerCache = (page?: PageProps) => JSON.stringify(getFuzzerProcessedCacheData(page?.pageList || []))
 
-const cacheWriter = createWorkspaceWriter((value) => setRemoteProjectValue(FuzzerRemoteGV.FuzzerCache, value))
 const writeFuzzerCache = debounce(
-  (selectedState: PageProps, force = false) => {
+  (project: WebFuzzerProject, selectedState: PageProps, force = false) => {
+    if (currentWebFuzzerProject() !== project) return
     try {
       const value = serializeFuzzerCache(selectedState)
       serializationFailure = undefined
       if (!force && value === lastFuzzerCacheValue) return
       lastFuzzerCacheValue = value
-      cacheWriter.enqueue(value).catch(() => {
-        if (lastFuzzerCacheValue === value) lastFuzzerCacheValue = undefined
+      project.tabs.enqueue(value).catch(() => {
+        if (currentWebFuzzerProject() === project && lastFuzzerCacheValue === value) lastFuzzerCacheValue = undefined
       })
     } catch (error) {
       serializationFailure = error
@@ -771,7 +771,8 @@ const writeFuzzerCache = debounce(
 export const saveFuzzerCache = Object.assign(
   (selectedState: PageProps, force = false) => {
     if (blockWorkspaceSave() || (remoteFuzzerCacheDepth > 0 && !force)) return
-    writeFuzzerCache(selectedState, force)
+    const project = currentWebFuzzerProject()
+    if (project) writeFuzzerCache(project, selectedState, force)
   },
   {
     cancel: () => {
@@ -782,10 +783,16 @@ export const saveFuzzerCache = Object.assign(
     flush: async () => {
       writeFuzzerCache.flush()
       if (serializationFailure) throw serializationFailure
-      await cacheWriter.drain()
+      await currentWebFuzzerProject()?.tabs.drain()
     },
   },
 )
+
+export const flushWebFuzzerBeforeProjectSwitch = async () => {
+  if (!currentWebFuzzerProject()) return
+  await flushWorkspaceDrafts()
+  await Promise.all([saveFuzzerCache.flush(), flushFuzzerSequenceCache()])
+}
 
 export const acceptFuzzerSnapshot = (page: PageProps) => {
   lastFuzzerCacheValue = serializeFuzzerCache(page)

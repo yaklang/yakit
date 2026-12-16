@@ -1539,6 +1539,7 @@ describe('MainOperatorContent initial cache loading', () => {
       const switchProject = execute(`return ${switchProjectDeclaration!.initializer!.getText(layoutSource)}`, {
         useMemoizedFn: (fn: unknown) => fn,
         saveAIAgentCache: app.bindings.saveAIAgentCache,
+        flushWebFuzzerBeforeProjectSwitch: vi.fn(async () => {}),
         yakitProject: {
           setCurrentProject: vi.fn(async () => {
             cacheAtSwitch = projectCaches.get('original')
@@ -2712,6 +2713,7 @@ describe('Web Fuzzer execute wins over an older create awaiting IPC', () => {
   const setup = () => {
     const restore = deferred()
     const idleCallbacks: (() => void)[] = []
+    const project = { identity: 'project' }
     const emit = vi.fn()
     const fetchFuzzerList = vi.fn(() => restore.promise)
     const names = [
@@ -2745,6 +2747,8 @@ describe('Web Fuzzer execute wins over an older create awaiting IPC', () => {
         setCurrentTabKey: vi.fn(),
         routeConvertKey: (route: string) => route,
         assertValidMcpWebFuzzerExecution: vi.fn(),
+        currentWebFuzzerProject: () => project,
+        getRemoteProjectValue: async () => project.identity,
         queueMcpWebFuzzerExecution: vi.fn(),
         emiter: { emit },
         yakitNotify: vi.fn(),
@@ -2753,6 +2757,12 @@ describe('Web Fuzzer execute wins over an older create awaiting IPC', () => {
     )
     return { ...api, restore, idleCallbacks, emit, fetchFuzzerList }
   }
+
+  it('ignores a tab command from a previous project', async () => {
+    const ctx = setup()
+    await ctx.execute(JSON.stringify({ pageId: 'executing-tab', projectId: 'stale', expiresAt: Date.now() + 5000 }))
+    expect(ctx.emit).not.toHaveBeenCalled()
+  })
 
   it.each(['during IPC', 'after scheduling'])('keeps execute focused when it arrives %s', async (timing) => {
     const ctx = setup()
@@ -2764,7 +2774,7 @@ describe('Web Fuzzer execute wins over an older create awaiting IPC', () => {
       ctx.restore.resolve(undefined)
       await pending
     }
-    ctx.execute(JSON.stringify({ pageId: 'executing-tab' }))
+    await ctx.execute(JSON.stringify({ pageId: 'executing-tab', projectId: 'project', expiresAt: Date.now() + 5000 }))
     ctx.restore.resolve(undefined)
     await pending
     ctx.idleCallbacks.forEach((fn: () => void) => fn())

@@ -40,6 +40,8 @@ beforeEach(async () => {
   sessionStorage.clear()
   write.mockReset().mockResolvedValue(undefined)
   api = await import('../pageInfo')
+  const { openWebFuzzerProject } = await import('../webFuzzerProject')
+  openWebFuzzerProject('project')
   unsubscribe = api.usePageInfo.subscribe(
     (state) => state.pages.get(YakitRoute.HTTPFuzzer),
     (next) => api.saveFuzzerCache(next!),
@@ -178,4 +180,52 @@ describe('Web Fuzzer cache persistence', () => {
     await vi.advanceTimersByTimeAsync(500)
     expect(write).toHaveBeenCalledTimes(2)
   })
+})
+
+it('does not retry failed saves in the next project or when the same project is reopened', async () => {
+  const { openWebFuzzerProject } = await import('../webFuzzerProject')
+  write.mockRejectedValueOnce(new Error('offline'))
+  setPage(page('from-a'))
+  await vi.advanceTimersByTimeAsync(600)
+  expect(write.mock.calls[0][2]).toBe('project')
+  openWebFuzzerProject('project-b')
+  await api.applyRemoteFuzzerCache(async () => setPage(page('from-b')))
+  await api.saveFuzzerCache.flush()
+  openWebFuzzerProject('project-reopened')
+  await api.saveFuzzerCache.flush()
+  expect(write).toHaveBeenCalledTimes(1)
+})
+
+it('keeps pending and in-flight saves bound to the project that created them', async () => {
+  const { openWebFuzzerProject } = await import('../webFuzzerProject')
+  let reject!: (reason: Error) => void
+  write.mockImplementationOnce(
+    () =>
+      new Promise((_, fail) => {
+        reject = fail
+      }),
+  )
+  setPage(page('from-a'))
+  setPage(page('from-a', 'pending'))
+  await vi.advanceTimersByTimeAsync(600)
+  openWebFuzzerProject('project-b')
+  reject(new Error('late failure'))
+  await vi.advanceTimersByTimeAsync(1)
+  await api.saveFuzzerCache.flush()
+  expect(write).toHaveBeenCalledTimes(1)
+  setPage(page('from-b'))
+  await api.saveFuzzerCache.flush()
+  expect(saved().map((n) => n.id)).toEqual(['from-b'])
+  expect(write.mock.calls.at(-1)![2]).toBe('project-b')
+})
+
+it('propagates a failed save to the project switch and retries only in the original session', async () => {
+  write.mockRejectedValue(new Error('offline'))
+  setPage(page('draft'))
+  await vi.advanceTimersByTimeAsync(600)
+  await expect(api.flushWebFuzzerBeforeProjectSwitch()).rejects.toThrow('offline')
+  write.mockResolvedValue(undefined)
+  await api.flushWebFuzzerBeforeProjectSwitch()
+  expect(write.mock.calls.map((args) => args[2])).toEqual(['project', 'project', 'project'])
+  expect(saved()[0].id).toBe('draft')
 })

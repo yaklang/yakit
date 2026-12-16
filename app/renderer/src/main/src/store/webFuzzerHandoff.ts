@@ -29,6 +29,12 @@ export const registerWorkspaceEditor = (flush: () => void) => {
     editors.delete(flush)
   }
 }
+export const flushWorkspaceDrafts = async () => {
+  if (phase !== 'idle') throw new Error('Workspace is busy')
+  editors.forEach((flush) => flush())
+  await Promise.all(historyWrites)
+}
+
 export const blockWorkspaceEdit = () => phase !== 'idle' && !internalUpdate
 export const blockWorkspaceSave = () => phase !== 'idle' && !(phase === 'preparing' && internalUpdate)
 

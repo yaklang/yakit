@@ -124,7 +124,13 @@ import {
 } from '@/store/webFuzzerHandoff'
 import { type SequenceFocus, useSequenceFocus } from '@/store/webFuzzerSequenceFocus'
 import { WebFuzzerWorkspaceBoundary } from './WebFuzzerWorkspaceBoundary'
-import { type FuzzerSequenceCacheDataProps, flushFuzzerSequenceCache, useFuzzerSequence } from '@/store/fuzzerSequence'
+import {
+  type FuzzerSequenceCacheDataProps,
+  cancelFuzzerSequenceCache,
+  flushFuzzerSequenceCache,
+  useFuzzerSequence,
+} from '@/store/fuzzerSequence'
+import { closeWebFuzzerProject, currentWebFuzzerProject, openWebFuzzerProject } from '@/store/webFuzzerProject'
 import emiter from '@/utils/eventBus/eventBus'
 import { shallow } from 'zustand/shallow'
 import { RemoteGV } from '@/yakitGV'
@@ -213,6 +219,7 @@ import {
 import { keepSearchNameMapStore } from '@/store/keepSearchName'
 import {
   assertValidMcpWebFuzzerExecution,
+  clearMcpWebFuzzerExecutions,
   queueMcpWebFuzzerExecution,
   type McpWebFuzzerExecution,
 } from '@/utils/eventBus/events/webFuzzer'
@@ -4088,11 +4095,14 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
   )
 
   useEffect(() => {
+    if (!isWFCacheEdition()) return
+    const project = openWebFuzzerProject(getRemoteProjectValue('web-fuzzer-workspace/project').catch(() => ''))
     const session = createWorkspaceHandoff({
       initialize: async (projectId) => {
         await fuzzerInitializationRef.current
         const current = await getRemoteProjectValue('web-fuzzer-workspace/project')
-        if (current !== projectId) throw new Error('Workspace project changed before flush')
+        if (current !== projectId || (await project.identity) !== projectId || currentWebFuzzerProject() !== project)
+          throw new Error('Workspace project changed before flush')
       },
       flush: async () => {
         await Promise.all([saveFuzzerCache.flush(), flushFuzzerSequenceCache()])
@@ -4121,6 +4131,10 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     return () => {
       emiter.off('onWebFuzzerWorkspace', receive)
       session.dispose()
+      closeWebFuzzerProject(project)
+      saveFuzzerCache.cancel()
+      cancelFuzzerSequenceCache()
+      clearMcpWebFuzzerExecutions()
     }
   }, [applyWorkspaceSnapshot])
 
@@ -4155,13 +4169,18 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     }
   }, [])
 
-  const onServerPushExecuteWebFuzzerTab = useMemoizedFn((res?: string) => {
+  const onServerPushExecuteWebFuzzerTab = useMemoizedFn(async (res?: string) => {
     try {
       const execution = JSONParseLog(res || '{}', {
         page: 'MainOperatorContent',
         fun: 'onServerPushExecuteWebFuzzerTab',
       }) as McpWebFuzzerExecution
       assertValidMcpWebFuzzerExecution(execution)
+      const project = currentWebFuzzerProject()
+      if (!project || !execution.projectId || (await project.identity) !== execution.projectId) return
+      const current = await getRemoteProjectValue('web-fuzzer-workspace/project')
+      if (current !== execution.projectId || project !== currentWebFuzzerProject() || execution.expiresAt <= Date.now())
+        return
       queueMcpWebFuzzerExecution(execution)
       // 立即切换一级/二级菜单并触发执行：queue 已覆盖挂载竞态；
       // scheduleIdleTask 默认 2s 可能晚于 expiresAt / MCP timeoutSeconds，导致命令被丢且截图停在错误页。

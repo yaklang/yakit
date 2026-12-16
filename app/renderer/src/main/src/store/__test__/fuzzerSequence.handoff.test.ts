@@ -7,6 +7,7 @@ import {
   useFuzzerSequence,
   watchSequenceSnapshot,
 } from '../fuzzerSequence'
+import { openWebFuzzerProject } from '../webFuzzerProject'
 import { createWorkspaceHandoff } from '../webFuzzerHandoff'
 
 const write = vi.hoisted(() => vi.fn(async (_key: string, _value: string) => {}))
@@ -28,6 +29,7 @@ const edit = (steps: SequenceProps[]) => store().updateFuzzerSequenceCacheData('
 
 beforeEach(async () => {
   vi.useFakeTimers()
+  openWebFuzzerProject('project')
   store().clearFuzzerSequence()
   await flushFuzzerSequenceCache()
   write.mockClear()
@@ -52,6 +54,7 @@ it('keeps transient disabled flags out of project revisions and restored steps',
   expect(write).toHaveBeenCalledWith(
     FuzzerRemoteGV.FuzzerSequenceCache,
     JSON.stringify([{ groupId: 'group', cacheData: [{ ...item, name: 'edited' }] }]),
+    'project',
   )
 })
 
@@ -62,6 +65,7 @@ it('saves the first step even when the last snapshot omitted an empty group', as
   expect(write).toHaveBeenCalledWith(
     FuzzerRemoteGV.FuzzerSequenceCache,
     JSON.stringify([{ groupId: 'group', cacheData: [step('a')] }]),
+    'project',
   )
   write.mockClear()
   edit([step('a')])
@@ -69,7 +73,7 @@ it('saves the first step even when the last snapshot omitted an empty group', as
   expect(write).not.toHaveBeenCalled()
   edit([])
   await flushFuzzerSequenceCache()
-  expect(write).toHaveBeenCalledWith(FuzzerRemoteGV.FuzzerSequenceCache, '[]')
+  expect(write).toHaveBeenCalledWith(FuzzerRemoteGV.FuzzerSequenceCache, '[]', 'project')
   expect(store().fuzzerSequenceList).toEqual([{ groupId: 'group' }])
 })
 
@@ -98,6 +102,7 @@ it('flushes the latest ordered steps before ready and never echoes a pruned snap
     expect(write).toHaveBeenLastCalledWith(
       FuzzerRemoteGV.FuzzerSequenceCache,
       JSON.stringify([{ groupId: 'group', cacheData: steps }]),
+      'project',
     )
     expect(write.mock.invocationCallOrder.at(-1)!).toBeLessThan(reply.mock.invocationCallOrder[0])
     write.mockClear()
@@ -137,6 +142,7 @@ it('never writes an empty or stale sequence while restoring a project cache', as
   expect(write).toHaveBeenCalledExactlyOnceWith(
     FuzzerRemoteGV.FuzzerSequenceCache,
     JSON.stringify([{ groupId: 'group', cacheData: [step('manual')] }]),
+    'project',
   )
 })
 
@@ -150,4 +156,18 @@ it('allows manual saves after a failed cache restore', async () => {
   edit([step('manual')])
   await flushFuzzerSequenceCache()
   expect(write).toHaveBeenCalledTimes(1)
+})
+
+it('isolates a failed sequence save from the next project', async () => {
+  write.mockRejectedValueOnce(new Error('offline'))
+  edit([step('old')])
+  await vi.advanceTimersByTimeAsync(600)
+  expect(write).toHaveBeenCalledTimes(1)
+  openWebFuzzerProject('other-project')
+  await applyRemoteFuzzerSequenceCache(async () => {
+    store().setFuzzerSequenceCacheData([{ groupId: 'group', cacheData: [step('new')] }])
+  })
+  await flushFuzzerSequenceCache()
+  expect(write).toHaveBeenCalledTimes(1)
+  expect(store().queryFuzzerSequenceCacheDataByGroupId('group')).toEqual([step('new')])
 })

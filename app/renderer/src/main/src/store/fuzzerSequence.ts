@@ -3,14 +3,13 @@
  */
 
 import type { SequenceProps } from '@/pages/fuzzer/FuzzerSequence/FuzzerSequenceType'
-import { setRemoteProjectValue } from '@/utils/kv'
+import { currentWebFuzzerProject, type WebFuzzerProject } from './webFuzzerProject'
 import { subscribeWithSelector, persist, createJSONStorage } from 'zustand/middleware'
 import debounce from 'lodash/debounce'
 import isEqual from 'lodash/isEqual'
-import { blockWorkspaceEdit, blockWorkspaceSave, createWorkspaceWriter, workspacePhase } from './webFuzzerHandoff'
+import { blockWorkspaceEdit, blockWorkspaceSave, workspacePhase } from './webFuzzerHandoff'
 import { yakitNotify } from '@/utils/notification'
 import { createWithEqualityFn } from 'zustand/traditional'
-import { FuzzerRemoteGV } from '@/enums/fuzzer'
 import i18n from '@/i18n/i18n'
 const tOriginal = i18n.getFixedT(null, 'store')
 
@@ -219,7 +218,9 @@ try {
   useFuzzerSequence.subscribe(
     (state) => state.fuzzerSequenceCacheData,
     (selectedState, previousSelectedState) => {
-      if (!blockWorkspaceSave() && remoteSequenceCacheDepth === 0) saveFuzzerSequenceCache(selectedState)
+      const project = currentWebFuzzerProject()
+      if (project && !blockWorkspaceSave() && remoteSequenceCacheDepth === 0)
+        saveFuzzerSequenceCache(project, selectedState)
     },
   )
 } catch (error) {
@@ -237,19 +238,17 @@ export const watchSequenceSnapshot = (groupId: string, apply: (steps: SequencePr
     },
   )
 
-const sequenceWriter = createWorkspaceWriter((value) =>
-  setRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache, value),
-)
 const saveFuzzerSequenceCache = debounce(
-  (values: FuzzerSequenceCacheDataProps[]) => {
-    void sequenceWriter.enqueue(JSON.stringify(getFuzzerSequenceProcessedCacheData(values)))
+  (project: WebFuzzerProject, values: FuzzerSequenceCacheDataProps[]) => {
+    void project.sequence.enqueue(JSON.stringify(getFuzzerSequenceProcessedCacheData(values)))
   },
   500,
   { leading: true },
 )
+export const cancelFuzzerSequenceCache = () => saveFuzzerSequenceCache.cancel()
 export const flushFuzzerSequenceCache = async () => {
   saveFuzzerSequenceCache.flush()
-  await sequenceWriter.drain()
+  await currentWebFuzzerProject()?.sequence.drain()
 }
 
 /**处理WF-Sequence需要缓存的数据 */
