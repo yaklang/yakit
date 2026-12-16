@@ -280,6 +280,29 @@ describe('structured questions', () => {
     expect(screen.getByText('未选择')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '提交' })).toBeNull()
   })
+  it.each([false, true])('将跳过与进度放在翻页操作左侧（悬浮：%s）', (floating) => {
+    const q = request()
+    q.deadline = undefined
+    q.questions.push({ ...q.questions[0], id: 'detail', title: '详细程度' })
+    render(<QuestionCard item={item(q)} floating={floating} />)
+
+    const skip = screen.getByRole('button', { name: '跳过此题' })
+    const progress = screen.getByRole('progressbar')
+    const next = screen.getByRole('button', { name: '下一题' })
+    const left = skip.parentElement
+    const right = next.parentElement
+    expect(left).toContainElement(progress)
+    expect(left?.nextElementSibling).toBe(right)
+    expect(progress).toHaveAttribute('aria-valuenow', '1')
+
+    fireEvent.click(next)
+    expect(progress).toHaveAttribute('aria-valuenow', '2')
+    expect(right).toContainElement(screen.getByRole('button', { name: '上一题' }))
+    expect(right).toContainElement(screen.getByRole('button', { name: '提交' }))
+    fireEvent.click(screen.getByRole('button', { name: '上一题' }))
+    fireEvent.click(skip)
+    expect(progress).toHaveAttribute('aria-valuenow', '2')
+  })
   it('preserves the receipt ID and permits retry after a failed submission', async () => {
     const q = request()
     q.touched = true

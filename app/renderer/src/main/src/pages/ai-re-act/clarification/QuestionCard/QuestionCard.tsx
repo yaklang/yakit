@@ -470,6 +470,35 @@ export function QuestionCard({
             )
           )}
           <div className={styles.actions}>
+            <div className={`${styles.questionActionGroup} ${styles.questionSecondaryActions}`}>
+              {!browserHandoff && (
+                <YakitButton type="text2" disabled={busy} onClick={skip}>
+                  {t('InteractiveUI.skipQuestion')}
+                </YakitButton>
+              )}
+              {request.mode === 'blocking' && request.state === 'pending' && (
+                <YakitButton type="text2" disabled={busy} onClick={() => void cancel()}>
+                  {t('InteractiveUI.cancelWait')}
+                </YakitButton>
+              )}
+              {!form && questions.length > 1 ? (
+                <span className={styles.questionProgress}>
+                  {page + 1}/{questions.length}
+                  <span
+                    className={styles.questionProgressTrack}
+                    role="progressbar"
+                    aria-valuemin={1}
+                    aria-valuemax={questions.length}
+                    aria-valuenow={page + 1}
+                  >
+                    <span
+                      className={styles.questionProgressFill}
+                      style={{ width: `${((page + 1) / questions.length) * 100}%` }}
+                    />
+                  </span>
+                </span>
+              ) : null}
+            </div>
             <div className={styles.questionActionGroup}>
               {!form && page > 0 && (
                 <YakitButton
@@ -493,35 +522,6 @@ export function QuestionCard({
               >
                 {form || page === questions.length - 1 ? t('InteractiveUI.submit') : t('InteractiveUI.next')}
               </YakitButton>
-            </div>
-            <div className={`${styles.questionActionGroup} ${styles.questionSecondaryActions}`}>
-              {request.mode === 'blocking' && request.state === 'pending' && (
-                <YakitButton type="text2" disabled={busy} onClick={() => void cancel()}>
-                  {t('InteractiveUI.cancelWait')}
-                </YakitButton>
-              )}
-              {!form && questions.length > 1 ? (
-                <span className={styles.questionProgress}>
-                  {page + 1}/{questions.length}
-                  <span
-                    className={styles.questionProgressTrack}
-                    role="progressbar"
-                    aria-valuemin={1}
-                    aria-valuemax={questions.length}
-                    aria-valuenow={page + 1}
-                  >
-                    <span
-                      className={styles.questionProgressFill}
-                      style={{ width: `${((page + 1) / questions.length) * 100}%` }}
-                    />
-                  </span>
-                </span>
-              ) : null}
-              {!browserHandoff && (
-                <YakitButton type="text2" disabled={busy} onClick={skip}>
-                  {t('InteractiveUI.skipQuestion')}
-                </YakitButton>
-              )}
             </div>
           </div>
         </>

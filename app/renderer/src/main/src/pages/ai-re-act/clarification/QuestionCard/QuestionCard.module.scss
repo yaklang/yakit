@@ -56,6 +56,9 @@
 }
 .actions {
   margin-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 .questionFloating .actions {
   margin: 12px -12px -8px;
@@ -69,7 +72,7 @@
   gap: 8px;
 }
 .questionSecondaryActions {
-  margin-inline-start: auto;
+  // margin-inline-start: auto;
   :global(.yakit-button.yakit-button-text2:not([disabled])) {
     color: var(--Colors-Use-Neutral-Text-3-Secondary);
   }
