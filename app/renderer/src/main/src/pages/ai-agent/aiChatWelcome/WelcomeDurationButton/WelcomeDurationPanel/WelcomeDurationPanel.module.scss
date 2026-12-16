@@ -1,3 +1,9 @@
+.popoverRoot:global(.ant-popover) :global(.ant-popover-inner) {
+  padding: 0;
+  border-radius: 12px;
+  border-color: var(--Colors-Use-Neutral-Bg-Hover);
+}
+
 .panel {
   box-sizing: border-box;
   width: 360px;

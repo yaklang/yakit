@@ -3,6 +3,7 @@ import type { FC } from 'react'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import WelcomeDurationPanel from './WelcomeDurationPanel/WelcomeDurationPanel'
+import durationStyles from './WelcomeDurationPanel/WelcomeDurationPanel.module.scss'
 import { ClockCogIcon } from './icon'
 import type { WelcomeDurationButtonProps } from './type'
 import styles from './WelcomeDurationButton.module.scss'
@@ -26,7 +27,7 @@ const WelcomeDurationButton: FC<WelcomeDurationButtonProps> = ({ label }) => {
       onOpenChange={handleOpenChange}
       fresh
       destroyOnHidden
-      styles={{ body: { padding: 0, borderRadius: 12, borderColor: 'var(--Colors-Use-Neutral-Bg-Hover)' } }}
+      classNames={{ root: durationStyles.popoverRoot }}
       content={<>{open && <WelcomeDurationPanel label={label} ref={submitDraft} />}</>}
     >
       <YakitButton

@@ -1,5 +1,5 @@
 import type { FC, KeyboardEvent, ReactNode } from 'react'
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useCreation } from 'ahooks'
 import { useStore } from 'zustand'
 import { v4 as uuidv4 } from 'uuid'
@@ -23,6 +23,8 @@ import { useSyncLoadingState } from '@/pages/ai-re-act/hooks/useSyncLoadingState
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useCurrentRawData, useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
 import useCurrentSessionId from '@/pages/ai-re-act/hooks/useCurrentSessionId'
+import WelcomeDurationPanel from '../../aiChatWelcome/WelcomeDurationButton/WelcomeDurationPanel/WelcomeDurationPanel'
+import durationStyles from '../../aiChatWelcome/WelcomeDurationButton/WelcomeDurationPanel/WelcomeDurationPanel.module.scss'
 import GoalTimeAdjustments from './GoalTimeAdjustments/GoalTimeAdjustments'
 import RunningGoalDuration from './RunningGoalDuration/RunningGoalDuration'
 import type { AIAgentChatData } from '@/pages/ai-agent/type/aiChat'
@@ -112,7 +114,7 @@ const RunningStatusButton = ({
   executionSeconds,
 }: AIRunningStatusProps & {
   waitingReview: boolean
-  timing?: NonNullable<ReturnType<typeof readGoalTiming>>
+  timing: ReturnType<typeof readGoalTiming>
   round?: number
   roundStartAt?: number
   executionSeconds?: number
@@ -163,7 +165,7 @@ const RunningStatusButton = ({
       )}
     </>
   )
-  if (!timing?.panel) {
+  if (waitingReview && !timing?.panel) {
     return (
       <span
         role="status"
@@ -177,7 +179,7 @@ const RunningStatusButton = ({
   }
   return (
     <RunningTimePopover
-      disableOpen={!timing}
+      key={timing?.panel ? 'timing' : 'duration'}
       className={className}
       timing={timing}
       used={used}
@@ -196,14 +198,12 @@ const RunningTimePopover = ({
   roundLabel,
   label,
   children,
-  disableOpen,
 }: AIRunningStatusProps & {
-  timing: NonNullable<ReturnType<typeof readGoalTiming>>
+  timing: ReturnType<typeof readGoalTiming>
   used?: number
   roundLabel?: string
   label: string
   children: ReactNode
-  disableOpen: boolean
 }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const sessionId = useCurrentSessionId()
@@ -253,10 +253,12 @@ const RunningTimePopover = ({
     )
   }
   const [open, setOpen] = useState(false)
+  const submitDraft = useRef<(() => void) | null>(null)
   const handleOpenChange = (nextOpen: boolean) => {
-    if (!disableOpen) setOpen(nextOpen)
+    if (!nextOpen) submitDraft.current?.()
+    setOpen(nextOpen)
   }
-  const { deadlineMs, deadlineAt } = timing
+  const { panel, deadlineMs, deadlineAt } = timing ?? {}
   const [remaining, setRemaining] = useState<number>()
   useLayoutEffect(() => {
     if (deadlineMs === undefined) {
@@ -278,17 +280,17 @@ const RunningTimePopover = ({
   const usedLabel = t('AIRunningStatus.used')
   const remainingLabel = t('AIRunningStatus.remaining')
   const renderUsage = () => {
-    if (timing.panel === 'never_ending') {
+    if (panel === 'never_ending') {
       return (
         <div>
           {usedLabel} {formatTimerValue(used)} · {t('AIRunningStatus.infinite')}
         </div>
       )
     }
-    if (timing.panel === 'disabled' || expired) {
+    if (panel === 'disabled' || expired) {
       return (
         <div className={styles.targetReached}>
-          {t(timing.panel === 'disabled' ? 'AIRunningStatus.timeLimitRemoved' : 'AIRunningStatus.targetReached')}
+          {t(panel === 'disabled' ? 'AIRunningStatus.timeLimitRemoved' : 'AIRunningStatus.targetReached')}
           <CheckCircleSolid aria-hidden="true" size={16} color="var(--Colors-Use-Success-Primary)" />
         </div>
       )
@@ -327,37 +329,42 @@ const RunningTimePopover = ({
         arrow={false}
         open={open}
         onOpenChange={handleOpenChange}
+        fresh
         destroyOnHidden
-        classNames={{ root: panelStyles.popoverRoot }}
+        classNames={{ root: panel ? panelStyles.popoverRoot : durationStyles.popoverRoot }}
         content={
-          <YakitSpin spinning={loading}>
-            <div
-              aria-busy={loading}
-              className={panelStyles.panel}
-              onClick={(event) => event.stopPropagation()}
-              onKeyDown={handleKeyDown}
-            >
-              <div className={panelStyles.header}>
-                <span>{t('AIRunningStatus.title')}</span>
-                {roundLabel && <span>{roundLabel}</span>}
+          panel ? (
+            <YakitSpin spinning={loading}>
+              <div
+                aria-busy={loading}
+                className={panelStyles.panel}
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={handleKeyDown}
+              >
+                <div className={panelStyles.header}>
+                  <span>{t('AIRunningStatus.title')}</span>
+                  {roundLabel && <span>{roundLabel}</span>}
+                </div>
+                <div className={panelStyles.usage}>{renderUsage()}</div>
+                <div className={panelStyles.settings}>
+                  {panel === 'never_ending' || panel === 'disabled' ? (
+                    open && (
+                      <RunningGoalDuration
+                        key={panel}
+                        loading={loading}
+                        neverEnding={panel === 'never_ending'}
+                        onSetDuration={setGoalDuration}
+                      />
+                    )
+                  ) : (
+                    <GoalTimeAdjustments loading={loading} expired={expired} onAdjust={adjustGoalTime} />
+                  )}
+                </div>
               </div>
-              <div className={panelStyles.usage}>{renderUsage()}</div>
-              <div className={panelStyles.settings}>
-                {timing.panel === 'never_ending' || timing.panel === 'disabled' ? (
-                  open && (
-                    <RunningGoalDuration
-                      key={timing.panel}
-                      loading={loading}
-                      neverEnding={timing.panel === 'never_ending'}
-                      onSetDuration={setGoalDuration}
-                    />
-                  )
-                ) : (
-                  <GoalTimeAdjustments loading={loading} expired={expired} onAdjust={adjustGoalTime} />
-                )}
-              </div>
-            </div>
-          </YakitSpin>
+            </YakitSpin>
+          ) : (
+            <>{open && <WelcomeDurationPanel label={t('AIMilkdownModeSlash.duration')} ref={submitDraft} />}</>
+          )
         }
       >
         <YakitButton
@@ -372,11 +379,9 @@ const RunningTimePopover = ({
           onKeyDown={handleKeyDown}
         >
           {children}
-          {!disableOpen && (
-            <span className={styles.chevron} aria-hidden="true">
-              <ChevronDownOutlined size={12} color="var(--Colors-Use-Neutral-Text-3-Secondary)" />
-            </span>
-          )}
+          <span className={styles.chevron} aria-hidden="true">
+            <ChevronDownOutlined size={12} color="var(--Colors-Use-Neutral-Text-3-Secondary)" />
+          </span>
         </YakitButton>
       </YakitPopover>
     </span>
