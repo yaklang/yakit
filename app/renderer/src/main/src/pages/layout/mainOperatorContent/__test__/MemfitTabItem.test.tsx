@@ -187,7 +187,7 @@ describe('MemfitTabItem', () => {
     expect(screen.getByText('知识库')).toBeInTheDocument()
   })
 
-  it('从列表打开 error 会话时页签显示同一错误图标', () => {
+  it('带 error 标记的页签仅在空闲时显示错误图标，运行和审阅时跟随实时状态', () => {
     const { container, props, rerender } = setup(false, YakitRoute.AI_Agent)
     const session = {
       Id: 'failed-session',
@@ -201,10 +201,17 @@ describe('MemfitTabItem', () => {
       Source: 'ai',
       kind: 'error',
     } as const
+    const { store } = globalSessionEngine.ensureSession(session.SessionID)
     const item = { ...props.item, pageParams: { id: props.item.routeKey, aiAgentPageInfo: { session } } }
     rerender(<MemfitTabItem {...props} item={item} />)
     const expected = render(<MessageCircleWarningOutlined size={16} />).container.querySelector('svg')
     expect(container.querySelector('[data-session-status="error"] svg')).toEqual(expected)
+
+    act(() => store.getState().updateState({ execute: true, pendingReply: true }))
+    expect(container.querySelector('[data-session-status="running"]')).toBeInTheDocument()
+
+    act(() => store.getState().updateState({ currentReviewDetail: { token: 'review', renderNum: 1 } }))
+    expect(container.querySelector('[data-session-status="review"]')).toBeInTheDocument()
   })
 
   it('Web Fuzzer 页签优先排列路由图标，其后是标题和子页签数量', () => {

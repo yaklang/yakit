@@ -44,5 +44,5 @@ export const useAISessionStatus = (session?: SessionSpaceView) => {
   const { workspaceId, workspaceName } = useSessionWorkspace(sessionId, session?.WorkSpaceId)
   if (!session) return undefined
   const tabLabel = focusMode || (workspaceId === UNBOUND_WORKSPACE_ID ? '' : workspaceName)
-  return { status: session.kind === 'error' ? session.kind : status, tabLabel, focusMode }
+  return { status: status === 'idle' && session.kind === 'error' ? session.kind : status, tabLabel, focusMode }
 }
