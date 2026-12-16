@@ -61,8 +61,8 @@ effects, execution/history/multiple responses/503/timeouts, sequence views,
 reload recovery and manual draft persistence. The old `pageId` and combined
 group-management tools are deliberately no longer used.
 
-The suite selects `web_fuzzer` on the interactive server and its legacy alias
-`http_fuzzer` on a second, headless server. Both expose the same 27 tool names.
+The suite selects `web_fuzzer` on both the interactive and headless servers.
+Both expose the same 27 tool names.
 The standalone `http_fuzzer` tool leaves tabs unchanged. Workspace edits save
 tabs and groups without sending requests. Headless tab execution captures the
 saved settings and runs in the engine. Interactive tab execution activates the

@@ -98,8 +98,7 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
   })
   it('keeps descriptions and schemas separate for simultaneous MCP servers', async () => {
     await q.check('同一引擎的两种 MCP 模式分别展示界面能力和版本要求', async () => {
-      // Older Yakit profiles use the standalone tool name as the set selector.
-      const second = await startMCPServerThroughYakit({ mode: 'headless', toolSets: ['http_fuzzer'] })
+      const second = await startMCPServerThroughYakit({ mode: 'headless' })
       const other = new StreamableMCPClient(second.endpoint)
       try {
         const init = await other.initialize()
