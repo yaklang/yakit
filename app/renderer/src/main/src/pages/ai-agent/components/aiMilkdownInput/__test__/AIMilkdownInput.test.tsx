@@ -10,6 +10,7 @@ import type { EditorView } from '@milkdown/kit/prose/view'
 import { placeholderConfig } from '@/components/MilkdownEditor/Placeholder'
 import type { PlaceHolderFeatureConfig } from '@/components/MilkdownEditor/Placeholder'
 import zh from '@/locales/zh/aiAgent.json'
+import { fallbackTextDirective } from '../fallbackTextDirective'
 
 const SessionContext = createContext<string | undefined>(undefined)
 const mocks = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   uploader: undefined as undefined | ((files: FileList, schema: unknown) => Promise<unknown>),
   renderPlaceholder: undefined as PlaceHolderFeatureConfig['render'],
   ariaPlaceholder: undefined as string | undefined,
+  use: vi.fn(),
 }))
 vi.mock('@/pages/ai-agent/useContext/useStore', () => ({
   default: function useAgentStoreMock() {
@@ -63,6 +65,7 @@ vi.mock('@milkdown/kit/core', async (importOriginal) => ({
           return editor
         },
         use: (plugins: unknown) => {
+          mocks.use(plugins)
           if (Array.isArray(plugins) && (plugins.includes(mocks.upload) || plugins.includes(placeholderConfig))) {
             // 捕获组件交给 Milkdown 的插件配置。
             const configure = plugins.at(-1)
@@ -97,7 +100,14 @@ vi.mock('../aiCodeBlock/AICodeBlock', () => ({ AICustomCodeRef: () => null }))
 afterEach(() => {
   mocks.renderPlaceholder = undefined
   mocks.ariaPlaceholder = undefined
+  mocks.use.mockClear()
   vi.unstubAllGlobals()
+})
+
+it('为生产编辑器注册未知指令兜底', () => {
+  render(<AIMilkdownInputBase chatDataStoreKey="aiChatDataStore" />)
+
+  expect(mocks.use).toHaveBeenCalledWith(fallbackTextDirective)
 })
 
 it('可编辑时显示完整的占位提示', () => {
