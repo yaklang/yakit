@@ -139,6 +139,7 @@ export const MenuDNSLog: React.FC<MenuDNSLogProps> = React.memo((props) => {
     ipcRenderer
       .invoke('RequireDNSLogDomain', paramsObj)
       .then((rsp: { Domain: string; Token: string }) => {
+        if (!rsp?.Token || !rsp.Domain) return
         setToken(rsp.Token)
         setDomain(rsp.Domain)
         sendPageDnslog({

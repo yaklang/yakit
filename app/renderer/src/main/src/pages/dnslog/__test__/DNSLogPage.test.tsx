@@ -8,7 +8,9 @@ type IpcHandler = (...args: any[]) => void
 const ipc = vi.hoisted(() => ({
   invoke: vi.fn(),
   on: vi.fn(),
-  removeAllListeners: vi.fn(),
+  removeListener: (channel: string, handler: IpcHandler) => {
+    if (ipc.handlers[channel] === handler) delete ipc.handlers[channel]
+  },
   handlers: {} as Record<string, IpcHandler>,
 }))
 
@@ -58,18 +60,6 @@ vi.mock('@/components/yakitUI/YakitCard/YakitCard', () => ({
   ),
 }))
 vi.mock('@/components/yakitUI/YakitEditor/YakitEditor', () => ({ YakitEditor: () => null }))
-vi.mock('@/components/yakitUI/YakitButton/YakitButton', () => ({
-  YakitButton: (props: any) => {
-    // 过滤掉 Component 专属 prop，避免透传到原生 button 产生告警
-    const { children, icon, loading, danger, type, size, htmlType, ...rest } = props
-    return (
-      <button type={htmlType === 'submit' ? 'submit' : 'button'} {...rest}>
-        {icon}
-        {children}
-      </button>
-    )
-  },
-}))
 vi.mock('@yakit-libs/yakit-ui-icons/oldicon/QuitIcon', () => ({
   QuitIcon: () => <svg data-testid="quit-icon" />,
 }))
@@ -144,8 +134,12 @@ const switchTab = (value: 'builtIn' | 'custom') => {
   fireEvent.click(input)
 }
 
-const clickGenerate = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'DNSLogPage.generateDomain' }))
+const clickGenerate = async () => {
+  const button = screen.getByRole('button', { name: /DNSLogPage.generateDomain/ })
+  await waitFor(() => expect(button).not.toHaveClass('ant-btn-loading'))
+  await act(async () => {
+    fireEvent.click(button)
+  })
 }
 
 const clickRefresh = () => {
@@ -166,9 +160,7 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
     ipc.on.mockReset().mockImplementation((channel: string, handler: IpcHandler) => {
       ipc.handlers[channel] = handler
     })
-    ipc.removeAllListeners.mockReset().mockImplementation((channel: string) => {
-      delete ipc.handlers[channel]
-    })
+    ipc.invoke.mockClear()
     mockInvoke()
     vi.mocked(getRemoteValue).mockReset().mockResolvedValue('')
     vi.mocked(setRemoteValue).mockReset().mockResolvedValue(undefined)
@@ -193,7 +185,7 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
     await renderPage()
 
     // 内置：生成域名并拉到 2 条记录
-    clickGenerate()
+    await clickGenerate()
     await waitFor(() => expect(screen.getByText(BUILTIN_DOMAIN.Domain)).toBeInTheDocument())
 
     mockInvoke({
@@ -214,14 +206,14 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
     expect(getRecordCount()).toBe(2)
 
     switchTab('custom')
-    clickGenerate()
+    await clickGenerate()
     await waitFor(() => expect(screen.getByText(CUSTOM_DOMAIN.Domain)).toBeInTheDocument())
     expect(getChangeMenuCalls().at(-1)).toMatchObject({ dnsLogType: 'builtIn', isReset: true })
     switchTab('builtIn')
     expect(screen.queryByText(BUILTIN_DOMAIN.Domain)).not.toBeInTheDocument()
     expect(getRecordCount()).toBe(0)
 
-    clickGenerate()
+    await clickGenerate()
     await screen.findByText(BUILTIN_DOMAIN.Domain)
     switchTab('custom')
     expect(screen.queryByText(CUSTOM_DOMAIN.Domain)).not.toBeInTheDocument()
@@ -230,7 +222,7 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
   it('菜单开启内置也会关闭自定义', async () => {
     await renderPage()
     switchTab('custom')
-    clickGenerate()
+    await clickGenerate()
     await screen.findByText(CUSTOM_DOMAIN.Domain)
     await emit('dnslog-menu-to-page-callback', MENU_DATA)
     expect(screen.queryByText(CUSTOM_DOMAIN.Domain)).not.toBeInTheDocument()
@@ -240,7 +232,7 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
 
   it('关闭内置域会清空页面状态并向菜单发送 isReset', async () => {
     await renderPage()
-    clickGenerate()
+    await clickGenerate()
     await waitFor(() => expect(screen.getByText(BUILTIN_DOMAIN.Domain)).toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'YakitButton.close' })).toBeInTheDocument()
 
@@ -261,7 +253,7 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
   it('关闭自定义域只清空自定义页签，不向菜单发送重置', async () => {
     await renderPage()
     switchTab('custom')
-    clickGenerate()
+    await clickGenerate()
     await waitFor(() => expect(screen.getByText(CUSTOM_DOMAIN.Domain)).toBeInTheDocument())
     const before = getChangeMenuCalls().length
 
@@ -271,9 +263,69 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
     expect(getChangeMenuCalls().length).toBe(before)
   })
 
+  it.each(['builtIn', 'custom'] as const)('%s 生成请求迟到时保留另一页签的新域名和菜单状态', async (first) => {
+    const pending = Promise.withResolvers<typeof BUILTIN_DOMAIN>()
+    const builtInFirst = first === 'builtIn'
+    const channel = builtInFirst ? 'RequireDNSLogDomain' : 'RequireDNSLogDomainByScript'
+    mockInvoke({ [channel]: () => pending.promise })
+    await renderPage()
+    if (!builtInFirst) switchTab('custom')
+    await clickGenerate()
+    expect(ipc.invoke).toHaveBeenCalledWith(channel, expect.anything())
+    switchTab(builtInFirst ? 'custom' : 'builtIn')
+    await clickGenerate()
+    const latest = builtInFirst ? CUSTOM_DOMAIN : BUILTIN_DOMAIN
+    await screen.findByText(latest.Domain)
+    const menuCalls = getChangeMenuCalls()
+
+    await act(async () => pending.resolve(builtInFirst ? BUILTIN_DOMAIN : CUSTOM_DOMAIN))
+    expect(screen.getByText(latest.Domain)).toBeInTheDocument()
+    expect(getChangeMenuCalls()).toEqual(menuCalls)
+    switchTab(first)
+    expect(screen.queryByRole('button', { name: 'YakitButton.close' })).not.toBeInTheDocument()
+  })
+
+  it.each(['builtIn', 'custom'] as const)('%s 重新生成期间关闭，迟到响应不能恢复域名或同步菜单', async (tab) => {
+    await renderPage()
+    if (tab === 'custom') switchTab(tab)
+    await clickGenerate()
+    const close = await screen.findByRole('button', { name: 'YakitButton.close' })
+    const pending = Promise.withResolvers<typeof BUILTIN_DOMAIN>()
+    const generate = vi.fn(() => pending.promise)
+    mockInvoke({ [tab === 'builtIn' ? 'RequireDNSLogDomain' : 'RequireDNSLogDomainByScript']: generate })
+    await clickGenerate()
+    expect(generate).toHaveBeenCalledOnce()
+    fireEvent.click(close)
+    const menuCalls = getChangeMenuCalls()
+
+    await act(async () => pending.resolve({ Domain: 'late.com', Token: 'late-token' }))
+    expect(screen.queryByRole('button', { name: 'YakitButton.close' })).not.toBeInTheDocument()
+    expect(getChangeMenuCalls()).toEqual(menuCalls)
+  })
+
+  it('卸载后解绑菜单和详情监听，详情消息不再触发查询', async () => {
+    await renderPage()
+    await emit('dnslog-menu-to-page-callback', MENU_DATA)
+    cleanup()
+    ipc.invoke.mockClear()
+    ipc.handlers['dnslog-info-details-callback']?.({}, makeEvent(MENU_DATA.domain, 1))
+    expect(ipc.invoke).not.toHaveBeenCalledWith('QueryDNSLogByToken', expect.anything())
+    expect(ipc.handlers['dnslog-menu-to-page-callback']).toBeUndefined()
+    expect(ipc.handlers['dnslog-info-details-callback']).toBeUndefined()
+  })
+
+  it('菜单同步的地址不完整时不发起查询', async () => {
+    await renderPage()
+    await emit('dnslog-menu-to-page-callback', MENU_DATA)
+    ipc.invoke.mockClear()
+    await emit('dnslog-menu-to-page-callback', { ...MENU_DATA, token: '' })
+    await emit('dnslog-menu-to-page-callback', { ...MENU_DATA, domain: '' })
+    expect(ipc.invoke).not.toHaveBeenCalledWith('QueryDNSLogByToken', expect.anything())
+  })
+
   it('旧域名的迟到查询响应会被丢弃，不覆盖新域名记录', async () => {
     await renderPage()
-    clickGenerate()
+    await clickGenerate()
     await waitFor(() => expect(screen.getByText(BUILTIN_DOMAIN.Domain)).toBeInTheDocument())
 
     // 查询 A 挂起
@@ -290,7 +342,7 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
     mockInvoke({
       RequireDNSLogDomain: () => Promise.resolve({ Domain: 'builtin-domain-2.com', Token: 'builtin-token-2' }),
     })
-    clickGenerate()
+    await clickGenerate()
     await waitFor(() => expect(screen.getByText('builtin-domain-2.com')).toBeInTheDocument())
 
     // 迟到的旧域名响应到达：记录必须保持为空
@@ -334,9 +386,7 @@ describe('DNSLogPage 与菜单的初始化同步', () => {
     ipc.on.mockReset().mockImplementation((channel: string, handler: IpcHandler) => {
       ipc.handlers[channel] = handler
     })
-    ipc.removeAllListeners.mockReset().mockImplementation((channel: string) => {
-      delete ipc.handlers[channel]
-    })
+    ipc.invoke.mockClear()
     vi.mocked(getRemoteValue).mockReset().mockResolvedValue('')
     vi.mocked(setRemoteValue).mockReset().mockResolvedValue(undefined)
     vi.stubGlobal(
