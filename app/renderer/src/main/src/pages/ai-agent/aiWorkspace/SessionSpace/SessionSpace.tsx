@@ -34,6 +34,7 @@ import { engineSupportsOnlyUnboundWorkspace } from '../../historyChat/engineOnly
 import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE_ID } from '../defaultWorkspace'
 import { useSessionItemKinds } from './sessionActivity'
 import SessionSpaceItem from './SessionSpaceItem/SessionSpaceItem'
+import { useSessionWorkspaceModal } from './useSessionMenu'
 import SessionSpaceToolbar from './SessionSpaceToolbar/SessionSpaceToolbar'
 import SessionStatusFilter from './SessionStatusFilter/SessionStatusFilter'
 import {
@@ -54,6 +55,7 @@ const SessionSpace: FC = () => {
   const { sessionId: activeSessionId } = useSidebarSession()
   const chatDataStoreKey = useGetChatDataStoreKey()
   const [editingSession, setEditingSession] = useState<AISession>()
+  const { openWorkspaceDialog, workspaceModal } = useSessionWorkspaceModal()
   const [sourceFilter, setSourceFilter] = useState<HistorySourceFilter>('local')
   const querySources = useMemo(
     () => getHistorySourceQuerySources(AI_AGENT_HISTORY_AI_SOURCES, sourceFilter),
@@ -302,6 +304,7 @@ const SessionSpace: FC = () => {
                       selected={item.SessionID === activeSessionId}
                       onClick={handleOpenSession}
                       onEdit={setEditingSession}
+                      onWorkspaceDialog={openWorkspaceDialog}
                       onDelete={handleDeleteActive}
                     />
                   ))}
@@ -324,12 +327,14 @@ const SessionSpace: FC = () => {
                   workspaceNames={workspaceNames}
                   currentWorkspaceId={workspaceId}
                   onOpenSession={alignWorkspace}
+                  onWorkspaceDialog={openWorkspaceDialog}
                 />
               </div>
             )}
           </>
         )}
       </div>
+      {workspaceModal}
       {editingSession && (
         <EditChatNameModal
           getContainer={getMainOperatorPageBodyContainerOrBody()}

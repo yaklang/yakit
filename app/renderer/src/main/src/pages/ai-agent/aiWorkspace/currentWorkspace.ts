@@ -12,6 +12,7 @@ const catalogStore = createExternalStore<CurrentWorkspace[]>([])
 
 export const useCurrentWorkspace = bindExternalStoreHook(store)
 export const useWorkspaceNames = bindExternalStoreHook(namesStore)
+export const useWorkspaceCatalog = bindExternalStoreHook(catalogStore)
 
 export const setWorkspaceNames = (items: { id: string; name: string; directories?: string[] }[]) => {
   namesStore.setSnapshot(() => {

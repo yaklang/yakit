@@ -977,5 +977,8 @@ module.exports = (win, getClient) => {
   ipcMain.handle('QueryAIWorkSpace', async (e, params) => {
     return await callAIWorkSpace('QueryAIWorkSpace', params)
   })
+  ipcMain.handle('MoveAISessionWorkSpace', async (e, params) => {
+    return await callAIWorkSpace('MoveAISessionWorkSpace', params)
+  })
   // #endregion
 }

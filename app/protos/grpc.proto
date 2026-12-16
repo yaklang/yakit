@@ -1174,6 +1174,7 @@ service Yak {
   // is true, in which case they become unbound.
   rpc DeleteAIWorkSpace(DeleteAIWorkSpaceRequest) returns (DbOperateMessage);
   rpc QueryAIWorkSpace(QueryAIWorkSpaceRequest) returns (QueryAIWorkSpaceResponse);
+  rpc MoveAISessionWorkSpace(MoveAISessionWorkSpaceRequest) returns (AIWorkSpace);
 }
 
 // IMBotConfig 描述一个 IM 平台 bot 的配置凭证。
@@ -11199,4 +11200,15 @@ message DeleteAIWorkSpaceRequest {
   // KeepAISessions keeps the AI sessions bound to the removed workspaces.
   // Defaults to false: those sessions are deleted together with the workspace.
   bool KeepAISessions = 2;
+}
+
+// Move one existing session. Reject stale menu selections if its binding changed.
+message MoveAISessionWorkSpaceRequest {
+  string SessionID = 1;
+  int64 ExpectedWorkSpaceId = 2;
+  oneof Target {
+    // Explicit zero unbinds. Omitting the target must never unbind a session.
+    int64 WorkSpaceId = 3;
+    AIWorkSpace NewWorkSpace = 4;
+  }
 }

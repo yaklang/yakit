@@ -37,6 +37,11 @@ import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { syncAIAgentPageInfo } from '../../utils/syncAIAgentPageInfo'
 import emiter from '@/utils/eventBus/eventBus'
 import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
+import {
+  useSessionMenu,
+  useSessionWorkspaceModal,
+  type OpenWorkspaceDialog,
+} from '../../aiWorkspace/SessionSpace/useSessionMenu'
 
 export const HOUR_MS = 60 * 60 * 1000
 export const DAY_MS = 24 * HOUR_MS
@@ -144,6 +149,8 @@ const HistoryChatList: FC<{
   workspaceNames?: Record<string, string>
   currentWorkspaceId?: string
   onOpenSession?: (session: AISession) => void
+  /** 工作区侧栏刷新时会临时卸载整个历史列表，弹窗交给外层持有。 */
+  onWorkspaceDialog?: OpenWorkspaceDialog
 }> = ({
   search,
   sessionList,
@@ -160,6 +167,7 @@ const HistoryChatList: FC<{
   workspaceNames,
   currentWorkspaceId,
   onOpenSession,
+  onWorkspaceDialog,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const { activeChat, pageId } = useAIAgentStore()
@@ -170,6 +178,7 @@ const HistoryChatList: FC<{
   const chatTotalRef = useRef(0)
   const editInfo = useRef<AISession>()
   const [editShow, setEditShow] = useState(false)
+  const { openWorkspaceDialog, workspaceModal } = useSessionWorkspaceModal()
   const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Record<string, boolean>>({})
 
   const chatDataStoreKey = useGetChatDataStoreKey()
@@ -441,6 +450,7 @@ const HistoryChatList: FC<{
                   getPopupContainer={getPopupContainer}
                   overlayClassName={overlayClassName}
                   handleOpenEditName={handleOpenEditName}
+                  onWorkspaceDialog={onWorkspaceDialog ?? openWorkspaceDialog}
                   handleDeleteChat={handleDeleteChat}
                 />
               </div>
@@ -449,6 +459,7 @@ const HistoryChatList: FC<{
         />
         {loading && <div className={styles['history-loading']}>{t('YakitSpin.loading')}</div>}
 
+        {workspaceModal}
         {editInfo.current && (
           <EditChatNameModal
             getContainer={
@@ -479,7 +490,16 @@ const HistoryChatListItem: FC<HistoryChatListItemProps> = memo((props) => {
   )
   const [delLoading, setDelLoading] = useState<boolean>(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
-  const [dropdownOpen, setDropdownOpen] = useState(false)
+  const {
+    menu,
+    open: dropdownOpen,
+    setOpen: setDropdownOpen,
+    onContextMenu,
+  } = useSessionMenu(item, {
+    edit: () => handleOpenEditName(item),
+    confirmDelete: () => setDeleteConfirmOpen(true),
+    openWorkspaceDialog: props.onWorkspaceDialog,
+  })
   const displayTitle = useCreation(() => {
     return getSessionDisplayTitle(item)
   }, [item])
@@ -507,15 +527,6 @@ const HistoryChatListItem: FC<HistoryChatListItemProps> = memo((props) => {
 
   const extraVisible = deleteConfirmOpen || delLoading || dropdownOpen
 
-  const handleMenuClick = useMemoizedFn(({ key }: { key: string }) => {
-    setDropdownOpen(false)
-    if (key === 'delete') {
-      setDeleteConfirmOpen(true)
-      return
-    }
-    if (key === 'edit') handleOpenEditName(item)
-  })
-
   return (
     <div
       key={item.SessionID}
@@ -523,6 +534,7 @@ const HistoryChatListItem: FC<HistoryChatListItemProps> = memo((props) => {
         [styles['history-item-active']]: props.isActive,
       })}
       onClick={() => handleSetActiveChat(item)}
+      onContextMenu={onContextMenu}
     >
       <div className={styles['item-info']}>
         {loading ? (
@@ -547,15 +559,9 @@ const HistoryChatListItem: FC<HistoryChatListItemProps> = memo((props) => {
             getPopupContainer,
             overlayClassName,
             open: dropdownOpen,
-            onOpenChange: (open) => setDropdownOpen(open),
+            onOpenChange: setDropdownOpen,
           }}
-          menu={{
-            data: [
-              { key: 'edit', label: t('HistoryChatList.editTitle') },
-              { key: 'delete', label: t('HistoryChatList.delete'), type: 'danger' },
-            ],
-            onClick: handleMenuClick,
-          }}
+          menu={menu}
         >
           <YakitButton
             type="text2"

@@ -569,6 +569,16 @@
     "selectFirst": "请先选择工作空间"
   },
   "SessionSpace": {
+    "workspaceChanged": "会话所属的工作区已变更，请重新选择目标工作区。",
+    "moveUnsupported": "当前引擎不支持移动会话，请升级引擎后重试。",
+    "searchWorkspace": "搜索工作区名称或目录",
+    "noMatchingWorkspace": "没有匹配的工作区",
+    "moveToUnbound": "移至未绑定工作区",
+    "addToWorkspace": "添加到工作区",
+    "moveToWorkspace": "移动到工作区",
+    "createWorkspace": "新建工作区",
+    "movedTo": "会话已移至「{{name}}」",
+    "moveFailed": "移动会话失败，{{error}}",
     "spaceSessions": "本空间",
     "all": "全部",
     "statusFilter": "会话状态",
