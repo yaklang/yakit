@@ -103,21 +103,17 @@ it.each([
   expect(queries).toEqual([`ai-chat-textarea (width < ${width}px)`])
 })
 
-it('输入框小于 864px 时隐藏排队发送文字，小于 640px 时隐藏整个按钮', () => {
-  const hiddenLabels: string[] = []
+it('发送按钮在所有输入框宽度下均可见', () => {
   const hiddenButtons: string[] = []
   css.walkAtRules('container', (query) => {
     query.walkRules((rule) => {
-      if (!rule.selector.includes('.queue-send-btn')) return
+      if (!rule.selector.includes('.round-btn')) return
       rule.walkDecls('display', (decl) => {
-        if (decl.value !== 'none') return
-        if (rule.selector.endsWith('.queue-send-label')) hiddenLabels.push(query.params)
-        if (rule.selector.endsWith('.queue-send-btn:global(.ant-btn)')) hiddenButtons.push(query.params)
+        if (decl.value === 'none') hiddenButtons.push(query.params)
       })
     })
   })
-  expect(hiddenLabels).toEqual(['ai-chat-textarea (width < 864px)'])
-  expect(hiddenButtons).toEqual(['ai-chat-textarea (width < 640px)'])
+  expect(hiddenButtons).toEqual([])
 })
 
 it('两个状态徽标同时显示时同步收起模型、场景和设置，其余情况按输入框宽度收起', () => {

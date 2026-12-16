@@ -108,7 +108,7 @@ vi.mock('../../browserInstances/BrowserInstancesGuideEmpty/BrowserInstancesGuide
 }))
 vi.mock('../../components/aiAgentSideBox/AIAgentSideBox', () => ({ default: () => null }))
 vi.mock('@/components/yakitUI/YakitButton/yakitButton.module.scss', () => ({
-  default: { 'yakit-active-button': 'yakit-active-button' },
+  default: { 'yakit-active-button': 'yakit-active-button', 'yakit-button-primary': 'yakit-button-primary' },
 }))
 
 const editors: Editor[] = []
@@ -1517,19 +1517,36 @@ describe('输入框资料栏', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'YakitButton.more' })).not.toBeInTheDocument())
   })
 
-  it('默认显示上下文并隐藏运行状态，运行时展示排队发送和固定停止按钮', async () => {
+  it('运行时输入正文显示发送图标，清空后切换为停止，结束后恢复发送', async () => {
+    const ref = createRef<AIChatTextareaRefProps>()
     const onSubmit = vi.fn()
-    const view = render(<AIChatTextarea chatDataStoreKey="test" defaultValue="follow up" onSubmit={onSubmit} />)
+    const view = render(<AIChatTextarea ref={ref} chatDataStoreKey="test" onSubmit={onSubmit} />)
     expect(screen.getByRole('progressbar', { name: 'AIContextUsage.label' })).toHaveAttribute('aria-valuenow', '25')
     expect(screen.queryByText('AIRunningStatus.state')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'YakitButton.send' })).toBeInTheDocument()
+    const send = screen.getByRole('button', { name: 'YakitButton.send' })
+    expect(send).toHaveClass(buttonStyles['yakit-button-primary'])
+    expect(send).toHaveTextContent(/^$/)
+    expect(send).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'YakitButton.stop' })).not.toBeInTheDocument()
     act(startSessionTask)
     expect(screen.queryByText('AIRunningStatus.state')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'YakitButton.stop' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'YakitButton.send' })).not.toBeInTheDocument()
+
+    await waitFor(() => expect(view.container.querySelector('.ProseMirror')).toBeTruthy())
+    act(() => ref.current?.setValue('follow up'))
     const contextUsage = screen.getByRole('progressbar', { name: 'AIContextUsage.label' })
-    const queue = screen.getByRole('button', { name: 'AIChatTextarea.queueSend' })
-    const stop = screen.getByRole('button', { name: 'YakitButton.stop' })
-    expect(contextUsage.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(queue.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const runningSend = await screen.findByRole('button', { name: 'YakitButton.send' })
+    expect(runningSend).toHaveClass(buttonStyles['yakit-button-primary'])
+    expect(runningSend).toHaveTextContent(/^$/)
+    expect(screen.queryByRole('button', { name: 'YakitButton.stop' })).not.toBeInTheDocument()
+    expect(contextUsage.compareDocumentPosition(runningSend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(runningSend)
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ qs: 'follow up' }))
+
+    act(() => ref.current?.setValue(''))
+    const stop = await screen.findByRole('button', { name: 'YakitButton.stop' })
+    expect(screen.queryByRole('button', { name: 'YakitButton.send' })).not.toBeInTheDocument()
     fireEvent.click(stop)
     expect(sessionControls.onSend).toHaveBeenCalledExactlyOnceWith({
       token: 'file-session',
@@ -1542,10 +1559,6 @@ describe('输入框资料栏', () => {
       },
     })
     expect(sessionStore.getState().cancelChatLoading).toBe(true)
-    await waitFor(() => expect(view.container.querySelector('.ProseMirror')).toBeTruthy())
-    fireEvent.keyDown(stop, { key: 'Enter', code: 'Enter' })
-    expect(onSubmit).not.toHaveBeenCalled()
-    fireEvent.click(queue)
     expect(onSubmit).toHaveBeenCalledTimes(1)
     act(() =>
       sessionStore.setState((state) => ({
@@ -1554,17 +1567,29 @@ describe('输入框资料栏', () => {
       })),
     )
     expect(screen.queryByText('AIRunningStatus.state')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'YakitButton.send' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'YakitButton.send' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'YakitButton.stop' })).not.toBeInTheDocument()
     act(startSessionTask)
     view.rerender(<AIChatTextarea chatDataStoreKey="test" footerRightTypes={[]} />)
     expect(screen.queryByText('AIContextUsage.label')).not.toBeInTheDocument()
     expect(screen.queryByText('AIRunningStatus.state')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.stop' }))
     expect(sessionControls.onSend).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: 'AIChatTextarea.queueSend' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'YakitButton.send' })).not.toBeInTheDocument()
   })
 
-  it('审阅期间隐藏编辑器、禁用排队发送，拦截 Enter 并在审阅结束后恢复原草稿', async () => {
+  it('运行时仅选择资源也能发送，移除最后一个资源后只显示停止', async () => {
+    const { ref } = await setup()
+    act(startSessionTask)
+    act(() => ref.current?.setHttpFlow(['1']))
+    expect(screen.getByRole('button', { name: 'YakitButton.send' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'YakitButton.stop' })).not.toBeInTheDocument()
+    act(() => ref.current?.setHttpFlow([]))
+    expect(screen.getByRole('button', { name: 'YakitButton.stop' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'YakitButton.send' })).not.toBeInTheDocument()
+  })
+
+  it('审阅期间隐藏编辑器、保留停止按钮，拦截 Enter 并在审阅结束后恢复原草稿', async () => {
     const { ref, onSubmit } = await setup('审阅前的草稿')
     const editor = screen.getByTestId('editor')
     const editorDom = editor.querySelector('.ProseMirror')
@@ -1578,9 +1603,6 @@ describe('输入框资料栏', () => {
     expect(editor).not.toBeVisible()
     expect(ref.current?.getValue()).toBe('审阅前的草稿')
     expect(screen.queryByRole('button', { name: 'YakitButton.send' })).toBeNull()
-    const queueButton = screen.getByRole('button', { name: 'AIChatTextarea.queueSend' })
-    expect(queueButton).toBeDisabled()
-    fireEvent.click(queueButton)
     expect(screen.getByRole('button', { name: 'YakitButton.stop' })).toBeVisible()
     fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter', keyCode: 13 })
     expect(onSubmit).not.toHaveBeenCalled()
@@ -1591,7 +1613,8 @@ describe('输入框资料栏', () => {
     expect(editor).toBeVisible()
     expect(editor.querySelector('.ProseMirror')).toBe(editorDom)
     expect(ref.current?.getValue()).toBe('审阅前的草稿')
-    fireEvent.click(screen.getByRole('button', { name: 'AIChatTextarea.queueSend' }))
+    expect(screen.queryByRole('button', { name: 'YakitButton.stop' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.send' }))
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ qs: '审阅前的草稿' }))
   })
 

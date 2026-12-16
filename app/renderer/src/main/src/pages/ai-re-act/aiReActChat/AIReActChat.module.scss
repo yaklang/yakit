@@ -238,31 +238,31 @@
 
 // #region Footer
 .rounded-icon-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: var(--Colors-Use-Neutral-Text-1-Title);
+  color: var(--Colors-Use-Basic-Background);
+  cursor: pointer;
+
+  &:hover:not([aria-disabled='true']) {
+    background-color: var(--Colors-Use-Neutral-Text-2-Primary);
+  }
+
+  &[aria-disabled='true'] {
+    cursor: not-allowed;
+  }
 }
+
 .stop-icon {
-  animation: icon-breath 1s linear infinite;
-}
-@keyframes icon-breath {
-  0% {
-    transform: scale(0.8);
-    border-color: rgba(255, 255, 255, 0);
-  }
-  25% {
-    transform: scale(0.9);
-    border-color: rgba(255, 255, 255, 0.5);
-  }
-  50% {
-    transform: scale(1.1);
-    border-color: rgba(255, 255, 255, 0.5);
-  }
-  75% {
-    transform: scale(0.9);
-    border-color: rgba(255, 255, 255, 0.5);
-  }
-  100% {
-    transform: scale(0.8);
-    border-color: rgba(255, 255, 255, 0);
-  }
+  width: 8px;
+  height: 8px;
+  border-radius: var(--Radius-System-Extra-small-2, 2px);
+  background-color: currentColor;
 }
 
 // #endregion

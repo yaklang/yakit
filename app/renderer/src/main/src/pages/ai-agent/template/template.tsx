@@ -173,7 +173,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
     const [footerMoreOpen, setFooterMoreOpen] = useState(false)
     const footerLeftRef = useRef<HTMLDivElement>(null)
 
-    const [disabled, setDisabled] = useState<boolean>(!defaultValue?.trim())
+    const [hasText, setHasText] = useState(Boolean(defaultValue?.trim()))
     const [draftMaterials, setDraftMaterials] = useState<AIChatDraftMaterials>({
       resourceIds: { http: [], risk: [] },
       mentions: [],
@@ -186,6 +186,8 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
       http: props.selectedHttpFlowIds ?? [],
       risk: props.selectedRiskIds ?? [],
     }
+    const hasContent =
+      hasText || selectedMaterials.length > 0 || resourceTypes.some((type) => selectedResourceIds[type].length > 0)
 
     const { isHovering, dropRef } = useAIChatDrop({
       onFilesChange: (v) => onFilesChange(v),
@@ -510,7 +512,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
     })
 
     const onUpdateContent = useMemoizedFn((value: string) => {
-      setDisabled(!value.trim())
+      setHasText(Boolean(value.trim()))
       const editor = editorMilkdown.current
       if (editor?.status === EditorStatus.Created) updateDraftMaterials(editor)
     })
@@ -817,31 +819,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
                       {renderFooterRightTypes()}
                       {inputFooterRight}
                     </div>
-                    <YakitButton
-                      type={running ? 'outline2' : undefined}
-                      className={styles[running ? 'queue-send-btn' : 'round-btn']}
-                      aria-label={t(running ? 'AIChatTextarea.queueSend' : 'YakitButton.send')}
-                      radius={running ? '16px' : 9999}
-                      loading={loading}
-                      disabled={
-                        waitingReview ||
-                        (disabled &&
-                          !resourceTypes.some((type) => selectedResourceIds[type].length) &&
-                          !selectedMaterials.length)
-                      }
-                      icon={
-                        <ArrowUpOutlined
-                          color={running ? 'var(--Colors-Use-Neutral-Text-3-Secondary)' : 'currentColor'}
-                        />
-                      }
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleSubmit()
-                      }}
-                    >
-                      {running && <span className={styles['queue-send-label']}>{t('AIChatTextarea.queueSend')}</span>}
-                    </YakitButton>
-                    {running && (
+                    {running && (waitingReview || !hasContent) ? (
                       <RoundedStopButton
                         aria-label={t('YakitButton.stop')}
                         loading={stopLoading}
@@ -851,6 +829,20 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
                         }}
                         onKeyDown={(event) => event.stopPropagation()}
                         style={{ width: 24, height: 24 }}
+                      />
+                    ) : (
+                      <YakitButton
+                        type="primary"
+                        className={styles['round-btn']}
+                        aria-label={t('YakitButton.send')}
+                        radius={9999}
+                        loading={loading}
+                        disabled={waitingReview || !hasContent}
+                        icon={<ArrowUpOutlined color="currentColor" />}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleSubmit()
+                        }}
                       />
                     )}
                   </div>

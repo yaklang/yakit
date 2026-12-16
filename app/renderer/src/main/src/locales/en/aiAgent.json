@@ -242,8 +242,7 @@
     "otherMaterials": "Other materials",
     "materials": "Materials",
     "dropToAddToChat": "Release to add to chat",
-    "addMaterials": "Add materials",
-    "queueSend": "Queue send"
+    "addMaterials": "Add materials"
   },
   "AIContextUsage": {
     "label": "Context {{percent}}%",

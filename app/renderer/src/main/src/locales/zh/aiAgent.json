@@ -242,8 +242,7 @@
     "otherMaterials": "其他资料",
     "materials": "资料",
     "dropToAddToChat": "松开以添加到对话",
-    "addMaterials": "添加资料",
-    "queueSend": "排队发送"
+    "addMaterials": "添加资料"
   },
   "AIContextUsage": {
     "label": "上下文 {{percent}}%",
