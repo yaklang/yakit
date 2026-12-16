@@ -16,6 +16,7 @@ import {
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useCurrentWorkspace, useWorkspaceNames } from '../../currentWorkspace'
 import { UNBOUND_WORKSPACE_ID, resolveWorkspaceGroupKey } from '../../defaultWorkspace'
+import { useSessionMenu, type OpenWorkspaceDialog } from '../useSessionMenu'
 import type { SessionItemKind, SessionSpaceView } from '../type'
 import styles from './SessionSpaceItem.module.scss'
 
@@ -27,10 +28,18 @@ export interface SessionSpaceItemProps {
   selected?: boolean
   onClick?: (item: SessionSpaceView) => void
   onEdit?: (item: SessionSpaceView) => void
+  onWorkspaceDialog: OpenWorkspaceDialog
   onDelete?: (item: SessionSpaceView) => Promise<void>
 }
 
-const SessionSpaceItem: FC<SessionSpaceItemProps> = ({ item, selected, onClick, onEdit, onDelete }) => {
+const SessionSpaceItem: FC<SessionSpaceItemProps> = ({
+  item,
+  selected,
+  onClick,
+  onEdit,
+  onDelete,
+  onWorkspaceDialog,
+}) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const kind: SessionItemKind = item.kind || 'idle'
   const title = getSessionDisplayTitle(item) || t('AIChatContent.newChatTitle')
@@ -70,17 +79,17 @@ const SessionSpaceItem: FC<SessionSpaceItemProps> = ({ item, selected, onClick, 
 
   const [delLoading, setDelLoading] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
-  const [dropdownOpen, setDropdownOpen] = useState(false)
-  const menuVisible = deleteConfirmOpen || delLoading || dropdownOpen
-
-  const handleMenuClick = useMemoizedFn(({ key }: { key: string }) => {
-    setDropdownOpen(false)
-    if (key === 'delete') {
-      setDeleteConfirmOpen(true)
-      return
-    }
-    if (key === 'edit') onEdit?.(item)
+  const {
+    menu,
+    open: dropdownOpen,
+    setOpen: setDropdownOpen,
+    onContextMenu,
+  } = useSessionMenu(item, {
+    edit: () => onEdit?.(item),
+    confirmDelete: () => setDeleteConfirmOpen(true),
+    openWorkspaceDialog: onWorkspaceDialog,
   })
+  const menuVisible = deleteConfirmOpen || delLoading || dropdownOpen
 
   const handleConfirmDelete = useMemoizedFn(async (event?: MouseEvent<HTMLElement>) => {
     event?.stopPropagation()
@@ -96,7 +105,7 @@ const SessionSpaceItem: FC<SessionSpaceItemProps> = ({ item, selected, onClick, 
   })
 
   return (
-    <div role="button" className={itemClassName} onClick={() => onClick?.(item)}>
+    <div role="button" className={itemClassName} onClick={() => onClick?.(item)} onContextMenu={onContextMenu}>
       <span className={classNames(styles['item-icon'], styles[`item-icon-${kind}`])} aria-hidden="true">
         {iconNode}
       </span>
@@ -117,13 +126,7 @@ const SessionSpaceItem: FC<SessionSpaceItemProps> = ({ item, selected, onClick, 
             open: dropdownOpen,
             onOpenChange: setDropdownOpen,
           }}
-          menu={{
-            data: [
-              { key: 'edit', label: t('HistoryChatList.editTitle') },
-              { key: 'delete', label: t('HistoryChatList.delete'), type: 'danger' },
-            ],
-            onClick: handleMenuClick,
-          }}
+          menu={menu}
         >
           <YakitButton
             type="text2"

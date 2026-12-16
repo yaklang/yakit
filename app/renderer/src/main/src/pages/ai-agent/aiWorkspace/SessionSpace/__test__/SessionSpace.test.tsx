@@ -76,10 +76,12 @@ vi.mock('../../../historyChat/HistoryChatList/HistoryChatList', () => ({
     sessionList,
     openChatInNewTab,
     onOpenSession,
+    onWorkspaceDialog,
   }: {
     sessionList: AISession[]
     openChatInNewTab?: boolean
     onOpenSession?: (item: AISession) => void
+    onWorkspaceDialog?: (item: AISession, mode: 'create') => void
   }) => {
     mocks.listOpenChatInNewTab = openChatInNewTab
     return (
@@ -88,6 +90,7 @@ vi.mock('../../../historyChat/HistoryChatList/HistoryChatList', () => ({
           <div
             key={item.SessionID}
             role="button"
+            onContextMenu={() => onWorkspaceDialog?.(item, 'create')}
             onClick={() => {
               onOpenSession?.(item)
               if (openChatInNewTab) mocks.openAIAgentChatTab(item)
@@ -294,6 +297,18 @@ describe('SessionSpace', () => {
     expect(
       update([makeSession('session-1', '历史会话一'), makeSession('session-2', '其它')]).map((item) => item.Title),
     ).toEqual(['改名后', '其它'])
+  })
+
+  it('历史列表刷新时即使暂时被卸载，也保留新建工作区的表单', async () => {
+    const { rerender } = render(<SessionSpace />)
+    fireEvent.contextMenu(screen.getByText('历史会话一'))
+    const input = await screen.findByRole('textbox', { name: 'AIWorkspace.name' })
+    fireEvent.change(input, { target: { value: '未提交的名称' } })
+    mocks.sessions = []
+    rerender(<SessionSpace />)
+    expect(screen.queryByText('历史会话一')).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'AIWorkspace.name' })).toHaveValue('未提交的名称')
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.cancel' }))
   })
 
   it('sessionData refresh 会清空并重新拉取列表', () => {

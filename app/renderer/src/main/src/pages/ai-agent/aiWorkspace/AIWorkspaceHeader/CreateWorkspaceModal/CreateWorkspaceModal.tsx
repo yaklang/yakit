@@ -18,6 +18,7 @@ export interface CreateWorkspaceValue {
 
 export interface CreateWorkspaceModalProps {
   open: boolean
+  initialName?: string
   /** 编辑时回填名称及有序目录列表。 */
   workspace?: Pick<CreateWorkspaceValue, 'name' | 'directories'>
   /** 已有工作空间名称。编辑时当前名称除外。 */
@@ -28,12 +29,13 @@ export interface CreateWorkspaceModalProps {
 
 const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
   workspace,
+  initialName,
   names = [],
   onCancel,
   onCreate,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
-  const [name, setName] = useState(workspace?.name ?? '')
+  const [name, setName] = useState(workspace?.name ?? initialName ?? '')
   const [paths, setPaths] = useState<string[]>(() => [...(workspace?.directories ?? [])])
   const [saving, setSaving] = useState(false)
   const [readingFolders, setReadingFolders] = useState(false)

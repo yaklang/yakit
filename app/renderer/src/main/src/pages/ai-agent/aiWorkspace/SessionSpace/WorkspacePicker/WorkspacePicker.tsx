@@ -1,0 +1,198 @@
+import { useId, useMemo, useRef, useState, type FC, type KeyboardEvent } from 'react'
+import type { InputRef } from 'antd'
+import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
+import { CodepenOutlined, PlusOutlined, SearchOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
+import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { yakitNotify } from '@/utils/notification'
+import { getSessionDisplayTitle } from '../../../historyChat/source'
+import type { AISession } from '../../../type/aiChat'
+import { useWorkspaceCatalog } from '../../currentWorkspace'
+import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE_ID } from '../../defaultWorkspace'
+import styles from './WorkspacePicker.module.scss'
+
+interface WorkspacePickerProps {
+  session: AISession
+  onSelect: (id: number) => Promise<void>
+  onCreate: (initialName?: string) => void
+  onCancel: () => void
+}
+
+const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate, onCancel }) => {
+  const { t } = useI18nNamespaces(['aiAgent'])
+  const current = resolveWorkspaceGroupKey(session.WorkSpaceId)
+  const unbound = current === UNBOUND_WORKSPACE_ID
+  const title = unbound ? t('SessionSpace.addToWorkspace') : t('SessionSpace.moveToWorkspace')
+  const catalog = useWorkspaceCatalog()
+  const [query, setQuery] = useState('')
+  const [moving, setMoving] = useState(false)
+  const search = useRef<InputRef>(null)
+  const list = useRef<VirtuosoHandle>(null)
+  const listId = useId()
+  const results = useMemo(() => {
+    const key = query.trim().toLowerCase()
+    // 名称完全匹配排在最前，其次是名称包含和目录匹配。组内沿用工作区切换器的顺序。
+    const matches: { id: string; name: string; path?: string }[][] = [[], [], []]
+    for (const { id, name, directories } of catalog) {
+      if (id === current || id === UNBOUND_WORKSPACE_ID) continue
+      const label = name.toLowerCase()
+      if (label.includes(key)) {
+        matches[label === key ? 0 : 1].push({ id, name, path: directories[0] })
+      } else {
+        const path = directories.find((dir) => dir.toLowerCase().includes(key))
+        if (path) matches[2].push({ id, name, path })
+      }
+    }
+    return matches.flat()
+  }, [catalog, current, query])
+
+  // 目录推送可能重排或删除候选。只在用户更改搜索词时重选第一项，删除高亮项后回车不执行移动。
+  const [selection, setSelection] = useState({ query, id: results[0]?.id })
+  if (selection.query !== query) setSelection({ query, id: results[0]?.id })
+  const active = results.findIndex((item) => item.id === selection.id)
+
+  const select = async (id: number) => {
+    if (moving) return
+    setMoving(true)
+    try {
+      await onSelect(id)
+      onCancel()
+    } catch (error) {
+      setMoving(false)
+      yakitNotify('error', t('SessionSpace.moveFailed', { error: String(error) }))
+    }
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || moving) return
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      if (results[active]) void select(Number(results[active].id))
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (!results.length) return
+      const next =
+        event.key === 'ArrowDown'
+          ? (active + 1) % results.length
+          : (Math.max(active, 0) - 1 + results.length) % results.length
+      setSelection({ query, id: results[next].id })
+      list.current?.scrollIntoView({ index: next })
+    }
+  }
+
+  return (
+    <YakitModal
+      open
+      centered
+      type="white"
+      size="large"
+      width={460}
+      title={title}
+      subTitle={<span className={styles.session}>{getSessionDisplayTitle(session)}</span>}
+      headerStyle={{ padding: '16px 20px 12px' }}
+      bodyStyle={{ padding: 0 }}
+      footer={null}
+      closable={!moving}
+      afterOpenChange={(open) => {
+        if (open) search.current?.focus()
+      }}
+      onCancel={() => !moving && onCancel()}
+    >
+      <div
+        className={styles.picker}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !event.nativeEvent.isComposing && !moving) onCancel()
+        }}
+      >
+        <div className={styles.search}>
+          <YakitInput
+            ref={search}
+            autoFocus
+            allowClear
+            size="large"
+            role="combobox"
+            aria-label={t('SessionSpace.searchWorkspace')}
+            aria-autocomplete="list"
+            aria-controls={listId}
+            aria-expanded
+            aria-activedescendant={results[active] ? listId + '-' + results[active].id : undefined}
+            prefix={<SearchOutlined size={16} color="currentColor" />}
+            placeholder={t('SessionSpace.searchWorkspace')}
+            suffix={<span className={styles.count}>{results.length}</span>}
+            value={query}
+            readOnly={moving}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              list.current?.scrollTo({ top: 0 })
+            }}
+            onKeyDown={onKeyDown}
+          />
+        </div>
+        <div id={listId} role="listbox" aria-label={title} aria-busy={moving} className={styles.results}>
+          {results.length ? (
+            <Virtuoso
+              ref={list}
+              data={results}
+              fixedItemHeight={44}
+              computeItemKey={(_, item) => item.id}
+              itemContent={(index, item) => (
+                <div
+                  role="option"
+                  id={listId + '-' + item.id}
+                  aria-selected={active === index}
+                  aria-posinset={index + 1}
+                  aria-setsize={results.length}
+                  className={styles.option}
+                  onMouseMove={() => {
+                    if (index !== active) setSelection({ query, id: item.id })
+                  }}
+                  onClick={() => void select(Number(item.id))}
+                >
+                  <CodepenOutlined size={16} color="currentColor" />
+                  <div className={styles.details}>
+                    <div className="yakit-content-single-ellipsis" title={item.name}>
+                      {item.name}
+                    </div>
+                    {item.path && (
+                      <div className={styles.path} title={item.path}>
+                        {item.path}
+                      </div>
+                    )}
+                  </div>
+                  {index === active && (
+                    <span className={styles.enter} aria-hidden>
+                      ↵
+                    </span>
+                  )}
+                </div>
+              )}
+            />
+          ) : (
+            <div role="status" className={styles.empty}>
+              {t('SessionSpace.noMatchingWorkspace')}
+            </div>
+          )}
+        </div>
+        <div className={styles.actions}>
+          <YakitButton
+            type="text"
+            icon={<PlusOutlined />}
+            onClick={() => onCreate(results.length ? undefined : query.trim())}
+            disabled={moving}
+          >
+            {t('SessionSpace.createWorkspace')}
+          </YakitButton>
+          {!unbound && (
+            <YakitButton type="text2" onClick={() => void select(0)} disabled={moving}>
+              {t('SessionSpace.moveToUnbound')}
+            </YakitButton>
+          )}
+        </div>
+      </div>
+    </YakitModal>
+  )
+}
+
+export default WorkspacePicker

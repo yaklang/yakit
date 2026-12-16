@@ -35,6 +35,7 @@ import type {
   AIWorkSpace,
   AIWorkSpaceFilter,
   AIWorkSpaceOperateMessage,
+  MoveAISessionWorkSpaceRequest,
   QueryAIWorkSpaceRequest,
   QueryAIWorkSpaceResponse,
 } from './type/aiWorkSpace'
@@ -502,6 +503,9 @@ const normalizeAIWorkSpaceOperate = (message: AIWorkSpaceOperateMessage): AIWork
   EffectRows: grpcLong(message?.EffectRows),
   CreateID: grpcWorkspaceId(message?.CreateID),
 })
+
+export const grpcMoveAISessionWorkSpace = async (request: MoveAISessionWorkSpaceRequest) =>
+  normalizeAIWorkSpace(await ipcRenderer.invoke('MoveAISessionWorkSpace', request))
 
 /** @name 创建 AI 工作区。Id 会被忽略，成功后读取 CreateID。 */
 export const grpcCreateAIWorkSpace: APIFunc<Pick<AIWorkSpace, 'Name' | 'Directories'>, AIWorkSpaceOperateMessage> = (
