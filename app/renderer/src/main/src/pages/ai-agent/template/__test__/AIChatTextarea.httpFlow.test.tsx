@@ -1,6 +1,7 @@
 import React, { createRef, useEffect, useImperativeHandle, useRef } from 'react'
 import type { ContextType } from 'react'
 import { ChatContentWidthContext } from '../../aiAgentChat/AIAgentChatLayout/ChatContentWidthContext'
+import WelcomeDurationButton from '../../aiChatWelcome/WelcomeDurationButton/WelcomeDurationButton'
 import { getLocalFileLinkInfo } from '@/components/MilkdownEditor/CustomFile/utils'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1661,6 +1662,30 @@ describe('输入框资料栏', () => {
       expect.objectContaining({ qs: '独立草稿' }),
       expect.objectContaining({ markdown: '独立草稿' }),
     )
+  })
+
+  it('持续时间按钮位于发送左侧，不触发首问发送，切换到会话后消失', async () => {
+    const onSubmitWithDraft = vi.fn()
+    const view = render(
+      <AIChatTextarea
+        chatDataStoreKey="test"
+        defaultValue="hello"
+        onSubmitWithDraft={onSubmitWithDraft}
+        inputFooterRight={<WelcomeDurationButton label="持续时间" />}
+      />,
+    )
+    await waitFor(() => expect(view.container.querySelector('.ProseMirror')).toBeTruthy())
+    const duration = screen.getByRole('button', { name: '持续时间' })
+    const send = screen.getByRole('button', { name: 'YakitButton.send' })
+    expect(duration.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(duration)
+    fireEvent.keyDown(duration, { key: 'Enter', code: 'Enter', keyCode: 13 })
+    expect(onSubmitWithDraft).not.toHaveBeenCalled()
+    fireEvent.click(send)
+    expect(onSubmitWithDraft).toHaveBeenCalledOnce()
+
+    view.rerender(<AIChatTextarea chatDataStoreKey="test" />)
+    expect(screen.queryByRole('button', { name: '持续时间' })).not.toBeInTheDocument()
   })
 
   it('停止待连接的会话时走取消连接入口，欢迎页保留普通发送入口', () => {
