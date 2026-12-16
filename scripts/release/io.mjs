@@ -47,6 +47,9 @@ export async function extract(file, directory) {
   await run('tar', ['-xzf', file, '-C', directory])
 }
 
+// Include TLS handshake failures (curl 35) when transferring release files.
+export const curlRetryArgs = ['--retry', '3', '--retry-all-errors', '--retry-delay', '2']
+
 export async function download(url, destination, { optional = false } = {}) {
   await mkdir(path.dirname(destination), { recursive: true })
   try {
@@ -61,10 +64,7 @@ export async function download(url, destination, { optional = false } = {}) {
         '=https',
         '--silent',
         '--show-error',
-        '--retry',
-        '3',
-        '--retry-delay',
-        '1',
+        ...curlRetryArgs,
         '--retry-max-time',
         '300',
         '--connect-timeout',

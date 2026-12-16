@@ -17,7 +17,7 @@ import {
   legacyElectronVersion,
   sha256,
 } from '../../../scripts/release/model.mjs'
-import { archive, extract } from '../../../scripts/release/io.mjs'
+import { archive, extract, run } from '../../../scripts/release/io.mjs'
 import { dependencyKey, packagingManifest } from '../../../scripts/release/toolchain.mjs'
 import {
   downloadEngine,
@@ -27,7 +27,7 @@ import {
   signWithTimestampRetry,
   validateStapledTicket,
 } from '../../../scripts/release/engine.mjs'
-import { makeConfig } from '../../../scripts/release/package.mjs'
+import { finalizePackage, makeConfig, preparePackage } from '../../../scripts/release/package.mjs'
 import { createReleasePlan, setVersion } from '../../../scripts/release/prepare.mjs'
 import {
   assertReleaseBinding,
@@ -237,10 +237,32 @@ describe('release identity and native matrix', () => {
 })
 
 describe('engine-free preassembly', () => {
-  it('keeps runtime and application files, removes engine placeholders, and uses explicit Electron versions', () => {
+  beforeEach(() => {
     vi.stubEnv('YAKIT_EDITION', '')
     vi.stubEnv('YAKIT_LEGACY', '')
     vi.stubEnv('CSC_IDENTITY_AUTO_DISCOVERY', '')
+  })
+  it('uses a local Electron distribution only when supplied', () => {
+    const candidate = plan()
+    const target = candidate.targets.find((item) => item.platform === 'darwin')
+    vi.stubEnv('ELECTRON_DIST', '/tmp/Electron dist')
+    expect(makeConfig(candidate, target).electronDist).toBe('/tmp/Electron dist')
+    vi.stubEnv('ELECTRON_DIST', '')
+    expect(makeConfig(candidate, target).electronDist).toBeUndefined()
+  })
+  it('clears cached asar paths even when a packaging stage fails', async () => {
+    const clear = vi.spyOn(require('@electron/asar'), 'uncacheAll')
+    try {
+      const candidate = { ...plan(), targets: [] }
+      for (const stage of [preparePackage, finalizePackage]) {
+        await expect(stage(candidate, {})).rejects.toThrow('Candidate target matrix')
+      }
+      expect(clear).toHaveBeenCalledTimes(2)
+    } finally {
+      clear.mockRestore()
+    }
+  })
+  it('keeps runtime and application files, removes engine placeholders, and uses explicit Electron versions', () => {
     const candidate = plan()
     for (const target of candidate.targets) {
       const config = makeConfig(candidate, target)
@@ -524,6 +546,78 @@ describe('OSS remote object checksums', () => {
   )
 })
 
+describe.skipIf(process.platform === 'win32')('macOS signing setup', () => {
+  const script = path.resolve('packageScript/script/signature.sh')
+  async function setup() {
+    const cwd = await directory()
+    await writeFile(
+      path.join(cwd, 'security'),
+      `#!/bin/bash
+echo "$*" >> commands
+if [ "$1" = "$FAIL_AT" ]; then exit 1; fi
+if [ "$1" = find-identity ]; then echo '1) ABC "Developer ID (TEAM)"'; fi
+`,
+      { mode: 0o755 },
+    )
+    const env = {
+      PATH: `${cwd}:${process.env.PATH}`,
+      CERT_BASE64: Buffer.from('test certificate').toString('base64'),
+      CERT_PASSWORD: 'test password',
+      APPLE_TEAM_ID: 'TEAM',
+    }
+    return {
+      cwd,
+      start: (options = {}) => run('bash', [script, 'build'], { cwd, env: { ...env, ...options }, capture: true }),
+      commands: () => readFile(path.join(cwd, 'commands'), 'utf8'),
+    }
+  }
+  it('preserves the default keychain for legacy workflows', async () => {
+    const job = await setup()
+    await job.start()
+    expect(await job.commands()).toContain('default-keychain -s build.keychain')
+    expect(await readFile(path.join(job.cwd, 'cert.p12'), 'utf8')).toBe('test certificate')
+  })
+  it('keeps concurrent jobs off the default keychain and the shared search list', async () => {
+    const job = await setup()
+    const paths = Array.from({ length: 4 }, (_, id) => path.join(job.cwd, `job ${id}`))
+    await Promise.all(
+      paths.map((base) => job.start({ MAC_SIGN_KEYCHAIN: `${base}.keychain-db`, MAC_SIGN_CERT_FILE: `${base}.p12` })),
+    )
+    const commands = await job.commands()
+    expect(commands).not.toMatch(/default-keychain|list-keychains|build\.keychain|delete-keychain/)
+    for (const base of paths) {
+      expect(commands).toContain(`import ${base}.p12 -k ${base}.keychain-db`)
+      expect(commands).toContain(`find-identity -v -p codesigning ${base}.keychain-db`)
+    }
+  })
+  it('uses only job paths and cleans up a failed import', async () => {
+    const job = await setup()
+    const keychain = path.join(job.cwd, 'job 42.keychain-db')
+    const cert = path.join(job.cwd, 'job 42.p12')
+    await expect(
+      job.start({ MAC_SIGN_KEYCHAIN: keychain, MAC_SIGN_CERT_FILE: cert, FAIL_AT: 'import' }),
+    ).rejects.toThrow('bash failed')
+    const commands = await job.commands()
+    expect(commands).not.toContain('default-keychain')
+    expect(commands).toContain(`import ${cert} -k ${keychain}`)
+    expect(commands).toContain(`delete-keychain ${keychain}`)
+    await expect(stat(cert)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+  it('does not delete a keychain it failed to create', async () => {
+    const job = await setup()
+    await expect(job.start({ MAC_SIGN_KEYCHAIN: 'taken.keychain-db', FAIL_AT: 'create-keychain' })).rejects.toThrow()
+    expect(await job.commands()).not.toContain('delete-keychain')
+  })
+  it('preserves an existing certificate file on a path collision', async () => {
+    const job = await setup()
+    const cert = path.join(job.cwd, 'taken.p12')
+    await writeFile(cert, 'another job')
+    await expect(job.start({ MAC_SIGN_KEYCHAIN: 'new.keychain-db', MAC_SIGN_CERT_FILE: cert })).rejects.toThrow()
+    expect(await readFile(cert, 'utf8')).toBe('another job')
+    expect(await job.commands()).toContain('delete-keychain new.keychain-db')
+  })
+})
+
 describe('Apple signing timestamps', () => {
   const unavailable = Object.assign(new Error('codesign: The timestamp service is not available.'), { code: 1 })
   it('retries temporary timestamp failures while preserving the signing result', async () => {
@@ -537,8 +631,20 @@ describe('Apple signing timestamps', () => {
     expect(sign).toHaveBeenCalledTimes(3)
     expect(wait.mock.calls).toEqual([[2000], [4000]])
   })
+  it('retries missing timestamps and network errors up to the fourth attempt', async () => {
+    const sign = vi.fn()
+    for (const message of ['A timestamp was expected but was not found', 'Operation timed out', 'Connection reset']) {
+      sign.mockRejectedValueOnce(Object.assign(new Error(message), { code: 1 }))
+    }
+    sign.mockResolvedValue('signed')
+    const wait = vi.fn()
+    expect(await signWithTimestampRetry(sign, { wait })).toBe('signed')
+    expect(wait.mock.calls).toEqual([[2000], [4000], [6000]])
+  })
   it('fails certificate or signature errors immediately', async () => {
-    const invalid = Object.assign(new Error('The specified item could not be found in the keychain.'), { code: 1 })
+    const invalid = Object.assign(new Error('Command failed: codesign --timestamp app\nNo keychain item found.'), {
+      code: 1,
+    })
     const sign = vi.fn().mockRejectedValue(invalid)
     const wait = vi.fn()
     await expect(signWithTimestampRetry(sign, { wait })).rejects.toBe(invalid)
@@ -548,7 +654,7 @@ describe('Apple signing timestamps', () => {
   it('fails closed when the timestamp service stays unavailable', async () => {
     const sign = vi.fn().mockRejectedValue(unavailable)
     await expect(signWithTimestampRetry(sign, { wait: vi.fn().mockResolvedValue() })).rejects.toBe(unavailable)
-    expect(sign).toHaveBeenCalledTimes(3)
+    expect(sign).toHaveBeenCalledTimes(4)
   })
 })
 
