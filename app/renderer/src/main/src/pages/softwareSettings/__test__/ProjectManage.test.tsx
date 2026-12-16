@@ -7,6 +7,7 @@ import type * as EnvFile from '@/utils/envfile'
 import type * as Notification from '@/utils/notification'
 import type { ProjectDescription } from '../projectUtils'
 import { failed } from '@/utils/notification'
+import emiter from '@/utils/eventBus/eventBus'
 // 先于被测模块注册 window.require('electron') stub（ProjectManage 模块顶层解构 ipcRenderer）
 import { ipcRendererMock, resetIpcMocks } from '../../ai-re-act/hooks/__test__/setupElectron'
 
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   openFileDialog: vi.fn(),
   startUpload: vi.fn(),
   delTemporaryProject: vi.fn(),
+  exportingTemporaryProject: false,
   irify: false,
   community: true,
   enpriTrace: false,
@@ -59,7 +61,7 @@ vi.mock('@/store', async (importOriginal) => {
 
 vi.mock('@/store/temporaryProject', () => ({
   useTemporaryProjectStore: () => ({
-    isExportTemporaryProjectFlag: false,
+    isExportTemporaryProjectFlag: mocks.exportingTemporaryProject,
     setIsExportTemporaryProjectFlag: vi.fn(),
     setTemporaryProjectId: vi.fn(),
     delTemporaryProject: mocks.delTemporaryProject,
@@ -178,7 +180,8 @@ describe('ProjectManage 新建/导入后的目录跳转与当前文件夹回显'
     mocks.enpriTrace = false
     mocks.eeSystemConfig = []
     mocks.startUpload.mockReset()
-    mocks.delTemporaryProject.mockReset().mockResolvedValue(undefined)
+    mocks.exportingTemporaryProject = false
+    mocks.delTemporaryProject.mockReset().mockResolvedValue(true)
     lists = { '/': [folderA], '5/': [], '5/12': [] }
     mockInvoke()
     vi.stubGlobal(
@@ -190,6 +193,41 @@ describe('ProjectManage 新建/导入后的目录跳转与当前文件夹回显'
       },
     )
     vi.stubGlobal('matchMedia', () => ({ matches: false, addListener: () => {}, removeListener: () => {} }))
+  })
+
+  it.each([false, true])('IRify 等临时项目删除完成再查询列表（导出中：%s）', async (exporting) => {
+    mocks.irify = true
+    mocks.community = false
+    mocks.exportingTemporaryProject = exporting
+    let finishDelete!: (deleted: boolean) => void
+    const deletion = new Promise<boolean>((resolve) => {
+      finishDelete = resolve
+    })
+    mocks.delTemporaryProject.mockReturnValueOnce(deletion)
+
+    render(
+      <ProjectManage
+        engineMode="local"
+        onEngineModeChange={vi.fn()}
+        onFinish={vi.fn()}
+        projectListRefreshTrigger={1}
+      />,
+    )
+    if (exporting) {
+      expect(mocks.delTemporaryProject).not.toHaveBeenCalled()
+      expect(listRequests()).toHaveLength(0)
+      mocks.exportingTemporaryProject = false
+      act(() => emiter.emit('onGetProjectInfo'))
+    }
+    expect(mocks.delTemporaryProject).toHaveBeenCalledTimes(1)
+    act(() => emiter.emit('onRefreshProjectList'))
+    expect(listRequests()).toHaveLength(0)
+
+    await act(async () => finishDelete(true))
+    expect(listRequests()).toHaveLength(1)
+    expect(listRequests()[0]).toMatchObject({ FrontendType: 'ssa_project', Pagination: { Page: 1 } })
+    await act(async () => emiter.emit('onRefreshProjectList'))
+    expect(listRequests()).toHaveLength(2)
   })
 
   it('顶部新建项目：在二级文件夹内打开时回显 A / X，按最后一级预置 ids，提交后停留在 A > X', async () => {

@@ -178,7 +178,8 @@ const ProjectManage: React.FC<ProjectManageProp> = memo((props) => {
 
   const { engineMode, onFinish } = props
 
-  const [loading, setLoading] = useState<boolean>(false)
+  const [loading, setLoading] = useState<boolean>(true)
+  const listReadyRef = useRef(false)
   const [params, setParams, getParams] = useGetState<ProjectParamsProp>({
     Type: 'all',
     Pagination: { Page: 1, Limit: 20, Order: 'desc', OrderBy: 'updated_at' },
@@ -587,32 +588,36 @@ const ProjectManage: React.FC<ProjectManageProp> = memo((props) => {
   }, [userInfo.isLogin])
 
   useEffect(() => {
+    let disposed = false
+    const getProjectInfo = async () => {
+      try {
+        await delTemporaryProject()
+        if (disposed) return
+        const current: ProjectDescription = await ipcRenderer.invoke('GetCurrentProjectEx', {
+          Type: getEnvTypeByProjects(),
+        })
+        if (!disposed) setLatestProject(current || undefined)
+      } catch (error) {
+        yakitFailed(error + '')
+      } finally {
+        if (!disposed) {
+          listReadyRef.current = true
+          update(1)
+        }
+      }
+    }
+
     emiter.on('onGetProjectInfo', getProjectInfo)
+    if (!isExportTemporaryProjectFlag) void getProjectInfo()
     return () => {
+      disposed = true
       emiter.off('onGetProjectInfo', getProjectInfo)
     }
   }, [])
 
-  const getProjectInfo = async () => {
-    try {
-      await delTemporaryProject()
-      const res2: ProjectDescription = await ipcRenderer.invoke('GetCurrentProjectEx', {
-        Type: getEnvTypeByProjects(),
-      })
-      setLatestProject(res2 || undefined)
-    } catch (error) {
-      yakitFailed(error + '')
-    }
-  }
-
-  useEffect(() => {
-    if (!isExportTemporaryProjectFlag) {
-      getProjectInfo()
-    }
-    update()
-  }, [])
-
   const update = useMemoizedFn((page?: number) => {
+    // 导出或清理临时项目期间的刷新由清理后的首次查询统一处理。
+    if (!listReadyRef.current) return
     const param: ProjectParamsProp = {
       ...getParams(),
       Pagination: {
