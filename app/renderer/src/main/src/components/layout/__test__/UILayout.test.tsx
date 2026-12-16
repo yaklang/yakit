@@ -272,7 +272,10 @@ vi.mock('@/pages/pluginHub/utils/grpc', () => ({
 }))
 
 vi.mock('../MacUIOp', () => ({ MacUIOp: () => null }))
-vi.mock('../WinUIOp', () => ({ WinUIOp: () => null, TemporaryProjectPop: () => null }))
+vi.mock('../WinUIOp', () => ({
+  WinUIOp: () => null,
+  TemporaryProjectPop: () => <span>UIOp.exitTempProject</span>,
+}))
 vi.mock('../PerformanceDisplay', () => ({ PerformanceDisplay: () => null }))
 vi.mock('../FuncDomain', () => ({
   FuncDomain: ({
@@ -908,5 +911,14 @@ describe('UILayout 保存为新项目入口', () => {
     render(<UILayout />)
     expect(await screen.findByText(/临时项目/)).toBeInTheDocument()
     expect(screen.queryByText(saveEntry)).not.toBeInTheDocument()
+  })
+
+  it('当前为临时项目时点击首页图标弹出关闭临时项目提示，不弹普通进入项目管理提示', async () => {
+    temporaryProjectState.temporaryProjectId = '1'
+    render(<UILayout />)
+    expect(await screen.findByText(/临时项目/)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('home'))
+    expect(await screen.findByText('UIOp.exitTempProject')).toBeInTheDocument()
+    expect(screen.queryByText('UILayout.enterProjectManageConfirmTitle')).not.toBeInTheDocument()
   })
 })

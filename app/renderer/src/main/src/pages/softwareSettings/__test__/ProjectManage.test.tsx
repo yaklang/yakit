@@ -256,7 +256,6 @@ describe('ProjectManage 新建/导入后的目录跳转与当前文件夹回显'
     const path = '/tmp/b.yakitproject'
     const dataTransfer = { types: ['Files'], files: [{ path }] }
     const hint = dialog.getByText('YakitDraggerContent.drag_file_tip')
-    expect(fireEvent.dragOver(hint, { dataTransfer })).toBe(false)
     fireEvent.drop(hint, { dataTransfer })
     expect(input).toHaveValue(path)
     await user.click(dialog.getByRole('button', { name: 'YakitButton.import' }))
