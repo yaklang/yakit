@@ -185,10 +185,10 @@ export class StreamableMCPClient {
   }
 }
 
-export const startMCPServerThroughYakit = async ({ toolSets = ['web_fuzzer'], mode = 'interactive' } = {}) => {
+export const startMCPServerThroughYakit = async ({ toolSets = ['web_fuzzer'] } = {}) => {
   const token = `web-fuzzer-mcp-e2e-${Date.now()}-${Math.random().toString(16).slice(2)}`
   const result = await browser.execute(
-    (streamToken, tools, serverMode) =>
+    (streamToken, tools) =>
       new Promise((resolve) => {
         let settled = false
         const finish = (value) => {
@@ -214,12 +214,11 @@ export const startMCPServerThroughYakit = async ({ toolSets = ['web_fuzzer'], mo
         )
 
         window.yakitBridge.mcp
-          .startServer({ Host: '127.0.0.1', Port: 0, Tool: tools, EnableAll: false, Mode: serverMode }, streamToken)
+          .startServer({ Host: '127.0.0.1', Port: 0, Tool: tools, EnableAll: false }, streamToken)
           .catch((error) => finish({ error: String(error) }))
       }),
     token,
     toolSets,
-    mode,
   )
 
   if (result?.error) throw new Error(result.error)

@@ -61,17 +61,16 @@ effects, execution/history/multiple responses/503/timeouts, sequence views,
 reload recovery and manual draft persistence. The old `pageId` and combined
 group-management tools are deliberately no longer used.
 
-The suite selects `web_fuzzer` on both the interactive and headless servers.
-Both expose the same 25 tool names.
+The suite starts two Interactive servers through Yakit's gRPC entry point
+without passing a mode field. Both expose the same 25 `web_fuzzer` tool names.
 The standalone `http_fuzzer` tool leaves tabs unchanged. Workspace edits save
-tabs and groups without sending requests. Headless tab execution captures the
-saved settings and runs in the engine. Interactive tab execution activates the
-connected editor. History queries return task summaries in either mode.
+tabs and groups without sending requests. Interactive tab execution activates
+the connected editor. History queries return task summaries.
 The suite checks that `initialize.instructions` contains only a discovery hint.
 It discovers each server's Markdown guide with `resources/list`, loads the guide
 with `resources/read`, and checks descriptions and revision requirements in
 `tools/list`. Both servers read the same project.
-The backend stdio tests cover standalone operation without a renderer.
+The backend stdio tests cover Headless operation through both CLI entry points.
 The Sequence management case checks stale revisions, renaming a mounted step and
 clearing saved steps without changing group membership or sending requests.
 The saved draft case uses `edit_web_fuzzer_sequence_draft` to add and move
@@ -88,15 +87,14 @@ The test keeps step two selected while renaming step one, checks tab focus with
 both `openFlag` values and races a
 step rename against a tab edit. It also tries real keyboard and pointer input
 while the editor is locked, including an already open rename popover.
-The engine execution case runs a Headless tab and the same two-step Sequence
-through both MCP modes with a live editor attached. It checks all five loopback
-requests, separate persisted task IDs, missing-revision rejection, unchanged
+The engine execution case runs a two-step Sequence with a live editor attached.
+It checks both loopback requests, separate persisted task IDs, unchanged
 step focus and revision, and the edit lock with a standalone tab still open.
 MCP Sequence responses are read from task history; they are not streamed into
 the frontend response table.
 
 The interactive client passes the last observed `workspaceRevision` as `expectedRevision`
-on all 15 workspace writes, Sequence execution and explicit Sequence focus.
+on all 13 workspace writes, Sequence execution and explicit Sequence focus.
 Only explicit reads and successful writes advance this token. The handoff cases check that a pending Monaco edit and
 concurrent writes reject stale tokens, then retry after an explicit read.
 They also check missing tokens, transaction rollback and reload persistence.

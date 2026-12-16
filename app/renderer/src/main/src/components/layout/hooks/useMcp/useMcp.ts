@@ -7,7 +7,6 @@ import { useMemoizedFn } from 'ahooks'
 import { yakitMcp, yakitStream } from '@/services/electronBridge'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { getRemoteValue } from '@/utils/kv'
-import { isWFCacheEdition } from '@/utils/envfile'
 
 export interface YakMCPStartConfig {
   autoStart: boolean
@@ -153,7 +152,6 @@ export default function useMcpStream(props: useMcpHooks) {
     }
 
     const params: StartMcpServerRequest = {
-      Mode: isWFCacheEdition() ? 'interactive' : 'headless',
       Host: host,
       Port: port,
       EnableAll: !!options?.EnableAll,

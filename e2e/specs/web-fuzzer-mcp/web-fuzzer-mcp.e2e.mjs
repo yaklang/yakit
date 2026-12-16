@@ -117,38 +117,26 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
       }
     }
   })
-  it('keeps descriptions and schemas separate for simultaneous MCP servers', async () => {
-    await q.check('同一引擎的两种 MCP 模式分别展示界面能力和版本要求', async () => {
-      const second = await startMCPServerThroughYakit({ mode: 'headless' })
+  it('starts interactive MCP servers through Yakit without a mode field', async () => {
+    await q.check('从 Yakit 启动的两个 MCP 服务都使用交互模式并共享工作区', async () => {
+      const second = await startMCPServerThroughYakit()
       const other = new StreamableMCPClient(second.endpoint)
       try {
         const init = await other.initialize()
         const guide = await readToolGuide(other, init)
-        assert.match(guide, /Web Fuzzer \(headless\)/)
-        assert.match(guide, /unavailable in headless mode/)
-        const headless = (await other.listTools()).tools
-        const interactive = (await client.listTools()).tools
-        for (const tools of [interactive, headless]) {
+        assert.match(guide, /Web Fuzzer \(interactive\)/)
+        for (const service of [client, other]) {
+          const { tools } = await service.listTools()
           assert.deepEqual(tools.map((tool) => tool.name).sort(), [...requiredTools].sort())
-        }
-        for (const name of requiredTools) {
-          const offline = headless.find((tool) => tool.name === name)
-          const shared = interactive.find((tool) => tool.name === name)
-          assert.match(offline.description, /^Headless mode\./, name)
-          assert.match(shared.description, /^Interactive mode\./, name)
-          if (
-            workspaceWrites.includes(name) ||
-            name === 'focus_web_fuzzer_sequence' ||
-            name === 'execute_web_fuzzer_sequence'
-          ) {
-            assert.ok(!offline.inputSchema.required?.includes('expectedRevision'), name)
-            assert.ok(shared.inputSchema.required.includes('expectedRevision'), name)
+          for (const { name, description, inputSchema } of tools) {
+            assert.match(description, /^Interactive mode\./, name)
+            const needsRevision =
+              workspaceWrites.includes(name) ||
+              name === 'focus_web_fuzzer_sequence' ||
+              name === 'execute_web_fuzzer_sequence'
+            assert.equal(inputSchema.required?.includes('expectedRevision') ?? false, needsRevision, name)
           }
         }
-        await assert.rejects(
-          other.callTool('focus_web_fuzzer_sequence', { groupId: 'missing' }),
-          /INTERACTIVE_MODE_REQUIRED/,
-        )
         const read = await other.callTool('get_web_fuzzer_workspace', {})
         assert.equal(read.value.workspaceRevision, q.revision)
       } finally {
@@ -243,16 +231,8 @@ describe('Web Fuzzer MCP and live Electron acceptance', function () {
   it('checks saved Sequence drafts and confirmed focus', async () => {
     await verifySequenceDrafts(q, u)
   })
-  it('executes headless tabs and sequences with a synchronized live editor', async () => {
-    const service = await startMCPServerThroughYakit({ mode: 'headless', toolSets: ['web_fuzzer'] })
-    const headless = new StreamableMCPClient(service.endpoint)
-    try {
-      await headless.initialize()
-      await verifyEngineExecution(q, u, headless)
-    } finally {
-      await headless.close()
-      await stopMCPServerThroughYakit(service.token)
-    }
+  it('keeps the selected step during interactive Sequence execution', async () => {
+    await verifyEngineExecution(q, u)
   })
   it('preserves sequence views, reload state and first execution', async () => {
     for (const step of regressions(q, u)) await step.run()

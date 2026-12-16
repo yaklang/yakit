@@ -2979,8 +2979,6 @@ message StartMcpServerRequest {
   bool EnableAIToolFramework = 10;
   // bridge external MCP servers already enabled in AI Agent
   bool EnableBridgeExternalMCP = 11;
-  // MCP UI contract: "interactive" or "headless". Omission preserves legacy auto-detection.
-  string Mode = 12;
 }
 
 message StartMcpServerResponse {

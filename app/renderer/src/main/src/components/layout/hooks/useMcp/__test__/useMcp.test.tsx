@@ -47,12 +47,9 @@ vi.mock('@/constants/hardware', () => ({
   SystemInfo: { mode: 'local' },
 }))
 
-vi.mock('@/utils/envfile', () => ({ isWFCacheEdition: vi.fn() }))
-
 import useMcpStream from '../useMcp'
 import { getRemoteValue } from '@/utils/kv'
 import { yakitMcp } from '@/services/electronBridge'
-import { isWFCacheEdition } from '@/utils/envfile'
 
 const getRemoteValueMock = vi.mocked(getRemoteValue)
 const yakitMcpMock = vi.mocked(yakitMcp)
@@ -86,11 +83,7 @@ describe('useMcpStream', () => {
     expect(getRemoteValueMock).toHaveBeenCalled()
   })
 
-  it.each([
-    [true, 'interactive'],
-    [false, 'headless'],
-  ] as const)('自启动 MCP 时根据工作区支持情况 %s 声明 %s 模式', async (supported, mode) => {
-    vi.mocked(isWFCacheEdition).mockReturnValue(supported)
+  it('自启动 MCP 时传递缓存的地址和工具配置，不传模式', async () => {
     getRemoteValueMock.mockResolvedValue(
       JSON.stringify({
         autoStart: true,
@@ -104,7 +97,16 @@ describe('useMcpStream', () => {
     const { result } = renderHook(() => useMcpStream({ engineLink: true }))
 
     await waitFor(() => {
-      expect(yakitMcpMock.startServer).toHaveBeenCalledWith(expect.objectContaining({ Mode: mode }), expect.any(String))
+      expect(yakitMcpMock.startServer).toHaveBeenCalledWith(
+        {
+          Host: '127.0.0.1',
+          Port: 11432,
+          EnableAll: true,
+          EnableAIToolFramework: true,
+          EnableBridgeExternalMCP: false,
+        },
+        expect.any(String),
+      )
     })
     expect(result.current[0].mcpUrl).toBe('127.0.0.1:11432')
   })
