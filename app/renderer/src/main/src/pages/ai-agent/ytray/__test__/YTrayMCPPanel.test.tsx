@@ -92,7 +92,7 @@ describe('Memfit YTray MCP controls', () => {
     const refresh = vi.fn(async () => {})
     render(<YTrayMCPPanel onRefresh={refresh} />)
 
-    expect(screen.getByLabelText('YTray.localYTray')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'YTray.localYTray' })).toBeVisible()
     expect(screen.getByText('YTray.mcpOn')).toBeVisible()
     expect(screen.getByText('1')).toBeVisible()
     expect(screen.getByText('2')).toBeVisible()
@@ -131,11 +131,11 @@ describe('Memfit YTray MCP controls', () => {
 
   it('keeps the local YTray row while a status poll briefly reports stopped', () => {
     const { rerender } = render(<YTrayMCPPanel onRefresh={async () => {}} />)
-    expect(screen.getByLabelText('YTray.localYTray')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'YTray.localYTray' })).toBeVisible()
 
     mocks.status.mockReturnValue({ state: 'stopped', canInstall: true })
     rerender(<YTrayMCPPanel onRefresh={async () => {}} />)
-    expect(screen.getByLabelText('YTray.localYTray')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'YTray.localYTray' })).toBeVisible()
     expect(screen.getByText('YTray.stopped')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'YTray.connectMcp' })).not.toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'YTray.mcpBrowser' })).toBeDisabled()
@@ -144,7 +144,7 @@ describe('Memfit YTray MCP controls', () => {
 
     mocks.status.mockReturnValue({ state: 'missing', canInstall: true })
     rerender(<YTrayMCPPanel onRefresh={async () => {}} />)
-    expect(screen.queryByLabelText('YTray.localYTray')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'YTray.localYTray' })).not.toBeInTheDocument()
   })
 
   it('counts an enabling service as on in the summary while the row says starting', () => {

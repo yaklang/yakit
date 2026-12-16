@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import { useRequest } from 'ahooks'
 import { ChevronRightOutlined, DesktopComputerOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
@@ -98,6 +99,9 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
   const { data, mutate, refresh } = status ?? ownStatus
   const [busyId, setBusyId] = useState<YTrayMcpServiceId>()
   const [replacement, setReplacement] = useState<PortReplacement>()
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const detailsRef = useRef<HTMLDivElement>(null)
   const remembered = useRef<YTrayMcpService[]>()
   if (data?.state === 'missing' || data?.state === 'unsupported') remembered.current = undefined
   else if (data?.services?.length) remembered.current = data.services
@@ -105,6 +109,12 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
   const live = data?.state === 'running'
   const readyIds = services?.filter(({ ready }) => ready).map(({ id }) => id) ?? []
   const canConnect = live && SystemInfo.mode === 'local'
+  const onEscape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !open) return
+    event.stopPropagation()
+    setOpen(false)
+    triggerRef.current?.focus()
+  }
 
   const readConfiguration = async (id: YTrayMcpServiceId) => {
     const configuration = parseMCPImportConfig(await yakitManagedBrowser.getYTrayMcpConfiguration(id))
@@ -208,9 +218,22 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
         trigger="click"
         placement="right"
         destroyOnHidden
+        open={open}
+        onOpenChange={setOpen}
+        afterOpenChange={(visible) => {
+          if (visible && open) detailsRef.current?.focus()
+        }}
         classNames={{ root: styles['ytray-mcp-popover'] }}
         content={
-          <div className={styles['ytray-mcp-detail']} onClick={(event) => event.stopPropagation()}>
+          <div
+            ref={detailsRef}
+            className={styles['ytray-mcp-detail']}
+            role="group"
+            aria-label={title}
+            tabIndex={-1}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={onEscape}
+          >
             <div className={styles['ytray-mcp-detail-header']}>
               <span
                 className={live ? styles['ytray-mcp-detail-dot'] : styles['ytray-mcp-detail-dot-inactive']}
@@ -259,13 +282,19 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
           </div>
         }
       >
-        <div className={styles['ytray-mcp-trigger']}>
-          <div className={styles['ytray-mcp-trigger-info']}>
+        <button
+          ref={triggerRef}
+          type="button"
+          className={styles['ytray-mcp-trigger']}
+          aria-expanded={open}
+          onKeyDown={onEscape}
+        >
+          <span className={styles['ytray-mcp-trigger-info']}>
             <span className={styles['ytray-mcp-trigger-icon']} aria-hidden>
               <DesktopComputerOutlined size={14} color="currentColor" />
             </span>
             <span className={styles['ytray-mcp-trigger-name']}>{title}</span>
-          </div>
+          </span>
           <span className={styles['ytray-mcp-trigger-meta']}>
             <span>{t('YTray.mcpOn')}</span>
             <em className={styles['ytray-mcp-count-on']}>{started}</em>
@@ -274,7 +303,7 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
             <em>{services.length - started}</em>
             <ChevronRightOutlined size={12} color="currentColor" />
           </span>
-        </div>
+        </button>
       </YakitPopover>
       {replacement && canConnect && (
         <YakitModal
