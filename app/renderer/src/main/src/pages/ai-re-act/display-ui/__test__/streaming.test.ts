@@ -7,11 +7,19 @@ import { aiInteractiveUIHandlers } from '../../hooks/grpcStreamHandler/aiInterac
 import { clearAllUIDrafts, setUIDraft } from '../../hooks/persist/uiDraftStore'
 import { aiOtherDataHandlers } from '../../hooks/grpcStreamHandler/aiOther'
 import { deletePersistedContent, persistIndependentItem } from '../../hooks/persist/contentPersistHelper'
+import { notifyAISystemFromChat } from '../../hooks/aiSystemNotification'
+import { dismissOSNotification } from '@/utils/osNotification'
 
 vi.mock('../../hooks/persist/contentPersistHelper', () => ({
   persistGetSessionContent: vi.fn().mockResolvedValue(undefined),
   persistIndependentItem: vi.fn(),
   deletePersistedContent: vi.fn(),
+}))
+vi.mock('../../hooks/aiSystemNotification', () => ({
+  notifyAISystemFromChat: vi.fn(),
+}))
+vi.mock('@/utils/osNotification', () => ({
+  dismissOSNotification: vi.fn(),
 }))
 const bytes = (text: string) => new TextEncoder().encode(text)
 let contents = new Map()
@@ -75,6 +83,8 @@ beforeEach(() => {
   dispatch.mockClear()
   vi.mocked(persistIndependentItem).mockClear()
   vi.mocked(deletePersistedContent).mockClear()
+  vi.mocked(notifyAISystemFromChat).mockClear()
+  vi.mocked(dismissOSNotification).mockClear()
   clearAllUIDrafts()
 })
 describe('UI event integration', () => {
@@ -126,6 +136,14 @@ describe('UI event integration', () => {
     expect(contents.get('ui-question:question').data.request.answers).toEqual(metadata.answers)
     expect(contents.get('ui-question:question').data.request.values).toEqual(metadata.values)
     expect(state.questionPanelTokens).toEqual([])
+    if (messageFirst) {
+      expect(dismissOSNotification).not.toHaveBeenCalled()
+    } else {
+      expect(dismissOSNotification).toHaveBeenCalledWith({
+        sessionId: 'session',
+        reviewId: 'ui-question:question',
+      })
+    }
   })
   it('merges independent drafts when history replay has no uiState', async () => {
     const draft = { submissionId: 'retry-1', values: { title: '草稿' }, answers: {}, page: 0, touched: true }
@@ -139,6 +157,72 @@ describe('UI event integration', () => {
       }),
     )
     expect(contents.get('ui-question:question').uiState).toEqual(draft)
+    expect(notifyAISystemFromChat).not.toHaveBeenCalled()
+  })
+  it('notifies needUser for a live pending questionnaire, not history replay', async () => {
+    const live = info({
+      Type: 'ui_question',
+      IsSync: false,
+      ID: 1,
+      Content: bytes(JSON.stringify({ id: 'question', state: 'pending', questions: [] })),
+    })
+    await aiInteractiveUIHandlers.ui_question(live)
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith('needUser', {
+      ...live,
+      reviewId: 'ui-question:question',
+    })
+    vi.mocked(notifyAISystemFromChat).mockClear()
+    const replay = info({
+      Type: 'ui_question',
+      IsSync: true,
+      ID: 2,
+      Content: bytes(JSON.stringify({ id: 'history', state: 'pending', questions: [] })),
+    })
+    await aiInteractiveUIHandlers.ui_question(replay)
+    expect(notifyAISystemFromChat).not.toHaveBeenCalled()
+    expect(dismissOSNotification).not.toHaveBeenCalled()
+  })
+  it.each(['cancelled', 'skipped', 'expired', 'submitted'])(
+    'does not notify a live %s questionnaire and dismisses the leftover toast',
+    async (state) => {
+      const ended = info({
+        Type: 'ui_question',
+        IsSync: false,
+        ID: 1,
+        Content: bytes(JSON.stringify({ id: 'question', state, questions: [] })),
+      })
+      await aiInteractiveUIHandlers.ui_question(ended)
+      expect(notifyAISystemFromChat).not.toHaveBeenCalled()
+      expect(dismissOSNotification).toHaveBeenCalledWith({
+        sessionId: 'session',
+        reviewId: 'ui-question:question',
+      })
+    },
+  )
+  it('dismisses the questionnaire toast when a later live snapshot is no longer queued', async () => {
+    await aiInteractiveUIHandlers.ui_question(
+      info({
+        Type: 'ui_question',
+        IsSync: false,
+        ID: 1,
+        Content: bytes(JSON.stringify({ id: 'question', state: 'pending', questions: [] })),
+      }),
+    )
+    vi.mocked(notifyAISystemFromChat).mockClear()
+    vi.mocked(dismissOSNotification).mockClear()
+    await aiInteractiveUIHandlers.ui_question(
+      info({
+        Type: 'ui_question',
+        IsSync: false,
+        ID: 2,
+        Content: bytes(JSON.stringify({ id: 'question', state: 'cancelled', questions: [] })),
+      }),
+    )
+    expect(notifyAISystemFromChat).not.toHaveBeenCalled()
+    expect(dismissOSNotification).toHaveBeenCalledWith({
+      sessionId: 'session',
+      reviewId: 'ui-question:question',
+    })
   })
   it.each([true, false])(
     'deduplicates a late answer and dequeue regardless of arrival order (%s)',

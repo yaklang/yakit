@@ -105,6 +105,10 @@ const SessionSpace: FC = () => {
         | { type?: string; payload?: AISession; sessionId?: string; updates?: Partial<AISession> }
         | undefined
       if (payload?.type === 'refresh') {
+        if (payload.sessionId) {
+          void dispatcher.refreshSession(payload.sessionId)
+          return
+        }
         dispatcher.setSessions([])
         dispatcher.resetPagination()
         dispatcher.loadHistoryData(true)

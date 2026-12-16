@@ -19,6 +19,9 @@ const { configureE2EEnvironment } = require('./e2eEnvironment')
 // create files below Electron's userData directory during module startup.
 const e2eEnvironment = configureE2EEnvironment(app)
 
+const { bindOsNotificationRuntime } = require('./utils/osNotification')
+bindOsNotificationRuntime()
+
 const { appResourcePath, preloadPath } = require('./runtimePaths')
 const { registerIPC, registerNewIPC } = require('./ipc')
 const {

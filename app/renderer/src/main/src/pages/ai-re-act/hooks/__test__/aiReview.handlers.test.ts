@@ -1,11 +1,23 @@
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { aiReviewDataHandlers } from '../grpcStreamHandler/aiReview'
 import { DefaultCurrentExecTaskTree } from '../defaultConstant'
 import type { AIAgentGrpcApi } from '../grpcApi'
 import { makeGrpcJsonRes, makeHandlerRequest } from './fixtures'
+import { notifyAISystemFromChat } from '../aiSystemNotification'
+import { dismissOSNotification } from '@/utils/osNotification'
 
 vi.mock('../persist/contentPersistHelper', () => ({
   persistIndependentItem: vi.fn(),
+}))
+vi.mock('../aiSystemNotification', () => ({
+  notifyAISystem: vi.fn(),
+  notifyAISystemFromChat: vi.fn(),
+  notifyAIRunStatus: vi.fn(),
+}))
+vi.mock('@/utils/osNotification', () => ({
+  dismissOSNotification: vi.fn(),
+  showOSNotification: vi.fn(),
+  setOSNotificationActionHandler: vi.fn(),
 }))
 
 const makePlanTask = (
@@ -38,6 +50,10 @@ const makePlanReviewPayload = (id = 'plan-rev-1', subtasks: AIAgentGrpcApi.PlanT
 })
 
 describe('aiReview handlers', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
   it('D7: all review handlers are functions', () => {
     const keys = [
       'plan_review_require',
@@ -65,6 +81,7 @@ describe('aiReview handlers', () => {
     aiReviewDataHandlers.plan_review_require(req)
     expect(req.rawData.contents.get('plan-rev-1')).toBeTruthy()
     expect(req.store.getState().currentReviewDetail.token).toBe('plan-rev-1')
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith('needUser', req)
   })
 
   it('D7: plan_review_require ignores non-task chatType', () => {
@@ -108,6 +125,7 @@ describe('aiReview handlers', () => {
     aiReviewDataHandlers.require_user_interactive(req)
     expect(req.rawData.contents.get('rev-ui-1')).toBeTruthy()
     expect(req.store.getState().currentReviewDetail.token).toBe('rev-ui-1')
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith('needUser', req)
   })
 
   it('D7: review_release clears matched currentReviewDetail', () => {
@@ -126,6 +144,7 @@ describe('aiReview handlers', () => {
     aiReviewDataHandlers.review_release(req)
     expect(req.rawData.contents.get('rev-1')).toBeUndefined()
     expect(req.store.getState().currentReviewDetail.token).toBe('')
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: req.sessionId, reviewId: 'rev-1' })
   })
 
   it('D7: review_release no-ops when token mismatches', () => {

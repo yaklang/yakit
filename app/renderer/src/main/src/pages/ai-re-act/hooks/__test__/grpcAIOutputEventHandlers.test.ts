@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { grpcAIMessageHandlers } from '../grpcStreamHandler/grpcAIOutputEventHandlers'
 import { aiOtherDataHandlers } from '../grpcStreamHandler/aiOther'
 import { aiStreamDataHandlers } from '../grpcStreamHandler/aiStream'
@@ -8,6 +8,18 @@ import { aiReviewDataHandlers } from '../grpcStreamHandler/aiReview'
 import { aiTaskDetailDataHandlers } from '../grpcStreamHandler/aiTaskDetail'
 import { aiPerfDataHandlers } from '../grpcStreamHandler/aiPerf'
 import { aiYakExecResultDataHandlers } from '../grpcStreamHandler/yakExecResult'
+import { aiInteractiveUIHandlers } from '../grpcStreamHandler/aiInteractiveUI'
+import { notifyAISystemFromChat } from '../aiSystemNotification'
+import { makeGrpcJsonRes, makeHandlerRequest } from './fixtures'
+
+vi.mock('../persist/contentPersistHelper', () => ({
+  persistGetSessionContent: vi.fn().mockResolvedValue(undefined),
+  persistIndependentItem: vi.fn(),
+  deletePersistedContent: vi.fn(),
+}))
+vi.mock('../aiSystemNotification', () => ({
+  notifyAISystemFromChat: vi.fn(),
+}))
 
 describe('grpcAIMessageHandlers', () => {
   it('D1: aggregator includes all handler map keys', () => {
@@ -25,5 +37,20 @@ describe('grpcAIMessageHandlers', () => {
       expect(typeof grpcAIMessageHandlers[key]).toBe('function')
     }
     expect(typeof grpcAIMessageHandlers.skip_subtask_in_plan).toBe('function')
+  })
+
+  it('notifies needUser for a live pending ui_question', async () => {
+    const req = makeHandlerRequest({
+      res: makeGrpcJsonRes(
+        'ui_question',
+        { id: 'question', state: 'pending', questions: [] },
+        { IsSync: false, ID: 1 },
+      ),
+    })
+    await aiInteractiveUIHandlers.ui_question(req)
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith('needUser', {
+      ...req,
+      reviewId: 'ui-question:question',
+    })
   })
 })

@@ -6,6 +6,7 @@ import cloneDeep from 'lodash/cloneDeep'
 import { makeGrpcJsonRes, makeHandlerRequest } from './fixtures'
 import { AIChatQSDataTypeEnum } from '../aiRender'
 import i18n from '@/i18n/i18n'
+import { notifyAIRunStatus } from '../aiSystemNotification'
 
 const tAgent = i18n.getFixedT(null, 'aiAgent')
 
@@ -14,6 +15,11 @@ vi.mock('../persist/contentPersistHelper', () => ({
   persistToolResultIfTerminal: vi.fn(),
   upsertSessionContent: vi.fn(),
   drainSessionContentWrites: vi.fn(),
+}))
+vi.mock('../aiSystemNotification', () => ({
+  notifyAISystem: vi.fn(),
+  notifyAISystemFromChat: vi.fn(),
+  notifyAIRunStatus: vi.fn(),
 }))
 
 describe('aiOther task plan gate', () => {
@@ -178,6 +184,12 @@ describe('aiOther task plan gate', () => {
     expect(req.store.getState().focusMode).toBe('')
     expect(req.store.getState().cancelChatLoading).toBe(false)
     expect(req.meta.taskPlanEndGate.pendingStatus).toBeUndefined()
+    expect(notifyAIRunStatus).toHaveBeenCalledWith('completed', {
+      store: req.store,
+      rawData: req.rawData,
+      request: req.request,
+      sessionId: req.sessionId,
+    })
   })
 
   it('D2: dequeue reason=normal updates chat status and refreshes plan list', () => {

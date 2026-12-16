@@ -23,6 +23,7 @@ module.exports = {
     download: () => require('./utils/download'),
     fileSystemDialog: () => require('./utils/fileSystemDialog'),
     nodeFiles: () => require('./utils/nodeFiles'),
+    osNotification: () => require('./utils/osNotification'),
     screenshot: () => require('./utils/screenshot'),
   },
 }

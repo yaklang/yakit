@@ -38,6 +38,9 @@ import { genExecTasks, handleTaskPlanEnd, pushLogToOtherWindow } from './utils'
 import type { AIChatIPCStartParams, AIChatSendParams } from './type'
 import { createElement } from 'react'
 import { yakitNotify } from '@/utils/notification'
+import { notifyAISystemFromChat } from './aiSystemNotification'
+import { bindAISystemNotificationActions } from './bindAISystemNotificationActions'
+import { dismissOSNotification } from '@/utils/osNotification'
 import emiter from '@/utils/eventBus/eventBus'
 import { getCurrentWorkspace } from '@/pages/ai-agent/aiWorkspace/currentWorkspace'
 import {
@@ -508,6 +511,13 @@ export class ChatMultiSessionController {
     if (connection.registered) this.handleSessionError(connection.sessionId, error)
     else {
       yakitNotify('error', message)
+      notifyAISystemFromChat('error', {
+        store: connection.data.store,
+        rawData: connection.data.rawData,
+        request: connection.data.request,
+        sessionId: connection.sessionId,
+        body: message,
+      })
       this.stopPendingConnection(connection, message)
     }
   }
@@ -1484,7 +1494,15 @@ export class ChatMultiSessionController {
 
   /** 初始化失败停止连接并释放占位，保留可见问题供用户重试。 */
   private failSessionStart(sessionId: string, error: unknown) {
-    yakitNotify('error', tAgent('ChatSessionNotify.initFailed', { error: formatNotifyError(error) }))
+    const message = tAgent('ChatSessionNotify.initFailed', { error: formatNotifyError(error) })
+    yakitNotify('error', message)
+    notifyAISystemFromChat('error', {
+      store: this.storePool.get(sessionId),
+      rawData: this.rawDataPool.get(sessionId),
+      request: this.requestPool.get(sessionId),
+      sessionId,
+      body: message,
+    })
     this.finishSessionRestoreLoading(sessionId)
     this.storePool.get(sessionId)?.getState().updateState({ initLoading: false, grpcLoadMoreLoading: false })
     this.forceCloseSession({ sessionIds: [sessionId] })
@@ -1503,6 +1521,7 @@ export class ChatMultiSessionController {
       }
 
       const { store, rawData, meta } = this.ensureSession(token)
+      if (params.IsInteractiveMessage) dismissOSNotification({ sessionId: token })
 
       const isReviewHotpatch =
         params.IsConfigHotpatch &&
@@ -2176,18 +2195,49 @@ export class ChatMultiSessionController {
    *  别的处理review数据事件，都由 handleSendMessage 进行处理了
    */
   public closeChatReview(sessionId: string, reviewToken: string) {
-    const { store, rawData } = this.ensureSession(sessionId)
+    const store = this.storePool.get(sessionId)
+    const rawData = this.rawDataPool.get(sessionId)
+    if (!store || !rawData) {
+      dismissOSNotification({ sessionId, reviewId: reviewToken })
+      return false
+    }
     const reviewDetail = rawData.contents.get(reviewToken)
     if (!reviewDetail) {
+      dismissOSNotification({ sessionId, reviewId: reviewToken })
       yakitNotify('warning', tAgent('ChatSessionNotify.reviewMissing'))
-      return
+      return false
     }
 
     const currentReview = store.getState().currentReviewDetail
-    if (!currentReview.token || currentReview.token !== reviewDetail.id) return
+    if (!currentReview.token || currentReview.token !== reviewDetail.id) return false
 
     rawData.contents.delete(currentReview.token)
     store.getState().updateState({ currentReviewDetail: { token: '', renderNum: 0 } })
+    dismissOSNotification({ sessionId, reviewId: reviewToken })
+    return true
+  }
+
+  /** 系统通知按钮：按当前审核项提交 continue / cancel */
+  public respondCurrentReview(sessionId: string, suggestion: 'continue' | 'cancel', reviewId?: string) {
+    if (!sessionId) return false
+    const store = this.storePool.get(sessionId)
+    const rawData = this.rawDataPool.get(sessionId)
+    if (!store || !rawData) return false
+    const token = reviewId || store.getState().currentReviewDetail.token
+    const review = token ? rawData.contents.get(token) : undefined
+    if (!review) return false
+    const selectors = (review.data as { selectors?: { value?: string }[] } | undefined)?.selectors
+    if (!Array.isArray(selectors) || !selectors.some((item) => item?.value === suggestion)) return false
+    return this.handleSendMessage({
+      token: sessionId,
+      type: review.chatType === 'task' ? 'task' : 'casual',
+      params: {
+        IsInteractiveMessage: true,
+        InteractiveId: review.id,
+        InteractiveJSONInput: JSON.stringify({ suggestion }),
+      },
+      optionValue: suggestion,
+    })
   }
 
   /** 更新某一个指定的工具卡片内容(AIChatQSDataTypeEnum.TOOL_RESULT) */
@@ -2265,6 +2315,7 @@ export class ChatMultiSessionController {
     clearThoughtDurationCache(sessionId)
     this.readyChannels.delete(sessionId)
     if (this.activeShowSession === sessionId) this.activeShowSession = ''
+    this.dismissSessionReviewNotifications(sessionId)
     this.removeSessionData(sessionId)
     const owner = this.sessionOwnerMap.get(sessionId)
     if (owner) {
@@ -2314,7 +2365,15 @@ export class ChatMultiSessionController {
   public handleSessionError(sessionId: string, error: unknown) {
     const meta = this.metaPool.get(sessionId)
     if (!meta || meta.lifecycle.closing) return
-    yakitNotify('error', tAgent('ChatSessionNotify.connectFailed', { error: formatNotifyError(error) }))
+    const message = tAgent('ChatSessionNotify.connectFailed', { error: formatNotifyError(error) })
+    yakitNotify('error', message)
+    notifyAISystemFromChat('error', {
+      store: this.storePool.get(sessionId),
+      rawData: this.rawDataPool.get(sessionId),
+      request: this.requestPool.get(sessionId),
+      sessionId,
+      body: message,
+    })
     this.forceCloseSession({ sessionIds: [sessionId] })
   }
 
@@ -2340,6 +2399,20 @@ export class ChatMultiSessionController {
       if (store.getState().items[item.id]) store.getState().incrementNodeVersion(item.id, 'item')
       upsertSessionContent(sessionId, item.id, item, meta.lifecycle)
     }
+  }
+
+  /**
+   * 撤回本会话仍未处理的审核/问题提醒。
+   * 只按 reviewId 精确撤回：完成/错误通知不带 reviewId，收尾时不会被误关。
+   */
+  private dismissSessionReviewNotifications(sessionId: string) {
+    const store = this.storePool.get(sessionId)
+    if (!store) return
+    const { currentReviewDetail, questionPanelTokens } = store.getState()
+    const tokens = new Set<string>()
+    if (currentReviewDetail?.token) tokens.add(currentReviewDetail.token)
+    for (const token of questionPanelTokens || []) if (token) tokens.add(token)
+    for (const token of tokens) dismissOSNotification({ sessionId, reviewId: token })
   }
 
   /**
@@ -2401,6 +2474,7 @@ export class ChatMultiSessionController {
       } finally {
         lifecycle.writable = false
         this.sessionRestoreLoading.delete(sessionId)
+        this.dismissSessionReviewNotifications(sessionId)
         this.pendingDisposeSessions.delete(sessionId)
         this.readyChannels.delete(sessionId)
         this.resolveSessionEndWaiters(sessionId, failure)
@@ -2579,3 +2653,4 @@ export class ChatMultiSessionController {
 }
 
 export const globalSessionEngine = new ChatMultiSessionController()
+bindAISystemNotificationActions(globalSessionEngine)

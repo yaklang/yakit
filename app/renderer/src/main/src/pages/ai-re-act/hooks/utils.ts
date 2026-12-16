@@ -11,6 +11,7 @@ import cloneDeep from 'lodash/cloneDeep'
 import { DefaultTaskPlanEndGate } from './defaultConstant'
 import type { ChatMultiSessionController } from './ChatMultiSessionController'
 import { persistIndependentItem } from './persist/contentPersistHelper'
+import { notifyAIRunStatus } from './aiSystemNotification'
 import type { AIAgentChatMetaData } from '@/pages/ai-agent/type/aiChat'
 import { freezeRunningSubForgeRuns } from './grpcStreamHandler/subForgeTaskTree'
 
@@ -55,12 +56,16 @@ export const genBaseAIChatData = (info: AIOutputEvent) => {
 export const trySettleTaskPlanEnd = (
   store: ReturnType<ChatMultiSessionController['ensureSession']>['store'],
   meta: AIAgentChatMetaData,
+  rawData?: ReturnType<ChatMultiSessionController['ensureSession']>['rawData'],
+  request?: { Source?: string },
+  sessionId?: string,
 ) => {
   const gate = meta.taskPlanEndGate
   if (!gate.endReceived || !gate.pendingStatus) return
   store.getState().updateCurrentChatStatus({ status: gate.pendingStatus })
   store.getState().updateState({ cancelChatLoading: false, pendingReply: false })
   store.getState().updateCurrentLoadingTitle({ casualTitle: '' })
+  notifyAIRunStatus(gate.pendingStatus, { store, rawData, request, sessionId })
   meta.taskPlanEndGate = cloneDeep(DefaultTaskPlanEndGate)
 }
 
@@ -103,7 +108,7 @@ export const handleTaskPlanEnd: (
     meta.taskPlanEndGate = cloneDeep(DefaultTaskPlanEndGate)
   } else {
     meta.taskPlanEndGate.endReceived = true
-    trySettleTaskPlanEnd(store, meta)
+    trySettleTaskPlanEnd(store, meta, rawData, requestInfo.request, requestInfo.sessionId)
   }
 }
 

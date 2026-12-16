@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
   class AISessionDeleteCancelledError extends Error {}
   return {
     loadHistoryData: vi.fn().mockResolvedValue(0),
+    refreshSession: vi.fn().mockResolvedValue(undefined),
     resetPagination: vi.fn(),
     setSessions: vi.fn(),
     setActiveChat: vi.fn(),
@@ -60,6 +61,7 @@ vi.mock('../../../historyChat/HistoryChatList/hook/useSessionList', () => ({
       { sessions: mocks.sessions },
       {
         loadHistoryData: mocks.loadHistoryData,
+        refreshSession: mocks.refreshSession,
         setSessions: mocks.setSessions,
         getSessions: mocks.getSessions,
         resetPagination: mocks.resetPagination,
@@ -302,6 +304,18 @@ describe('SessionSpace', () => {
     expect(mocks.setSessions).toHaveBeenCalledWith([])
     expect(mocks.resetPagination).toHaveBeenCalled()
     expect(mocks.loadHistoryData).toHaveBeenCalledWith(true)
+  })
+
+  it('sessionData refresh 带 sessionId 时只刷新该会话，不清空列表', () => {
+    render(<SessionSpace />)
+    mocks.loadHistoryData.mockClear()
+    mocks.setSessions.mockClear()
+    mocks.resetPagination.mockClear()
+    emiter.emit('sessionData', JSON.stringify({ type: 'refresh', sessionId: 'session-1' }))
+    expect(mocks.refreshSession).toHaveBeenCalledWith('session-1')
+    expect(mocks.setSessions).not.toHaveBeenCalled()
+    expect(mocks.resetPagination).not.toHaveBeenCalled()
+    expect(mocks.loadHistoryData).not.toHaveBeenCalled()
   })
 
   it('新建会话插入列表后出现在本空间', () => {
