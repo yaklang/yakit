@@ -78,16 +78,11 @@
 
   @container ai-chat-content (width > 1152px) {
     &:has(.chat-footer [data-ai-summary-row]:not(:empty)) {
-      // 仅有添加按钮时占 24px，加上标签列两侧各 4px 的内边距。
-      --ai-summary-side-width: 32px;
+      --ai-summary-side-width: 144px;
       --ai-summary-track-inset: max(
         0px,
         calc(var(--ai-summary-side-width) - max(0px, (100% - var(--ai-right-panel-chat-slot-width, 0px) - 880px) / 2))
       );
-    }
-
-    &:has(.chat-footer [data-ai-summary-row] [data-ai-summary-tag]) {
-      --ai-summary-side-width: 144px;
     }
   }
   position: relative;
