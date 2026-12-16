@@ -104,7 +104,7 @@ interface Hooks {
     focusSequence?: SequenceFocus
     workspaceRevision?: string
   }) => Promise<unknown>
-  report: (error: unknown) => void
+  report: (error: unknown, source: 'flush' | 'refresh' | 'reply') => void
 }
 
 export function createWorkspaceHandoff(hooks: Hooks) {
@@ -126,7 +126,7 @@ export function createWorkspaceHandoff(hooks: Hooks) {
         ...(phase === 'synced' && !error && frame.focusSequence ? { focusSequence: frame.focusSequence } : {}),
         error,
       })
-      .catch(hooks.report)
+      .catch((error) => hooks.report(error, 'reply'))
 
   const readSnapshot = async () => {
     let deadline: ReturnType<typeof setTimeout> | undefined
@@ -171,7 +171,7 @@ export function createWorkspaceHandoff(hooks: Hooks) {
       if (active !== frame) return
       transition('recovering')
       if (!recovering) {
-        hooks.report(error)
+        hooks.report(error, 'refresh')
         void reply(frame, 'synced', 'refresh failed')
       }
       timer = setTimeout(() => void refresh(frame, true), 2000)
@@ -203,7 +203,7 @@ export function createWorkspaceHandoff(hooks: Hooks) {
       } catch (error) {
         if (active !== frame) return
         release()
-        hooks.report(error)
+        hooks.report(error, 'flush')
         await reply(frame, 'ready', 'flush failed')
       }
       return

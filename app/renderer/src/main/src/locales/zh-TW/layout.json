@@ -172,6 +172,7 @@
     "openWFFailed": "開啟WF失敗: {{error}}",
     "workspaceUpdating": "AI 更新中",
     "workspaceRecovering": "正在重新同步",
+    "workspaceSyncRetrying": "工作區同步異常，正在重試",
     "workspaceReadOnly": "暫時唯讀",
     "fetchPluginGroupFailed": "獲取外掛組失敗: {{error}}",
     "fetchFuzzerListFailed": "fetchFuzzerList失敗: {{error}}",

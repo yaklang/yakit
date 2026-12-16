@@ -172,6 +172,7 @@
     "openWFFailed": "Failed to open WF: {{error}}",
     "workspaceUpdating": "AI updating",
     "workspaceRecovering": "Resyncing",
+    "workspaceSyncRetrying": "Workspace sync interrupted. Retrying…",
     "workspaceReadOnly": "Read-only",
     "fetchPluginGroupFailed": "Failed to fetch plugin groups: {{error}}",
     "fetchFuzzerListFailed": "Failed to fetch Fuzzer list: {{error}}",

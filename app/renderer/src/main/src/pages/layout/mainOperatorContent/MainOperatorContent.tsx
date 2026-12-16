@@ -4105,7 +4105,14 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
           Timestamp: Date.now(),
           Data: new TextEncoder().encode(JSON.stringify(ack)),
         }),
-      report: (error) => yakitNotify('error', t('MainOperatorContent.openWFFailed', { error: String(error) })),
+      report: (error, source) => {
+        if (source === 'refresh') {
+          console.warn('Web Fuzzer workspace refresh failed, retrying', error)
+          yakitNotify('warning', t('MainOperatorContent.workspaceSyncRetrying'))
+          return
+        }
+        yakitNotify('error', t('MainOperatorContent.openWFFailed', { error: String(error) }))
+      },
     })
     const receive = (frame: WorkspaceFrame) => {
       void session.receive(frame)

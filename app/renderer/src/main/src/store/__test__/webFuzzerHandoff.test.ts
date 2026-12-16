@@ -96,9 +96,26 @@ it('rejects a failed flush without losing the local view', async () => {
   const op = setup()
   op.flush.mockRejectedValueOnce(new Error('offline'))
   await op.receive(start)
+  expect(op.report).toHaveBeenCalledWith(expect.any(Error), 'flush')
   expect(op.reply).toHaveBeenCalledWith(expect.objectContaining({ phase: 'ready', error: 'flush failed' }))
   expect(op.read).not.toHaveBeenCalled()
   expect(blockWorkspaceSave()).toBe(false)
+})
+
+it('reports a revision mismatch once while retrying, even if the error acknowledgement fails', async () => {
+  const op = setup()
+  await op.receive(start)
+  op.read.mockResolvedValueOnce({ ...snapshot, workspaceRevision: 'one/1' }).mockRejectedValueOnce(new Error('offline'))
+  const replyError = new Error('ack failed')
+  op.reply.mockRejectedValueOnce(replyError)
+  await op.receive(finish)
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(workspacePhase()).toBe('recovering')
+  expect(op.report).toHaveBeenNthCalledWith(1, expect.any(Error), 'refresh')
+  expect(op.report).toHaveBeenNthCalledWith(2, replyError, 'reply')
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(workspacePhase()).toBe('idle')
+  expect(op.report).toHaveBeenCalledTimes(2)
 })
 
 it('ignores stale and cross-project messages, then recovers a lost Finish from storage', async () => {
