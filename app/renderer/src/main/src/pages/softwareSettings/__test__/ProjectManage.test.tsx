@@ -11,6 +11,7 @@ import { failed } from '@/utils/notification'
 import { ipcRendererMock, resetIpcMocks } from '../../ai-re-act/hooks/__test__/setupElectron'
 
 const mocks = vi.hoisted(() => ({
+  openFileDialog: vi.fn(),
   startUpload: vi.fn(),
   delTemporaryProject: vi.fn(),
   irify: false,
@@ -67,6 +68,10 @@ vi.mock('@/store/temporaryProject', () => ({
 
 vi.mock('@/components/layout/utils', () => ({
   useUploadInfoByEnpriTrace: () => [{ startUpload: mocks.startUpload }],
+}))
+
+vi.mock('@/utils/fileSystemDialog', () => ({
+  handleOpenFileSystemDialog: mocks.openFileDialog,
 }))
 
 const { default: ProjectManage, NewProjectAndFolder } = await import('../ProjectManage')
@@ -234,6 +239,36 @@ describe('ProjectManage 新建/导入后的目录跳转与当前文件夹回显'
     )
   })
 
+  it('导入项目支持点击选择文件，拖入新文件后使用新路径导入', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await clickTopEntry(user, 'YakitButton.import')
+    const dialog = within(await screen.findByRole('dialog'))
+    const input = dialog.getByPlaceholderText('NewProjectAndFolder.inputAbsolute')
+    await user.type(dialog.getByPlaceholderText('NewProjectAndFolder.inputProjectNameImport'), 'P2')
+    mocks.openFileDialog.mockResolvedValueOnce({ canceled: false, filePaths: ['/tmp/a.yakitproject'] })
+    await user.click(dialog.getByText('NewProjectAndFolder.uploadFile'))
+    expect(mocks.openFileDialog).not.toHaveBeenCalled()
+    await user.click(dialog.getByText('YakitDraggerContent.click_here'))
+    expect(mocks.openFileDialog).toHaveBeenCalledWith(expect.objectContaining({ properties: ['openFile'] }))
+    await waitFor(() => expect(input).toHaveValue('/tmp/a.yakitproject'))
+
+    const path = '/tmp/b.yakitproject'
+    const dataTransfer = { types: ['Files'], files: [{ path }] }
+    const hint = dialog.getByText('YakitDraggerContent.drag_file_tip')
+    expect(fireEvent.dragOver(hint, { dataTransfer })).toBe(false)
+    fireEvent.drop(hint, { dataTransfer })
+    expect(input).toHaveValue(path)
+    await user.click(dialog.getByRole('button', { name: 'YakitButton.import' }))
+    await waitFor(() =>
+      expect(ipcRendererMock.invoke).toHaveBeenCalledWith(
+        'ImportProject',
+        expect.objectContaining({ ProjectFilePath: path, LocalProjectName: 'P2' }),
+        expect.any(String),
+      ),
+    )
+  })
+
   it('顶部导入：在二级文件夹内打开时回显 A / X，导入带上 ids，导入结束后跳到 A > X', async () => {
     lists['5/'] = [folderX]
     const user = userEvent.setup()
@@ -258,7 +293,7 @@ describe('ProjectManage 新建/导入后的目录跳转与当前文件夹回显'
     await waitFor(() =>
       expect(ipcRendererMock.invoke).toHaveBeenCalledWith(
         'ImportProject',
-        expect.objectContaining({ FolderId: 5, ChildFolderId: 12 }),
+        expect.objectContaining({ ProjectFilePath: '/tmp/p.yakitproject', FolderId: 5, ChildFolderId: 12 }),
         expect.any(String),
       ),
     )

@@ -1,6 +1,7 @@
 import React, { memo, type ReactNode, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useDebounceEffect, useGetState, useMemoizedFn, useScroll, useVirtualList } from 'ahooks'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
+import { YakitFormDragger } from '@/components/yakitUI/YakitForm/YakitForm'
 import type { QueryGeneralRequest } from '../invoker/schema'
 import { failed, info, yakitFailed, warn, success } from '@/utils/notification'
 import { ChevronRightIcon } from '@yakit-libs/yakit-ui-icons/oldicon/ChevronRightIcon'
@@ -14,7 +15,7 @@ import { FolderOpenSvgIcon } from '@yakit-libs/yakit-ui-icons/oldicon/FolderOpen
 import ReactResizeDetector from 'react-resize-detector'
 import { CopyComponents, YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { formatTimestamp } from '@/utils/timeUtil'
-import { Divider, Dropdown, type DropdownProps, Form, Progress, Tooltip, Upload } from 'antd'
+import { Divider, Dropdown, type DropdownProps, Form, Progress, Tooltip } from 'antd'
 import { YakitMenu, type YakitMenuProp } from '@/components/yakitUI/YakitMenu/YakitMenu'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
@@ -2296,41 +2297,29 @@ export const NewProjectAndFolder: React.FC<NewProjectAndFolderProps> = memo((pro
         )}
         {isImport && (
           <>
-            <Form.Item
-              label={
-                <div>
-                  {t('NewProjectAndFolder.selectProjectFile')} <span className={styles['required-style']}>*</span> :
-                </div>
-              }
-              help={
-                <div className={styles['import-form-item-help-wrapper']}>
-                  {t('YakitDraggerContent.click_here')}
-                  <Upload
-                    multiple={false}
-                    maxCount={1}
-                    showUploadList={false}
-                    beforeUpload={(f: any) => {
-                      setImportInfo({ ...importInfo, ProjectFilePath: f?.path || '' })
-                      return false
-                    }}
-                  >
-                    <a className={styles['upload-btn']} onClick={(e) => e.preventDefault()}>
-                      {t('NewProjectAndFolder.uploadFile')}
-                    </a>
-                  </Upload>
-                </div>
-              }
-            >
-              <YakitInput
-                className={classNames({
+            <YakitFormDragger
+              formItemProps={{
+                label: (
+                  <div>
+                    {t('NewProjectAndFolder.selectProjectFile')} <span className={styles['required-style']}>*</span> :
+                  </div>
+                ),
+              }}
+              size="large"
+              multiple={false}
+              isShowPathNumber={false}
+              help={t('YakitDraggerContent.drag_file_tip')}
+              uploadFileText={t('YakitDraggerContent.click_here')}
+              showExtraHelp={t('NewProjectAndFolder.uploadFile')}
+              inputProps={{
+                className: classNames({
                   [styles['required-form-item-wrapper']]: isCheck && !importInfo.ProjectFilePath,
-                })}
-                size="large"
-                placeholder={t('NewProjectAndFolder.inputAbsolute')}
-                value={importInfo.ProjectFilePath}
-                onChange={(e) => setImportInfo({ ...importInfo, ProjectFilePath: e.target.value })}
-              />
-            </Form.Item>
+                }),
+                placeholder: t('NewProjectAndFolder.inputAbsolute'),
+              }}
+              value={importInfo.ProjectFilePath}
+              onChange={(path) => setImportInfo((prev) => ({ ...prev, ProjectFilePath: path }))}
+            />
             <Form.Item
               label={`${t('NewProjectAndFolder.projectName')} :`}
               help={

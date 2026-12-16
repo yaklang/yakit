@@ -91,7 +91,7 @@
     "password": "Password",
     "passwordPlaceholder": "Set an open password for the project",
     "selectProjectFile": "Select Project File",
-    "uploadFile": "Upload File",
+    "uploadFile": "to upload a file",
     "inputAbsolute": "Please input absolute path",
     "projectNameImportEmpty": "If the project name is empty, the name in the project file will be used",
     "inputProjectNameImport": "Please input project name",
