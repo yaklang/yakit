@@ -841,7 +841,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
                     >
                       {running && <span className={styles['queue-send-label']}>{t('AIChatTextarea.queueSend')}</span>}
                     </YakitButton>
-                    {(running || waitingReview) && (
+                    {running && (
                       <RoundedStopButton
                         aria-label={t('YakitButton.stop')}
                         loading={stopLoading}

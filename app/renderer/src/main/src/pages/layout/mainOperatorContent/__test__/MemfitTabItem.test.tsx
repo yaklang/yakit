@@ -267,6 +267,20 @@ describe('MemfitTabItem', () => {
     expect(container.querySelector('[data-session-status="idle"]')).toBeInTheDocument()
   })
 
+  it('审阅期间断流且未收到 review_release 时，当前页签退出等待审阅状态', async () => {
+    const session = { SessionID: 'tab-review-disconnect' } as AISession
+    const { store } = globalSessionEngine.ensureSession(session.SessionID)
+    store.getState().updateState({ execute: true, currentReviewDetail: { token: 'review-1', renderNum: 1 } })
+    const { container, props, rerender } = setup(false, YakitRoute.AI_Agent)
+    const item = { ...props.item, pageParams: { id: props.item.routeKey, aiAgentPageInfo: { session } } }
+    rerender(<MemfitTabItem {...props} item={item} />)
+    expect(container.querySelector('[data-session-status="review"]')).toBeInTheDocument()
+
+    await act(() => globalSessionEngine.handleSessionEnd(session.SessionID))
+
+    expect(container.querySelector('[data-session-status="idle"]')).toBeInTheDocument()
+  })
+
   it('固定页显示路由图标与翻译标题，点击可选中', () => {
     const { container, item, onSelect } = setup(true)
     expect(container.firstElementChild).toHaveClass('shared-tab-size')

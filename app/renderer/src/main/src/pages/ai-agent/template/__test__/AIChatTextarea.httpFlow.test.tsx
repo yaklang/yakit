@@ -1595,7 +1595,7 @@ describe('输入框资料栏', () => {
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ qs: '审阅前的草稿' }))
   })
 
-  it('已有非运行中快照时仍展示审阅提示并可停止，断开后恢复输入', async () => {
+  it('任务已完成时保留审阅提示并隐藏停止按钮，断开后恢复输入', async () => {
     const { onSubmit } = await setup('保留问题')
     act(() => {
       sessionStore.setState((state) => ({
@@ -1612,17 +1612,8 @@ describe('输入框资料栏', () => {
     const sendButton = screen.getByRole('button', { name: 'YakitButton.send' })
     expect(sendButton).toBeDisabled()
     fireEvent.click(sendButton)
-    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.stop' }))
-    expect(sessionControls.onSend).toHaveBeenCalledExactlyOnceWith({
-      token: 'file-session',
-      type: 'casual',
-      params: {
-        IsSyncMessage: true,
-        SyncType: AIInputEventSyncTypeEnum.SYNC_TYPE_REACT_CANCEL_TASK,
-        SyncJsonInput: JSON.stringify({ task_id: 'task-1' }),
-        SyncID: expect.any(String),
-      },
-    })
+    expect(screen.queryByRole('button', { name: 'YakitButton.stop' })).not.toBeInTheDocument()
+    expect(sessionControls.onSend).not.toHaveBeenCalled()
     expect(onSubmit).not.toHaveBeenCalled()
 
     act(() => sessionStore.setState({ execute: false }))
