@@ -70,7 +70,7 @@ export interface SendMenuDnslogProps {
 export const DNS_LOG_COMMON_CACHE = 'DNS_LOG_COMMON_CACHE'
 
 const useDNSLogData = (cacheKey: string) => {
-  const [address, setAddress, getAddress] = useGetSetState({ token: '', domain: '' })
+  const [address, setAddress, getAddress] = useGetSetState({ token: '', domain: '', scriptName: '' })
   const [records, setRecords, getRecords] = useGetState<DNSLogEvent[]>([])
   const [selectCurDnss, setSelectCurDns] = useState<DNSLogEvent>()
   const [autoQuery, setAutoQuery] = useState(false)
@@ -85,8 +85,8 @@ const useDNSLogData = (cacheKey: string) => {
     })
   }, [cacheKey])
 
-  const changeDomain = (token = '', domain = '') => {
-    setAddress({ token, domain })
+  const changeDomain = (token = '', domain = '', scriptName = '') => {
+    setAddress({ token, domain, scriptName })
     setRecords([])
     setSelectCurDns(undefined)
     clearTimestamp.current = 0
@@ -209,7 +209,7 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
     ipcRenderer.invoke('dnslog-page-change-menu', data)
   })
 
-  const [params, setParams] = useState<string>()
+  const [selectedScript, setSelectedScript] = useState<string>()
   const updateToken = useMemoizedFn(() => {
     // 两种域名互斥，只有最后一次生成请求可以更新页面和菜单。
     const id = ++generationId.current
@@ -219,14 +219,14 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
     const request =
       dnsLogType === 'builtIn'
         ? ipcRenderer.invoke('RequireDNSLogDomain', { Addr: '', DNSMode, UseLocal })
-        : ipcRenderer.invoke('RequireDNSLogDomainByScript', { ScriptName: params || '' })
+        : ipcRenderer.invoke('RequireDNSLogDomainByScript', { ScriptName: selectedScript || '' })
 
     request
       .then((rsp: { Domain: string; Token: string }) => {
         if (id !== generationId.current || !rsp?.Token || !rsp.Domain) return
         if (dnsLogType === 'custom') {
           closeBuiltIn()
-          custom.changeDomain(rsp.Token, rsp.Domain)
+          custom.changeDomain(rsp.Token, rsp.Domain, selectedScript)
           return
         }
         custom.changeDomain()
@@ -249,7 +249,9 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
           if (id === generationId.current) setGeneratingType(undefined)
         }, 300)
         if (dnsLogType === 'custom') {
-          if (params) setRemoteValue(DNS_LOG_PAGE_UPDATE_TOKEN_SCRIPT_CACHE, JSON.stringify({ ScriptName: params }))
+          if (selectedScript) {
+            setRemoteValue(DNS_LOG_PAGE_UPDATE_TOKEN_SCRIPT_CACHE, JSON.stringify({ ScriptName: selectedScript }))
+          }
           return
         }
         // 用于 MenuDNSLog 生成域名时读取此处数据
@@ -368,11 +370,11 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
         setScriptNamesList(scriptNames)
         getRemoteValue(DNS_LOG_PAGE_UPDATE_TOKEN_SCRIPT_CACHE).then((data) => {
           if (!data) {
-            setParams(i[0].ScriptName)
+            setSelectedScript(i[0].ScriptName)
           } else {
             const obj = JSON.parse(data)
             const { ScriptName } = obj
-            setParams(ScriptName)
+            setSelectedScript(ScriptName)
           }
         })
       },
@@ -390,7 +392,7 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
     const address = custom.getAddress()
     loading && setLoading(true)
     ipcRenderer
-      .invoke('QueryDNSLogTokenByScript', { Token: address.token, ScriptName: params || '' })
+      .invoke('QueryDNSLogTokenByScript', { Token: address.token, ScriptName: address.scriptName })
       .then((rsp: { Events: DNSLogEvent[] }) => {
         if (custom.getAddress() !== address) return
         const clearTime = custom.clearTimestamp.current
@@ -579,10 +581,8 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
                         options={scriptNamesList}
                         placeholder={t('YakitSelect.pleaseSelect')}
                         size="small"
-                        value={params}
-                        onChange={(ScriptNames) => {
-                          setParams(ScriptNames)
-                        }}
+                        value={selectedScript}
+                        onChange={setSelectedScript}
                         maxTagCount={10}
                         style={{ width: 240 }}
                       />

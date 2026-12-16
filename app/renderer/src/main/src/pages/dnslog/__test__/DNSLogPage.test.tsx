@@ -32,7 +32,7 @@ vi.mock('@/utils/kv', () => ({
 }))
 vi.mock('@/pages/yakitStore/network', () => ({
   queryYakScriptList: vi.fn((_type: string, callback: (list: any[], total: number) => void) => {
-    callback([{ ScriptName: 'scriptA' }], 1)
+    callback([{ ScriptName: 'scriptA' }, { ScriptName: 'scriptB' }], 2)
   }),
 }))
 // 重组件隔离：表格只暴露记录数，ResizeBox/Card 透传子节点，编辑器与图标直接 stub
@@ -261,6 +261,32 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
 
     await waitFor(() => expect(screen.queryByText(CUSTOM_DOMAIN.Domain)).not.toBeInTheDocument())
     expect(getChangeMenuCalls().length).toBe(before)
+  })
+
+  it.each(['直接刷新', '生成失败', '切换页签返回'])('选择插件 B 后%s，仍用插件 A 查询已有域名', async (scenario) => {
+    await renderPage()
+    switchTab('custom')
+    await clickGenerate()
+    expect(ipc.invoke).toHaveBeenCalledWith('RequireDNSLogDomainByScript', { ScriptName: 'scriptA' })
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    fireEvent.click(await screen.findByText('scriptB', { selector: '.ant-select-item-option-content' }))
+    expect(screen.getByText('scriptB', { selector: '.ant-select-selection-item' })).toBeInTheDocument()
+
+    if (scenario === '生成失败') {
+      mockInvoke({ RequireDNSLogDomainByScript: () => Promise.reject(new Error('scriptB failed')) })
+      await clickGenerate()
+      expect(ipc.invoke).toHaveBeenCalledWith('RequireDNSLogDomainByScript', { ScriptName: 'scriptB' })
+    } else if (scenario === '切换页签返回') {
+      switchTab('builtIn')
+      switchTab('custom')
+    }
+
+    expect(screen.getByText(CUSTOM_DOMAIN.Domain)).toBeInTheDocument()
+    await act(async () => clickRefresh())
+    expect(ipc.invoke).toHaveBeenLastCalledWith('QueryDNSLogTokenByScript', {
+      Token: CUSTOM_DOMAIN.Token,
+      ScriptName: 'scriptA',
+    })
   })
 
   it.each(['builtIn', 'custom'] as const)('%s 生成请求迟到时保留另一页签的新域名和菜单状态', async (first) => {
