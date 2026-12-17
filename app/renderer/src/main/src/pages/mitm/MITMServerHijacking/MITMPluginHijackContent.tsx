@@ -1027,11 +1027,9 @@ export const MITMPluginHijackContent: React.FC<MITMPluginHijackContentProps> = R
           key={i18nRefresh}
         />
         <div
-          className={classNames(styles['mitm-hijack-tab-cont-item'])}
-          style={{
-            overflowY: 'hidden',
-            display: openTabsFlag ? 'flex' : 'none',
-          }}
+          className={classNames(styles['mitm-hijack-tab-cont-item'], {
+            [styles['mitm-hijack-tab-cont-item-hidden']]: !openTabsFlag,
+          })}
         >
           <div className={styles['mitm-plugin-hijack-heard']}>{onRenderHeardExtra()}</div>
           {onRenderContent()}
