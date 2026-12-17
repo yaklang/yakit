@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createChatStore } from '@/pages/ai-re-act/hooks/chatStore'
 import { DefaultPlanItemDetailsData } from '@/pages/ai-re-act/hooks/defaultConstant'
 import { AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
+import type { AIExecutionStrategy } from '@/pages/ai-re-act/hooks/grpcApi'
 import AIRunningStatus from '../AIRunningStatus/AIRunningStatus'
 import styles from '../AIRunningStatus/AIRunningStatus.module.scss'
 import emiter from '@/utils/eventBus/eventBus'
 
 let store: ReturnType<typeof createChatStore>
+let savedStrategy: AIExecutionStrategy
 const meta = { syncIDMap: new Map<string, boolean>() }
 const { onSend, setSetting, currentSessionId } = vi.hoisted(() => ({
   onSend: vi.fn(),
@@ -18,7 +20,7 @@ vi.mock('@/pages/ai-agent/useContext/useDispatcher', () => ({ default: () => ({ 
 vi.mock('@/pages/ai-agent/useContext/useStore', () => ({
   default: () => ({
     activeChat: { SessionID: currentSessionId() },
-    setting: { Strategy: { EnableMultiAgent: true, MaxSubAgents: 6 } },
+    setting: { Strategy: savedStrategy },
   }),
 }))
 vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: currentSessionId }))
@@ -59,6 +61,7 @@ beforeEach(() => {
   onSend.mockReset().mockReturnValue(true)
   setSetting.mockClear()
   currentSessionId.mockReturnValue('running-session')
+  savedStrategy = { EnableMultiAgent: true, MaxSubAgents: 6 }
   store = createChatStore()
   store.setState({ execute: true })
   store.getState().updateCurrentChatStatus({ status: AITaskStatus.inProgress })
@@ -544,6 +547,40 @@ it.each(['deadline', 'never_ending', 'disabled'])(
   },
 )
 
+it('submits the duration once when Escape closes the picker from the trigger', () => {
+  rawData.agentPolicySnapshot = { ...initialPolicy, goal: { ...initialPolicy.goal, enabled: false } }
+  store.setState({ sessionSnapshot: snapshot })
+  render(<AIRunningStatus />)
+  const trigger = within(screen.getByRole('status')).getByRole('button')
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('button', { name: '30m' }))
+  expect(onSend).not.toHaveBeenCalled()
+
+  trigger.focus()
+  fireEvent.keyDown(trigger, { key: 'Escape', keyCode: 27 })
+
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(onSend).toHaveBeenCalledOnce()
+  expect(onSend.mock.calls[0][0].params.Params.Strategy.GoalDurationSeconds).toBe(1800)
+  expect(setSetting).toHaveBeenCalledOnce()
+})
+
+it('closes the duration picker and submits once when Escape is pressed on a preset', () => {
+  rawData.agentPolicySnapshot = undefined
+  store.setState({ sessionSnapshot: snapshot })
+  render(<AIRunningStatus />)
+  const trigger = within(screen.getByRole('status')).getByRole('button')
+  fireEvent.click(trigger)
+  const preset = screen.getByRole('button', { name: '30m' })
+  preset.focus()
+  fireEvent.click(preset)
+  expect(onSend).not.toHaveBeenCalled()
+  fireEvent.keyDown(preset, { key: 'Escape', keyCode: 27 })
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(onSend).toHaveBeenCalledOnce()
+  expect(onSend.mock.calls[0][0].params.Params.Strategy.GoalDurationSeconds).toBe(1800)
+})
+
 it('ticks the elapsed time in a non-deadline status and keeps only the round when elapsed time is unavailable', () => {
   vi.useFakeTimers()
   try {
@@ -640,17 +677,54 @@ it('shows duration presets after the policy snapshot confirms unlimited', async 
   expect(setSetting).not.toHaveBeenCalled()
 })
 
-it.each([
-  ['disabled', 0],
-  ['deadline', initialPolicy.goal.time_limit.deadline_at],
-] as const)('opens the duration picker for %s when configured duration is zero', (mode, deadlineAt) => {
+it('restores the original 1h after removing the time limit without changing the saved strategy', async () => {
+  savedStrategy = { ...savedStrategy, EnableGoalMode: true, GoalDurationSeconds: 3600 }
+  store.setState({ sessionSnapshot: snapshot })
+  render(<AIRunningStatus />)
+  fireEvent.click(within(screen.getByRole('status')).getByRole('button'))
+  fireEvent.click(screen.getByRole('button', { name: 'AIRunningStatus.stopAfterRound' }))
+  expect(rawData.pendingGoalDurationSeconds).toBe(0)
+
+  act(() => {
+    rawData.agentPolicySnapshot = {
+      ...initialPolicy,
+      goal: {
+        ...initialPolicy.goal,
+        effective: false,
+        time_limit: { mode: 'disabled', configured_duration_seconds: 0, deadline_at: 0 },
+      },
+    }
+    rawData.pendingGoalDurationSeconds = undefined
+    store.getState().updateStateCount('agentPolicySnapshotUpdate')
+  })
+
+  expect(screen.getByText('AIRunningStatus.timeLimitRemoved')).toBeInTheDocument()
+  const oneHour = screen.getByRole('button', { name: '1h' })
+  await waitFor(() => expect(oneHour).toBeEnabled())
+  expect(oneHour).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(oneHour)
+  expect(onSend).toHaveBeenCalledTimes(4)
+  expect(onSend).toHaveBeenNthCalledWith(3, {
+    token: 'running-session',
+    type: '',
+    params: {
+      IsConfigHotpatch: true,
+      HotpatchType: 'GoalTime',
+      GoalTimePatch: { Action: 'AI_GOAL_TIME_ACTION_SET_DURATION', DurationSeconds: 3600 },
+    },
+  })
+  expect(onSend.mock.calls[3][0].params.SyncType).toBe('agent_policy_snapshot_sync')
+  expect(setSetting).not.toHaveBeenCalled()
+})
+
+it('opens the duration picker for a deadline when configured duration is zero', () => {
   rawData.agentPolicySnapshot = {
     ...initialPolicy,
     goal: {
       ...initialPolicy.goal,
       enabled: true,
       effective: false,
-      time_limit: { mode, configured_duration_seconds: 0, deadline_at: deadlineAt },
+      time_limit: { ...initialPolicy.goal.time_limit, configured_duration_seconds: 0 },
     },
   }
   store.setState({ sessionSnapshot: snapshot })

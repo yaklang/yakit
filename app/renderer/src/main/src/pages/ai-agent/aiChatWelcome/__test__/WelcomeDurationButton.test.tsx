@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AIExecutionStrategy } from '@/pages/ai-re-act/hooks/grpcApi'
 import WelcomeDurationButton from '../WelcomeDurationButton/WelcomeDurationButton'
@@ -99,6 +99,24 @@ describe('WelcomeDurationButton', () => {
     expect(screen.getByLabelText('AIRunModeSelect.durationMinutes')).toHaveDisplayValue('15')
     togglePanel()
     expect(onSetStrategy).toHaveBeenCalledOnce()
+  })
+
+  it('自定义分钟输入框按 Escape 关闭弹窗并同步一次，不触发外层键盘事件', () => {
+    const onEditorKeyDown = vi.fn()
+    render(
+      <div onKeyDown={onEditorKeyDown}>
+        <WelcomeDurationButton label="持续时间" />
+      </div>,
+    )
+    const options = openPanel()
+    fireEvent.click(options.getByRole('button', { name: 'AIRunModeSelect.customDuration' }))
+    const minutes = screen.getByRole('spinbutton', { name: 'AIRunModeSelect.durationMinutes' })
+    act(() => minutes.focus())
+    fireEvent.change(minutes, { target: { value: '15' } })
+    fireEvent.keyDown(minutes, { key: 'Escape', keyCode: 27 })
+    expect(screen.getByRole('button', { name: '持续时间' })).toHaveAttribute('aria-expanded', 'false')
+    expect(onEditorKeyDown).not.toHaveBeenCalled()
+    expect(onSetStrategy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ GoalDurationSeconds: 4500 }), true)
   })
 
   it('分钟超出上限时，按 Enter 仅校正数值，关闭后再提交', () => {

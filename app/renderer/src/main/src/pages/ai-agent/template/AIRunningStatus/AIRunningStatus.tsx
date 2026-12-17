@@ -54,11 +54,10 @@ const formatWorkDuration = (seconds?: number, maxUnits?: number) => {
 const readGoalTiming = ({ agentPolicySnapshot, agentPolicySnapshotReceivedAtMs }: AIAgentChatData) => {
   if (agentPolicySnapshot?.goal.enabled !== true) return
   const timeLimit = agentPolicySnapshot.goal.time_limit
+  if (timeLimit?.mode === 'disabled') return { panel: timeLimit.mode }
   if ((timeLimit?.configured_duration_seconds ?? 0) === 0) return { panel: undefined }
   if (timeLimit?.mode !== 'deadline') {
-    const mode = timeLimit?.mode
-    const editable = mode === 'never_ending' || mode === 'disabled'
-    return { panel: editable ? mode : undefined }
+    return { panel: timeLimit?.mode === 'never_ending' ? timeLimit.mode : undefined }
   }
   if (
     !agentPolicySnapshot.goal.effective ||
@@ -363,7 +362,15 @@ const RunningTimePopover = ({
               </div>
             </YakitSpin>
           ) : (
-            <>{open && <WelcomeDurationPanel label={t('AIMilkdownModeSlash.duration')} ref={submitDraft} />}</>
+            <>
+              {open && (
+                <WelcomeDurationPanel
+                  label={t('AIMilkdownModeSlash.duration')}
+                  onClose={() => handleOpenChange(false)}
+                  ref={submitDraft}
+                />
+              )}
+            </>
           )
         }
       >
@@ -376,7 +383,7 @@ const RunningTimePopover = ({
           aria-label={label}
           aria-expanded={open}
           onClick={(event) => event.stopPropagation()}
-          onKeyDown={handleKeyDown}
+          onKeyDown={(event) => event.stopPropagation()}
         >
           {children}
           <span className={styles.chevron} aria-hidden="true">

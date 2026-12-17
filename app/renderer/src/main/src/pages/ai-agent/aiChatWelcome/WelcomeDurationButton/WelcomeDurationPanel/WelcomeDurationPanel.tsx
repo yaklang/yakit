@@ -16,7 +16,7 @@ import { ClockCogIcon } from '../icon'
 import type { WelcomeDurationPanelProps } from './type'
 import styles from './WelcomeDurationPanel.module.scss'
 
-const WelcomeDurationPanel: FC<WelcomeDurationPanelProps> = ({ label, ref }) => {
+const WelcomeDurationPanel: FC<WelcomeDurationPanelProps> = ({ label, onClose, ref }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const { strategy, goalDurationSeconds, onSetStrategy } = useAIRunMode()
   const savedSeconds = deriveGoalTagFromStrategy(strategy).kind === 'duration' ? goalDurationSeconds : 0
@@ -46,7 +46,10 @@ const WelcomeDurationPanel: FC<WelcomeDurationPanelProps> = ({ label, ref }) => 
     <div
       className={styles.panel}
       onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.key === 'Escape') onClose()
+      }}
     >
       <div className={styles.title}>
         <ClockCogIcon aria-hidden />

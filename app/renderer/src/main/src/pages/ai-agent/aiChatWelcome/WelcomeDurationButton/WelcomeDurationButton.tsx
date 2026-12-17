@@ -28,7 +28,9 @@ const WelcomeDurationButton: FC<WelcomeDurationButtonProps> = ({ label }) => {
       fresh
       destroyOnHidden
       classNames={{ root: durationStyles.popoverRoot }}
-      content={<>{open && <WelcomeDurationPanel label={label} ref={submitDraft} />}</>}
+      content={
+        <>{open && <WelcomeDurationPanel label={label} onClose={() => handleOpenChange(false)} ref={submitDraft} />}</>
+      }
     >
       <YakitButton
         type="text2"
