@@ -1140,9 +1140,13 @@ describe('ChatMultiSessionController review notification cleanup', async () => {
     store.getState().updateState({ currentReviewDetail: { token: 'rev-2', renderNum: 0 } })
 
     ctrl.forceCloseSession({ sessionIds: ['s-fallback'] })
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-fallback', reviewId: 'rev-2' })
+    expect(store.getState().currentReviewDetail.token).toBe('')
+    // 停流前已接收的事件仍可能在最终收尾前产生审核。
+    store.getState().updateState({ currentReviewDetail: { token: 'rev-late', renderNum: 0 } })
     await vi.advanceTimersByTimeAsync(5000)
 
-    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-fallback', reviewId: 'rev-2' })
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-fallback', reviewId: 'rev-late' })
   })
 
   it('关页收尾撤回审核与排队问题提醒', async () => {
@@ -1154,6 +1158,8 @@ describe('ChatMultiSessionController review notification cleanup', async () => {
     })
 
     const done = ctrl.onPageUnload(YakitRoute.AI_Agent, 'page-close')
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-page', reviewId: 'rev-page' })
+    expect(dismissOSNotification).not.toHaveBeenCalledWith({ sessionId: 's-page', reviewId: 'ui-question:q-page' })
     await vi.advanceTimersByTimeAsync(5000)
     await done
 
@@ -1169,10 +1175,10 @@ describe('ChatMultiSessionController review notification cleanup', async () => {
     vi.mocked(notifyAISystemFromChat).mockClear()
 
     ctrl.handleSessionError('s-error', new Error('offline'))
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-error', reviewId: 'rev-err' })
     await vi.advanceTimersByTimeAsync(5000)
 
     expect(notifyAISystemFromChat).toHaveBeenCalledWith('error', expect.objectContaining({ sessionId: 's-error' }))
-    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-error', reviewId: 'rev-err' })
     expect(dismissOSNotification).not.toHaveBeenCalledWith({ sessionId: 's-error' })
   })
 })

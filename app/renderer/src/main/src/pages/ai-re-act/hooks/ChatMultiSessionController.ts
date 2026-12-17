@@ -2405,13 +2405,13 @@ export class ChatMultiSessionController {
    * 撤回本会话仍未处理的审核/问题提醒。
    * 只按 reviewId 精确撤回：完成/错误通知不带 reviewId，收尾时不会被误关。
    */
-  private dismissSessionReviewNotifications(sessionId: string) {
+  private dismissSessionReviewNotifications(sessionId: string, includeQuestions = true) {
     const store = this.storePool.get(sessionId)
     if (!store) return
     const { currentReviewDetail, questionPanelTokens } = store.getState()
     const tokens = new Set<string>()
     if (currentReviewDetail?.token) tokens.add(currentReviewDetail.token)
-    for (const token of questionPanelTokens || []) if (token) tokens.add(token)
+    if (includeQuestions) for (const token of questionPanelTokens || []) if (token) tokens.add(token)
     for (const token of tokens) dismissOSNotification({ sessionId, reviewId: token })
   }
 
@@ -2458,6 +2458,7 @@ export class ChatMultiSessionController {
           await finalWrite
         }
         lifecycle.writable = false
+        this.dismissSessionReviewNotifications(sessionId, false)
         store.getState().updateState({
           execute: false,
           initLoading: false,
@@ -2501,6 +2502,7 @@ export class ChatMultiSessionController {
         this.closeSessionTimers(meta)
       }
       const store = this.storePool.get(session)
+      this.dismissSessionReviewNotifications(session, false)
       store?.getState().updateState({
         execute: false,
         pendingReply: false,
