@@ -30,7 +30,7 @@ import { fallbackTextDirective } from './fallbackTextDirective'
 import { customShiftEnterPlugin } from '@/components/MilkdownEditor/utils/utils'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { upload, uploadConfig } from '@milkdown/kit/plugin/upload'
-import { type Node } from '@milkdown/kit/prose/model'
+import { Fragment, type Schema, Slice } from '@milkdown/kit/prose/model'
 import { AICustomFile } from './aiCustomFile/AICustomFile'
 import { yakitNotify } from '@/utils/notification'
 import useSessionId from '@/pages/ai-re-act/hooks/useSessionId'
@@ -92,8 +92,45 @@ export const AIMilkdownInputBase: React.FC<AIMilkdownInputBaseProps> = React.mem
       [],
     )
     const getMaterials = useMemoizedFn(() => ({ materials: props.materials, focusMode: props.focusMode }))
+    const placeholderText = t('AIMilkdownInput.placeholder')
+    const placeholderParts = placeholderText
+      .split(/([@/])/)
+      .map((part) => part.trim())
+      .filter(Boolean)
     const { get, loading } = useEditor(
       (root) => {
+        const createImageNodes = (files: FileList, schema: Schema) => {
+          const images: File[] = []
+          for (const file of files) {
+            if (!file.type.startsWith('image/')) continue
+            if (file.size > 1024 * 1024) {
+              yakitNotify('error', '图片大小不能超过1M')
+              continue
+            }
+            images.push(file)
+          }
+
+          if (images.length > MAX_ATTACHMENTS_PER_BATCH) {
+            yakitNotify(
+              'warning',
+              t('AIAddMaterialsPopover.attachmentLimitExceeded', {
+                count: images.length,
+                max: MAX_ATTACHMENTS_PER_BATCH,
+              }),
+            )
+            return []
+          }
+
+          if (!images.length) return []
+          sessionIdRef.current = getSession(sessionIdRef.current)
+          return images.map((image) =>
+            schema.nodes.image.create({
+              src: URL.createObjectURL(image),
+              alt: image.name,
+              title: IMAGE_ATTACHMENT_TITLE,
+            }),
+          )
+        }
         const uploadPlugins = [
           upload,
           $view(imageSchema.node, () =>
@@ -106,49 +143,7 @@ export const AIMilkdownInputBase: React.FC<AIMilkdownInputBaseProps> = React.mem
           (ctx: Ctx) => () => {
             ctx.update(uploadConfig.key, (prev) => ({
               ...prev,
-              uploader: async (files, schema) => {
-                const images: File[] = []
-                for (let i = 0; i < files.length; i++) {
-                  const file = files.item(i)
-                  if (!file) {
-                    continue
-                  }
-                  // You can handle whatever the file type you want, we handle image here.
-                  if (!file.type.includes('image')) {
-                    continue
-                  }
-                  if (file.size > 1 * 1024 * 1024) {
-                    yakitNotify('error', '图片大小不能超过1M')
-                    continue
-                  }
-                  images.push(file)
-                }
-
-                if (images.length > MAX_ATTACHMENTS_PER_BATCH) {
-                  yakitNotify(
-                    'warning',
-                    t('AIAddMaterialsPopover.attachmentLimitExceeded', {
-                      count: images.length,
-                      max: MAX_ATTACHMENTS_PER_BATCH,
-                    }),
-                  )
-                  return []
-                }
-
-                const nodes: Node[] = await Promise.all(
-                  images.map((image) => {
-                    const src = URL.createObjectURL(image)
-                    return schema.nodes.image.createAndFill({
-                      src,
-                      alt: image.name,
-                      title: IMAGE_ATTACHMENT_TITLE,
-                    }) as unknown as Node
-                  }),
-                )
-                const session = getSession(sessionIdRef.current)
-                sessionIdRef.current = session
-                return nodes
-              },
+              uploader: async (files, schema) => createImageNodes(files, schema),
             }))
           },
         ].flat()
@@ -205,37 +200,15 @@ export const AIMilkdownInputBase: React.FC<AIMilkdownInputBaseProps> = React.mem
             })
           }),
         ].flat()
-        const placeholderText = t('AIMilkdownInput.placeholder')
-        const placeholderParts = placeholderText
-          .split(/([@/])/)
-          .map((part) => part.trim())
-          .filter(Boolean)
         const placeholder = [
           placeholderConfig,
           placeholderPlugin,
           (ctx: Ctx) => () => {
-            ctx.update(placeholderConfig.key, (prev) => ({
-              ...prev,
-              mode: 'doc' as const,
-              render: (view) => {
-                const { ownerDocument } = view.dom
-                const row = ownerDocument.createElement('span')
-                row.className = styles['placeholder']
-                row.setAttribute('aria-hidden', 'true')
-
-                for (const part of placeholderParts) {
-                  const segment = ownerDocument.createElement('span')
-                  segment.className =
-                    part === '@' || part === '/' ? styles['placeholder-symbol'] : styles['placeholder-hint']
-                  segment.textContent = part
-                  row.append(segment)
-                }
-                return row
-              },
-            }))
+            ctx.update(placeholderConfig.key, (prev) => ({ ...prev, mode: 'doc' as const, text: '' }))
           },
         ]
 
+        let deletingComposition = false
         const customPlugin = [...aiCustomPlugin()]
 
         return (
@@ -246,6 +219,45 @@ export const AIMilkdownInputBase: React.FC<AIMilkdownInputBaseProps> = React.mem
               ctx.set(editorViewOptionsCtx, {
                 editable: () => !readonly,
                 attributes: { 'aria-placeholder': placeholderText },
+                handleDOMEvents: {
+                  keydown: (view, event) => {
+                    deletingComposition =
+                      (view.composing || event.isComposing) && (event.code === 'Backspace' || event.key === 'Backspace')
+                    return false
+                  },
+                  keyup: () => {
+                    deletingComposition = false
+                    return false
+                  },
+                  compositionend: (view, event) => {
+                    const cleared = deletingComposition && !event.data
+                    deletingComposition = false
+                    setTimeout(() => {
+                      if (view.isDestroyed || !view.dom.isConnected || view.composing) return
+                      const doc = view.dom.ownerDocument
+                      if (view.hasFocus()) {
+                        if (!view.dom.contains(doc.getSelection()?.anchorNode ?? null)) view.focus()
+                      } else if (cleared && doc.activeElement === doc.body && doc.hasFocus()) {
+                        // 退格清空拼音后焦点可能回到页面。用户已切到其他控件时不抢焦点。
+                        view.focus()
+                      }
+                    }, 0)
+                    return false
+                  },
+                },
+                // 剪贴板可能同时提供图片文件和临时 HTML 地址。直接插入文件，避免异步占位打断后续输入。
+                handlePaste: (view, event, slice) => {
+                  const files = event.clipboardData?.files
+                  if (!view.editable || !files?.length) return false
+                  if (!Array.from(files).some((file) => file.type.startsWith('image/'))) return false
+                  if (slice.content.textBetween(0, slice.content.size).trim()) return false
+                  const images = createImageNodes(files, view.state.schema)
+                  if (images.length) {
+                    const content = new Slice(Fragment.fromArray(images), 0, 0)
+                    view.dispatch(view.state.tr.replaceSelection(content).setMeta('uiEvent', 'paste').scrollIntoView())
+                  }
+                  return true
+                },
               })
               ctx.set(defaultValueCtx, defaultValue || '')
 
@@ -346,6 +358,19 @@ export const AIMilkdownInputBase: React.FC<AIMilkdownInputBaseProps> = React.mem
     return (
       <div className={classNames(styles['ai-milkdown-input'], classNameWrapper)} onContextMenu={onContextMenu}>
         <Milkdown />
+        {/* 在段落外显示提示，避免 Chromium 删空拼音时因插入不可编辑节点丢失选区。 */}
+        {!readonly && (
+          <span className={styles.placeholder} aria-hidden="true">
+            {placeholderParts.map((part, index) => (
+              <span
+                key={index}
+                className={part === '@' || part === '/' ? styles['placeholder-symbol'] : styles['placeholder-hint']}
+              >
+                {part}
+              </span>
+            ))}
+          </span>
+        )}
       </div>
     )
   }),

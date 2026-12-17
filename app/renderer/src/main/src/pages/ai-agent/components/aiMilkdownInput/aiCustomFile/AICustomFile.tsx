@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react'
+import { type FC, useEffect, useRef, useState } from 'react'
 import type { AICustomFileProps } from './type'
 import { useNodeViewContext } from '@prosemirror-adapter/react'
-import { useCreation, useMemoizedFn } from 'ahooks'
+import { useMemoizedFn } from 'ahooks'
 import styles from './AICustomFile.module.scss'
 import classNames from 'classnames'
 
@@ -13,91 +13,75 @@ import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 
 const { ipcRenderer } = window.require('electron')
 
-export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
+export const AICustomFile: FC<AICustomFileProps> = (props) => {
   const { sessionId, chatDataStoreKey } = props
-  const { node, contentRef, view, setAttrs } = useNodeViewContext()
+  const { node, contentRef, view, getPos, setAttrs } = useNodeViewContext()
   const { t } = useI18nNamespaces(['aiAgent'])
 
-  const [showSrc, setShowSrc] = useState<string>('')
+  const savedPreview = useRef<{ path: string; url: string }>()
   const [progress, setProgress] = useState<number>(0)
   const [previewImages, setPreviewImages] = useState<Array<{ src: string; alt: string }>>([])
   const [previewIndex, setPreviewIndex] = useState<number>()
 
-  const tokenRef = useRef<string>(randomString(8))
-  const attrs = useCreation(() => {
-    return node.attrs
-  }, [node.attrs])
-  const editable = useCreation(() => {
-    return view.editable
-  }, [view.editable])
+  const { editable } = view
+  const { src, alt } = node.attrs
   useEffect(() => {
-    // blob:开头需要上传，其他情况直接展示
-    if (editable && attrs?.src && attrs?.src.startsWith('blob')) {
-      onSaveLocal(attrs?.src)
-    } else {
-      setShowSrc(attrs?.src)
+    if (!editable || !src?.startsWith('blob:')) return
+    if (!chatDataStoreKey) {
+      yakitNotify('error', '图片保存失败: 无法识别当前 AI 存储路径')
+      return
     }
-  }, [editable])
 
-  const handleIpcFinish = useMemoizedFn((e, path: string) => {
-    setProgress(100)
-    setAttrs({ src: path })
-    setShowSrc(path)
-  })
+    const token = randomString(8)
+    const controller = new AbortController()
+    const { signal } = controller
+    const save = async () => {
+      const response = await fetch(src, { signal })
+      const blob = await response.blob()
+      const buffer = new Uint8Array(await blob.arrayBuffer())
+      if (signal.aborted) return
+      setProgress(0)
+      const suffix = blob.type.split('/')[1] || 'png'
+      const filename = `image_${Date.now()}_${token}.${suffix}`
+      const path = await ipcRenderer.invoke(
+        'save-ai-image',
+        { buffer, filename, sessionID: sessionId, chatDataStoreKey },
+        token,
+      )
 
-  useEffect(() => {
-    const token = tokenRef.current
-    ipcRenderer.on(`save-ai-image-progress-${token}`, (e, progress: number) => {
-      setProgress(progress)
-    })
-    ipcRenderer.on(`save-ai-image-finish-${token}`, handleIpcFinish)
-    ipcRenderer.on(`save-ai-image-err-${token}`, (e, err) => {
-      yakitNotify('error', `save-ai-image-err: ${err}`)
+      const commit = () => {
+        if (signal.aborted || view.isDestroyed) return
+        const pos = getPos()
+        if (pos === undefined || view.state.doc.nodeAt(pos)?.attrs.src !== src) return
+        // 等输入法提交并同步选区后，再一次性写回文件名和路径。
+        if (view.composing) {
+          view.dom.addEventListener('compositionend', () => requestAnimationFrame(commit), { once: true, signal })
+          return
+        }
+        savedPreview.current = { path, url: src }
+        setAttrs({ src: path, alt: filename })
+      }
+      commit()
+    }
+
+    ipcRenderer.on(`save-ai-image-progress-${token}`, (_event, value: number) => setProgress(value))
+    save().catch((error) => {
+      if (!signal.aborted) {
+        setProgress(0)
+        yakitNotify('error', `图片上传失败: ${error}`)
+      }
     })
     return () => {
+      controller.abort()
       ipcRenderer.removeAllListeners(`save-ai-image-progress-${token}`)
-      ipcRenderer.removeAllListeners(`save-ai-image-finish-${token}`)
-      ipcRenderer.removeAllListeners(`save-ai-image-err-${token}`)
     }
-  }, [])
+  }, [editable, src, chatDataStoreKey, sessionId, view, getPos, setAttrs])
 
-  const onSaveLocal = useMemoizedFn(async (blobUrl: string) => {
-    setShowSrc(blobUrl)
-    try {
-      const response = await fetch(blobUrl)
-      const blob = await response.blob()
-
-      const mimeType = blob.type || 'image/png'
-      const suffix = mimeType.split('/')[1] || 'png'
-
-      const arrayBuffer = await blob.arrayBuffer()
-      const buffer = new Uint8Array(arrayBuffer)
-      setProgress(0)
-      const filename = `image_${Date.now()}.${suffix}`
-      setAttrs({ alt: filename })
-      if (!chatDataStoreKey) {
-        yakitNotify('error', '图片保存失败: 无法识别当前 AI 存储路径')
-        return
-      }
-      ipcRenderer.invoke(
-        'save-ai-image',
-        {
-          buffer,
-          filename,
-          sessionID: sessionId,
-          chatDataStoreKey,
-        },
-        tokenRef.current,
-      )
-    } catch (error) {
-      yakitNotify('error', `图片上传失败: ${error}`)
-    }
-  })
-  const isUpdate = useCreation(() => {
-    return progress > 0 && progress < 100
-  }, [progress])
+  const isUpdate = progress > 0 && progress < 100
+  const preview = savedPreview.current
+  const showSrc = preview && preview.path === src ? preview.url : src
   const imageSrc = showSrc ? (showSrc.startsWith('blob:') ? showSrc : toAtomFileUrl(showSrc)) : ''
-  const imageAlt = attrs.alt || t('AIMilkdownInput.previewImage')
+  const imageAlt = alt || t('AIMilkdownInput.previewImage')
   /** 收集同一文档里的全部图片，预览时可左右切换 */
   const openPreview = useMemoizedFn(() => {
     const images: Array<{ src: string; alt: string }> = []
@@ -106,7 +90,7 @@ export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
       const src = child.attrs.src
       if (!src) return
       images.push({
-        src: src.startsWith('blob:') ? src : toAtomFileUrl(src),
+        src: child === node ? imageSrc : src.startsWith('blob:') ? src : toAtomFileUrl(src),
         alt: child.attrs.alt || t('AIMilkdownInput.previewImage'),
       })
     })
@@ -148,4 +132,4 @@ export const AICustomFile: React.FC<AICustomFileProps> = React.memo((props) => {
       )}
     </div>
   )
-})
+}

@@ -5,7 +5,9 @@
   width: fit-content;
   position: relative;
   min-width: 44px;
-  display: inline-flex;
+  // Chromium 在 inline-flex 图片后输入拼音时可能重新开始组合，留下首字母。
+  display: inline-block;
+  line-height: 0;
   img {
     display: block;
     width: 64px;
@@ -46,6 +48,8 @@
 
 // 只读的消息渲染与工具结果卡片的缩略图保持一致的展示比例
 .ai-custom-file-readonly {
+  display: inline-flex;
+  line-height: inherit;
   min-width: 0;
   min-height: 0;
   max-height: none;
