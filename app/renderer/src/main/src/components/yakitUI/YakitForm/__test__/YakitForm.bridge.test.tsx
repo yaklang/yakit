@@ -104,6 +104,20 @@ describe('YakitDragger file bridge', () => {
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
   }
 
+  it.each(['file', 'folder', 'all'] as const)('只在启用时允许拖入文件系统路径（%s）', (selectType) => {
+    const onChange = vi.fn()
+    const { rerender } = render(<YakitDragger selectType={selectType} onChange={onChange} />)
+    const input = screen.getByRole('textbox')
+    const dataTransfer = { types: ['Files'], files: [{ path: selectType === 'folder' ? '/tmp/dir' : '/tmp/a.txt' }] }
+    expect(fireEvent.dragOver(input, { dataTransfer: { types: ['text/plain'] } })).toBe(true)
+    expect(fireEvent.dragOver(input, { dataTransfer })).toBe(false)
+
+    rerender(<YakitDragger selectType={selectType} onChange={onChange} disabled />)
+    expect(fireEvent.dragOver(input, { dataTransfer })).toBe(true)
+    fireEvent.drop(input, { dataTransfer })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('手动输入路径后读取内容并按路径回传', async () => {
     const setContent = vi.fn()
     render(<YakitDragger selectType="file" setContent={setContent} />)

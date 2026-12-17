@@ -1009,7 +1009,9 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
 
   const changeYakitMode = useMemoizedFn((type: 'soft') => {
     if (type === 'soft' && yakitMode !== 'soft') {
-      if (isCurrentTemporaryProject && !temporaryProjectNoPromptFlag) {
+      // 当前项目尚未查到或查询失败时，返回管理页仍会清理临时项目。
+      const isKnownOtherProject = Number(currentProject?.Id) > 0 && !isCurrentTemporaryProject
+      if (temporaryProjectId && !isKnownOtherProject && !temporaryProjectNoPromptFlag) {
         setCloseTemporaryProjectVisible(true)
       } else {
         setLinkDatabaseHint(true)
@@ -1037,6 +1039,8 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
   const softwareSettingFinish = useMemoizedFn(() => {
     setYakitMode('')
     setShowProjectManage(false)
+    setCurrentProject(undefined)
+    setNowProjectDescription(undefined)
     yakitProject
       .getCurrentProjectEx({
         Type: getEnvTypeByProjects(),
@@ -1045,6 +1049,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
         setCurrentProject(rsp || undefined)
         setNowProjectDescription(rsp || undefined)
       })
+      .catch((error) => yakitFailed(String(error)))
   })
 
   useEffect(() => {
@@ -1181,7 +1186,14 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
           warn(t('ProjectManage.saveTemporaryProjectSourceChanged'))
           return
         }
-        const savedProject = { ...result, Id: savedId }
+        const savedProject: ProjectDescription = {
+          ...result,
+          Id: savedId,
+          CreatedAt: Number(result.CreatedAt),
+          UpdateAt: Number(result.UpdateAt),
+          FolderId: Number(result.FolderId),
+          ChildFolderId: Number(result.ChildFolderId),
+        }
         setCurrentProject(savedProject)
         setNowProjectDescription(savedProject)
         setWorkspaceEpoch((epoch) => epoch + 1)

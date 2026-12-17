@@ -274,7 +274,12 @@ vi.mock('@/pages/pluginHub/utils/grpc', () => ({
 vi.mock('../MacUIOp', () => ({ MacUIOp: () => null }))
 vi.mock('../WinUIOp', () => ({
   WinUIOp: () => null,
-  TemporaryProjectPop: () => <span>UIOp.exitTempProject</span>,
+  TemporaryProjectPop: ({ onCancel }: { onCancel: () => void }) => (
+    <div>
+      UIOp.exitTempProject
+      <button onClick={onCancel}>取消退出</button>
+    </div>
+  ),
 }))
 vi.mock('../PerformanceDisplay', () => ({ PerformanceDisplay: () => null }))
 vi.mock('../FuncDomain', () => ({
@@ -391,6 +396,7 @@ import { CodeGV } from '@/yakitGV'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
 import { failed, success, warn } from '@/utils/notification'
 import { yakitProject } from '@/services/electronBridge'
+import { NowProjectDescription } from '@/pages/globalVariable'
 import UILayout from '../UILayout'
 import styles from '../uiLayout.module.scss'
 
@@ -673,7 +679,14 @@ describe('UILayout 标题栏导航图标', () => {
 })
 
 describe('UILayout 临时项目另存', () => {
-  const savedProject = { Id: '9', ProjectName: 'saved' }
+  const savedProject = {
+    Id: '9',
+    ProjectName: 'saved',
+    CreatedAt: '1700000000',
+    UpdateAt: '1700000001',
+    FolderId: '3',
+    ChildFolderId: '4',
+  }
 
   beforeEach(() => {
     headerState.portable = false
@@ -779,6 +792,13 @@ describe('UILayout 临时项目另存', () => {
     expect(order).toEqual(['save', 'switch', 'delete'])
     expect(temporaryProjectState.delTemporaryProject).toHaveBeenCalledWith({ expectedId: '7', silent: true })
     expect(setCurrentProjectRpc).toHaveBeenCalledWith({ Id: 9, Type: 'project' })
+    expect(NowProjectDescription).toMatchObject({
+      Id: 9,
+      CreatedAt: 1700000000,
+      UpdateAt: 1700000001,
+      FolderId: 3,
+      ChildFolderId: 4,
+    })
     expect(mounts).toBeGreaterThan(mounted)
     expect(projectModalProps.current?.visible).toBe(false)
   })
@@ -911,6 +931,37 @@ describe('UILayout 保存为新项目入口', () => {
     render(<UILayout />)
     expect(await screen.findByText(/临时项目/)).toBeInTheDocument()
     expect(screen.queryByText(saveEntry)).not.toBeInTheDocument()
+  })
+
+  it('进入临时项目后查询当前项目失败，稍后返回仍提示清除数据，取消后留在工作区', async () => {
+    headerState.projectManage = true
+    temporaryProjectState.temporaryProjectId = '7'
+    temporaryProjectState.delTemporaryProject.mockClear()
+    vi.mocked(yakitProject.getCurrentProjectEx).mockRejectedValueOnce(new Error('rpc down'))
+    render(
+      <UILayout>
+        <div data-testid="workbench" />
+      </UILayout>,
+    )
+    fireEvent.click(await screen.findByText('进入项目'))
+    await screen.findByTestId('workbench')
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(screen.queryByText(saveEntry)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('home'))
+    expect(screen.getByText('UIOp.exitTempProject')).toBeInTheDocument()
+    expect(screen.queryByText('UILayout.enterProjectManageConfirmTitle')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('取消退出'))
+    expect(screen.queryByText('UIOp.exitTempProject')).not.toBeInTheDocument()
+    expect(screen.getByTestId('workbench')).toBeInTheDocument()
+    expect(setCurrentProjectRpc).not.toHaveBeenCalled()
+    expect(temporaryProjectState.delTemporaryProject).not.toHaveBeenCalled()
   })
 
   it('当前为临时项目时点击首页图标弹出关闭临时项目提示，不弹普通进入项目管理提示', async () => {

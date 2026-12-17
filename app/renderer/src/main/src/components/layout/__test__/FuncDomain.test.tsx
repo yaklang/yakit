@@ -543,12 +543,12 @@ describe('FuncDomain 设置菜单（UIOpSetting）', () => {
     openSettingMenu()
     const project = await screen.findByText('FuncDomain.project')
     fireEvent.mouseEnter(project.closest('.ant-menu-submenu-title') ?? project)
+    await screen.findByText('FuncDomain.changeProject', undefined, { timeout: 5000 })
   }
 
   it('非临时项目的项目管理子菜单不展示保存为新项目', async () => {
     render(<FuncDomain {...baseProps} />)
     await openProjectMenu()
-    expect(await screen.findByText('FuncDomain.changeProject')).toBeInTheDocument()
     expect(screen.queryByText('FuncDomain.saveTemporaryProject')).not.toBeInTheDocument()
   })
 
@@ -556,7 +556,7 @@ describe('FuncDomain 设置菜单（UIOpSetting）', () => {
     const typeCallback = vi.fn()
     render(<FuncDomain {...baseProps} canSaveTemporaryProject typeCallback={typeCallback} />)
     await openProjectMenu()
-    fireEvent.click(await screen.findByText('FuncDomain.saveTemporaryProject'))
+    fireEvent.click(screen.getByText('FuncDomain.saveTemporaryProject'))
     expect(typeCallback).toHaveBeenCalledWith('saveTemporaryProject')
   })
 

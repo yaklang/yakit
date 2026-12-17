@@ -19,7 +19,13 @@ describe('SaveTemporaryProjectAsProject protobuf contract', () => {
     expect([...encoded]).toEqual([0x1a, 0x01, 0x6e])
   })
 
-  it('decodes a missing int64 project Id as the string zero', () => {
-    expect(method.responseDeserialize(Buffer.alloc(0)).Id).toBe('0')
+  it('decodes missing int64 project fields as string zeros', () => {
+    expect(method.responseDeserialize(Buffer.alloc(0))).toMatchObject({
+      Id: '0',
+      CreatedAt: '0',
+      UpdateAt: '0',
+      FolderId: '0',
+      ChildFolderId: '0',
+    })
   })
 })

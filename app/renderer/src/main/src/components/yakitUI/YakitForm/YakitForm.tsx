@@ -512,7 +512,7 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
   return (
     <>
       {selectType === 'file' && (
-        <FileDragger onDrop={afterFileDrop}>
+        <FileDragger disabled={disabled} onDrop={afterFileDrop}>
           {renderContent(
             <div className={classNames(styles['form-item-help'], helpClassName)}>
               <span>
@@ -544,7 +544,7 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
         </FileDragger>
       )}
       {selectType === 'folder' && (
-        <FileDragger onDrop={afterFolderDrop}>
+        <FileDragger disabled={disabled} onDrop={afterFolderDrop}>
           {renderContent(
             <div className={styles['form-item-help']}>
               <span>
@@ -576,7 +576,7 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
         </FileDragger>
       )}
       {selectType === 'all' && (
-        <FileDragger onDrop={afterAllDrop}>
+        <FileDragger disabled={disabled} onDrop={afterAllDrop}>
           {renderContent(
             <div className={styles['form-item-help']}>
               <span>
@@ -1060,6 +1060,9 @@ const FileDragger: React.FC<FileDraggerProps> = React.memo((props) => {
   const { t } = useI18nNamespaces(['yakitUi'])
   return (
     <div
+      onDragOver={(e) => {
+        if (!disabled && e.dataTransfer.types.includes('Files')) e.preventDefault()
+      }}
       onDropCapture={(e) => {
         e.preventDefault()
         e.stopPropagation()
