@@ -3499,6 +3499,7 @@ message GlobalNetworkConfig {
   repeated ThirdPartyApplicationConfig LightweightAIModelConfig = 27;
   bool DisableHTTPFlowSlowQueryNotification = 28;
   repeated ThirdPartyApplicationConfig VisionAIModelConfig = 29;
+  SecvecAutoTagConfig SecvecAutoTagConfig = 30;
 }
 
 message TieredAIModelConfigDescriptor {
@@ -11217,4 +11218,15 @@ message MoveAISessionWorkSpaceRequest {
     int64 WorkSpaceId = 3;
     AIWorkSpace NewWorkSpace = 4;
   }
+}
+
+message SecvecAutoTagConfig {
+  // 是否开启 HTTPFlow 入库自动 secvec 打标（默认关闭）
+  bool Enabled = 1;
+  // 打标模式: "fast" / "balanced" / "full"（默认 "balanced"）
+  string Mode = 2;
+  // 攻击标签最低水位: "T0_Benign" / "T1_LowNoise" / "T2_Review" / "T3_High" / "T4_Critical"（默认 "T2_Review"）
+  string MinAttackTier = 3;
+  // T4_Critical 命中时是否自动追加 YAKIT_COLOR_RED（默认 false）
+  bool IncludeColorTags = 4;
 }

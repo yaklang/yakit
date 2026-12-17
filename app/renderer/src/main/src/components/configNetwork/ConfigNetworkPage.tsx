@@ -66,6 +66,22 @@ export interface HandleAIConfigProps {
   AppConfigs: GlobalNetworkConfig['AppConfigs']
   AiApiPriority: GlobalNetworkConfig['AiApiPriority']
 }
+import {
+  DEFAULT_SECVEC_AUTO_TAG_CONFIG,
+  normalizeSecvecAutoTagConfig,
+  type SecvecAttackTier,
+  type SecvecAutoTagConfig,
+  type SecvecAutoTagMode,
+} from './secvecAutoTagConfig'
+
+export {
+  DEFAULT_SECVEC_AUTO_TAG_CONFIG,
+  normalizeSecvecAutoTagConfig,
+  type SecvecAttackTier,
+  type SecvecAutoTagConfig,
+  type SecvecAutoTagMode,
+}
+
 export interface GlobalNetworkConfig {
   DisableSystemDNS: boolean
   CustomDNSServers: string[]
@@ -80,6 +96,7 @@ export interface GlobalNetworkConfig {
   GlobalProxy: string[]
   EnableSystemProxyFromEnv: boolean
   SkipSaveHTTPFlow: boolean
+  SecvecAutoTagConfig?: SecvecAutoTagConfig
 
   //
   AppConfigs: ThirdPartyApplicationConfig[]
@@ -193,6 +210,7 @@ export const defaultParams: GlobalNetworkConfig = {
   GlobalProxy: [],
   EnableSystemProxyFromEnv: false,
   SkipSaveHTTPFlow: false,
+  SecvecAutoTagConfig: { ...DEFAULT_SECVEC_AUTO_TAG_CONFIG },
   AppConfigs: [],
   AiApiPriority: [],
   AuthInfos: [],
@@ -276,6 +294,7 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
         ...rsp,
         DisallowDomain: rsp.DisallowDomain.filter((item) => item),
         MaxContentLength: +rsp.MaxContentLength / (1024 * 1024) || 10,
+        SecvecAutoTagConfig: normalizeSecvecAutoTagConfig(rsp.SecvecAutoTagConfig),
       }
       originGlobalConfigRef.current = { ...value }
       setParams({ ...value })
@@ -335,6 +354,7 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
     const realParams: GlobalNetworkConfig = {
       ...params,
       MaxContentLength: +params.MaxContentLength * 1024 * 1024,
+      SecvecAutoTagConfig: normalizeSecvecAutoTagConfig(params.SecvecAutoTagConfig),
     }
     ipcRenderer
       .invoke('SetGlobalNetworkConfig', realParams)
