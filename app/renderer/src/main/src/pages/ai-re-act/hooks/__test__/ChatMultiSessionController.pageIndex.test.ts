@@ -398,15 +398,29 @@ describe('ChatMultiSessionController lifecycle', async () => {
     vi.useRealTimers()
   })
 
-  it('A10: handleSessionEnd stops execute', async () => {
+  it('A10: handleSessionEnd stops execution and clears a pending review without review_release', async () => {
     const { store } = ctrl.ensureSession('s-life')
-    store.getState().updateState({ execute: true })
+    store.getState().updateState({ execute: true, currentReviewDetail: { token: 'review-1', renderNum: 1 } })
     await ctrl.handleSessionEnd('s-life')
     expect(store.getState().execute).toBe(false)
+    expect(store.getState().currentReviewDetail).toEqual({ token: '', renderNum: 0 })
     // i18n 资源加载方式变化时 t 的返回值不定，与同一 tAgent 求值比较而非硬编码
     expect(store.getState().currentLoadingTitle.casualTitle).toBe(tAgent('AIChatLoading.sessionClosed'))
     expect(store.getState().currentChatStatus.status).toBe(AITaskStatus.error)
     expect(ctrl.isSessionReady('s-life')).toBe(false)
+  })
+
+  it('clears a pending review immediately on a stream error without waiting for the fallback end', async () => {
+    await finishRecovery(ctrl, 's-life')
+    const { store } = ctrl.ensureSession('s-life')
+    store.getState().updateState({ currentReviewDetail: { token: 'review-1', renderNum: 1 } })
+
+    ctrl.handleSessionError('s-life', new Error('connection lost'))
+
+    expect(store.getState().execute).toBe(false)
+    expect(store.getState().currentReviewDetail).toEqual({ token: '', renderNum: 0 })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(store.getState().currentReviewDetail.token).toBe('')
   })
 
   it('A11: forceClose arms fallback end', async () => {

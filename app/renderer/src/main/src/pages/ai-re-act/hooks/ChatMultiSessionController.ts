@@ -2458,9 +2458,13 @@ export class ChatMultiSessionController {
           await finalWrite
         }
         lifecycle.writable = false
-        store
-          .getState()
-          .updateState({ execute: false, initLoading: false, grpcLoadMoreLoading: false, pendingReply: false })
+        store.getState().updateState({
+          execute: false,
+          initLoading: false,
+          grpcLoadMoreLoading: false,
+          pendingReply: false,
+          currentReviewDetail: { token: '', renderNum: 0 },
+        })
         store.getState().updateCurrentChatStatus({ status: AITaskStatus.error })
         store.getState().updateCurrentLoadingTitle({ casualTitle: tAgent('AIChatLoading.sessionClosed') })
         await Promise.all([this.drainRenderWrites(sessionId), drainSessionContentWrites(sessionId)])
@@ -2497,7 +2501,11 @@ export class ChatMultiSessionController {
         this.closeSessionTimers(meta)
       }
       const store = this.storePool.get(session)
-      store?.getState().updateState({ execute: false, pendingReply: false })
+      store?.getState().updateState({
+        execute: false,
+        pendingReply: false,
+        currentReviewDetail: { token: '', renderNum: 0 },
+      })
       store?.getState().updateCurrentLoadingTitle({ casualTitle: tAgent('AIChatLoading.sessionClosing') })
       // cancel 已发出就不会再有 stream-finished：立即冻结，收尾窗口内重开的页面不再显示「思考中」
       this.freezeUnfinishedStreams(session)

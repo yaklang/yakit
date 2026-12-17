@@ -238,6 +238,7 @@
     "basicCheck": "工具基礎檢測"
   },
   "AIChatTextarea": {
+    "waitingReviewHint": "先處理上方的審閱請求，才能繼續傳送提問",
     "otherMaterials": "其他資料",
     "materials": "資料",
     "dropToAddToChat": "鬆開以新增到對話",
@@ -1003,8 +1004,6 @@
     "fileSystem": "檔案系統",
     "newChatTitle": "新會話",
     "backToHome": "回到首頁",
-    "newChat": "新建會話",
-    "whatsNew": "更新說明",
     "log": "日誌",
     "exportLog": "匯出日誌",
     "taskDetail": "任務詳情"

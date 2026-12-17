@@ -1,9 +1,10 @@
-import { useState, useMemo, type FC, type MouseEvent } from 'react'
+import type { FC, MouseEvent } from 'react'
+import { useMemo, useState } from 'react'
 import classNames from 'classnames'
 import { useMemoizedFn } from 'ahooks'
 import { useStore } from 'zustand'
-import { DotsHorizontalOutlined, MessageCircleDotOutlined } from '@yakit-libs/yakit-ui-icons/outline'
-import { ChatAlt2Solid } from '@yakit-libs/yakit-ui-icons/solid'
+import { DotsHorizontalOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { SessionStatusIcon } from '../SessionStatusIcon'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
@@ -14,8 +15,7 @@ import {
   useSessionSnapshotExecutionDuration,
 } from '@/pages/ai-re-act/hooks/useSessionSnapshotExecutionDuration'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import { useCurrentWorkspace, useWorkspaceNames } from '../../currentWorkspace'
-import { UNBOUND_WORKSPACE_ID, resolveWorkspaceGroupKey } from '../../defaultWorkspace'
+import { useSessionWorkspace } from '../useAISessionStatus'
 import type { SessionItemKind, SessionSpaceView } from '../type'
 import styles from './SessionSpaceItem.module.scss'
 
@@ -44,29 +44,6 @@ const SessionSpaceItem: FC<SessionSpaceItemProps> = ({ item, selected, onClick, 
       }),
     [kind, selected],
   )
-
-  const iconNode = useMemo(() => {
-    switch (kind) {
-      case 'running':
-        return <span className={styles['dot']} />
-      case 'review':
-        return (
-          <>
-            <MessageCircleDotOutlined color="currentColor" size={16} />
-            <span className={styles['badge']} />
-          </>
-        )
-      case 'error':
-        return (
-          <>
-            <ChatAlt2Solid color="currentColor" size={16} />
-            <span className={styles['error-mark']}>!</span>
-          </>
-        )
-      default:
-        return <MessageCircleDotOutlined color="currentColor" size={16} />
-    }
-  }, [kind])
 
   const [delLoading, setDelLoading] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
@@ -97,8 +74,8 @@ const SessionSpaceItem: FC<SessionSpaceItemProps> = ({ item, selected, onClick, 
 
   return (
     <div role="button" className={itemClassName} onClick={() => onClick?.(item)}>
-      <span className={classNames(styles['item-icon'], styles[`item-icon-${kind}`])} aria-hidden="true">
-        {iconNode}
+      <span className={styles['item-icon']} aria-hidden="true">
+        <SessionStatusIcon kind={kind} />
       </span>
       <span className={styles['item-body']}>
         <span className={classNames(styles['item-title'], 'yakit-content-single-ellipsis')} title={title}>
@@ -153,32 +130,19 @@ const SessionSpaceItem: FC<SessionSpaceItemProps> = ({ item, selected, onClick, 
   )
 }
 
-const workspaceNameOf = (
-  item: SessionSpaceView,
-  names: Record<string, string>,
-  currentName: string,
-  currentId?: string,
-) => {
-  const key = resolveWorkspaceGroupKey(item.WorkSpaceId, names)
-  if (key === UNBOUND_WORKSPACE_ID) return ''
-  return names[key] || (key === currentId ? currentName : '')
-}
-
 const SubtitleText: FC<{ text: string }> = ({ text }) => {
   if (!text) return null
-  return <span className={classNames(styles['item-subtitle'], 'yakit-content-single-ellipsis')}>{text}</span>
+  return (
+    <span className={classNames(styles['item-subtitle'], 'yakit-content-single-ellipsis')} title={text}>
+      {text}
+    </span>
+  )
 }
 
 const ActiveSessionSubtitle: FC<{ item: SessionSpaceView; kind: SessionItemKind }> = ({ item, kind }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const names = useWorkspaceNames()
-  const current = useCurrentWorkspace()
+  const { workspaceName } = useSessionWorkspace(item.SessionID, item.WorkSpaceId)
   const sessionStore = useStore(globalSessionEngine.sessionStores, (stores) => stores.get(item.SessionID))
-  const rawWorkspaceName = workspaceNameOf(item, names, current?.name ?? '', current?.id)
-  const workspaceName =
-    resolveWorkspaceGroupKey(item.WorkSpaceId) === UNBOUND_WORKSPACE_ID
-      ? t('AIWorkspace.unboundName')
-      : rawWorkspaceName
   if (kind === 'review') {
     return <SubtitleText text={[t('SessionSpace.waitingReview'), workspaceName].filter(Boolean).join(' · ')} />
   }

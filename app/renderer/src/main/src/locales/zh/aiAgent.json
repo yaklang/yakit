@@ -238,6 +238,7 @@
     "basicCheck": "工具基础检测"
   },
   "AIChatTextarea": {
+    "waitingReviewHint": "先处理上方的审阅请求，才能继续发送提问",
     "otherMaterials": "其他资料",
     "materials": "资料",
     "dropToAddToChat": "松开以添加到对话",
@@ -1003,8 +1004,6 @@
     "fileSystem": "文件系统",
     "newChatTitle": "新会话",
     "backToHome": "回到首页",
-    "newChat": "新建会话",
-    "whatsNew": "更新说明",
     "log": "日志",
     "exportLog": "导出日志",
     "taskDetail": "任务详情"

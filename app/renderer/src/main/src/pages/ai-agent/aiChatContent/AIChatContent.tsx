@@ -12,7 +12,6 @@ import type {
 import AIGlobalLoading from '../aiGlobalLoading/AIGlobalLoading'
 import { useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
 import { useStore } from 'zustand'
-import { AIHorizontalScrollCard } from './aiHorizontalScrollCard/AIHorizontalScrollCard'
 import { sessionStatusStore, SessionDeleteStatus } from '@/pages/ai-re-act/hooks/sessionStatus/sessionStatusStore'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
@@ -93,7 +92,6 @@ export const AIChatContent: React.FC<AIChatContentProps> = React.memo(
               )
             }
           >
-            <AIHorizontalScrollCard />
             <div className={styles['ai-chat-tab-wrapper']}>
               <AIReActChat
                 showFreeChat={showFreeChat}

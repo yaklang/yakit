@@ -1,9 +1,11 @@
-import React, { useRef, useState, type FC, type ReactNode } from 'react'
+import React, { useRef, useState } from 'react'
+import type { FC, ReactNode } from 'react'
 import { useMemoizedFn } from 'ahooks'
 import classNames from 'classnames'
 import { Tooltip } from 'antd'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
+import ContextDetailPopover from '@/pages/ai-agent/aiChatContent/AIContextToken/ContextDetailPopover'
 import {
   BugOutlined,
   ChromeOutlined,
@@ -30,6 +32,8 @@ export interface MenuItemDef {
   total?: number
 }
 
+type MainMenuEntry = MenuItemDef | { key: 'context-detail'; labelKey: string; content: ReactNode }
+
 /** 小屏「更多」：时间线 + 标题栏三个入口（查看日志 / 导出日志 / 设置） */
 export const MORE_MENUS: MenuItemDef[] = [
   { key: 'ai-settings', labelKey: 'AIRightPanel.aiSettings', icon: <CogOutlined /> },
@@ -39,8 +43,15 @@ export const MORE_MENUS: MenuItemDef[] = [
 ]
 
 /** 主菜单：数据卡片下方常驻展示的功能入口（正常态与小屏态共用，小屏态仅渲染图标） */
-export const MAIN_MENUS: MenuItemDef[] = [
+export const MAIN_MENUS: MainMenuEntry[] = [
   { key: 'task-board', labelKey: 'AIRightPanel.taskBoard', icon: <ScrollTextOutlined /> },
+  {
+    key: 'context-detail',
+    labelKey: 'AIContextToken.dataDetails',
+    content: (
+      <ContextDetailPopover iconOnly buttonProps={{ type: 'text2', className: styles['context-detail-icon'] }} />
+    ),
+  },
   { key: 'workspace', labelKey: 'AIRightPanel.workspace', icon: <CodepenOutlined /> },
   { key: 'load-skills', labelKey: 'AIRightPanel.loadSkills', icon: <SmViewGridAddOutlined /> },
   { key: 'timeline', labelKey: 'AIRightPanel.timeline', icon: <TimelineOutlined /> },
@@ -158,7 +169,7 @@ export const MenuItem: FC<MenuItemProps> = React.memo(
 )
 
 export interface AIContextMenuListProps {
-  menus: MenuItemDef[]
+  menus: MainMenuEntry[]
   small: boolean
   onMenuClick: (key: AIRightPanelMenuKey) => void
 }
@@ -178,18 +189,28 @@ const AIContextMenuList: FC<AIContextMenuListProps> = ({ menus, small, onMenuCli
   return (
     <div className={classNames(styles['panel-top'], { [styles['panel-top-small']]: small })}>
       <div className={styles['menu-group']}>
-        {menus.map((item) => (
-          <MenuItem
-            key={item.key}
-            icon={item.icon}
-            label={t(item.labelKey)}
-            small={small}
-            suffix={renderMenuSuffix(item)}
-            smallBadge={small && (item.total ?? 0) > 0 ? item.total : undefined}
-            smallBadgeRisk={item.key === 'risk'}
-            onClick={() => onMenuClick(item.key)}
-          />
-        ))}
+        {menus.map((item) => {
+          const label = t(item.labelKey)
+          if ('content' in item) {
+            return (
+              <Tooltip key={item.key} title={label} placement="left">
+                <div>{item.content}</div>
+              </Tooltip>
+            )
+          }
+          return (
+            <MenuItem
+              key={item.key}
+              icon={item.icon}
+              label={label}
+              small={small}
+              suffix={renderMenuSuffix(item)}
+              smallBadge={small && (item.total ?? 0) > 0 ? item.total : undefined}
+              smallBadgeRisk={item.key === 'risk'}
+              onClick={() => onMenuClick(item.key)}
+            />
+          )
+        })}
       </div>
     </div>
   )

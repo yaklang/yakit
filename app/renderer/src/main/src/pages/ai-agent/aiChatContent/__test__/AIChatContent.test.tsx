@@ -16,7 +16,6 @@ vi.mock('../../useContext/useStore', () => ({
   },
 }))
 vi.mock('../../historyChat/HistoryChat', () => ({ onNewChat: newChat, openAIAgentChatTab }))
-vi.mock('../aiHorizontalScrollCard/AIHorizontalScrollCard', () => ({ AIHorizontalScrollCard: () => null }))
 vi.mock('@/pages/ai-re-act/aiReActChat/AIReActChat', async () => {
   const { forwardRef } = await import('react')
   return {

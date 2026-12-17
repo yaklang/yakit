@@ -14,6 +14,7 @@ export interface AIMilkdownInputBaseProps {
   ref?: React.ForwardedRef<AIMilkdownInputRef>
   /** true 只读 */
   readonly?: boolean
+  hidden?: boolean
   /** 值变化 */
   onUpdateContent?: (nextMarkdown: string) => void
   /** 默认值 */

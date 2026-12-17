@@ -168,6 +168,22 @@ textarea.qs-input-textarea {
     max-height: 100px !important;
     color: var(--Colors-Use-Neutral-Text-1-Title);
   }
+  &:has(> .waiting-review-hint) {
+    min-height: 100px;
+    border-color: var(--Colors-Use-Neutral-Border);
+
+    .footer {
+      min-height: 24px;
+    }
+  }
+  .waiting-review-hint {
+    flex: 1;
+    color: var(--yakit-colors-Warning-80);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 20px;
+    letter-spacing: 0.1px;
+  }
   @mixin icon-only-selector {
     --ai-footer-selector-label-display: none;
     flex-shrink: 0;

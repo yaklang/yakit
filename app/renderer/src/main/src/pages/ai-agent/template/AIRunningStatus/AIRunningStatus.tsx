@@ -18,6 +18,7 @@ import {
   AIInputEventSyncTypeEnum,
 } from '@/pages/ai-re-act/hooks/grpcApi'
 import type { AIGoalTimePatch } from '@/pages/ai-re-act/hooks/grpcApi'
+import { selectWaitingReview } from '@/pages/ai-re-act/hooks/chatStore'
 import { useSyncLoadingState } from '@/pages/ai-re-act/hooks/useSyncLoadingState'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useCurrentRawData, useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
@@ -77,6 +78,7 @@ const AIRunningStatus: FC<AIRunningStatusProps> = ({ className }) => {
   const store = useCurrentStore()
   const rawData = useCurrentRawData()
   const execute = useStore(store, (state) => state.execute)
+  const waitingReview = useStore(store, selectWaitingReview)
   const pendingReply = useStore(store, (state) => state.pendingReply)
   const chatStatus = useStore(store, (state) => state.currentChatStatus.status)
   const execution = useStore(store, (state) => state.sessionSnapshot?.execution)
@@ -84,17 +86,15 @@ const AIRunningStatus: FC<AIRunningStatusProps> = ({ className }) => {
   const roundStartAt = useStore(store, (state) => state.sessionSnapshot?.current_round_start_at)
   const agentPolicySnapshotUpdate = useStore(store, (state) => state.agentPolicySnapshotUpdate)
   const timing = useCreation(() => readGoalTiming(rawData), [rawData, agentPolicySnapshotUpdate])
-  if (
-    !execute ||
-    (chatStatus !== AITaskStatus.inProgress && !pendingReply) ||
-    (execution !== undefined && execution.status !== 'processing')
-  ) {
-    return null
-  }
+  const running =
+    (chatStatus === AITaskStatus.inProgress || pendingReply) &&
+    (execution === undefined || execution.status === 'processing')
+  if (!execute || (!waitingReview && !running)) return null
 
   return (
     <RunningStatusButton
-      className={className}
+      className={classNames(className, waitingReview && styles.review)}
+      waitingReview={waitingReview}
       timing={timing}
       round={round}
       roundStartAt={roundStartAt}
@@ -105,11 +105,13 @@ const AIRunningStatus: FC<AIRunningStatusProps> = ({ className }) => {
 
 const RunningStatusButton = ({
   className,
+  waitingReview,
   timing,
   round,
   roundStartAt,
   executionSeconds,
 }: AIRunningStatusProps & {
+  waitingReview: boolean
   timing?: NonNullable<ReturnType<typeof readGoalTiming>>
   round?: number
   roundStartAt?: number
@@ -143,14 +145,15 @@ const RunningStatusButton = ({
         : undefined
   const badgeElapsed = formatWorkDuration(used, 2)
   const roundLabel = round == null ? undefined : t('AIRunningStatus.round', { round })
+  const stateLabel = waitingReview ? t('SessionSpace.waitingReview') : t('AIRunningStatus.state')
   const label =
-    round == null
-      ? `${t('AIRunningStatus.state')} ${badgeElapsed}`
-      : t('AIRunningStatus.label', { round, time: badgeElapsed })
+    round != null && !waitingReview
+      ? t('AIRunningStatus.label', { round, time: badgeElapsed })
+      : `${stateLabel} ${roundLabel ? `${roundLabel} · ` : ''}${badgeElapsed}`
   const content = (
     <>
       <span className={styles.dot} aria-hidden="true" />
-      {timing && <span className={styles.label}>{t('AIRunningStatus.state')}</span>}
+      {(timing || waitingReview) && <span className={styles.label}>{stateLabel}</span>}
       {roundLabel && <span className={styles.round}>{roundLabel}</span>}
       {(used !== undefined || timing?.panel) && (
         <span className={timing && roundLabel ? styles.time : undefined}>

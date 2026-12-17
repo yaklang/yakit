@@ -1,4 +1,4 @@
-import React, { type FC, type ReactNode } from 'react'
+import type { FC, ReactNode } from 'react'
 import { useControllableValue, useMemoizedFn } from 'ahooks'
 import classNames from 'classnames'
 import { ChevronDownOutlined, ChevronRightOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -32,19 +32,15 @@ export const AIContextCollapse: FC<AIContextCollapseProps> = (props) => {
   return (
     <section className={classNames(styles.section, className)}>
       {divider ? <div className={styles.divider} role="separator" /> : null}
-      <button
-        type="button"
-        className={classNames(styles.header, { [styles.collapsed]: !open })}
-        aria-expanded={open}
-        aria-label={titleText}
-        onClick={onToggle}
-      >
-        <span className={styles.chevron} aria-hidden>
-          {open ? <ChevronDownOutlined /> : <ChevronRightOutlined />}
-        </span>
-        <span className={styles.title}>{title}</span>
-        {extra}
-      </button>
+      <div className={classNames(styles.header, { [styles.collapsed]: !open })}>
+        <button type="button" className={styles.toggle} aria-expanded={open} aria-label={titleText} onClick={onToggle}>
+          <span className={styles.chevron} aria-hidden>
+            {open ? <ChevronDownOutlined /> : <ChevronRightOutlined />}
+          </span>
+          <span className={styles.title}>{title}</span>
+        </button>
+        {extra && <span className={styles.extra}>{extra}</span>}
+      </div>
       <div
         className={classNames(styles.body, { [styles.expanded]: open })}
         inert={!open ? true : undefined}

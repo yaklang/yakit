@@ -334,6 +334,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
     // 无 questionID 或非 ai-agent 来源时不展示「任务详情」入口
     const showTaskBoard = !!currentChatStatusQuestionID && getSetting().Source === AISourceEnum.aiAgent
     const menus = MAIN_MENUS.filter((item) => {
+      if (item.key === 'context-detail') return panel.isSmall
       if (!showTaskBoard && item.key === 'task-board') return false
       // 宽屏已加载资源卡片可进技能面板 / 浏览器列表，菜单不再重复入口
       if (item.key === 'load-skills') return panel.isSmall
@@ -355,7 +356,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
     risk: riskTotal,
     'ai-files': aiFileCount,
   }
-  const menus = mainMenus.map((item) => ({ ...item, total: totals[item.key] }))
+  const menus = mainMenus.map((item) => ('content' in item ? item : { ...item, total: totals[item.key] }))
 
   /**
    * 菜单点击：后台任务、任务列表、加载技能、时间线打开右侧内容面板；

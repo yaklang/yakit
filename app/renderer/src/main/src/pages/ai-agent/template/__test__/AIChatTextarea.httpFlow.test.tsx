@@ -450,7 +450,9 @@ vi.mock('../../components/aiMilkdownInput/AIMilkdownInput', () => ({
         cancelled = true
       }
     }, [])
-    return <div ref={root} data-testid="editor" data-mention-filter={props.filterMode?.join(',')} />
+    return (
+      <div ref={root} hidden={props.hidden} data-testid="editor" data-mention-filter={props.filterMode?.join(',')} />
+    )
   }),
 }))
 
@@ -1560,6 +1562,82 @@ describe('输入框资料栏', () => {
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.stop' }))
     expect(sessionControls.onSend).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: 'AIChatTextarea.queueSend' })).toBeInTheDocument()
+  })
+
+  it('审阅期间隐藏编辑器、禁用排队发送，拦截 Enter 并在审阅结束后恢复原草稿', async () => {
+    const { ref, onSubmit } = await setup('审阅前的草稿')
+    const editor = screen.getByTestId('editor')
+    const editorDom = editor.querySelector('.ProseMirror')
+    act(() => {
+      startSessionTask()
+      sessionStore.setState({ currentReviewDetail: { token: 'review-1', renderNum: 1 } })
+    })
+
+    expect(screen.getByText('AIChatTextarea.waitingReviewHint')).toHaveAttribute('role', 'status')
+    expect(editor).toBeInTheDocument()
+    expect(editor).not.toBeVisible()
+    expect(ref.current?.getValue()).toBe('审阅前的草稿')
+    expect(screen.queryByRole('button', { name: 'YakitButton.send' })).toBeNull()
+    const queueButton = screen.getByRole('button', { name: 'AIChatTextarea.queueSend' })
+    expect(queueButton).toBeDisabled()
+    fireEvent.click(queueButton)
+    expect(screen.getByRole('button', { name: 'YakitButton.stop' })).toBeVisible()
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter', keyCode: 13 })
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    act(() => sessionStore.setState({ currentReviewDetail: { token: '', renderNum: 1 } }))
+
+    expect(screen.queryByText('AIChatTextarea.waitingReviewHint')).toBeNull()
+    expect(editor).toBeVisible()
+    expect(editor.querySelector('.ProseMirror')).toBe(editorDom)
+    expect(ref.current?.getValue()).toBe('审阅前的草稿')
+    fireEvent.click(screen.getByRole('button', { name: 'AIChatTextarea.queueSend' }))
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ qs: '审阅前的草稿' }))
+  })
+
+  it('任务已完成时保留审阅提示并隐藏停止按钮，断开后恢复输入', async () => {
+    const { onSubmit } = await setup('保留问题')
+    act(() => {
+      sessionStore.setState((state) => ({
+        execute: true,
+        currentChatStatus: { ...state.currentChatStatus, status: AITaskStatus.success, questionID: 'task-1' },
+        sessionSnapshot: {
+          ...processingSnapshot,
+          execution: { ...processingSnapshot.execution, status: 'completed' },
+        },
+        currentReviewDetail: { token: 'review-1', renderNum: 1 },
+      }))
+    })
+    expect(screen.getByText('AIChatTextarea.waitingReviewHint')).toBeVisible()
+    const sendButton = screen.getByRole('button', { name: 'YakitButton.send' })
+    expect(sendButton).toBeDisabled()
+    fireEvent.click(sendButton)
+    expect(screen.queryByRole('button', { name: 'YakitButton.stop' })).not.toBeInTheDocument()
+    expect(sessionControls.onSend).not.toHaveBeenCalled()
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    act(() => sessionStore.setState({ execute: false }))
+
+    expect(screen.queryByText('AIChatTextarea.waitingReviewHint')).toBeNull()
+    expect(screen.getByTestId('editor')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.send' }))
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ qs: '保留问题' }))
+  })
+
+  it('欢迎页独立草稿可在当前会话审阅时正常编辑和发送', async () => {
+    startSessionTask()
+    sessionStore.setState({ currentReviewDetail: { token: 'review-1', renderNum: 1 } })
+    const onSubmitWithDraft = vi.fn()
+    render(<AIChatTextarea chatDataStoreKey="test" defaultValue="独立草稿" onSubmitWithDraft={onSubmitWithDraft} />)
+    await waitFor(() => expect(screen.getByTestId('editor')).toHaveTextContent('独立草稿'))
+    expect(screen.getByTestId('editor')).toBeVisible()
+    expect(screen.queryByText('AIChatTextarea.waitingReviewHint')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'YakitButton.stop' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.send' }))
+    expect(onSubmitWithDraft).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ qs: '独立草稿' }),
+      expect.objectContaining({ markdown: '独立草稿' }),
+    )
   })
 
   it('停止待连接的会话时走取消连接入口，欢迎页保留普通发送入口', () => {

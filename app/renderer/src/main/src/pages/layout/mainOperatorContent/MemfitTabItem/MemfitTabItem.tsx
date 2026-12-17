@@ -3,8 +3,11 @@ import { Draggable } from '@hello-pangea/dnd'
 import { useCreation } from 'ahooks'
 import { Tooltip } from 'antd'
 import classNames from 'classnames'
-import { MessageCircleTextOutlined, XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { BoxOutlined, CodepenOutlined, MessageCircleTextOutlined, XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
+import { SessionStatusIcon } from '@/pages/ai-agent/aiWorkspace/SessionSpace/SessionStatusIcon'
+import { useAISessionStatus } from '@/pages/ai-agent/aiWorkspace/SessionSpace/useAISessionStatus'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { firstTabRouteIcons } from '@/routes/firstTabRouteIcons'
@@ -15,15 +18,64 @@ import tabStyles from '../MainOperatorContent.module.scss'
 import styles from './MemfitTabItem.module.scss'
 
 const tooltipClassNames = { root: tabStyles['toolTip-overlay'] }
+const tooltipStyles = {
+  root: { maxWidth: '50vw' },
+  body: { whiteSpace: 'normal', overflowWrap: 'anywhere' },
+} as const
+
+const tagLayouts = new WeakMap<Element, { slots: Set<HTMLDivElement>; disconnect: () => void }>()
+
+const registerTagSlot = (slot: HTMLDivElement | null) => {
+  const bar = slot?.closest(`.${tabStyles['tab-menu-first-bar']}`)
+  if (!slot || !bar) return
+  let layout = tagLayouts.get(bar)
+  if (!layout) {
+    const slots = new Set<HTMLDivElement>()
+    const fitTags = () => {
+      // 统一测量完整布局，再移除放不下的 Tag，让页签本身随内容收窄。
+      for (const tag of slots) tag.hidden = false
+      const tooNarrow = Array.from(slots).filter((tag) => tag.getBoundingClientRect().width < 28)
+      for (const tag of tooNarrow) tag.hidden = true
+    }
+    const resize = new ResizeObserver(fitTags)
+    resize.observe(bar)
+    const changes = new MutationObserver(fitTags)
+    changes.observe(bar, { subtree: true, childList: true, characterData: true, attributeFilter: ['class'] })
+    layout = {
+      slots,
+      disconnect: () => {
+        resize.disconnect()
+        changes.disconnect()
+      },
+    }
+    tagLayouts.set(bar, layout)
+  }
+  layout.slots.add(slot)
+  return () => {
+    layout.slots.delete(slot)
+    if (layout.slots.size === 0) {
+      layout.disconnect()
+      tagLayouts.delete(bar)
+    }
+  }
+}
 
 const MemfitTabItem: FC<MemfitTabItemProps> = (props) => {
   const { className, index, item, currentTabKey, onSelect, onRemove, onContextMenu, isFixed } = props
+  const session = item.pageParams?.aiAgentPageInfo?.session
+  const sessionStatus = useAISessionStatus(
+    item.route === YakitRoute.AI_Agent && session?.SessionID && !session.isDraftSession ? session : undefined,
+  )
   const { t, i18nRefresh } = useI18nNamespaces(['yakitRoute', 'layout'])
   const { route, routeKey, verbose, verboseKey } = item
   const title = useCreation(() => (verboseKey ? t(verboseKey) : verbose || ''), [verboseKey, verbose, i18nRefresh])
+  const tooltipTitle = [title, sessionStatus?.tabLabel].filter(Boolean).join(' · ')
   const active = useCreation(() => routeKey === currentTabKey, [routeKey, currentTabKey])
+  const TagIcon = sessionStatus?.focusMode ? BoxOutlined : CodepenOutlined
   const icon =
-    route === YakitRoute.AI_Agent && !isFixed ? (
+    sessionStatus && sessionStatus.status !== 'idle' ? (
+      <SessionStatusIcon kind={sessionStatus.status} />
+    ) : route === YakitRoute.AI_Agent && !isFixed ? (
       <MessageCircleTextOutlined size={16} color="currentColor" />
     ) : (
       firstTabRouteIcons[route]
@@ -33,13 +85,27 @@ const MemfitTabItem: FC<MemfitTabItemProps> = (props) => {
     <>
       <div className={styles.label}>
         {icon && (
-          <span className={styles.icon} aria-hidden="true">
+          <span className={styles.icon} data-session-status={sessionStatus?.status} aria-hidden="true">
             {icon}
           </span>
         )}
         <span className={styles.title}>{title}</span>
         <SubTabCountDropdown item={item} onSelect={onSelect} />
       </div>
+      {sessionStatus?.tabLabel && (
+        <div className={styles.tagSlot} ref={registerTagSlot}>
+          <YakitTag
+            className={classNames(styles.context, { [styles.workspaceTag]: !sessionStatus.focusMode })}
+            size="small"
+            color={sessionStatus.focusMode ? 'yellow' : 'blue'}
+            fullRadius
+            border={false}
+          >
+            <TagIcon size={12} color="currentColor" />
+            <span>{sessionStatus.tabLabel}</span>
+          </YakitTag>
+        </div>
+      )}
       {!isFixed && (
         <YakitButton
           type="text2"
@@ -57,8 +123,15 @@ const MemfitTabItem: FC<MemfitTabItemProps> = (props) => {
 
   if (isFixed) {
     return (
-      <Tooltip title={title} classNames={tooltipClassNames} destroyOnHidden placement="top">
+      <Tooltip
+        title={tooltipTitle}
+        classNames={tooltipClassNames}
+        styles={tooltipStyles}
+        destroyOnHidden
+        placement="top"
+      >
         <div
+          data-session-label={sessionStatus?.tabLabel ? true : undefined}
           className={classNames(className, styles.tab, { [styles.active]: active })}
           onClick={() => onSelect(item, item.routeKey)}
         >
@@ -71,9 +144,16 @@ const MemfitTabItem: FC<MemfitTabItemProps> = (props) => {
   return (
     <Draggable draggableId={item.routeKey} index={index}>
       {(provided, snapshot) => (
-        <Tooltip title={title} classNames={tooltipClassNames} destroyOnHidden placement="top">
+        <Tooltip
+          title={tooltipTitle}
+          classNames={tooltipClassNames}
+          styles={tooltipStyles}
+          destroyOnHidden
+          placement="top"
+        >
           <div
             ref={provided.innerRef}
+            data-session-label={sessionStatus?.tabLabel ? true : undefined}
             {...provided.draggableProps}
             {...provided.dragHandleProps}
             style={getItemStyle(snapshot.isDragging, provided.draggableProps.style)}

@@ -3,6 +3,7 @@ import emiter from '@/utils/eventBus/eventBus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AISession } from '../../../type/aiChat'
 import type * as HistoryChatUtils from '../../../historyChat/utils'
+import type * as SessionActivity from '../sessionActivity'
 import SessionSpace from '../SessionSpace'
 
 const makeSession = (id: string, title: string, workSpaceId = 11): AISession =>
@@ -112,7 +113,8 @@ vi.mock('../../../useContext/useDispatcher', () => ({
     getSetting: () => ({ Source: 'ai' }),
   }),
 }))
-vi.mock('../sessionActivity', () => ({
+vi.mock('../sessionActivity', async (importOriginal) => ({
+  ...(await importOriginal<typeof SessionActivity>()),
   useSessionItemKinds: (ids: string[]) => Object.fromEntries(ids.map((id) => [id, mocks.kinds[id] ?? 'idle'])),
 }))
 vi.mock('../../../grpc', () => ({ grpcUpdateAISessionTitle: (...args: unknown[]) => mocks.updateTitle(...args) }))

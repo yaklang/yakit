@@ -69,6 +69,7 @@ import { parseResourceReferenceIds } from '../components/aiMilkdownInput/aiMilkd
 import { AI_RESOURCE_REFERENCE_SUMMARY_THRESHOLD } from '../components/aiMilkdownInput/constants'
 import useCurrentSessionId from '@/pages/ai-re-act/hooks/useCurrentSessionId'
 import { useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
+import { selectWaitingReview } from '@/pages/ai-re-act/hooks/chatStore'
 import { AIInputEventSyncTypeEnum, AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
 import type { AIInputEvent } from '@/pages/ai-re-act/hooks/grpcApi'
 import useAIAgentStore from '../useContext/useStore'
@@ -144,6 +145,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
     const { pendingChat } = useAIAgentStore()
     const { onSend, cancelPendingChat } = useAIAgentDispatcher()
     const store = useCurrentStore()
+    const waitingReview = useStore(store, (state) => !onSubmitWithDraft && state.execute && selectWaitingReview(state))
     const running = useStore(
       store,
       (state) => !onSubmitWithDraft && state.currentChatStatus.status === AITaskStatus.inProgress,
@@ -244,7 +246,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
       },
     )
     const handleSubmit = useMemoizedFn(() => {
-      if (!editorMilkdown.current) return
+      if (waitingReview || !editorMilkdown.current) return
       const { mentions, imageList, resourceReferences, codeBlockList } = extractDataWithMilkdown(editorMilkdown.current)
       // 保存完成事件写回图片路径前，不能将 blob 地址交给会话绑定和图片采纳流程。
       if (imageList.some((src) => src.startsWith('blob:'))) {
@@ -318,6 +320,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
     // #region 编辑器-相关逻辑
 
     const handleSetTextareaFocus = useMemoizedFn(() => {
+      if (waitingReview) return
       editorMilkdown.current?.action((ctx) => {
         const view = ctx.get(editorViewCtx)
         if (view.isDestroyed) return
@@ -784,10 +787,11 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
               <div
                 className={styles['textarea-wrapper']}
                 onClick={handleSetTextareaFocus}
-                onKeyDown={handleTextareaKeyDown}
+                onKeyDown={waitingReview ? undefined : handleTextareaKeyDown}
               >
                 <AIMilkdownInput
                   ref={aiMilkdownInputRef}
+                  hidden={waitingReview}
                   classNameWrapper={milkdownClassName}
                   defaultValue={defaultValue}
                   onUpdateEditor={onUpdateEditor}
@@ -798,6 +802,11 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
                   focusMode={focusMode}
                   chatDataStoreKey={chatDataStoreKey}
                 />
+                {waitingReview && (
+                  <div role="status" className={styles['waiting-review-hint']}>
+                    {t('AIChatTextarea.waitingReviewHint')}
+                  </div>
+                )}
                 <div className={styles['footer']} data-ai-input-footer>
                   <div className={styles['footer-left']} ref={footerLeftRef}>
                     {inputFooterLeft ?? renderFooterLeftTypes(materialControls)}
@@ -815,9 +824,10 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
                       radius={running ? '16px' : 9999}
                       loading={loading}
                       disabled={
-                        disabled &&
-                        !resourceTypes.some((type) => selectedResourceIds[type].length) &&
-                        !selectedMaterials.length
+                        waitingReview ||
+                        (disabled &&
+                          !resourceTypes.some((type) => selectedResourceIds[type].length) &&
+                          !selectedMaterials.length)
                       }
                       icon={
                         <ArrowUpOutlined

@@ -4,3 +4,21 @@
   overflow-x: hidden;
   overflow-y: auto;
 }
+
+.view-detail:global(.ant-btn) {
+  height: 16px;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.5px;
+
+  > span {
+    color: #4373bb;
+  }
+}
+
+html[data-theme='dark'] .view-detail > span {
+  color: var(--Colors-Use-Blue-Primary);
+}
