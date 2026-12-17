@@ -1,5 +1,5 @@
 import type React from 'react'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useCreation, useDebounceEffect, useMemoizedFn, useUpdateEffect } from 'ahooks'
 import { useContextMenuBoot } from './useContextMenuBoot'
 import { MacUIOp } from './MacUIOp'
@@ -14,7 +14,7 @@ import type {
   YakitSystem,
   YaklangEngineMode,
 } from '@/yakitGVDefine'
-import { failed, info, warn, yakitFailed, yakitNotify } from '@/utils/notification'
+import { failed, info, success, warn, yakitFailed, yakitNotify } from '@/utils/notification'
 import { LocalGV, RemoteGV } from '@/yakitGV'
 import { EngineModeVerbose } from '../basics/YakitLoading'
 import { YakitButton } from '../yakitUI/YakitButton/YakitButton'
@@ -35,6 +35,7 @@ import {
   isEnpriTrace,
   isEnpriTraceAgent,
   isEnterpriseEdition,
+  isIRify,
   isMemfit,
   toDefaultYakEngineDownloadVersion,
 } from '@/utils/envfile'
@@ -619,6 +620,11 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
         setProjectModalInfo({ visible: true, isNew: false, isExport: true, project: encryption })
         return
       }
+      case 'saveTemporaryProject':
+        if (canSaveTemporaryProject) {
+          setProjectModalInfo({ visible: true, isNew: false, saveAsSourceId: temporaryProjectId })
+        }
+        return
       case 'plaintextProject': {
         // 明文导出
         if (!currentProject || !currentProject.Id) {
@@ -971,6 +977,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
   const [yakitMode, setYakitMode] = useState<'soft' | ''>('')
   // 是否展示项目管理
   const [showProjectManage, setShowProjectManage] = useState<boolean>(false)
+  const [workspaceEpoch, setWorkspaceEpoch] = useState(0)
   // 项目管理页面列表刷新
   const [projectListRefreshTrigger, setProjectListRefreshTrigger] = useState<number>(0)
   const [serverPushEnterProject, setServerPushEnterProject] = useState<{
@@ -1002,7 +1009,9 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
 
   const changeYakitMode = useMemoizedFn((type: 'soft') => {
     if (type === 'soft' && yakitMode !== 'soft') {
-      if (temporaryProjectId && !temporaryProjectNoPromptFlag) {
+      // 当前项目尚未查到或查询失败时，返回管理页仍会清理临时项目。
+      const isKnownOtherProject = Number(currentProject?.Id) > 0 && !isCurrentTemporaryProject
+      if (temporaryProjectId && !isKnownOtherProject && !temporaryProjectNoPromptFlag) {
         setCloseTemporaryProjectVisible(true)
       } else {
         setLinkDatabaseHint(true)
@@ -1030,6 +1039,8 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
   const softwareSettingFinish = useMemoizedFn(() => {
     setYakitMode('')
     setShowProjectManage(false)
+    setCurrentProject(undefined)
+    setNowProjectDescription(undefined)
     yakitProject
       .getCurrentProjectEx({
         Type: getEnvTypeByProjects(),
@@ -1038,6 +1049,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
         setCurrentProject(rsp || undefined)
         setNowProjectDescription(rsp || undefined)
       })
+      .catch((error) => yakitFailed(String(error)))
   })
 
   useEffect(() => {
@@ -1085,7 +1097,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
   }, [])
 
   // 当前使用的项目
-  const [currentProject, setCurrentProject] = useState<ProjectDescription>()
+  const [currentProject, setCurrentProject, getCurrentProject] = useGetSetState<ProjectDescription>()
   const [projectModalLoading, setProjectModalLoading] = useState<boolean>(false)
   // 项目名字
   // eslint-disable-next-line react-hooks/preserve-manual-memoization
@@ -1097,16 +1109,18 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
     }
     return ''
   }, [currentProject, showProjectManage])
-  // 项目加密导出
+  // 项目加密导出 / 临时项目另存
   const [projectModalInfo, setProjectModalInfo] = useState<{
     visible: boolean
     isNew?: boolean
     isFolder?: boolean
     isExport?: boolean
     isImport?: boolean
+    saveAsSourceId?: string
     project?: ProjectDescription
     parentNode?: ProjectDescription
   }>({ visible: false })
+  const { saveAsSourceId, ...projectModalProps } = projectModalInfo
   // 项目明文导出
   const [projectTransferShow, setProjectTransferShow] = useState<{
     isExport?: boolean
@@ -1123,7 +1137,85 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
     isExportTemporaryProjectFlag,
     setTemporaryProjectNoPromptFlag,
     setIsExportTemporaryProjectFlag,
+    delTemporaryProject,
   } = useTemporaryProjectStore()
+
+  const isCurrentTemporaryProject = !!temporaryProjectId && temporaryProjectId === String(currentProject?.Id)
+  const canSaveTemporaryProject = isCurrentTemporaryProject && !isMemfit() && !isIRify()
+
+  const saveTemporaryProject = useMemoizedFn(
+    async (value: Partial<SaveTemporaryProjectAsProjectRequest>, enter: boolean) => {
+      const tempId = Number(saveAsSourceId)
+      const isSourceCurrent = () =>
+        getEngineLink() &&
+        saveAsSourceId === String(getCurrentProject()?.Id) &&
+        saveAsSourceId === useTemporaryProjectStore.getState().temporaryProjectId
+
+      let saved = false
+      try {
+        if (!value.ProjectName || !Number.isSafeInteger(tempId) || tempId <= 0 || !isSourceCurrent()) {
+          failed(t('ProjectManage.saveTemporaryProjectFailed'))
+          return
+        }
+        const type = getEnvTypeByProjects()
+        const result = await yakitProject.saveTemporaryProjectAsProject({
+          Type: type,
+          Id: tempId,
+          ProjectName: value.ProjectName,
+          Description: value.Description || '',
+          FolderId: Number(value.FolderId || 0),
+          ChildFolderId: Number(value.ChildFolderId || 0),
+        })
+        // gRPC 将 int64 解码为字符串，未赋值的 Id 为 '0'。
+        const savedId = Number(result?.Id)
+        if (!Number.isSafeInteger(savedId) || savedId <= 0 || savedId === tempId) {
+          failed(t('ProjectManage.saveTemporaryProjectFailed'))
+          return
+        }
+        saved = true
+        if (!enter) {
+          success(t('ProjectManage.saveTemporaryProjectSuccess'))
+          return
+        }
+        if (!isSourceCurrent()) {
+          warn(t('ProjectManage.saveTemporaryProjectSourceChanged'))
+          return
+        }
+        await yakitProject.setCurrentProject({ Id: savedId, Type: type })
+        if (!isSourceCurrent()) {
+          warn(t('ProjectManage.saveTemporaryProjectSourceChanged'))
+          return
+        }
+        const savedProject: ProjectDescription = {
+          ...result,
+          Id: savedId,
+          CreatedAt: Number(result.CreatedAt),
+          UpdateAt: Number(result.UpdateAt),
+          FolderId: Number(result.FolderId),
+          ChildFolderId: Number(result.ChildFolderId),
+        }
+        setCurrentProject(savedProject)
+        setNowProjectDescription(savedProject)
+        setWorkspaceEpoch((epoch) => epoch + 1)
+        const deleted = await delTemporaryProject({ expectedId: saveAsSourceId, silent: true })
+        if (!deleted) {
+          failed(t('ProjectManage.saveTemporaryProjectDeleteFailed'))
+          return
+        }
+        success(t('ProjectManage.saveTemporaryProjectAndSwitchSuccess'))
+      } catch (e) {
+        const message = saved
+          ? t('ProjectManage.saveTemporaryProjectSwitchFailed')
+          : t('ProjectManage.saveTemporaryProjectFailed')
+        failed(`${message}: ${e}`)
+      } finally {
+        if (saved) {
+          setProjectModalInfo((info) => (info.saveAsSourceId === saveAsSourceId ? { ...info, visible: false } : info))
+        }
+        setProjectModalLoading(false)
+      }
+    },
+  )
 
   // 项目明文导出成功的回调
   const handleExportTemporaryProject = () => {
@@ -1141,16 +1233,12 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
   const getAppTitleName: string = useMemo(() => {
     // 引擎未连接或便携版 显示默认title
     if (!engineLink || isEnpriTraceAgent()) return getReleaseEditionName()
-    else if (
-      !isExportTemporaryProjectFlag &&
-      temporaryProjectId &&
-      temporaryProjectId === (currentProject?.Id ? currentProject?.Id + '' : '')
-    ) {
+    else if (!isExportTemporaryProjectFlag && isCurrentTemporaryProject) {
       return '临时项目'
     } else {
       return projectName ? projectName : getReleaseEditionName()
     }
-  }, [projectName, engineLink, temporaryProjectId, currentProject])
+  }, [projectName, engineLink, isExportTemporaryProjectFlag, isCurrentTemporaryProject])
   /**  yakit是否进入首页 */
   const pageShowHome = useMemo(() => {
     const flag = engineLink && !isJudgeLicense && !showProjectManage
@@ -1835,6 +1923,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
                         runDynamicControlRemote={runControlRemote}
                         typeCallback={handleOperations}
                         showProjectManage={showProjectManage}
+                        canSaveTemporaryProject={canSaveTemporaryProject}
                         system={system}
                         isJudgeLicense={isJudgeLicense}
                         onDevToolRefresh={onDevToolRefresh}
@@ -1875,6 +1964,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
                         runDynamicControlRemote={runControlRemote}
                         typeCallback={handleOperations}
                         showProjectManage={showProjectManage}
+                        canSaveTemporaryProject={canSaveTemporaryProject}
                         system={system}
                         isJudgeLicense={isJudgeLicense}
                         onDevToolRefresh={onDevToolRefresh}
@@ -1958,7 +2048,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
                     />
                   </Suspense>
                 ) : (
-                  props.children
+                  <Fragment key={workspaceEpoch}>{props.children}</Fragment>
                 )}
               </YakitSpin>
             )}
@@ -2017,11 +2107,16 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
       {/* 项目加密导出弹框 */}
       <Suspense fallback={null}>
         <NewProjectAndFolder
-          {...projectModalInfo}
-          setVisible={(open: boolean) => setProjectModalInfo({ visible: open })}
+          {...projectModalProps}
+          isSaveAs={!!saveAsSourceId}
+          setVisible={(open: boolean) => setProjectModalInfo((info) => ({ ...info, visible: open }))}
           loading={projectModalLoading}
           setLoading={setProjectModalLoading}
-          onModalSubmit={() => {
+          onModalSubmit={(type, value) => {
+            if (type === 'saveTemporaryOnly' || type === 'saveTemporaryAndEnter') {
+              void saveTemporaryProject(value, type === 'saveTemporaryAndEnter')
+              return
+            }
             setProjectModalInfo({ visible: false })
             setTimeout(() => setProjectModalLoading(false), 300)
           }}

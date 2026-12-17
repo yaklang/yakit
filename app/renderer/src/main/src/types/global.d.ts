@@ -40,6 +40,10 @@ declare module 'fs' {
   }
 }
 
+type ProjectInt64Field = 'Id' | 'CreatedAt' | 'UpdateAt' | 'FolderId' | 'ChildFolderId'
+type SaveTemporaryProjectAsProjectResponse = Omit<ProjectManage.ProjectDescription, ProjectInt64Field> &
+  Record<ProjectInt64Field, string>
+
 declare global {
   /** Electron 渲染进程里 `<input type="file">` 选中的 File 带本地绝对路径；其它来源的 File 可能没有 */
   interface File {
@@ -411,6 +415,15 @@ declare global {
 
   interface GetDefaultProjectExRequest {
     Type?: string
+  }
+
+  interface SaveTemporaryProjectAsProjectRequest {
+    Type?: string
+    Id?: number
+    ProjectName: string
+    Description?: string
+    FolderId?: number
+    ChildFolderId?: number
   }
 
   interface AutoDecodeRequest {
@@ -1172,6 +1185,9 @@ declare global {
       getCurrentProjectEx: (params: GetCurrentProjectExRequest) => Promise<ProjectDescription>
       getSSAWorkbenchDashboard: (params: GetSSAWorkbenchDashboardRequest) => Promise<GetSSAWorkbenchDashboardResponse>
       getDefaultProjectEx: (params: GetDefaultProjectExRequest) => Promise<ProjectDescription>
+      saveTemporaryProjectAsProject: (
+        params: SaveTemporaryProjectAsProjectRequest,
+      ) => Promise<SaveTemporaryProjectAsProjectResponse>
       getProjects: (params: ProjectParamsProp) => Promise<ProjectsResponse>
       exportProject: (params: ExportProjectParams, token: string) => Promise<unknown>
       cancelExportProject: (token: string) => Promise<unknown>

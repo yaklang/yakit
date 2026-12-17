@@ -175,6 +175,21 @@ module.exports = (win, getClient) => {
     return await asyncGetTemporaryProjectEx(params)
   })
 
+  const asyncSaveTemporaryProjectAsProject = (params) => {
+    return new Promise((resolve, reject) => {
+      getClient().SaveTemporaryProjectAsProject(params, (err, data) => {
+        if (err) {
+          reject(err)
+          return
+        }
+        resolve(data)
+      })
+    })
+  }
+  ipcMain.handle('SaveTemporaryProjectAsProject', async (e, params) => {
+    return await asyncSaveTemporaryProjectAsProject(params)
+  })
+
   const handlerHelper = require('./handleStreamWithContext')
 
   const streamExportProjectMap = new Map()

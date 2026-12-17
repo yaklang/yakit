@@ -104,6 +104,57 @@ describe('YakitDragger file bridge', () => {
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
   }
 
+  it.each(['file', 'folder', 'all'] as const)('拖入普通文本不拦截事件，也不清空路径（%s）', (selectType) => {
+    const onChange = vi.fn()
+    const onDrop = vi.fn()
+    render(
+      <div onDrop={onDrop}>
+        <YakitDragger selectType={selectType} value="/tmp/old" onChange={onChange} />
+      </div>,
+    )
+    const input = screen.getByRole('textbox')
+    const dataTransfer = { types: ['text/plain'], files: [] }
+    expect(fireEvent.dragOver(input, { dataTransfer })).toBe(true)
+    expect(fireEvent.drop(input, { dataTransfer })).toBe(true)
+    expect(onDrop).toHaveBeenCalledOnce()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('缺少拖拽类型时不拦截事件', () => {
+    render(<YakitDragger />)
+    const input = screen.getByRole('textbox')
+    expect(fireEvent.dragOver(input, { dataTransfer: {} })).toBe(true)
+    expect(fireEvent.drop(input)).toBe(true)
+  })
+
+  it.each(['file', 'folder', 'all'] as const)('只在启用时允许拖入文件系统路径（%s）', (selectType) => {
+    const onChange = vi.fn()
+    const { rerender } = render(<YakitDragger selectType={selectType} onChange={onChange} />)
+    const input = screen.getByRole('textbox')
+    const dataTransfer = { types: ['Files'], files: [{ path: selectType === 'folder' ? '/tmp/dir' : '/tmp/a.txt' }] }
+    expect(fireEvent.dragOver(input, { dataTransfer })).toBe(false)
+
+    rerender(<YakitDragger selectType={selectType} onChange={onChange} disabled />)
+    expect(fireEvent.dragOver(input, { dataTransfer })).toBe(true)
+    fireEvent.drop(input, { dataTransfer })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('受控路径更新后立即回车读取新文件，清空后失焦不回填旧路径', () => {
+    const onChange = vi.fn()
+    const setContent = vi.fn()
+    const field = (value: string) => <YakitDragger value={value} onChange={onChange} setContent={setContent} />
+    const { rerender } = render(field('/tmp/a.txt'))
+    const input = screen.getByRole('textbox')
+    rerender(field('/tmp/b.txt'))
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    expect(mocks.fetchFileContent).toHaveBeenCalledWith('/tmp/b.txt')
+    rerender(field(''))
+    fireEvent.blur(input)
+    expect(input).toHaveValue('')
+    expect(onChange.mock.calls).toEqual([['/tmp/b.txt']])
+  })
+
   it('手动输入路径后读取内容并按路径回传', async () => {
     const setContent = vi.fn()
     render(<YakitDragger selectType="file" setContent={setContent} />)

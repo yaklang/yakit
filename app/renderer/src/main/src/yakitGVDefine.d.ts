@@ -47,6 +47,7 @@ export type YakitSettingCallbackType =
   | 'changeProject'
   | 'encryptionProject'
   | 'plaintextProject'
+  | 'saveTemporaryProject'
 
 /** @name engineWatchDog-处理过程的回调事件 */
 export type EngineWatchDogCallbackType = 'remote-connect-failed' | 'control-remote-connect-failed'

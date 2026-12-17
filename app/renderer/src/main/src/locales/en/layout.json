@@ -475,6 +475,7 @@
     "changeProject": "Switch Project",
     "encryptionProject": "Encrypted Export",
     "plaintextProject": "Plaintext Export",
+    "saveTemporaryProject": "Save as New Project",
     "dbCacheManager": "Database & Cache Management",
     "invalidCache": "Delete Cache Data",
     "reclaimDatabaseSpace": "Reclaim Database Space",

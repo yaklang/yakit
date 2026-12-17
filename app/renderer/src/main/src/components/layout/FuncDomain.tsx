@@ -188,6 +188,8 @@ export interface FuncDomainProp {
 
   /** @name 当前是否展示项目管理页面 */
   showProjectManage?: boolean
+  /** 当前项目是临时项目，且发行版需要「保存为新项目」 */
+  canSaveTemporaryProject?: boolean
   /** @name 操作系统类型 */
   system: YakitSystem
 
@@ -215,6 +217,7 @@ export const FuncDomain: React.FC<FuncDomainProp> = React.memo((props) => {
     runDynamicControlRemote,
     typeCallback,
     showProjectManage = false,
+    canSaveTemporaryProject = false,
     system,
     isJudgeLicense,
     onDevToolRefresh,
@@ -382,6 +385,7 @@ export const FuncDomain: React.FC<FuncDomainProp> = React.memo((props) => {
               token={screenRecorderInfo.token}
               isRecording={screenRecorderInfo.isRecording}
               system={system}
+              canSaveTemporaryProject={canSaveTemporaryProject}
             />
           )}
         </div>
@@ -692,6 +696,8 @@ interface UIOpSettingProp {
   isRecording: boolean
   /** 操作系统类型（截屏仅 macOS/Windows 支持，主进程未在 Linux 注册处理器） */
   system: YakitSystem
+  /** 当前项目是临时项目时展示「保存为新项目」 */
+  canSaveTemporaryProject?: boolean
 }
 
 const DBCacheManager = (t: TFunction) => {
@@ -786,6 +792,7 @@ const GetUIOpSettingMenu = (
   fullScreenshotLoading: boolean,
   system: YakitSystem,
   isPerformanceSampling: boolean,
+  canSaveTemporaryProject: boolean,
 ) => {
   // 便携版
   if (isEnpriTraceAgent()) {
@@ -869,6 +876,9 @@ const GetUIOpSettingMenu = (
         { label: t('FuncDomain.changeProject'), key: 'changeProject' },
         { label: t('FuncDomain.encryptionProject'), key: 'encryptionProject' },
         { label: t('FuncDomain.plaintextProject'), key: 'plaintextProject' },
+        ...(canSaveTemporaryProject
+          ? [{ label: t('FuncDomain.saveTemporaryProject'), key: 'saveTemporaryProject' }]
+          : []),
       ],
     },
     DBCacheManager(t),
@@ -1128,7 +1138,15 @@ const PerformanceSamplingController: React.FC = () => {
 }
 
 const UIOpSetting: React.FC<UIOpSettingProp> = React.memo((props) => {
-  const { engineMode, onEngineModeChange, typeCallback, token, isRecording, system } = props
+  const {
+    engineMode,
+    onEngineModeChange,
+    typeCallback,
+    token,
+    isRecording,
+    system,
+    canSaveTemporaryProject = false,
+  } = props
   const { t } = useI18nNamespaces(['home', 'layout'])
   const [runNodeModalVisible, setRunNodeModalVisible] = useState<boolean>(false)
   const [show, setShow] = useState<boolean>(false)
@@ -1245,6 +1263,7 @@ const UIOpSetting: React.FC<UIOpSettingProp> = React.memo((props) => {
       case 'changeProject':
       case 'encryptionProject':
       case 'plaintextProject':
+      case 'saveTemporaryProject':
         typeCallback(type)
         return
       // 数据库与缓存管理
@@ -1421,6 +1440,7 @@ const UIOpSetting: React.FC<UIOpSettingProp> = React.memo((props) => {
           fullScreenshotLoading,
           system,
           performanceSamplingInfo.isPerformanceSampling,
+          canSaveTemporaryProject,
         ) as YakitMenuItemProps[]
       }
       popupClassName={styles['ui-op-submenu']}
