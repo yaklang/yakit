@@ -6,8 +6,9 @@ export const fallbackTextDirective = $remark('ai-fallback-text-directive', (ctx)
   const schema = ctx.get(schemaCtx)
   const parsers = Object.values({ ...schema.nodes, ...schema.marks })
   const source = String(file)
-  const visit = (node: MarkdownNode) => {
+  const visit = (node: MarkdownNode, quoteDepth = 0) => {
     if (!node.children) return
+    const childQuoteDepth = quoteDepth + (node.type === 'blockquote' ? 1 : 0)
     node.children = node.children.map((child) => {
       // 未注册的指令保留完整源码，已注册的仍由对应解析器处理。
       if (
@@ -17,7 +18,15 @@ export const fallbackTextDirective = $remark('ai-fallback-text-directive', (ctx)
         const start = child.position?.start.offset
         const end = child.position?.end.offset
         if (start === undefined || end === undefined) throw new Error('Directive has no source position')
-        const value = source.slice(start, end)
+        const value = source
+          .slice(start, end)
+          .replace(/(\r\n|\r|\n)([^\r\n]*)/g, (_match: string, newline: string, sourceLine: string) => {
+            let line = sourceLine
+            for (let depth = 0; depth < childQuoteDepth; depth++) {
+              line = line.replace(/^[ \t]*>[ \t]?/, '')
+            }
+            return newline + line
+          })
         if (child.type === 'textDirective') return { type: 'text', value, position: child.position }
         const children: MarkdownNode[] = []
         value.split(/\r\n|\r|\n/).forEach((line, index) => {
@@ -26,7 +35,7 @@ export const fallbackTextDirective = $remark('ai-fallback-text-directive', (ctx)
         })
         return { type: 'paragraph', children, position: child.position }
       }
-      visit(child)
+      visit(child, childQuoteDepth)
       return child
     })
   }

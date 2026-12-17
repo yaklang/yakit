@@ -1,4 +1,5 @@
 import { Editor, defaultValueCtx, editorViewCtx, parserCtx, rootCtx } from '@milkdown/kit/core'
+import type { Node as ProseMirrorNode } from '@milkdown/kit/prose/model'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { commonmark } from '@milkdown/kit/preset/commonmark'
@@ -138,6 +139,83 @@ it.each(['::foo[bar]', '::foo', ':::tip\n正文\n:::', ':::tip[标题]{#test}\n*
     checkDocument()
   },
 )
+
+it.each([
+  {
+    markdown: ':::tip\n> 原文引用\n:::',
+    depth: 0,
+    text: ':::tip\n> 原文引用\n:::',
+  },
+  {
+    markdown: '> :::tip\n> 正文\n> > 原文引用\n> :::',
+    depth: 1,
+    text: ':::tip\n正文\n> 原文引用\n:::',
+  },
+  {
+    markdown: '> > :::tip\n> > 正文\n> > > 原文引用\n> > :::',
+    depth: 2,
+    text: ':::tip\n正文\n> 原文引用\n:::',
+  },
+  {
+    markdown: '>> :::tip\r\n>>\r\n>>   缩进\r\n>> :::',
+    depth: 2,
+    text: ':::tip\n\n  缩进\n:::',
+  },
+])('未知指令在粘贴解析和草稿恢复后保留引用层级与原文', async ({ markdown, depth, text }) => {
+  const checkDocument = (doc: ProseMirrorNode) => {
+    let node = doc.firstChild
+    for (let index = 0; index < depth; index++) {
+      expect(node?.type.name).toBe('blockquote')
+      expect(node?.childCount).toBe(1)
+      node = node?.firstChild ?? null
+    }
+    expect(node?.type.name).toBe('paragraph')
+    expect(node?.textBetween(0, node.content.size, '\n', '\n')).toBe(text)
+  }
+
+  editor = await createDirectiveEditor(markdown)
+  checkDocument(editor.action((ctx) => ctx.get(editorViewCtx).state.doc))
+  checkDocument(editor.action((ctx) => ctx.get(parserCtx)(markdown)))
+  const saved = editor.action(getMarkdown())
+  await editor.destroy()
+  editor = await createDirectiveEditor(saved)
+  checkDocument(editor.action((ctx) => ctx.get(editorViewCtx).state.doc))
+})
+
+it('列表内引用块中的未知指令不保留列表缩进或引用前缀', async () => {
+  const markdown = '-   > :::tip\n    > 正文\n    > :::'
+  const checkDocument = (doc: ProseMirrorNode) => {
+    const list = doc.firstChild
+    const quote = list?.firstChild?.firstChild
+    expect(list?.type.name).toBe('bullet_list')
+    expect(quote?.type.name).toBe('blockquote')
+    expect(quote?.textBetween(0, quote.content.size, '\n', '\n')).toBe(':::tip\n正文\n:::')
+  }
+
+  editor = await createDirectiveEditor(markdown)
+  checkDocument(editor.action((ctx) => ctx.get(parserCtx)(markdown)))
+  checkDocument(editor.action((ctx) => ctx.get(editorViewCtx).state.doc))
+  const saved = editor.action(getMarkdown())
+  await editor.destroy()
+  editor = await createDirectiveEditor(saved)
+  checkDocument(editor.action((ctx) => ctx.get(editorViewCtx).state.doc))
+})
+
+it('引用块中的多行内联指令不混入引用前缀', async () => {
+  const markdown = '> :unknown[正文\n> 续行]'
+  const checkDocument = (doc: ProseMirrorNode) => {
+    expect(doc.firstChild?.type.name).toBe('blockquote')
+    expect(doc.firstChild?.textContent).toBe(':unknown[正文\n续行]')
+  }
+
+  editor = await createDirectiveEditor(markdown)
+  checkDocument(editor.action((ctx) => ctx.get(parserCtx)(markdown)))
+  checkDocument(editor.action((ctx) => ctx.get(editorViewCtx).state.doc))
+  const saved = editor.action(getMarkdown())
+  await editor.destroy()
+  editor = await createDirectiveEditor(saved)
+  checkDocument(editor.action((ctx) => ctx.get(editorViewCtx).state.doc))
+})
 
 it('已注册的容器指令仍由其解析器处理', async () => {
   editor = await createDirectiveEditor(':::tip\n正文\n:::', true)

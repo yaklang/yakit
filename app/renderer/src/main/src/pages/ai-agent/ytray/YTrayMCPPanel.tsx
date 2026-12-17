@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useRequest } from 'ahooks'
 import { ChevronRightOutlined, DesktopComputerOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -103,12 +103,30 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const detailsRef = useRef<HTMLDivElement>(null)
   const remembered = useRef<YTrayMcpService[]>()
+  const mounted = useRef(false)
+  const requestId = useRef(0)
   if (data?.state === 'missing' || data?.state === 'unsupported') remembered.current = undefined
+  else if (data?.state === 'running') remembered.current = data.services
   else if (data?.services?.length) remembered.current = data.services
   const services = remembered.current
   const live = data?.state === 'running'
+  const serviceIds = live ? services?.map(({ id }) => id).join(',') : undefined
   const readyIds = services?.filter(({ ready }) => ready).map(({ id }) => id) ?? []
   const canConnect = live && SystemInfo.mode === 'local'
+
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  useLayoutEffect(
+    () => () => {
+      requestId.current += 1
+    },
+    [live, serviceIds],
+  )
+
   const onEscape = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || !open) return
     event.stopPropagation()
@@ -150,13 +168,13 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
 
   if (!data || !services?.length) return null
 
-  const connect = async (id: YTrayMcpServiceId, approved?: PortReplacement) => {
-    if (SystemInfo.mode !== 'local') return
+  const connect = async (id: YTrayMcpServiceId, isCurrent: () => boolean, approved?: PortReplacement) => {
+    if (!isCurrent() || SystemInfo.mode !== 'local') return
     const params = await readConfiguration(id)
-    if (SystemInfo.mode !== 'local') return
+    if (!isCurrent() || SystemInfo.mode !== 'local') return
     const servers = await getYTrayMcpServers()
+    if (!isCurrent() || SystemInfo.mode !== 'local') return
     const existing = servers.find((server) => server.Name === params.Name)
-    if (SystemInfo.mode !== 'local') return
     if (existing && (!sameEndpoint(existing, params) || authorization(existing) !== authorization(params))) {
       if (existing.Type !== params.Type || !localMcpAddress(existing.URL)) {
         throw new Error(t('YTray.mcpNameConflict', { name: params.Name }))
@@ -178,28 +196,33 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
       ? await grpcUpdateMCPServer({ ...params, ID: existing.ID }, true)
       : await grpcAddMCPServer(params, true)
     if (!result.Ok) throw new Error(result.Reason || t('YTray.invalidMcpConfiguration'))
-    await onRefresh?.()
+    if (isCurrent()) await onRefresh?.()
   }
 
   const run = async (id: YTrayMcpServiceId, enabled?: boolean, approved?: PortReplacement) => {
     if (busyId || !live) return
+    const currentRequestId = ++requestId.current
+    const isCurrent = () => mounted.current && requestId.current === currentRequestId
     setBusyId(id)
     try {
       if (enabled === undefined) {
-        await connect(id, approved)
+        await connect(id, isCurrent, approved)
       } else {
         const services = await yakitManagedBrowser.setYTrayMcpEnabled(id, enabled)
-        mutate({ ...data, state: 'running', services })
+        if (!isCurrent()) return
+        mutate((current) => (current?.state === 'running' ? { ...current, services } : current))
         if (enabled && services.some((service) => service.id === id && service.ready)) {
-          await connect(id)
+          await connect(id, isCurrent)
         }
       }
     } catch (error) {
       failed(t('YTray.actionFailed', { error: String(error) }))
     } finally {
-      setBusyId(undefined)
-      refresh()
-      refreshConnections()
+      if (mounted.current) setBusyId(undefined)
+      if (isCurrent()) {
+        refresh()
+        refreshConnections()
+      }
     }
   }
 
@@ -251,15 +274,16 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
                     <span className={styles['ytray-mcp-row-name']}>{label}</span>
                     <div className={styles['ytray-mcp-actions']}>
                       <span>
-                        {t(
-                          connected
-                            ? 'YTray.mcpConnected'
-                            : ready
-                              ? 'YTray.running'
-                              : enabled
-                                ? 'YTray.mcpStarting'
-                                : 'YTray.mcpOff',
-                        )}
+                        {statusHint ??
+                          t(
+                            connected
+                              ? 'YTray.mcpConnected'
+                              : ready
+                                ? 'YTray.running'
+                                : enabled
+                                  ? 'YTray.mcpStarting'
+                                  : 'YTray.mcpOff',
+                          )}
                       </span>
                       {ready && !connected && canConnect && (
                         <YakitButton size="small" type="text2" disabled={!!busyId} onClick={() => void run(id)}>
@@ -296,11 +320,17 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
             <span className={styles['ytray-mcp-trigger-name']}>{title}</span>
           </span>
           <span className={styles['ytray-mcp-trigger-meta']}>
-            <span>{t('YTray.mcpOn')}</span>
-            <em className={styles['ytray-mcp-count-on']}>{started}</em>
-            <span>/</span>
-            <span>{t('YTray.mcpOff')}</span>
-            <em>{services.length - started}</em>
+            {statusHint ? (
+              <span>{statusHint}</span>
+            ) : (
+              <>
+                <span>{t('YTray.mcpOn')}</span>
+                <em className={styles['ytray-mcp-count-on']}>{started}</em>
+                <span>/</span>
+                <span>{t('YTray.mcpOff')}</span>
+                <em>{services.length - started}</em>
+              </>
+            )}
             <ChevronRightOutlined size={12} color="currentColor" />
           </span>
         </button>
