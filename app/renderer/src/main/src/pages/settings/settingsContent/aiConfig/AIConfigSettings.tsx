@@ -52,6 +52,7 @@ const automationReset: Partial<AIAgentSetting> = {
   EnableAISearchTool: AIAgentSettingDefault.EnableAISearchTool,
   DisableToolUse: AIAgentSettingDefault.DisableToolUse,
   DisableMemoryTriage: AIAgentSettingDefault.DisableMemoryTriage,
+  EnableFunctionCallMode: AIAgentSettingDefault.EnableFunctionCallMode,
   AICallAutoRetry: AIAgentSettingDefault.AICallAutoRetry,
   AITransactionRetry: AIAgentSettingDefault.AITransactionRetry,
 }
@@ -189,6 +190,14 @@ export const AIConfigSettings: React.FC = () => {
   }, [])
 
   const reviewDesc = AIReviewRuleOptions.find((item) => item.value === setting.ReviewPolicy)?.describe
+  const callModeOptions = [
+    { value: 'function_call', label: t('AIChatSetting.agentCallModeFunctionCall') },
+    { value: 'native_action', label: t('AIChatSetting.agentCallModeNativeAction') },
+  ]
+  const agentCallMode =
+    (setting.EnableFunctionCallMode ?? AIAgentSettingDefault.EnableFunctionCallMode ?? true)
+      ? 'function_call'
+      : 'native_action'
 
   return (
     <div
@@ -402,6 +411,16 @@ export const AIConfigSettings: React.FC = () => {
               size="middle"
               checked={!!setting.DisableMemoryTriage}
               onChange={(v) => apply({ DisableMemoryTriage: v })}
+            />
+          </SettingRow>
+          <SettingRow title={t('AIChatSetting.agentCallMode')} desc={t('AIChatSetting.agentCallModeDesc')}>
+            <YakitRadioButtons
+              // antd 在测试环境里会把未指定 name 的单选组都命名为 test-id，相互顶掉勾选。
+              name="aiAgentCallMode"
+              buttonStyle="solid"
+              options={callModeOptions}
+              value={agentCallMode}
+              onChange={(e) => apply({ EnableFunctionCallMode: e.target.value === 'function_call' })}
             />
           </SettingRow>
           <SettingRow title={t('AIChatSetting.modelRPM')} desc={t('AIChatSetting.modelRPMDesc')}>

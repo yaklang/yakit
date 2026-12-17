@@ -164,6 +164,7 @@ export const AIAgentSettingDefault: AIAgentSetting = {
     GoalAcceptanceCriteria: '',
   },
   DisableMemoryTriage: false,
+  EnableFunctionCallMode: true,
   SingleModelMode: false,
   Source: AISourceEnum.aiAgent,
 }

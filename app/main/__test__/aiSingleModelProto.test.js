@@ -48,6 +48,39 @@ describe('single-model gRPC contract', () => {
   })
 })
 
+describe('agent tool-calling mode gRPC contract', () => {
+  const fieldNumbers = (name) =>
+    Object.fromEntries(packageDefinition['ypb.' + name].type.field.map(({ name: field, number }) => [field, number]))
+
+  it('assigns field 60 to AIStartParams.EnableFunctionCallMode', () => {
+    expect(fieldNumbers('AIStartParams')).toMatchObject({
+      DisableCommandSecurityRules: 59,
+      EnableFunctionCallMode: 60,
+    })
+  })
+
+  it.each([
+    ['true', true],
+    ['false', false],
+    ['unset', undefined],
+  ])('round-trips the call mode (%s) through StartAIReAct', (_label, mode) => {
+    const method = ypb.Yak.service.StartAIReAct
+    const payload = method.requestDeserialize(
+      method.requestSerialize({ IsStart: true, Params: { EnableFunctionCallMode: mode } }),
+    )
+
+    if (mode === undefined) expect(payload.Params).not.toHaveProperty('EnableFunctionCallMode')
+    else expect(payload.Params.EnableFunctionCallMode).toBe(mode)
+  })
+
+  it('distinguishes explicit false from unset on the wire', () => {
+    const method = ypb.Yak.service.StartAIReAct
+    expect(method.requestSerialize({ IsStart: true, Params: { EnableFunctionCallMode: false } })).not.toEqual(
+      method.requestSerialize({ IsStart: true, Params: { EnableFunctionCallMode: undefined } }),
+    )
+  })
+})
+
 describe('script providers and global controls gRPC contract', () => {
   const script = 'chat = func(req, emit) { return "hello" }'
 

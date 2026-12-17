@@ -1325,7 +1325,11 @@
     "retryForever": "Unlimited retry",
     "retryForeverDesc": "Wait and retry model failures or invalid action output until recovery or cancellation. Buffers each response before delivery so partial output cannot reach the Agent.",
     "networkDebug": "Network request Debug",
-    "networkDebugDesc": "Writes model HTTP requests, responses and timing to aispace files only, never the traffic database. Session exports include captures. Contains credentials and business data; disable after diagnosis."
+    "networkDebugDesc": "Writes model HTTP requests, responses and timing to aispace files only, never the traffic database. Session exports include captures. Contains credentials and business data; disable after diagnosis.",
+    "agentCallMode": "Agent tool calling mode",
+    "agentCallModeDesc": "Function Call uses provider native tool_calls (recommended); Native Action uses the built-in @action text protocol for models without tool calling or with poor results. Does not affect running sessions; takes effect on new sessions or reconnects.",
+    "agentCallModeFunctionCall": "Function Call",
+    "agentCallModeNativeAction": "Native Action"
   },
   "AIBashGuardRules": {
     "tableTitle": "Command execution security rules",

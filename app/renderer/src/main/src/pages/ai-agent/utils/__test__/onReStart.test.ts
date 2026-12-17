@@ -2,6 +2,7 @@ import '../../../ai-re-act/hooks/__test__/setupElectron'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { onReStart } from '..'
+import { resetLatestEnableFunctionCallModeForTest } from '../aiAgentChatSettingCache'
 import type { AISession } from '../../type/aiChat'
 import { grpcGetAIGlobalConfig, grpcSetAIGlobalConfig, type AIGlobalConfig } from '../../aiModelList/utils'
 import { defaultAIGlobalConfig } from '../../defaultConstant'
@@ -50,6 +51,7 @@ beforeEach(() => {
   mocks.isSessionClosing.mockReset().mockReturnValue(false)
   mocks.whenSessionClosed.mockReset()
   mocks.getSessionExecute.mockReset().mockReturnValue(false)
+  resetLatestEnableFunctionCallModeForTest()
 })
 
 it.each([undefined, { TimelineSessionID: 'stale-settings', UserQuery: '' }])(
@@ -304,4 +306,25 @@ it('cancels a delayed connection when its page unmounts or session changes', asy
   finish()
   await Promise.resolve()
   expect(onStart).not.toHaveBeenCalled()
+})
+
+it.each([
+  { name: '历史 Function Call、当前全局原生 Action', history: true, current: false },
+  { name: '历史原生 Action、当前全局 Function Call', history: false, current: true },
+])('断线重连/恢复会话时调用模式遵守当前全局配置（$name）', ({ history, current }) => {
+  const onStart = vi.fn()
+  const activeChat = {
+    SessionID: 'reconnect-session',
+    Source: 'ai',
+    StartParams: {
+      TimelineSessionID: 'reconnect-session',
+      EnableFunctionCallMode: history,
+    },
+  } as AISession
+
+  onReStart({ activeChat, enableFunctionCallMode: current, onStart })
+
+  expect(onStart).toHaveBeenCalledOnce()
+  expect(onStart.mock.calls[0][0].params.Params.EnableFunctionCallMode).toBe(current)
+  expect(onStart.mock.calls[0][0].params.Params.PreferSessionCachedConfig).toBe(true)
 })

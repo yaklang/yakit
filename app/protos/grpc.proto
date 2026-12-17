@@ -2426,6 +2426,12 @@ message AIStartParams {
   // 未设置时继承 AIGlobalConfig.DisableCommandSecurityRules。
   // Yakit 以全局配置为准，打开历史会话时不会用会话值回填此项。
   optional bool DisableCommandSecurityRules = 59;
+
+  // Agent tool-calling protocol for this session.
+  // true: function call (provider native tool_calls);
+  // false: native @action text protocol;
+  // unset: follow provider default (function call for standard providers, native @action for yak-script unless EnableNativeToolCalling is true).
+  optional bool EnableFunctionCallMode = 60;
 }
 
 message AIExecutionStrategy {

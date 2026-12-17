@@ -95,12 +95,22 @@ export type LoadAIAgentChatSettingResult =
   | { status: 'empty' }
   | { status: 'error' }
 
+let latestEnableFunctionCallMode: boolean | undefined
+
+export const getLatestEnableFunctionCallMode = () => latestEnableFunctionCallMode
+
+export const resetLatestEnableFunctionCallModeForTest = () => {
+  latestEnableFunctionCallMode = undefined
+}
+
 const readAIAgentChatSetting = async (): Promise<Exclude<LoadAIAgentChatSettingResult, { status: 'error' }>> => {
   const res = await getRemoteValue(RemoteAIAgentGV.AIAgentChatSetting)
   if (!res) return { status: 'empty' }
   const cache = JSON.parse(res) as unknown
   if (typeof cache !== 'object' || !cache) throw new Error('Invalid AI chat settings')
-  return { status: 'success', setting: mergeAIAgentChatSettingCache(cache as AIAgentSetting) }
+  const setting = mergeAIAgentChatSettingCache(cache as AIAgentSetting)
+  latestEnableFunctionCallMode = setting.EnableFunctionCallMode
+  return { status: 'success', setting }
 }
 
 // 会话只写共享项。与全局设置的写入串行，避免读到旧审核默认值后再覆盖新的全局选择。
@@ -126,6 +136,7 @@ export const persistAIAgentChatSetting = (patch?: Partial<AIAgentSetting>) =>
       const cached = await readAIAgentChatSetting()
       saved = applyAIAgentChatSettingBroadcast(cached.status === 'success' ? cached.setting : saved, patch)
     }
+    latestEnableFunctionCallMode = saved.EnableFunctionCallMode
     await setRemoteValue(RemoteAIAgentGV.AIAgentChatSetting, serializeAIAgentChatSetting(saved))
     emiter.emit('onAIAgentChatSettingChange', serializeAIAgentChatSetting(patch ?? saved))
     return saved

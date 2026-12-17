@@ -92,6 +92,7 @@ export const AIAgentChat: React.FC<AIAgentChatProps> = memo(({ restoreWelcomeSet
     let valid = true
     onReStart({
       activeChat,
+      enableFunctionCallMode: getSetting?.()?.EnableFunctionCallMode,
       onStart,
       shouldStart: () => valid && !isDeleted(sessionStatusStore.getState().deleteStatuses),
     })

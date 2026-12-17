@@ -1,6 +1,7 @@
 import type { AIAgentSetting } from '../aiAgentType'
 import isNil from 'lodash/isNil'
 import { AIAgentSettingDefault, AttachedResourceKeyEnum, AttachedResourceTypeEnum } from '../defaultConstant'
+import { getLatestEnableFunctionCallMode } from './aiAgentChatSettingCache'
 import { omitLegacyAIContextLimits } from '../../ai-re-act/hooks/grpcApi'
 import type { AIAgentGrpcApi, AIInputEvent, AIStartParams, AttachedResourceInfo } from '../../ai-re-act/hooks/grpcApi'
 import type { AITaskInfoProps } from '../../ai-re-act/hooks/aiRender'
@@ -154,6 +155,7 @@ export const formatAIAgentSetting = (setting: AIAgentSetting): AIAgentSetting =>
     data.DisableToolIntervalReview =
       setting.DisableToolIntervalReview ?? AIAgentSettingDefault.DisableToolIntervalReview
     data.DisableMemoryTriage = setting.DisableMemoryTriage ?? AIAgentSettingDefault.DisableMemoryTriage
+    data.EnableFunctionCallMode = setting.EnableFunctionCallMode ?? AIAgentSettingDefault.EnableFunctionCallMode
     data.SingleModelMode = setting.SingleModelMode ?? AIAgentSettingDefault.SingleModelMode
   } catch (error) {}
   return data
@@ -275,6 +277,8 @@ export const createActiveChatSessionId = () => {
 interface ReStartParams {
   /** 优先级高于 activeChat.StartParams */
   setting?: AIStartParams
+  /** 当前全局 AI 配置的调用模式；未传 setting 时覆盖 activeChat.StartParams 中的旧值 */
+  enableFunctionCallMode?: boolean
   activeChat: AISession
   onStart: (params: UseChatIPCStartParams) => void
   shouldStart?: () => boolean
@@ -360,7 +364,7 @@ export const withConfirmedCommandRules = <T>(
 
 /** 重启会话 */
 export const onReStart = (props: ReStartParams) => {
-  const { setting, activeChat, onStart, shouldStart } = props
+  const { setting, enableFunctionCallMode, activeChat, onStart, shouldStart } = props
   if (!activeChat?.SessionID) return
   const sessionId = activeChat.SessionID
   rememberSessionWorkSpaces([activeChat])
@@ -371,9 +375,13 @@ export const onReStart = (props: ReStartParams) => {
     withConfirmedCommandRules(
       (commandRules) => {
         if (!canStart()) return
+        const currentEnableFunctionCallMode =
+          enableFunctionCallMode ?? getLatestEnableFunctionCallMode() ?? AIAgentSettingDefault.EnableFunctionCallMode
         const request: AIStartParams = setting ?? {
           ...AIAgentSettingDefault,
           ...activeChat.StartParams,
+          // 调用模式按全局配置状态生效：不影响运行中的会话，断线重连/恢复连接时遵守当前 AI 配置。
+          EnableFunctionCallMode: currentEnableFunctionCallMode,
           PreferSessionCachedConfig: true,
           UserQuery: '',
         }

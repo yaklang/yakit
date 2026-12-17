@@ -442,7 +442,12 @@ export const HistoryAIReActChatProvider = memo(function HistoryAIReActChatProvid
     if (!activeChat) return
     let valid = true
     subscribeBridgeEvents(activeChat.SessionID)
-    onReStart({ activeChat, onStart, shouldStart: () => valid })
+    onReStart({
+      activeChat,
+      enableFunctionCallMode: getSetting?.()?.EnableFunctionCallMode,
+      onStart,
+      shouldStart: () => valid,
+    })
     return () => {
       valid = false
     }
