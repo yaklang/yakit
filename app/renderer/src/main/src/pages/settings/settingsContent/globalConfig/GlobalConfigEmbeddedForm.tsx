@@ -504,16 +504,19 @@ export const GlobalConfigEmbeddedForm: React.FC<GlobalConfigEmbeddedFormProps> =
                 desc={t('ConfigNetworkPage.secvecAutoTagMinAttackTierTip')}
               >
                 <YakitSelect
-                  value={secvecAutoTagConfig.MinAttackTier}
+                  value={
+                    secvecAutoTagConfig.MinAttackTier === 'T0_Benign'
+                      ? 'T1_LowNoise'
+                      : secvecAutoTagConfig.MinAttackTier
+                  }
                   onChange={(MinAttackTier) =>
                     updateSecvecAutoTagConfig({ MinAttackTier: MinAttackTier as SecvecAttackTier })
                   }
                   options={[
-                    { value: 'T0_Benign', label: 'T0_Benign' },
-                    { value: 'T1_LowNoise', label: 'T1_LowNoise' },
+                    { value: 'T1_LowNoise', label: t('ConfigNetworkPage.secvecAutoTagTierLowNoise') },
                     { value: 'T2_Review', label: t('ConfigNetworkPage.secvecAutoTagTierReviewDefault') },
-                    { value: 'T3_High', label: 'T3_High' },
-                    { value: 'T4_Critical', label: 'T4_Critical' },
+                    { value: 'T3_High', label: t('ConfigNetworkPage.secvecAutoTagTierHigh') },
+                    { value: 'T4_Critical', label: t('ConfigNetworkPage.secvecAutoTagTierCritical') },
                   ]}
                 />
               </SettingRow>
