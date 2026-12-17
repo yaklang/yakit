@@ -146,7 +146,7 @@ describe('normalizeSecvecAutoTagConfig', () => {
 })
 
 describe('ConfigNetworkPage SecVec 自动打标配置', () => {
-  it('旧引擎未返回 SecvecAutoTagConfig 时回退默认关闭，开启并保存后下发完整配置', async () => {
+  it('旧引擎未返回 SecvecAutoTagConfig 时回退默认关闭，切换开关与子项时立即生效下发配置', async () => {
     delete currentBackendConfig.SecvecAutoTagConfig
     render(<ConfigNetworkPage />)
 
@@ -154,12 +154,25 @@ describe('ConfigNetworkPage SecVec 自动打标配置', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'false')
 
     fireEvent.click(toggle)
-    fireEvent.click(await screen.findByText('ConfigNetworkPage.secvecAutoTagModeFast'))
-    fireEvent.click(getSwitchByTitle('ConfigNetworkPage.secvecAutoTagIncludeColorTags'))
-    fireEvent.click(screen.getByText('ConfigNetworkPage.updateGlobalConfig'))
-
     await waitFor(() =>
       expect(mocks.invoke).toHaveBeenCalledWith(
+        'SetGlobalNetworkConfig',
+        expect.objectContaining({
+          SecvecAutoTagConfig: {
+            Enabled: true,
+            Mode: 'balanced',
+            MinAttackTier: 'T2_Review',
+            IncludeColorTags: false,
+          },
+        }),
+      ),
+    )
+
+    fireEvent.click(await screen.findByText('ConfigNetworkPage.secvecAutoTagModeFast'))
+    fireEvent.click(getSwitchByTitle('ConfigNetworkPage.secvecAutoTagIncludeColorTags'))
+
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenLastCalledWith(
         'SetGlobalNetworkConfig',
         expect.objectContaining({
           SecvecAutoTagConfig: {

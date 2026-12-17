@@ -242,6 +242,8 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
     proxyConfig: { Routes = [], Endpoints = [] },
   } = useProxy()
   const originGlobalConfigRef = useRef<GlobalNetworkConfig>(cloneDeep(defaultParams))
+  const secvecSaveQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const secvecSaveSeqRef = useRef(0)
   /** ---------- 是否删除私密插件逻辑 Start ---------- */
   const [isDelPrivatePlugin, setIsDelPrivatePlugin] = useState<boolean>(false)
   useEffect(() => {
@@ -348,6 +350,35 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
         failed(t('ConfigNetworkPage.fetchCertificateContentFailed', { error: String(e) }))
       })
     return false
+  })
+
+  const onChangeSecvecAutoTagConfig = useMemoizedFn((nextCfg: SecvecAutoTagConfig) => {
+    const normalized = normalizeSecvecAutoTagConfig(nextCfg)
+    const seq = ++secvecSaveSeqRef.current
+    originGlobalConfigRef.current = {
+      ...originGlobalConfigRef.current,
+      SecvecAutoTagConfig: normalized,
+    }
+    secvecSaveQueueRef.current = secvecSaveQueueRef.current
+      .catch(() => {})
+      .then(async () => {
+        const latest = (await ipcRenderer.invoke('GetGlobalNetworkConfig', {})) as GlobalNetworkConfig
+        await ipcRenderer.invoke('SetGlobalNetworkConfig', {
+          ...latest,
+          SecvecAutoTagConfig: normalized,
+        })
+      })
+      .then(() => {
+        if (seq === secvecSaveSeqRef.current) {
+          yakitInfo(t('ConfigNetworkPage.updateConfigSuccess'))
+        }
+      })
+      .catch((err) => {
+        yakitNotify('error', err + '')
+        if (seq === secvecSaveSeqRef.current) {
+          update()
+        }
+      })
   })
 
   const ipcSubmit = useMemoizedFn((params: GlobalNetworkConfig, isNtml?: boolean) => {
@@ -965,6 +996,7 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
               isDelPrivatePlugin={isDelPrivatePlugin}
               setIsDelPrivatePlugin={setIsDelPrivatePlugin}
               netInterfaceList={netInterfaceList}
+              onChangeSecvecAutoTagConfig={onChangeSecvecAutoTagConfig}
               resetConfig={resetConfig}
               submit={submit}
             />
