@@ -113,9 +113,9 @@ describe('grpcDeleteAIWorkSpace 运行中保护', () => {
       if (channel === 'QueryAISession') return sessionPage([{ SessionID: 'running', IsRunning: true }])
       throw new Error(channel)
     })
-    await expect(grpcDeleteAIWorkSpace({ Id: [1] })).rejects.toThrow('该工作空间有正在运行的会话，无法删除')
+    await expect(grpcDeleteAIWorkSpace({ Id: [1] })).rejects.toThrow('该工作区有正在运行的会话，无法删除')
     expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('DeleteAIWorkSpace', expect.anything())
-    expect(yakitNotify).toHaveBeenCalledWith('warning', '该工作空间有正在运行的会话，无法删除')
+    expect(yakitNotify).toHaveBeenCalledWith('warning', '该工作区有正在运行的会话，无法删除')
   })
 
   it('后续页仍有运行中的会话时不删除', async () => {
@@ -129,7 +129,7 @@ describe('grpcDeleteAIWorkSpace 运行中保护', () => {
       if (channel === 'QueryAISession') return sessionPage([{ SessionID: 'running', IsRunning: true }], 101)
       throw new Error(channel)
     })
-    await expect(grpcDeleteAIWorkSpace({ Id: [1] })).rejects.toThrow('该工作空间有正在运行的会话，无法删除')
+    await expect(grpcDeleteAIWorkSpace({ Id: [1] })).rejects.toThrow('该工作区有正在运行的会话，无法删除')
     expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('DeleteAIWorkSpace', expect.anything())
   })
 

@@ -619,11 +619,11 @@ export const grpcDeleteAIWorkSpace: APIFunc<AIWorkSpaceFilter, AIWorkSpaceOperat
     try {
       running = await grpcWorkspaceHasRunningSession(id)
     } catch (e) {
-      if (!hiddenError) yakitNotify('error', '无法确认工作空间是否有正在运行的会话:' + e)
+      if (!hiddenError) yakitNotify('error', '无法确认工作区是否有正在运行的会话:' + e)
       return Promise.reject(e)
     }
     if (running) {
-      const error = '该工作空间有正在运行的会话，无法删除'
+      const error = '该工作区有正在运行的会话，无法删除'
       if (!hiddenError) yakitNotify('warning', error)
       return Promise.reject(error)
     }

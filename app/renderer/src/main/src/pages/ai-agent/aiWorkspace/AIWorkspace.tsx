@@ -98,7 +98,7 @@ const AIWorkspace: FC = () => {
             <div className={styles['unbound-workspace']}>
               <div className={styles['unbound-create']}>
                 <div className={styles['unbound-hint']}>
-                  {t('AIWorkspace.unboundCreateHint')}{' '}
+                  {t('AIWorkspace.unboundCreateHint')}
                   <YakitButton type="text" className={styles['create-link']} onClick={() => openCreate()}>
                     {t('AIWorkspace.addWorkspace')}
                   </YakitButton>
