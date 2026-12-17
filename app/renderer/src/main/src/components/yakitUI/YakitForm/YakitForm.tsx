@@ -12,7 +12,7 @@ import type {
 import styles from './YakitForm.module.scss'
 import classNames from 'classnames'
 import { YakitInput } from '../YakitInput/YakitInput'
-import { useDebounceEffect, useMemoizedFn } from 'ahooks'
+import { useControllableValue, useMemoizedFn } from 'ahooks'
 import { failed, yakitNotify } from '@/utils/notification'
 import { UploadOutlined, QuestionMarkCircleOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitAutoComplete } from '../YakitAutoComplete/YakitAutoComplete'
@@ -87,8 +87,6 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
     uploadFileText,
     uploadFolderText,
     showUploadBtn = true,
-    value: fileName,
-    onChange: setFileName,
     setContent,
     showDefHelp = true,
     selectType = 'file',
@@ -106,14 +104,7 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
   } = props
   const { t, i18n } = useI18nNamespaces(['yakitUi'])
   const [uploadLoading, setUploadLoading] = useState<boolean>(false)
-  const [name, setName] = useState<string>(fileName || '')
-  useDebounceEffect(
-    () => {
-      setName(fileName || '')
-    },
-    [fileName],
-    { wait: 300 },
-  )
+  const [name = '', setName] = useControllableValue<string>(props)
 
   /**文件处理 */
   const getContent = useMemoizedFn((path: string, fileType: string) => {
@@ -134,9 +125,7 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
       }
     }
     // 设置名字
-    if (setFileName) {
-      setFileName(path)
-    }
+    setName(path)
     if (selectType === 'file' && setContent) {
       setUploadLoading(true)
       yakitFileSystem
@@ -158,12 +147,11 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
         return (
           <YakitInput.TextArea
             placeholder={multiple ? t('YakitFormDragger.pathManualInput') : t('YakitFormDragger.pathManualEntry')}
-            value={fileName || name}
+            value={name}
             disabled={disabled}
             {...textareaProps}
             onChange={(e) => {
               setName(e.target.value)
-              if (setFileName) setFileName(e.target.value)
               if (textareaProps.onChange) textareaProps.onChange(e)
               e.stopPropagation()
             }}
@@ -212,12 +200,11 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
         return (
           <YakitAutoComplete
             placeholder={multiple ? t('YakitFormDragger.pathManualInput') : t('YakitFormDragger.pathManualEntry')}
-            value={fileName || name}
+            value={name}
             disabled={disabled}
             {...autoCompleteProps}
             onChange={(value, option) => {
               setName(value)
-              if (setFileName) setFileName(value)
               if (autoCompleteProps.onChange) autoCompleteProps.onChange(value, option)
             }}
             onKeyDown={(e) => {
@@ -267,12 +254,11 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
           <YakitInput
             placeholder={multiple ? t('YakitFormDragger.pathManualInput') : t('YakitFormDragger.pathManualEntry')}
             size={size}
-            value={fileName || name}
+            value={name}
             disabled={disabled}
             {...inputProps}
             onChange={(e) => {
               setName(e.target.value)
-              if (setFileName) setFileName(e.target.value)
               if (inputProps.onChange) inputProps.onChange(e)
               e.stopPropagation()
             }}
@@ -381,7 +367,7 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
           setRemoteValue(cacheFolderPathKey, absolutePath)
         }
         // 设置名字
-        if (setFileName) setFileName(absolutePath)
+        setName(absolutePath)
       }
     })
   })
@@ -426,7 +412,7 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
           setRemoteValue(cacheFilePathKey, result)
         }
         // 设置名字
-        if (setFileName) setFileName(result)
+        setName(result)
       }
     })
   })
@@ -453,7 +439,7 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
     if (isNoFit.length > 0) {
       yakitNotify('error', t('YakitFormDragger.autoFilteredData'))
     }
-    if (filesLength > isNoFit.length && setFileName) setFileName(paths.join(','))
+    if (filesLength > isNoFit.length) setName(paths.join(','))
   })
   /**拖拽文件后的处理 */
   const afterFileDrop = useMemoizedFn((e) => {
@@ -481,7 +467,7 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
     if (isNoFit.length > 0) {
       yakitNotify('error', t('YakitFormDragger.autoFilteredData'))
     }
-    if (filesLength > isNoFit.length && setFileName) setFileName(paths.join(','))
+    if (filesLength > isNoFit.length) setName(paths.join(','))
   })
   /**拖拽文件/文件夹的路径回显 */
   const afterAllDrop = useMemoizedFn((e) => {
@@ -497,18 +483,17 @@ export const YakitDragger: React.FC<YakitDraggerProps> = React.memo((props) => {
       const path = element.path || ''
       paths.push(path)
     }
-    if (setFileName) setFileName(paths.join(','))
+    setName(paths.join(','))
   })
   const fileNumber = useMemo(() => {
     let arr: string[] = []
     try {
-      const path = fileName || name
-      arr = path ? path.split(',') : []
+      arr = name ? name.split(',') : []
     } catch (error) {
       yakitNotify('error', t('YakitFormDragger.filePathCountError'))
     }
     return arr.length
-  }, [fileName, name])
+  }, [name])
   return (
     <>
       {selectType === 'file' && (
@@ -1061,9 +1046,10 @@ const FileDragger: React.FC<FileDraggerProps> = React.memo((props) => {
   return (
     <div
       onDragOver={(e) => {
-        if (!disabled && e.dataTransfer.types.includes('Files')) e.preventDefault()
+        if (!disabled && e.dataTransfer?.types?.includes('Files')) e.preventDefault()
       }}
       onDropCapture={(e) => {
+        if (!e.dataTransfer?.types?.includes('Files')) return
         e.preventDefault()
         e.stopPropagation()
         if (disabled) return

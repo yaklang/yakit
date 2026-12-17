@@ -315,6 +315,35 @@ describe('ProjectManage 新建/导入后的目录跳转与当前文件夹回显'
     )
   })
 
+  it('路径框聚焦时拖入新文件并立即点击导入，失焦不会回填旧路径', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await clickTopEntry(user, 'YakitButton.import')
+    const dialog = within(await screen.findByRole('dialog'))
+    await user.type(dialog.getByPlaceholderText('NewProjectAndFolder.inputProjectNameImport'), 'P2')
+    const input = dialog.getByPlaceholderText('NewProjectAndFolder.inputAbsolute')
+    await user.click(input)
+    fireEvent.change(input, { target: { value: '/tmp/a.yakitproject' } })
+    const submit = dialog.getByRole('button', { name: 'YakitButton.import' })
+    const path = '/tmp/b.yakitproject'
+    const dataTransfer = { types: ['Files'], files: [{ path }] }
+    expect(fireEvent.dragOver(input, { dataTransfer })).toBe(false)
+    fireEvent.drop(input, { dataTransfer })
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue(path)
+    // 同步模拟点击按钮时先失焦、再提交，避免防抖定时器在两步之间执行。
+    act(() => submit.focus())
+    expect(submit).toHaveFocus()
+    fireEvent.click(submit)
+    await waitFor(() =>
+      expect(ipcRendererMock.invoke).toHaveBeenCalledWith(
+        'ImportProject',
+        expect.objectContaining({ ProjectFilePath: path, LocalProjectName: 'P2' }),
+        expect.any(String),
+      ),
+    )
+  })
+
   it('顶部导入：在二级文件夹内打开时回显 A / X，导入带上 ids，导入结束后跳到 A > X', async () => {
     lists['5/'] = [folderX]
     const user = userEvent.setup()

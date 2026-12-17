@@ -729,6 +729,13 @@ describe('UILayout 临时项目另存', () => {
     })
   }
 
+  it('另存弹窗接收另存标记，不接收内部来源项目 ID', async () => {
+    await renderWorkspace()
+    fireEvent.click(screen.getByText('FuncDomain.saveTemporaryProject'))
+    expect(projectModalProps.current).toMatchObject({ visible: true, isSaveAs: true })
+    expect(projectModalProps.current).not.toHaveProperty('saveAsSourceId')
+  })
+
   it('仅保存不切换项目、不删除临时项目，并关闭弹窗', async () => {
     saveTemporaryProjectAsProject.mockResolvedValue(savedProject)
     await renderWorkspace()

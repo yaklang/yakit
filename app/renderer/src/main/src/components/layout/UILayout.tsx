@@ -1120,6 +1120,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
     project?: ProjectDescription
     parentNode?: ProjectDescription
   }>({ visible: false })
+  const { saveAsSourceId, ...projectModalProps } = projectModalInfo
   // 项目明文导出
   const [projectTransferShow, setProjectTransferShow] = useState<{
     isExport?: boolean
@@ -1144,12 +1145,11 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
 
   const saveTemporaryProject = useMemoizedFn(
     async (value: Partial<SaveTemporaryProjectAsProjectRequest>, enter: boolean) => {
-      const sourceId = projectModalInfo.saveAsSourceId
-      const tempId = Number(sourceId)
+      const tempId = Number(saveAsSourceId)
       const isSourceCurrent = () =>
         getEngineLink() &&
-        sourceId === String(getCurrentProject()?.Id) &&
-        sourceId === useTemporaryProjectStore.getState().temporaryProjectId
+        saveAsSourceId === String(getCurrentProject()?.Id) &&
+        saveAsSourceId === useTemporaryProjectStore.getState().temporaryProjectId
 
       let saved = false
       try {
@@ -1197,7 +1197,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
         setCurrentProject(savedProject)
         setNowProjectDescription(savedProject)
         setWorkspaceEpoch((epoch) => epoch + 1)
-        const deleted = await delTemporaryProject({ expectedId: sourceId, silent: true })
+        const deleted = await delTemporaryProject({ expectedId: saveAsSourceId, silent: true })
         if (!deleted) {
           failed(t('ProjectManage.saveTemporaryProjectDeleteFailed'))
           return
@@ -1210,7 +1210,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
         failed(`${message}: ${e}`)
       } finally {
         if (saved) {
-          setProjectModalInfo((info) => (info.saveAsSourceId === sourceId ? { ...info, visible: false } : info))
+          setProjectModalInfo((info) => (info.saveAsSourceId === saveAsSourceId ? { ...info, visible: false } : info))
         }
         setProjectModalLoading(false)
       }
@@ -2107,8 +2107,8 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
       {/* 项目加密导出弹框 */}
       <Suspense fallback={null}>
         <NewProjectAndFolder
-          {...projectModalInfo}
-          isSaveAs={!!projectModalInfo.saveAsSourceId}
+          {...projectModalProps}
+          isSaveAs={!!saveAsSourceId}
           setVisible={(open: boolean) => setProjectModalInfo((info) => ({ ...info, visible: open }))}
           loading={projectModalLoading}
           setLoading={setProjectModalLoading}
