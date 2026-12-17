@@ -1162,6 +1162,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
           failed(t('ProjectManage.saveTemporaryProjectFailed'))
           return
         }
+        await flushWebFuzzerBeforeProjectSwitch()
         const type = getEnvTypeByProjects()
         const result = await yakitProject.saveTemporaryProjectAsProject({
           Type: type,

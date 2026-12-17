@@ -740,6 +740,7 @@ describe('UILayout 临时项目另存', () => {
     temporaryProjectState.delTemporaryProject.mockReset().mockResolvedValue(true)
     saveTemporaryProjectAsProject.mockReset()
     setCurrentProjectRpc.mockReset().mockResolvedValue(undefined)
+    layoutMocks.flushWebFuzzerBeforeProjectSwitch.mockReset().mockResolvedValue(undefined)
     vi.mocked(success).mockClear()
     vi.mocked(warn).mockClear()
     vi.mocked(failed).mockClear()
@@ -774,6 +775,41 @@ describe('UILayout 临时项目另存', () => {
     fireEvent.click(screen.getByText('FuncDomain.saveTemporaryProject'))
     expect(projectModalProps.current).toMatchObject({ visible: true, isSaveAs: true })
     expect(projectModalProps.current).not.toHaveProperty('saveAsSourceId')
+  })
+
+  it.each(['saveTemporaryOnly', 'saveTemporaryAndEnter'])(
+    '另存临时项目（%s）先 flush 草稿再复制数据库',
+    async (type) => {
+      const order: string[] = []
+      layoutMocks.flushWebFuzzerBeforeProjectSwitch.mockImplementationOnce(async () => {
+        order.push('flush')
+      })
+      saveTemporaryProjectAsProject.mockImplementation(async () => {
+        order.push('save')
+        return savedProject
+      })
+      await renderWorkspace()
+      await openAndSubmit(type, { ProjectName: 'saved' })
+
+      await waitFor(() => expect(order).toContain('save'))
+      expect(order.indexOf('flush')).toBeGreaterThanOrEqual(0)
+      expect(order.indexOf('flush')).toBeLessThan(order.indexOf('save'))
+      expect(layoutMocks.flushWebFuzzerBeforeProjectSwitch).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('另存为项目前 flush 失败时中止复制、切换与删除并保留弹窗', async () => {
+    layoutMocks.flushWebFuzzerBeforeProjectSwitch.mockRejectedValueOnce(new Error('offline'))
+    saveTemporaryProjectAsProject.mockResolvedValue(savedProject)
+    await renderWorkspace()
+    await openAndSubmit('saveTemporaryAndEnter', { ProjectName: 'saved' })
+
+    await waitFor(() => expect(failed).toHaveBeenCalledWith('ProjectManage.saveTemporaryProjectFailed: Error: offline'))
+    expect(saveTemporaryProjectAsProject).not.toHaveBeenCalled()
+    expect(setCurrentProjectRpc).not.toHaveBeenCalled()
+    expect(temporaryProjectState.delTemporaryProject).not.toHaveBeenCalled()
+    expect(success).not.toHaveBeenCalled()
+    expect(projectModalProps.current?.visible).toBe(true)
   })
 
   it('仅保存不切换项目、不删除临时项目，并关闭弹窗', async () => {
