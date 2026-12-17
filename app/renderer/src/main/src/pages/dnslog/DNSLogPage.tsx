@@ -74,6 +74,7 @@ const useDNSLogData = (cacheKey: string) => {
   const [records, setRecords, getRecords] = useGetState<DNSLogEvent[]>([])
   const [selectCurDnss, setSelectCurDns] = useState<DNSLogEvent>()
   const [autoQuery, setAutoQuery] = useState(false)
+  const [loading, setLoading] = useState(false)
   const clearTimestamp = useRef(0)
 
   useEffect(() => {
@@ -89,6 +90,7 @@ const useDNSLogData = (cacheKey: string) => {
     setAddress({ token, domain, scriptName })
     setRecords([])
     setSelectCurDns(undefined)
+    setLoading(false)
     clearTimestamp.current = 0
   }
 
@@ -106,7 +108,8 @@ const useDNSLogData = (cacheKey: string) => {
     autoQuery,
     setAutoQuery,
     onlyARecord: useGetSetState(false),
-    loading: useState(false),
+    loading,
+    setLoading,
   }
 }
 
@@ -116,8 +119,7 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
   const builtIn = useDNSLogData(DNS_LOG_COMMON_CACHE)
   const custom = useDNSLogData(DNS_LOG_COMMON_CACHE + '_CUSTOM')
   const current = dnsLogType === 'builtIn' ? builtIn : custom
-  const { token, domain, records, setRecords, clearTimestamp, autoQuery, setAutoQuery } = current
-  const [queryLoading, setLoading] = current.loading
+  const { token, domain, records, setRecords, clearTimestamp, autoQuery, setAutoQuery, loading: queryLoading } = current
   const generationId = useRef(0)
   const [generatingType, setGeneratingType] = useState<SendMenuDnslogProps['dnsLogType']>()
   const btnLoading = generatingType === dnsLogType
@@ -274,7 +276,7 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
 
   const queryDNSLogByToken = (loading = true) => {
     const address = builtIn.getAddress()
-    loading && setLoading(true)
+    loading && builtIn.setLoading(true)
 
     ipcRenderer
       .invoke('QueryDNSLogByToken', {
@@ -303,7 +305,8 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
         )
       })
       .finally(() => {
-        setLoading(false)
+        if (builtIn.getAddress() !== address) return
+        builtIn.setLoading(false)
         if (openDetails.current) openDetailsItem()
       })
   }
@@ -390,7 +393,7 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
 
   const queryDNSLogTokenByScript = (loading = true) => {
     const address = custom.getAddress()
-    loading && setLoading(true)
+    loading && custom.setLoading(true)
     ipcRenderer
       .invoke('QueryDNSLogTokenByScript', { Token: address.token, ScriptName: address.scriptName })
       .then((rsp: { Events: DNSLogEvent[] }) => {
@@ -414,7 +417,8 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
         )
       })
       .finally(() => {
-        setLoading(false)
+        if (custom.getAddress() !== address) return
+        custom.setLoading(false)
       })
   }
 

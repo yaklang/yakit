@@ -35,10 +35,10 @@ vi.mock('@/pages/yakitStore/network', () => ({
     callback([{ ScriptName: 'scriptA' }, { ScriptName: 'scriptB' }], 2)
   }),
 }))
-// 重组件隔离：表格只暴露记录数，ResizeBox/Card 透传子节点，编辑器与图标直接 stub
+// 重组件隔离：表格只暴露记录数与加载态，ResizeBox/Card 透传子节点，编辑器与图标直接 stub
 vi.mock('@/components/TableVirtualResize/TableVirtualResize', () => ({
   TableVirtualResize: (props: any) => (
-    <div data-testid="record-table" data-count={props.data?.length ?? 0}>
+    <div data-testid="record-table" data-count={props.data?.length ?? 0} data-loading={String(Boolean(props.loading))}>
       {props.renderTitle}
     </div>
   ),
@@ -148,6 +148,7 @@ const clickRefresh = () => {
 }
 
 const getRecordCount = () => Number(screen.getByTestId('record-table').getAttribute('data-count'))
+const isTableLoading = () => screen.getByTestId('record-table').getAttribute('data-loading') === 'true'
 
 const getChangeMenuCalls = () =>
   ipc.invoke.mock.calls
@@ -383,6 +384,80 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
     })
     clickRefresh()
     await waitFor(() => expect(getRecordCount()).toBe(1))
+  })
+
+  it.each(['builtIn', 'custom'] as const)('%s 查询挂起时关闭或菜单重置会立即复位表格 loading', async (tab) => {
+    await renderPage()
+    if (tab === 'custom') switchTab(tab)
+    await clickGenerate()
+    await waitFor(() => expect(isTableLoading()).toBe(false))
+
+    const queryChannel = tab === 'builtIn' ? 'QueryDNSLogByToken' : 'QueryDNSLogTokenByScript'
+    const pending = Promise.withResolvers<{ Events: DNSLogEvent[] }>()
+    mockInvoke({ [queryChannel]: () => pending.promise })
+
+    clickRefresh()
+    expect(isTableLoading()).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.close' }))
+    expect(isTableLoading()).toBe(false)
+
+    // 迟到的旧请求结束也不影响状态
+    await act(async () => pending.resolve({ Events: [makeEvent('stale.com', 1)] }))
+    expect(isTableLoading()).toBe(false)
+    expect(getRecordCount()).toBe(0)
+
+    if (tab === 'builtIn') {
+      // 菜单下发域名触发查询挂起后收到 isReset，同样立即复位 loading
+      const pendingMenu = Promise.withResolvers<{ Events: DNSLogEvent[] }>()
+      mockInvoke({ QueryDNSLogByToken: () => pendingMenu.promise })
+      await emit('dnslog-menu-to-page-callback', MENU_DATA)
+      expect(isTableLoading()).toBe(true)
+
+      await emit('dnslog-menu-to-page-callback', { ...MENU_DATA, isReset: true })
+      expect(isTableLoading()).toBe(false)
+
+      await act(async () => pendingMenu.resolve({ Events: [makeEvent(MENU_DATA.domain, 2)] }))
+      expect(isTableLoading()).toBe(false)
+      expect(getRecordCount()).toBe(0)
+    }
+  })
+
+  it.each(['builtIn', 'custom'] as const)('%s 旧域名的迟到查询不会提前关闭新查询的 loading', async (tab) => {
+    await renderPage()
+    if (tab === 'custom') switchTab(tab)
+    await clickGenerate()
+    await waitFor(() => expect(isTableLoading()).toBe(false))
+
+    const queryChannel = tab === 'builtIn' ? 'QueryDNSLogByToken' : 'QueryDNSLogTokenByScript'
+    const genChannel = tab === 'builtIn' ? 'RequireDNSLogDomain' : 'RequireDNSLogDomainByScript'
+
+    const pendingA = Promise.withResolvers<{ Events: DNSLogEvent[] }>()
+    mockInvoke({ [queryChannel]: () => pendingA.promise })
+    clickRefresh()
+    expect(isTableLoading()).toBe(true)
+
+    const pendingB = Promise.withResolvers<{ Events: DNSLogEvent[] }>()
+    mockInvoke({
+      [genChannel]: () => Promise.resolve({ Domain: 'next-domain.com', Token: 'next-token' }),
+      [queryChannel]: () => pendingB.promise,
+    })
+    await clickGenerate()
+    await screen.findByText('next-domain.com')
+    await waitFor(() => expect(isTableLoading()).toBe(false))
+
+    clickRefresh()
+    expect(isTableLoading()).toBe(true)
+
+    // 旧查询迟到完成：不得关闭新查询的 loading，也不得写入记录
+    await act(async () => pendingA.resolve({ Events: [makeEvent('stale.com', 1)] }))
+    expect(isTableLoading()).toBe(true)
+    expect(getRecordCount()).toBe(0)
+
+    // 新查询完成：正常结束 loading 并展示记录
+    await act(async () => pendingB.resolve({ Events: [makeEvent('next-domain.com', 2)] }))
+    expect(isTableLoading()).toBe(false)
+    expect(getRecordCount()).toBe(1)
   })
 
   it('自动刷新开关按页签独立持久化', async () => {
