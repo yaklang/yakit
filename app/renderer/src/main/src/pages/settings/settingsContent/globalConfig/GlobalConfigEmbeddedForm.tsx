@@ -19,6 +19,12 @@ import type { TFunction } from '@/i18n/useI18nNamespaces'
 import { getReleaseEditionName } from '@/utils/envfile'
 import { SettingsSections } from '../../constants'
 import type { GlobalNetworkConfig, ThirdPartyApplicationConfig } from '@/components/configNetwork/ConfigNetworkPage'
+import {
+  normalizeSecvecAutoTagConfig,
+  type SecvecAttackTier,
+  type SecvecAutoTagConfig,
+  type SecvecAutoTagMode,
+} from '@/components/configNetwork/secvecAutoTagConfig'
 import { InputCertificateForm } from '@/pages/mitm/MITMServerStartForm/MITMAddTLS'
 import classNames from 'classnames'
 import styles from './GlobalConfigSettings.module.scss'
@@ -137,6 +143,16 @@ export const GlobalConfigEmbeddedForm: React.FC<GlobalConfigEmbeddedFormProps> =
     submit,
   } = props
   const soft = getReleaseEditionName()
+  const secvecAutoTagConfig = normalizeSecvecAutoTagConfig(params.SecvecAutoTagConfig)
+  const updateSecvecAutoTagConfig = (patch: Partial<SecvecAutoTagConfig>) => {
+    setParams({
+      ...params,
+      SecvecAutoTagConfig: {
+        ...secvecAutoTagConfig,
+        ...patch,
+      },
+    })
+  }
 
   const clampMaxContent = () => {
     let value = parseInt(params.MaxContentLength + '' || '0', 10)
@@ -459,6 +475,59 @@ export const GlobalConfigEmbeddedForm: React.FC<GlobalConfigEmbeddedFormProps> =
               onChange={(val) => setParams({ ...params, SkipSaveHTTPFlow: !val })}
             />
           </SettingRow>
+          <SettingRow title={t('ConfigNetworkPage.secvecAutoTag')} desc={t('ConfigNetworkPage.secvecAutoTagTip')}>
+            <YakitSwitch
+              checked={secvecAutoTagConfig.Enabled}
+              onChange={(Enabled) => updateSecvecAutoTagConfig({ Enabled })}
+            />
+          </SettingRow>
+          {secvecAutoTagConfig.Enabled && (
+            <>
+              <SettingRow
+                title={t('ConfigNetworkPage.secvecAutoTagMode')}
+                desc={t('ConfigNetworkPage.secvecAutoTagModeTip')}
+              >
+                <YakitRadioButtons
+                  size="small"
+                  value={secvecAutoTagConfig.Mode}
+                  onChange={(e) => updateSecvecAutoTagConfig({ Mode: e.target.value as SecvecAutoTagMode })}
+                  buttonStyle="solid"
+                  options={[
+                    { value: 'fast', label: t('ConfigNetworkPage.secvecAutoTagModeFast') },
+                    { value: 'balanced', label: t('ConfigNetworkPage.secvecAutoTagModeBalanced') },
+                    { value: 'full', label: t('ConfigNetworkPage.secvecAutoTagModeFull') },
+                  ]}
+                />
+              </SettingRow>
+              <SettingRow
+                title={t('ConfigNetworkPage.secvecAutoTagMinAttackTier')}
+                desc={t('ConfigNetworkPage.secvecAutoTagMinAttackTierTip')}
+              >
+                <YakitSelect
+                  value={secvecAutoTagConfig.MinAttackTier}
+                  onChange={(MinAttackTier) =>
+                    updateSecvecAutoTagConfig({ MinAttackTier: MinAttackTier as SecvecAttackTier })
+                  }
+                  options={[
+                    { value: 'T0_Benign', label: 'T0_Benign' },
+                    { value: 'T1_LowNoise', label: 'T1_LowNoise' },
+                    { value: 'T2_Review', label: t('ConfigNetworkPage.secvecAutoTagTierReviewDefault') },
+                    { value: 'T3_High', label: 'T3_High' },
+                    { value: 'T4_Critical', label: 'T4_Critical' },
+                  ]}
+                />
+              </SettingRow>
+              <SettingRow
+                title={t('ConfigNetworkPage.secvecAutoTagIncludeColorTags')}
+                desc={t('ConfigNetworkPage.secvecAutoTagIncludeColorTagsTip')}
+              >
+                <YakitSwitch
+                  checked={secvecAutoTagConfig.IncludeColorTags}
+                  onChange={(IncludeColorTags) => updateSecvecAutoTagConfig({ IncludeColorTags })}
+                />
+              </SettingRow>
+            </>
+          )}
           <SettingRow title={t('ConfigNetworkPage.dbSyncStorage')} desc={t('ConfigNetworkPage.dbSyncStorageTip')}>
             <YakitSwitch checked={params.DbSaveSync} onChange={(val) => setParams({ ...params, DbSaveSync: val })} />
           </SettingRow>
