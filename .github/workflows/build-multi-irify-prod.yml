@@ -1,9 +1,7 @@
 name: Prepare IRify Release
 
 on:
-  push:
-    tags:
-      - 'v*-irify'
+  workflow_dispatch:
 
 permissions:
   contents: write

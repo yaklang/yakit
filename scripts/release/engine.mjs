@@ -43,23 +43,28 @@ export async function downloadEngine(
 }
 
 export async function signWithTimestampRetry(sign, { wait = delay } = {}) {
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const attempts = 4
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       return await sign()
     } catch (error) {
-      if (error.code !== 1 || !/The timestamp service is not available\./i.test(error.message) || attempt === 2)
+      // execFile includes the codesign command (and --timestamp) even for certificate errors.
+      const message = error.message.replace(/--timestamp\S*/gi, '')
+      if (error.code !== 1 || !/timestamp|timed out|network|connection/i.test(message) || attempt === attempts)
         throw error
       console.warn('Apple timestamp service unavailable; retrying signing')
-      await wait(2000 * (attempt + 1))
+      await wait(2000 * attempt)
     }
   }
 }
 
-export async function signMacEngine(engine, identity) {
+export async function signMacEngine(engine, identity, keychain) {
   await signWithTimestampRetry(() =>
-    run('codesign', ['--force', '--timestamp', '--options', 'runtime', '--sign', identity, engine.binary], {
-      capture: true,
-    }),
+    run(
+      'codesign',
+      ['--force', '--timestamp', '--options', 'runtime', '--keychain', keychain, '--sign', identity, engine.binary],
+      { capture: true },
+    ),
   )
   await run('codesign', ['--verify', '--strict', engine.binary])
 }

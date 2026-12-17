@@ -2,7 +2,7 @@ import { createHmac, createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { run } from './io.mjs'
+import { curlRetryArgs, run } from './io.mjs'
 
 export function ossAuthorization({ keyId, keySecret, object, md5, date, method = 'PUT' }) {
   const canonical = `${method}\n${md5}\napplication/octet-stream\n${date}\n/yaklang/${object}`
@@ -38,10 +38,7 @@ export async function uploadOss(file, object) {
       '--fail',
       '--silent',
       '--show-error',
-      '--retry',
-      '3',
-      '--retry-delay',
-      '1',
+      ...curlRetryArgs,
       '--retry-max-time',
       '900',
       '--connect-timeout',
@@ -65,8 +62,7 @@ export async function uploadOss(file, object) {
       '--fail',
       '--silent',
       '--show-error',
-      '--retry',
-      '3',
+      ...curlRetryArgs,
       '--connect-timeout',
       '15',
       '--max-time',

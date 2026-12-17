@@ -1,17 +1,10 @@
-import { chmod, cp, mkdir, rename, rm, stat } from 'node:fs/promises'
+import { access, chmod, constants, cp, mkdir, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { artifactName, assertPlan, products, readJson, targetFromEnv, writeJson } from './model.mjs'
 import { archive, extract, hashFile, run } from './io.mjs'
-import {
-  downloadEngine,
-  injectEngine,
-  signMacEngine,
-  signWithTimestampRetry,
-  notarizeApp,
-  verifyEngineVersion,
-} from './engine.mjs'
+import { downloadEngine, injectEngine, signMacEngine, notarizeApp, verifyEngineVersion } from './engine.mjs'
 import { setVersion } from './prepare.mjs'
 
 const require = createRequire(import.meta.url)
@@ -46,6 +39,7 @@ export function makeConfig(plan, target) {
       artifactName: artifactName(plan, target),
     },
   }
+  if (process.env.ELECTRON_DIST) config.electronDist = process.env.ELECTRON_DIST
   // Final signing is explicit: prepackaged skips beforePack, afterPack and app signing.
   if (target.platform === 'darwin') {
     config.mac.identity = null
@@ -81,7 +75,16 @@ export function appPaths(plan, target, directory = '.release/app') {
   }
 }
 
-export async function preparePackage(plan, target) {
+// Successive editions in one process reuse the same app.asar path.
+function clearAsarCache() {
+  require('@electron/asar').uncacheAll?.()
+}
+
+export function preparePackage(plan, target) {
+  return prepareApplication(plan, target).finally(clearAsarCache)
+}
+
+async function prepareApplication(plan, target) {
   assertPlan(plan)
   await setVersion(plan.version)
   const { build, Platform, Arch } = require('electron-builder')
@@ -130,7 +133,41 @@ export async function restorePackage(plan, target) {
   await extract(`.release/${target.id}.tgz`, '.release/app')
 }
 
-export async function finalizePackage(plan, target, { signed = true } = {}) {
+// @electron/osx-sign runs codesign once per file. Retrying signAsync would re-sign the whole app.
+export async function signMacApp(options) {
+  const { signAsync } = require('@electron/osx-sign')
+  const bin = path.join(root, 'scripts/release/mac-sign-bin')
+  await access(path.join(bin, 'codesign'), constants.X_OK)
+  const originalPath = process.env.PATH
+  process.env.PATH = `${bin}${path.delimiter}${originalPath}`
+  try {
+    await signAsync(options)
+  } finally {
+    process.env.PATH = originalPath
+  }
+}
+
+export function finalizePackage(plan, target, { signed = true } = {}) {
+  return buildInstaller(plan, target, signed).finally(clearAsarCache)
+}
+
+async function cleanupMacSigning(keychain, certFile, signingSucceeded) {
+  const results = await Promise.allSettled([
+    run('security', ['delete-keychain', keychain]),
+    rm(certFile, { force: true }),
+  ])
+  const errors = results.filter((result) => result.status === 'rejected').map((result) => result.reason)
+  if (!signingSucceeded) {
+    // Preserve the original failure while reporting any credentials that may remain.
+    for (const error of errors) console.warn('macOS signing cleanup failed:', error)
+  } else if (errors.length === 1) {
+    throw errors[0]
+  } else if (errors.length > 1) {
+    throw new AggregateError(errors, 'macOS signing cleanup failed')
+  }
+}
+
+async function buildInstaller(plan, target, signed) {
   assertPlan(plan)
   await setVersion(plan.version)
   const paths = appPaths(plan, target)
@@ -141,35 +178,41 @@ export async function finalizePackage(plan, target, { signed = true } = {}) {
     throw new Error('Prepared app.asar changed')
   await rm('.release/app/prepared.json')
   const engine = await downloadEngine(target, process.env.ENGINE_VERSION, '.release/engine')
-  let identity
-  if (signed && target.platform === 'darwin') {
+  const macSigning = signed && target.platform === 'darwin'
+  const keychain = process.env.MAC_SIGN_KEYCHAIN || 'build.keychain'
+  const certFile = process.env.MAC_SIGN_CERT_FILE || 'cert.p12'
+  if (macSigning) {
     for (const name of ['APPLE_ID', 'APPLE_TEAM_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'CERT_BASE64', 'CERT_PASSWORD']) {
       if (!process.env[name]) throw new Error(`Missing signing credential: ${name}`)
     }
     await run('bash', ['packageScript/script/signature.sh', 'build'])
-    const identities = await run('security', ['find-identity', '-v', '-p', 'codesigning', 'build.keychain'], {
-      capture: true,
-    })
-    identity = identities
-      .split('\n')
-      .find((line) => line.includes(process.env.APPLE_TEAM_ID))
-      ?.match(/"([^"]+)"/)?.[1]
-    if (!identity) throw new Error('No Apple signing identity matched the configured team')
-    await signMacEngine(engine, identity)
   }
-  await verifyEngineVersion(engine)
-  const receipt = await injectEngine(engine, paths.contents, target)
-  // Exercise the selected engine on the target's native runner before shipping it.
-  await run(process.execPath, ['scripts/engine-startup/verify-real-engine.cjs', path.resolve(engine.binary)], {
-    timeout: 180000,
-  })
-  const config = makeConfig(plan, target)
-  if (signed && target.platform === 'darwin') {
-    const { signAsync } = require('@electron/osx-sign')
-    await signWithTimestampRetry(() =>
-      signAsync({
+  let receipt
+  let signingSucceeded = false
+  try {
+    let identity
+    if (macSigning) {
+      const identities = await run('security', ['find-identity', '-v', '-p', 'codesigning', keychain], {
+        capture: true,
+      })
+      identity = identities
+        .split('\n')
+        .find((line) => line.includes(process.env.APPLE_TEAM_ID))
+        ?.match(/"([^"]+)"/)?.[1]
+      if (!identity) throw new Error('No Apple signing identity matched the configured team')
+      await signMacEngine(engine, identity, keychain)
+    }
+    await verifyEngineVersion(engine)
+    receipt = await injectEngine(engine, paths.contents, target)
+    // Exercise the selected engine on the target's native runner before shipping it.
+    await run(process.execPath, ['scripts/engine-startup/verify-real-engine.cjs', path.resolve(engine.binary)], {
+      timeout: 180000,
+    })
+    if (macSigning) {
+      await signMacApp({
         app: path.resolve(paths.app),
         identity,
+        keychain,
         platform: 'darwin',
         arch: target.arch,
         version: target.electronVersion,
@@ -178,8 +221,14 @@ export async function finalizePackage(plan, target, { signed = true } = {}) {
           hardenedRuntime: true,
           entitlements: path.resolve('packageScript/plist/entitlements.mac.plist'),
         }),
-      }),
-    )
+      })
+      signingSucceeded = true
+    }
+  } finally {
+    if (macSigning) await cleanupMacSigning(keychain, certFile, signingSucceeded)
+  }
+  const config = makeConfig(plan, target)
+  if (macSigning) {
     if (!target.legacy) {
       await notarizeApp(path.resolve(paths.app), {
         appBundleId: config.appId,
