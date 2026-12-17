@@ -371,7 +371,7 @@ const AINotifyMessage: React.FC<AINotifyMessageProps> = React.memo(() => {
       </div>
       <div className={styles['notify-actions']}>
         {isQuotaExceeded && isLogin && (
-          <YakitButton type="outline1" onClick={() => emiter.emit('onOpenUsageStatistics', '')}>
+          <YakitButton type="outline1" onClick={() => emiter.emit('onOpenApiKeysList', '')}>
             {t('CeUserMenu.changeApiKey')}
           </YakitButton>
         )}

@@ -865,7 +865,8 @@ describe('AIReActChat', () => {
     render(<AIReActChat {...baseProps} />)
 
     fireEvent.click(screen.getByRole('button', { name: '更换 API Key' }))
-    expect(emiter.emit).toHaveBeenCalledWith('onOpenUsageStatistics', '')
+    expect(emiter.emit).toHaveBeenCalledWith('onOpenApiKeysList', '')
+    expect(emiter.emit).not.toHaveBeenCalledWith('onOpenUsageStatistics', '')
     expect(emiter.emit).not.toHaveBeenCalledWith('onOpenRecharge', '')
     const rechargeBtn = screen.getByRole('button', { name: '充值' })
     const closeBtn = screen.getByRole('button', { name: '关闭' })
