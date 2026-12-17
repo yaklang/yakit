@@ -50,6 +50,7 @@ describe('engine download curl status handling', () => {
     [true, 22, '403'],
     [true, 22, '500'],
     [true, 28, '000'],
+    [true, 28, '200'],
     [true, 35, '000'],
     [true, 28, '404'],
     [true, 7, '404'],
@@ -76,12 +77,18 @@ describe('engine download curl status handling', () => {
     const [command, args, options] = spawn.mock.calls[0]
     expect(command).toBe(process.platform === 'win32' ? 'curl.exe' : 'curl')
     expect(args).toContain('--fail')
-    expect(args.slice(args.indexOf('--retry'), args.indexOf('--retry-max-time'))).toEqual([
+    expect(args.slice(args.indexOf('--retry'), args.indexOf('--output'))).toEqual([
       '--retry',
       '3',
       '--retry-all-errors',
       '--retry-delay',
       '2',
+      '--retry-max-time',
+      '900',
+      '--connect-timeout',
+      '15',
+      '--max-time',
+      '300',
     ])
     expect(args.slice(args.indexOf('--write-out'))).toEqual([
       '--write-out',

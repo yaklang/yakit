@@ -65,8 +65,9 @@ export async function download(url, destination, { optional = false } = {}) {
         '--silent',
         '--show-error',
         ...curlRetryArgs,
+        // Leave time to retry even when the first transfer hits --max-time.
         '--retry-max-time',
-        '300',
+        '900',
         '--connect-timeout',
         '15',
         '--max-time',
