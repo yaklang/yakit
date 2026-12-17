@@ -359,6 +359,7 @@
     "redeemFailed": "兑换失败: {{error}}",
     "recharge": "充值",
     "usageStatistics": "使用统计",
+    "changeApiKey": "更换 API Key",
     "aiUsageTitle": "AI 使用情况",
     "aiUsageSubtitle": "查看 Token、请求与 ApiKey",
     "apiKey": "ApiKey",

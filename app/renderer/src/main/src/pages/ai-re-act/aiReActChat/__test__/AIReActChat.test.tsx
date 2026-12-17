@@ -98,6 +98,11 @@ vi.mock('ahooks', async () => {
   }
 })
 
+vi.mock('@/store', () => ({
+  useStore: (selector: (state: { userInfo: { isLogin: boolean } }) => boolean) =>
+    selector({ userInfo: { isLogin: true } }),
+}))
+
 vi.mock('@/pages/ai-agent/useContext/useStore', () => ({
   default: () => ({ activeChat: chat.activeChat, pendingChat: chat.pendingChat, setting: {} }),
 }))
@@ -849,6 +854,9 @@ describe('AIReActChat', () => {
     showNotify(AINotifyType.notify429TypeQuotaExceeded)
     render(<AIReActChat {...baseProps} />)
 
+    fireEvent.click(screen.getByRole('button', { name: '更换 API Key' }))
+    expect(emiter.emit).toHaveBeenCalledWith('onOpenUsageStatistics', '')
+    expect(emiter.emit).not.toHaveBeenCalledWith('onOpenRecharge', '')
     const rechargeBtn = screen.getByRole('button', { name: '充值' })
     const closeBtn = screen.getByRole('button', { name: '关闭' })
     expect(rechargeBtn).toHaveAttribute('data-type', 'primary')
