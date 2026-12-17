@@ -8,34 +8,27 @@ import React from 'react'
 import type { ComponentProps, FC } from 'react'
 import { ChevronDownOutlined, ChevronLeftOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 
-type RoundedStopButtonProps = ComponentProps<'div'> & {
+type RoundedStopButtonProps = ComponentProps<'button'> & {
   loading?: boolean
-  disabled?: boolean
 }
 
 export const RoundedStopButton: FC<RoundedStopButtonProps> = (props) => {
-  const { loading, disabled, className, onClick, ...rest } = props
+  const { loading, disabled, className, ...rest } = props
   const { t } = useI18nNamespaces(['yakitUi'])
   const inactive = loading || disabled
 
   return (
-    <div
+    <button
       aria-label={t('YakitButton.stop')}
       {...rest}
-      role="button"
+      type="button"
+      disabled={inactive}
       aria-disabled={inactive}
       aria-busy={loading}
       className={classNames(styles['rounded-icon-btn'], className)}
-      onClick={(event) => {
-        if (inactive) {
-          event.stopPropagation()
-          return
-        }
-        onClick?.(event)
-      }}
     >
-      {loading ? <LoadingOutlined aria-hidden /> : <div className={styles['stop-icon']} />}
-    </div>
+      {loading ? <LoadingOutlined aria-hidden /> : <span className={styles['stop-icon']} aria-hidden />}
+    </button>
   )
 }
 

@@ -70,6 +70,14 @@
   &[hidden] {
     display: none;
   }
+
+  &[data-icon-only] .context {
+    justify-content: center;
+
+    > :last-child {
+      display: none;
+    }
+  }
 }
 
 .tagSlot .context {
@@ -115,6 +123,15 @@
   z-index: 1;
   background: var(--Colors-Use-Basic-Background);
   color: var(--Colors-Use-Neutral-Text-1-Title);
+
+  .tagSlot {
+    $tag-min-width: 24px;
+    min-width: $tag-min-width + 4px; // 包含标签左边距
+
+    .context {
+      min-width: $tag-min-width;
+    }
+  }
 
   &::before {
     content: '';

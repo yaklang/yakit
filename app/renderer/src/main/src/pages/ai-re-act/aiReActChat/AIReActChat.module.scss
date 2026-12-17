@@ -239,10 +239,18 @@
   justify-content: center;
   width: 24px;
   height: 24px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
+  font: inherit;
   background-color: var(--Colors-Use-Neutral-Text-1-Title);
   color: var(--Colors-Use-Basic-Background);
   cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--Colors-Use-Main-Primary);
+    outline-offset: 2px;
+  }
 
   &:hover:not([aria-disabled='true']) {
     background-color: var(--Colors-Use-Neutral-Text-2-Primary);

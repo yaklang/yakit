@@ -92,7 +92,7 @@ describe('MemfitTabItem', () => {
     expect(slot).not.toBeInTheDocument()
   })
 
-  it('新增相邻页签后隐藏不足 28px 的 Tag，移除相邻页签后恢复', async () => {
+  it('可用宽度变化时，标签依次隐藏、仅显示图标、恢复文字', async () => {
     const { container, props, rerender } = setup(false, YakitRoute.AI_Agent)
     container.className = tabStyles['tab-menu-first-bar']
     act(() => setWorkspaceNames([{ id: '11', name: 'Workspace' }]))
@@ -101,15 +101,27 @@ describe('MemfitTabItem', () => {
     rerender(<MemfitTabItem {...props} item={item} />)
     const slot = container.querySelector<HTMLElement>(`.${styles.tagSlot}`)!
     const neighbor = document.createElement('div')
+    let width = 27.75
     vi.spyOn(slot, 'getBoundingClientRect').mockImplementation(
-      () => new DOMRect(0, 0, slot.hidden ? 0 : container.contains(neighbor) ? 27.75 : 28, 16),
+      () => new DOMRect(0, 0, slot.hidden || slot.hasAttribute('data-icon-only') ? 0 : width, 16),
     )
     container.append(neighbor)
     await Promise.resolve()
     expect(slot.hidden).toBe(true)
+    width = 28 // 24px 标签加 4px 左边距
     neighbor.remove()
     await Promise.resolve()
     expect(slot.hidden).toBe(false)
+    expect(slot).toHaveAttribute('data-icon-only')
+    width = 32 // 剩余 4px 只够图文间距
+    container.classList.add('compact')
+    await Promise.resolve()
+    expect(slot).toHaveAttribute('data-icon-only')
+    width = 32.25
+    container.classList.add('wide')
+    await Promise.resolve()
+    expect(slot.hidden).toBe(false)
+    expect(slot).not.toHaveAttribute('data-icon-only')
   })
 
   it('同栏会话共享监听，最后一个页签卸载时才断开', ({ onTestFinished }) => {

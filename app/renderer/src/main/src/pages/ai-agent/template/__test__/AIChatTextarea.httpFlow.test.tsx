@@ -3,6 +3,7 @@ import type { ContextType } from 'react'
 import { ChatContentWidthContext } from '../../aiAgentChat/AIAgentChatLayout/ChatContentWidthContext'
 import { getLocalFileLinkInfo } from '@/components/MilkdownEditor/CustomFile/utils'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as OutlineIcons from '@yakit-libs/yakit-ui-icons/outline'
 import { Editor, defaultValueCtx, editorViewCtx, parserCtx, rootCtx } from '@milkdown/kit/core'
@@ -1600,6 +1601,23 @@ describe('输入框资料栏', () => {
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.stop' }))
     expect(sessionControls.onSend).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('button', { name: 'YakitButton.send' })).not.toBeInTheDocument()
+  })
+
+  it('停止按钮上的 Enter 只取消当前任务，不触发输入框提交', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { onSubmit } = await setup()
+    act(startSessionTask)
+    const stop = screen.getByRole('button', { name: 'YakitButton.stop' })
+    stop.focus()
+    await user.keyboard('{Enter}')
+
+    expect(sessionControls.onSend).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        params: expect.objectContaining({ SyncType: AIInputEventSyncTypeEnum.SYNC_TYPE_REACT_CANCEL_TASK }),
+      }),
+    )
+    expect(stop).toBeDisabled()
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 
   it('运行时仅选择资源也能发送，移除最后一个资源后只显示停止', async () => {

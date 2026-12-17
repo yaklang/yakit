@@ -24,6 +24,9 @@ const tooltipStyles = {
 } as const
 
 const tagLayouts = new WeakMap<Element, { slots: Set<HTMLDivElement>; disconnect: () => void }>()
+const tagMinWidth = 24
+const tagMarginLeft = 4
+const tagContentGap = 4
 
 const registerTagSlot = (slot: HTMLDivElement | null) => {
   const bar = slot?.closest(`.${tabStyles['tab-menu-first-bar']}`)
@@ -32,10 +35,17 @@ const registerTagSlot = (slot: HTMLDivElement | null) => {
   if (!layout) {
     const slots = new Set<HTMLDivElement>()
     const fitTags = () => {
-      // 统一测量完整布局，再移除放不下的 Tag，让页签本身随内容收窄。
-      for (const tag of slots) tag.hidden = false
-      const tooNarrow = Array.from(slots).filter((tag) => tag.getBoundingClientRect().width < 28)
-      for (const tag of tooNarrow) tag.hidden = true
+      // 先恢复完整内容再统一测量，避免上一次收起文字后无法重新展开。
+      for (const slot of slots) {
+        slot.hidden = false
+        slot.removeAttribute('data-icon-only')
+      }
+      const widths = Array.from(slots, (slot) => [slot, slot.getBoundingClientRect().width] as const)
+      for (const [slot, width] of widths) {
+        const tagWidth = width - tagMarginLeft
+        if (tagWidth < tagMinWidth) slot.hidden = true
+        else if (tagWidth <= tagMinWidth + tagContentGap) slot.toggleAttribute('data-icon-only', true)
+      }
     }
     const resize = new ResizeObserver(fitTags)
     resize.observe(bar)
