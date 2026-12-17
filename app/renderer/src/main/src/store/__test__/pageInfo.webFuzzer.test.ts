@@ -250,6 +250,24 @@ it('does not retry failed saves in the next project or when the same project is 
   expect(write).toHaveBeenCalledTimes(1)
 })
 
+it('does not rewrite a failed local value after a same-project remote snapshot', async () => {
+  write.mockRejectedValueOnce(new Error('offline'))
+  setPage(page('a', 'stale-failed'))
+  await vi.advanceTimersByTimeAsync(600)
+  expect(write).toHaveBeenCalledTimes(1)
+  write.mockClear()
+  write.mockResolvedValue(undefined)
+  const remote = page('a', 'remote')
+  await api.applyRemoteFuzzerCache(async () => {
+    setPage(remote)
+    api.acceptFuzzerSnapshot(remote)
+  })
+  await api.saveFuzzerCache.flush()
+  expect(write).not.toHaveBeenCalled()
+  expect(api.usePageInfo.getState().queryPagesDataById(YakitRoute.HTTPFuzzer, 'remote')).toBeDefined()
+  expect(api.usePageInfo.getState().queryPagesDataById(YakitRoute.HTTPFuzzer, 'stale-failed')).toBeUndefined()
+})
+
 it('keeps pending and in-flight saves bound to the project that created them', async () => {
   const { openWebFuzzerProject } = await import('../webFuzzerProject')
   let reject!: (reason: Error) => void

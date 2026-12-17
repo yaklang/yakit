@@ -2361,6 +2361,18 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
     pendingName.current = undefined
     if (value !== item.name) onUpdateItem({ ...item, name: value })
   })
+  // 关闭弹窗时必须清掉未通过校验的草稿，否则会挡住后续快照同步的 item.name，并在下次 prepare 时再次抛错。
+  const onEditNameOpenChange = useMemoizedFn((open: boolean) => {
+    if (!open && pendingName.current !== undefined) {
+      try {
+        saveName()
+      } catch {
+        pendingName.current = undefined
+        setName(item.name)
+      }
+    }
+    setEditNameVisible(open)
+  })
   useEffect(() => {
     if (editNameVisible) return registerWorkspaceEditor(saveName)
   }, [editNameVisible, saveName])
@@ -2483,7 +2495,7 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
                 placement="top"
                 trigger={['click']}
                 open={editNameVisible}
-                onOpenChange={setEditNameVisible}
+                onOpenChange={onEditNameOpenChange}
               >
                 <YakitButton
                   icon={<PencilAltOutlined color="currentColor" />}

@@ -55,19 +55,25 @@ const update = (fn: () => void) => {
 // complete in submission order, even when the first one is still in flight.
 export const createWorkspaceWriter = (write: (value: string) => Promise<unknown>) => {
   let pending: Promise<void> | undefined
+  let pendingGeneration = 0
   let failed: string | undefined
+  // Bump when a remote snapshot supersedes local drafts so a late failure cannot
+  // requeue the discarded value, and drain() will not rewrite it.
+  let generation = 0
   const enqueue = (value: string) => {
+    const gen = generation
     const run = async () => {
       try {
         await write(value)
-        failed = undefined
+        if (gen === generation) failed = undefined
       } catch (error) {
-        failed = value
+        if (gen === generation) failed = value
         throw error
       }
     }
     const job = pending ? pending.then(run, run) : run()
     pending = job
+    pendingGeneration = gen
     const done = () => {
       if (pending === job) pending = undefined
     }
@@ -76,9 +82,21 @@ export const createWorkspaceWriter = (write: (value: string) => Promise<unknown>
   }
   return {
     enqueue,
+    discard: () => {
+      generation++
+      failed = undefined
+    },
     drain: async () => {
-      if (!pending && failed !== undefined) await enqueue(failed)
-      while (pending) await pending
+      if (!pending && failed !== undefined) enqueue(failed)
+      while (pending) {
+        const job = pending
+        const gen = pendingGeneration
+        try {
+          await job
+        } catch (error) {
+          if (gen === generation) throw error
+        }
+      }
     },
   }
 }

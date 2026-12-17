@@ -171,3 +171,18 @@ it('isolates a failed sequence save from the next project', async () => {
   expect(write).toHaveBeenCalledTimes(1)
   expect(store().queryFuzzerSequenceCacheDataByGroupId('group')).toEqual([step('new')])
 })
+
+it('does not rewrite a failed sequence value after a same-project remote snapshot', async () => {
+  write.mockRejectedValueOnce(new Error('offline'))
+  edit([step('stale-failed')])
+  await vi.advanceTimersByTimeAsync(600)
+  expect(write).toHaveBeenCalledTimes(1)
+  write.mockClear()
+  write.mockResolvedValue(undefined)
+  await applyRemoteFuzzerSequenceCache(async () => {
+    store().setFuzzerSequenceCacheData([{ groupId: 'group', cacheData: [step('remote')] }])
+  })
+  await flushFuzzerSequenceCache()
+  expect(write).not.toHaveBeenCalled()
+  expect(store().queryFuzzerSequenceCacheDataByGroupId('group')).toEqual([step('remote')])
+})

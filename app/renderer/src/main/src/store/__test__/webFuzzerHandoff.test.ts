@@ -3,6 +3,7 @@ import { finishSequenceFocus } from '../webFuzzerSequenceFocus'
 import {
   blockWorkspaceSave,
   createWorkspaceHandoff,
+  createWorkspaceWriter,
   flushWorkspaceDrafts,
   registerWorkspaceEditor,
   trackWorkspaceHistory,
@@ -45,6 +46,79 @@ it('captures pending drafts before waiting for initialization', async () => {
     dispose()
     op.dispose()
   }
+})
+
+it('discards a failed write so later drain does not rewrite it', async () => {
+  const write = vi.fn()
+  write.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined)
+  const writer = createWorkspaceWriter(write)
+  await expect(writer.enqueue('stale')).rejects.toThrow('offline')
+  writer.discard()
+  await writer.drain()
+  expect(write).toHaveBeenCalledTimes(1)
+  await writer.enqueue('fresh')
+  await writer.drain()
+  expect(write).toHaveBeenLastCalledWith('fresh')
+  expect(write).toHaveBeenCalledTimes(2)
+})
+
+it('ignores a late failure after discard so drain stays clean', async () => {
+  let reject!: (reason: Error) => void
+  const write = vi.fn(
+    () =>
+      new Promise<void>((_, fail) => {
+        reject = fail
+      }),
+  )
+  const writer = createWorkspaceWriter(write)
+  const pending = writer.enqueue('stale')
+  writer.discard()
+  reject(new Error('late offline'))
+  await expect(pending).rejects.toThrow('late offline')
+  write.mockResolvedValue(undefined)
+  await writer.drain()
+  expect(write).toHaveBeenCalledTimes(1)
+})
+
+it('ignores a discarded in-flight failure while draining', async () => {
+  let reject!: (reason: Error) => void
+  const write = vi.fn(
+    () =>
+      new Promise<void>((_, fail) => {
+        reject = fail
+      }),
+  )
+  const writer = createWorkspaceWriter(write)
+  const pending = writer.enqueue('stale')
+  writer.discard()
+  const draining = writer.drain()
+  reject(new Error('late offline'))
+  await expect(pending).rejects.toThrow('late offline')
+  await expect(draining).resolves.toBeUndefined()
+  await writer.drain()
+  expect(write).toHaveBeenCalledTimes(1)
+})
+
+it('ignores a discarded retry failure while draining', async () => {
+  let reject!: (reason: Error) => void
+  const write = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockImplementationOnce(
+      () =>
+        new Promise<void>((_, fail) => {
+          reject = fail
+        }),
+    )
+  const writer = createWorkspaceWriter(write)
+  await expect(writer.enqueue('stale')).rejects.toThrow('offline')
+  const draining = writer.drain()
+  expect(write).toHaveBeenCalledTimes(2)
+  writer.discard()
+  reject(new Error('late offline'))
+  await expect(draining).resolves.toBeUndefined()
+  await writer.drain()
+  expect(write).toHaveBeenCalledTimes(2)
 })
 
 it('tracks pending history writes and rejects new writes while a handoff is preparing', async () => {

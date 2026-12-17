@@ -203,6 +203,7 @@ let remoteSequenceCacheDepth = 0
 // 恢复项目缓存时，清空旧状态和应用新状态都不能触发数据库回写。
 export const applyRemoteFuzzerSequenceCache = async <T>(apply: () => Promise<T>): Promise<T> => {
   saveFuzzerSequenceCache.cancel()
+  currentWebFuzzerProject()?.sequence.discard()
   remoteSequenceCacheDepth++
   try {
     return await apply()
@@ -245,7 +246,10 @@ const saveFuzzerSequenceCache = debounce(
   500,
   { leading: true },
 )
-export const cancelFuzzerSequenceCache = () => saveFuzzerSequenceCache.cancel()
+export const cancelFuzzerSequenceCache = () => {
+  saveFuzzerSequenceCache.cancel()
+  currentWebFuzzerProject()?.sequence.discard()
+}
 export const flushFuzzerSequenceCache = async () => {
   saveFuzzerSequenceCache.flush()
   await currentWebFuzzerProject()?.sequence.drain()

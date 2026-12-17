@@ -817,6 +817,7 @@ export const saveFuzzerCache = Object.assign(
       writeFuzzerCache.cancel()
       serializationFailure = undefined
       lastFuzzerCacheValue = undefined
+      currentWebFuzzerProject()?.tabs.discard()
     },
     flush: async () => {
       writeFuzzerCache.flush()
@@ -833,12 +834,14 @@ export const flushWebFuzzerBeforeProjectSwitch = async () => {
 }
 
 export const acceptFuzzerSnapshot = (page: PageProps) => {
+  currentWebFuzzerProject()?.tabs.discard()
   lastFuzzerCacheValue = serializeFuzzerCache(page)
 }
 
 /** 恢复和 MCP 推送已经持久化，只应用到 UI，取消旧快照的延迟回写；不合并并发编辑。 */
 export const applyRemoteFuzzerCache = async <T>(apply: () => Promise<T>): Promise<T> => {
   writeFuzzerCache.cancel()
+  currentWebFuzzerProject()?.tabs.discard()
   remoteFuzzerCacheDepth++
   try {
     return await applyRemoteFuzzerSequenceCache(apply)

@@ -204,6 +204,94 @@ it('flushes a pending display name once even if blur follows the workspace hando
   expect(update).toHaveBeenCalledTimes(1)
 })
 
+it('discards an invalid pending name when the edit popover closes so snapshots and prepare stay unblocked', () => {
+  const update = vi.fn()
+  const setName = vi.fn()
+  const setEditNameVisible = vi.fn()
+  const pending = { current: '   ' }
+  const item = { id: 'step', name: 'Saved' }
+  const onChange = new Function(
+    'useMemoizedFn',
+    'pendingName',
+    'item',
+    'onUpdateItem',
+    't',
+    'setName',
+    'setEditNameVisible',
+    `${declarations(['saveName', 'onEditNameOpenChange'])}\nreturn onEditNameOpenChange`,
+  )(
+    (fn: unknown) => fn,
+    pending,
+    item,
+    update,
+    (key: string) => key,
+    setName,
+    setEditNameVisible,
+  )
+  onChange(false)
+  expect(pending.current).toBeUndefined()
+  expect(setName).toHaveBeenCalledExactlyOnceWith('Saved')
+  expect(setEditNameVisible).toHaveBeenCalledExactlyOnceWith(false)
+  expect(update).not.toHaveBeenCalled()
+
+  // 关闭后快照更新 item.name 应能同步到输入框；再次打开弹窗并 prepare 时不应再抛非法草稿。
+  const snapshotItem = { id: 'step', name: 'FromSnapshot' }
+  const save = new Function(
+    'useMemoizedFn',
+    'pendingName',
+    'item',
+    'onUpdateItem',
+    't',
+    `${declarations(['saveName'])}\nreturn saveName`,
+  )(
+    (fn: unknown) => fn,
+    pending,
+    snapshotItem,
+    update,
+    (key: string) => key,
+  )
+  const effectCode = (needle: string) =>
+    ts.transpileModule(
+      findOne(
+        (node) =>
+          ts.isExpressionStatement(node) &&
+          ts.isCallExpression(node.expression) &&
+          node.expression.expression.getText(source) === 'useEffect' &&
+          node.getText(source).includes(needle),
+      ),
+      { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
+    ).outputText
+  const registered: Array<() => void> = []
+  setName.mockClear()
+  new Function(
+    'useEffect',
+    'pendingName',
+    'setName',
+    'item',
+    'editNameVisible',
+    'registerWorkspaceEditor',
+    'saveName',
+    `${effectCode('pendingName.current === undefined')}\n${effectCode('registerWorkspaceEditor(saveName)')}`,
+  )(
+    (fn: () => unknown) => {
+      fn()
+    },
+    pending,
+    setName,
+    snapshotItem,
+    true,
+    (fn: () => void) => {
+      registered.push(fn)
+      return () => {}
+    },
+    save,
+  )
+  expect(setName).toHaveBeenCalledExactlyOnceWith('FromSnapshot')
+  expect(registered).toHaveLength(1)
+  expect(() => registered[0]()).not.toThrow()
+  expect(update).not.toHaveBeenCalled()
+})
+
 describe('browser gateway group execution boundary', () => {
   it.each([false, true])(
     'rejects an entire mixed group before state changes or IPC (concurrency=%s)',
