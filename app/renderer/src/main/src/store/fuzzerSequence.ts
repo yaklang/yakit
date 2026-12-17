@@ -240,7 +240,7 @@ export const watchSequenceSnapshot = (groupId: string, apply: (steps: SequencePr
 
 const saveFuzzerSequenceCache = debounce(
   (project: WebFuzzerProject, values: FuzzerSequenceCacheDataProps[]) => {
-    void project.sequence.enqueue(JSON.stringify(getFuzzerSequenceProcessedCacheData(values)))
+    void project.sequence.enqueue(JSON.stringify(getFuzzerSequenceProcessedCacheData(values))).catch(() => {})
   },
   500,
   { leading: true },

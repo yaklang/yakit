@@ -110,8 +110,10 @@ interface Hooks {
     focusSequence?: SequenceFocus
     workspaceRevision?: string
   }) => Promise<unknown>
-  report: (error: unknown, source: 'flush' | 'refresh' | 'reply') => void
+  report: (error: unknown, source: 'flush' | 'refresh' | 'recover' | 'reply') => void
 }
+
+const MAX_RECOVERY_RETRIES = 5
 
 export function createWorkspaceHandoff(hooks: Hooks) {
   let active: WorkspaceFrame | undefined
@@ -146,7 +148,7 @@ export function createWorkspaceHandoff(hooks: Hooks) {
     }
   }
   // A lost Finish/abort is ambiguous. Never write the old view back on timeout.
-  const refresh = async (frame: WorkspaceFrame, recovering = false) => {
+  const refresh = async (frame: WorkspaceFrame, recovering = false, retries = 0) => {
     transition(recovering ? 'recovering' : 'syncing')
     clearTimeout(timer)
     try {
@@ -175,12 +177,17 @@ export function createWorkspaceHandoff(hooks: Hooks) {
       if (!recovering) await reply(frame, 'synced')
     } catch (error) {
       if (active !== frame) return
-      transition('recovering')
       if (!recovering) {
         hooks.report(error, 'refresh')
         void reply(frame, 'synced', 'refresh failed')
       }
-      timer = setTimeout(() => void refresh(frame, true), 2000)
+      if (retries >= MAX_RECOVERY_RETRIES) {
+        release()
+        hooks.report(error, 'recover')
+        return
+      }
+      transition('recovering')
+      timer = setTimeout(() => void refresh(frame, true, retries + 1), 2000)
     }
   }
   const receive = async (frame: WorkspaceFrame) => {
@@ -215,7 +222,7 @@ export function createWorkspaceHandoff(hooks: Hooks) {
       return
     }
     if (active?.operationId !== frame.operationId || active.projectId !== frame.projectId) return
-    if (frame.phase === 'abort' && (phase === 'preparing' || phase === 'locked')) release()
+    if (frame.phase === 'abort' && (phase === 'preparing' || phase === 'locked' || phase === 'recovering')) release()
     if (frame.phase === 'finish' && phase === 'locked') {
       active = frame
       await refresh(frame)

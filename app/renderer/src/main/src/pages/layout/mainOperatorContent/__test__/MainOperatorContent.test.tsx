@@ -17,6 +17,7 @@ import emiter from '@/utils/eventBus/eventBus'
 import { useConfigManagementTab } from '@/store'
 import { useHttpFlowStore } from '@/store/httpFlow'
 import { restoreAIAgentTabCache, serializeAIAgentTabCache } from '@/store/aiAgentTabCache'
+import { safeParseFuzzerCache } from '@/store/parseFuzzerCache'
 import { dedupeCacheNodesById, dedupeMultipleNodeTree, dedupePageNodesByPageId } from '../cacheNodeDedupe'
 import { getWebFuzzerNodeKind } from '../webFuzzerNode'
 import {
@@ -2562,6 +2563,14 @@ it('replaces a stale workspace with the committed snapshot while retaining mount
     YakitRoute,
     applyWebFuzzerTabMutation,
     countWebFuzzerTabs,
+    safeParseFuzzerCache,
+    JSONParseLog: (text: string, option?: { throwOnError?: boolean }) => {
+      try {
+        return JSON.parse(text)
+      } catch (error) {
+        if (option?.throwOnError !== false) throw error
+      }
+    },
     sanitizeFuzzerCachePageParams: (v: unknown) => v,
     usePageInfo: { getState: () => ({ pages: new Map([[YakitRoute.HTTPFuzzer, oldPage]]) }) },
     _: { isEqual },
@@ -2610,6 +2619,17 @@ it('replaces a stale workspace with the committed snapshot while retaining mount
   expect(schedulePendingSubMenuItem).not.toHaveBeenCalled()
   expect(setFuzzerSequenceList).toHaveBeenCalledTimes(1)
   expect(setFuzzerSequenceCacheData).toHaveBeenCalledTimes(1)
+
+  // 截断的 tab 缓存也能经 safeParseFuzzerCache 修复，不触发无限 recovering。
+  const truncatedCache = `[${JSON.stringify(wfTab('kept', '0'))},{"id":"broken","groupId":"0","sortFieId":2,"verbose":"broken","pageParams":{"request":"GET /unterminated`
+  apply({ cache: truncatedCache, sequence: '[]' })
+  expect(setPagesData.mock.calls[2][1].pageList.map((node) => node.pageId)).toEqual(['kept', 'broken'])
+
+  // 损坏的序列缓存降级为空序列，仍应用标签快照而不是整份失败。
+  sequences.fuzzerSequenceCacheData = [{ groupId: 'g-group', cacheData: [] }]
+  apply({ cache, sequence: '{"broken"' })
+  expect(setPagesData.mock.calls[3][1].pageList.map((node) => node.pageId)).toEqual(['g-group', 'kept', 'added'])
+  expect(setFuzzerSequenceCacheData).toHaveBeenLastCalledWith([])
 })
 
 describe('MainOperatorContent Web Fuzzer create push', () => {
@@ -2711,11 +2731,15 @@ describe('MainOperatorContent Web Fuzzer create push', () => {
 })
 
 describe('Web Fuzzer execute wins over an older create awaiting IPC', () => {
-  const setup = () => {
+  const setup = ({
+    wfCacheEdition = true,
+    project = { identity: 'project' } as { identity: string } | undefined,
+    remoteProject = 'project',
+  } = {}) => {
     const restore = deferred()
     const idleCallbacks: (() => void)[] = []
-    const project = { identity: 'project' }
     const emit = vi.fn()
+    const queueMcpWebFuzzerExecution = vi.fn()
     const fetchFuzzerList = vi.fn(() => restore.promise)
     const names = [
       'webFuzzerFocusEpochRef',
@@ -2745,24 +2769,43 @@ describe('Web Fuzzer execute wins over an older create awaiting IPC', () => {
         getWebFuzzerFocusPageId,
         fetchFuzzerList,
         isSecurityExpert: false,
+        isWFCacheEdition: () => wfCacheEdition,
         setCurrentTabKey: vi.fn(),
         routeConvertKey: (route: string) => route,
         assertValidMcpWebFuzzerExecution: vi.fn(),
         currentWebFuzzerProject: () => project,
-        getRemoteProjectValue: async () => project.identity,
-        queueMcpWebFuzzerExecution: vi.fn(),
+        getRemoteProjectValue: async () => remoteProject,
+        queueMcpWebFuzzerExecution,
         emiter: { emit },
         yakitNotify: vi.fn(),
         t: (key: string) => key,
       },
     )
-    return { ...api, restore, idleCallbacks, emit, fetchFuzzerList }
+    return { ...api, restore, idleCallbacks, emit, fetchFuzzerList, queueMcpWebFuzzerExecution }
   }
 
   it('ignores a tab command from a previous project', async () => {
     const ctx = setup()
     await ctx.execute(JSON.stringify({ pageId: 'executing-tab', projectId: 'stale', expiresAt: Date.now() + 5000 }))
     expect(ctx.emit).not.toHaveBeenCalled()
+    expect(ctx.queueMcpWebFuzzerExecution).not.toHaveBeenCalled()
+  })
+
+  it('still executes in non-CE/EE editions without an active cache project, while rejecting mismatched projectId', async () => {
+    const ctx = setup({ wfCacheEdition: false, project: undefined, remoteProject: 'project' })
+    await ctx.execute(JSON.stringify({ pageId: 'stale-tab', projectId: 'other', expiresAt: Date.now() + 5000 }))
+    expect(ctx.queueMcpWebFuzzerExecution).not.toHaveBeenCalled()
+
+    await ctx.execute(JSON.stringify({ pageId: 'se-tab', projectId: 'project', expiresAt: Date.now() + 5000 }))
+    expect(ctx.queueMcpWebFuzzerExecution).toHaveBeenCalledTimes(1)
+    expect(ctx.emit).toHaveBeenCalledWith('onExecuteWebFuzzerTab', 'se-tab')
+  })
+
+  it('falls back to legacy queueing when older engines omit projectId', async () => {
+    const ctx = setup({ wfCacheEdition: true, project: undefined, remoteProject: '' })
+    await ctx.execute(JSON.stringify({ pageId: 'legacy-tab', expiresAt: Date.now() + 5000 }))
+    expect(ctx.queueMcpWebFuzzerExecution).toHaveBeenCalledTimes(1)
+    expect(ctx.emit).toHaveBeenCalledWith('onExecuteWebFuzzerTab', 'legacy-tab')
   })
 
   it.each(['during IPC', 'after scheduling'])('keeps execute focused when it arrives %s', async (timing) => {

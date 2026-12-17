@@ -4031,8 +4031,14 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     (snapshot: WorkspaceSnapshot, requestedPage?: string, sequenceFocus?: SequenceFocus) => {
       const focus = sequenceFocus?.groupId ?? requestedPage
       const route = YakitRoute.HTTPFuzzer
-      const nodes: WebFuzzerPushNode[] = JSON.parse(snapshot.cache || '[]')
-      const sequence: FuzzerSequenceCacheDataProps[] = JSON.parse(snapshot.sequence || '[]')
+      const nodes: WebFuzzerPushNode[] = safeParseFuzzerCache(snapshot.cache || '[]')
+      // 序列缓存损坏时降级为空序列，避免整份快照无法应用而把编辑器锁在恢复流程里。
+      const sequence: FuzzerSequenceCacheDataProps[] =
+        JSONParseLog(snapshot.sequence || '[]', {
+          page: 'MainOperatorContent',
+          fun: 'applyWorkspaceSnapshot',
+          throwOnError: false,
+        }) ?? []
       if (!Array.isArray(nodes) || !Array.isArray(sequence)) throw new Error('Invalid workspace snapshot')
       const previous = usePageInfo.getState().pages.get(route)
       const tree = nodes.map((node) => ({
@@ -4099,7 +4105,8 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
 
   useEffect(() => {
     if (!isWFCacheEdition()) return
-    const project = openWebFuzzerProject(getRemoteProjectValue('web-fuzzer-workspace/project').catch(() => ''))
+    const project = openWebFuzzerProject(() => getRemoteProjectValue('web-fuzzer-workspace/project'))
+    void project.identity.catch(() => {})
     const session = createWorkspaceHandoff({
       initialize: async (projectId) => {
         await fuzzerInitializationRef.current
@@ -4179,11 +4186,14 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         fun: 'onServerPushExecuteWebFuzzerTab',
       }) as McpWebFuzzerExecution
       assertValidMcpWebFuzzerExecution(execution)
-      const project = currentWebFuzzerProject()
-      if (!project || !execution.projectId || (await project.identity) !== execution.projectId) return
-      const current = await getRemoteProjectValue('web-fuzzer-workspace/project')
-      if (current !== execution.projectId || project !== currentWebFuzzerProject() || execution.expiresAt <= Date.now())
-        return
+      if (execution.projectId) {
+        const project = currentWebFuzzerProject()
+        if (isWFCacheEdition() && (!project || (await project.identity) !== execution.projectId)) return
+        const current = await getRemoteProjectValue('web-fuzzer-workspace/project').catch(() => '')
+        if (current && current !== execution.projectId) return
+        if (isWFCacheEdition() && (!current || project !== currentWebFuzzerProject())) return
+      }
+      if (execution.expiresAt <= Date.now()) return
       queueMcpWebFuzzerExecution(execution)
       // 立即切换一级/二级菜单并触发执行：queue 已覆盖挂载竞态；
       // scheduleIdleTask 默认 2s 可能晚于 expiresAt / MCP timeoutSeconds，导致命令被丢且截图停在错误页。

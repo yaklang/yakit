@@ -283,3 +283,27 @@ it('propagates a failed save to the project switch and retries only in the origi
   expect(write.mock.calls.map((args) => args[2])).toEqual(['project', 'project', 'project'])
   expect(saved()[0].id).toBe('draft')
 })
+
+it('falls back to legacy writes without project metadata when older engines omit project identity', async () => {
+  const { openWebFuzzerProject } = await import('../webFuzzerProject')
+  openWebFuzzerProject(async () => '')
+  setPage(page('legacy-draft'))
+  await vi.advanceTimersByTimeAsync(600)
+  await api.flushWebFuzzerBeforeProjectSwitch()
+  expect(write).toHaveBeenCalledWith(FuzzerRemoteGV.FuzzerCache, expect.stringContaining('legacy-draft'), undefined)
+})
+
+it('retries resolving project identity after a transient initial failure', async () => {
+  const { openWebFuzzerProject } = await import('../webFuzzerProject')
+  const loadIdentity = vi
+    .fn<() => Promise<string>>()
+    .mockRejectedValueOnce(new Error('transient'))
+    .mockResolvedValue('project-ok')
+  openWebFuzzerProject(loadIdentity)
+  setPage(page('retry-draft'))
+  await vi.advanceTimersByTimeAsync(600)
+  expect(write).not.toHaveBeenCalled()
+  await api.flushWebFuzzerBeforeProjectSwitch()
+  expect(loadIdentity).toHaveBeenCalledTimes(2)
+  expect(write).toHaveBeenCalledWith(FuzzerRemoteGV.FuzzerCache, expect.stringContaining('retry-draft'), 'project-ok')
+})

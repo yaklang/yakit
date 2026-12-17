@@ -197,3 +197,44 @@ it('does not replay tab or sequence navigation on a later recovery snapshot', as
   expect(op.apply).toHaveBeenCalledExactlyOnceWith(latest, undefined, undefined)
   expect(workspacePhase()).toBe('idle')
 })
+
+it('releases and reports after repeated recovery failures so new operations can proceed', async () => {
+  const op = setup()
+  op.read.mockRejectedValue(new Error('corrupt snapshot'))
+  await op.receive(start)
+  await op.receive(finish)
+  expect(workspacePhase()).toBe('recovering')
+  for (let i = 0; i < 5; i++) {
+    await vi.advanceTimersByTimeAsync(2000)
+  }
+  expect(workspacePhase()).toBe('idle')
+  expect(op.report).toHaveBeenCalledWith(expect.any(Error), 'refresh')
+  expect(op.report).toHaveBeenLastCalledWith(expect.any(Error), 'recover')
+
+  // 超限释放后不再无限重试，且新 prepare 能正常进入而非返回 workspace busy。
+  const callsAfterRelease = op.read.mock.calls.length
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(op.read).toHaveBeenCalledTimes(callsAfterRelease)
+  await op.receive({ ...start, operationId: 'second' })
+  expect(op.reply).toHaveBeenLastCalledWith(expect.objectContaining({ operationId: 'second', phase: 'ready' }))
+  op.dispose()
+})
+
+it('allows abort to release a recovering handoff and ignores any late snapshot', async () => {
+  const op = setup()
+  let resolveLate!: (value: typeof snapshot) => void
+  op.read.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(
+    new Promise((done) => {
+      resolveLate = done
+    }),
+  )
+  await op.receive(start)
+  await op.receive(finish)
+  expect(workspacePhase()).toBe('recovering')
+  await vi.advanceTimersByTimeAsync(2000)
+  await op.receive({ ...start, phase: 'abort' })
+  expect(workspacePhase()).toBe('idle')
+  resolveLate(snapshot)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(op.apply).not.toHaveBeenCalled()
+})
