@@ -27,7 +27,7 @@ import {
   signWithTimestampRetry,
   validateStapledTicket,
 } from '../../../scripts/release/engine.mjs'
-import { finalizePackage, makeConfig, preparePackage } from '../../../scripts/release/package.mjs'
+import { finalizePackage, makeConfig, preparePackage, signMacApp } from '../../../scripts/release/package.mjs'
 import { createReleasePlan, setVersion } from '../../../scripts/release/prepare.mjs'
 import {
   assertReleaseBinding,
@@ -615,6 +615,87 @@ if [ "$1" = find-identity ]; then echo '1) ABC "Developer ID (TEAM)"'; fi
     await expect(job.start({ MAC_SIGN_KEYCHAIN: 'new.keychain-db', MAC_SIGN_CERT_FILE: cert })).rejects.toThrow()
     expect(await readFile(cert, 'utf8')).toBe('another job')
     expect(await job.commands()).toContain('delete-keychain new.keychain-db')
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('per-file macOS signing retries', () => {
+  async function setup(message, failures) {
+    const cwd = await directory()
+    const app = path.join(cwd, 'Test App.app')
+    const contents = path.join(app, 'Contents')
+    await mkdir(path.join(contents, 'Resources'), { recursive: true })
+    // osx-sign signs the deepest files first.
+    await writeFile(path.join(contents, 'Resources', 'first.pak'), Buffer.alloc(32))
+    await writeFile(path.join(contents, 'second.zip'), Buffer.alloc(32))
+    await writeFile(
+      path.join(cwd, 'codesign'),
+      `#!/bin/bash
+file="\${!#}"
+echo "$1 \${file##*/}" >> "$LOG"
+if [[ "$file" == */second.zip && $(grep -c second.zip "$LOG") -le ${failures} ]]; then
+  echo "$file: ${message}" >&2
+  exit 1
+fi
+exit 0
+`,
+      { mode: 0o755 },
+    )
+    await writeFile(path.join(cwd, 'sleep'), '#!/bin/bash\necho "sleep $1" >> "$LOG"\n', { mode: 0o755 })
+    const log = path.join(cwd, 'commands')
+    const originalPath = `${cwd}:${process.env.PATH}`
+    vi.stubEnv('LOG', log)
+    vi.stubEnv('PATH', originalPath)
+    return {
+      sign: () =>
+        signMacApp({
+          app,
+          platform: 'darwin',
+          identity: 'Test Identity',
+          identityValidation: false,
+          preEmbedProvisioningProfile: false,
+          preAutoEntitlements: false,
+          gatekeeperAssess: false,
+        }),
+      commands: async () => {
+        expect(process.env.PATH).toBe(originalPath)
+        return (await readFile(log, 'utf8')).trim().split('\n')
+      },
+    }
+  }
+
+  it('resumes at the failed file and verifies the signed app', async () => {
+    const job = await setup('The timestamp service is not available.', 1)
+    await job.sign()
+    expect(await job.commands()).toEqual([
+      '--sign first.pak',
+      '--sign second.zip',
+      'sleep 2',
+      '--sign second.zip',
+      '--sign Test App.app',
+      '--verify Test App.app',
+      '--display Test App.app',
+    ])
+  })
+
+  it('stops after four attempts without restarting the app', async () => {
+    const job = await setup('A timestamp was expected but was not found.', 4)
+    await expect(job.sign()).rejects.toThrow('A timestamp was expected')
+    expect(await job.commands()).toEqual([
+      '--sign first.pak',
+      '--sign second.zip',
+      'sleep 2',
+      '--sign second.zip',
+      'sleep 4',
+      '--sign second.zip',
+      'sleep 6',
+      '--sign second.zip',
+    ])
+  })
+
+  it('propagates certificate errors immediately', async () => {
+    const job = await setup('No keychain item found.', 1)
+    await expect(job.sign()).rejects.toThrow('No keychain item found')
+    expect(await job.commands()).toEqual(['--sign first.pak', '--sign second.zip'])
   })
 })
 

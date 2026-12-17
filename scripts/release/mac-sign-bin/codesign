@@ -1,0 +1,28 @@
+#!/bin/bash
+# signMacApp prepends this directory. Restore the caller's PATH before invoking codesign.
+if [[ "$PATH" != "${0%/*}:"* ]]; then
+  exec /usr/bin/codesign "$@"
+fi
+export PATH="${PATH#*:}"
+
+# Pass through --verify and --display with their original output streams.
+if [[ "$1" != --sign ]]; then
+  exec codesign "$@"
+fi
+
+for attempt in 1 2 3 4; do
+  output=$(codesign "$@" 2>&1)
+  status=$?
+  if [[ -n "$output" ]]; then
+    printf '%s\n' "$output" >&2
+  fi
+  if [[ $status -ne 1 || $attempt -eq 4 ]]; then
+    exit "$status"
+  fi
+  # Match the diagnostic, not --timestamp or a file name in the command.
+  if ! printf '%s\n' "$output" | grep -qiE 'timestamp service|timestamp was expected|timed out|network (is |connection|error)|connection (reset|refused|lost)'; then
+    exit "$status"
+  fi
+  echo "[CODESIGN RETRY $attempt/3] ${!#} in $((attempt * 2))s" >&2
+  sleep "$((attempt * 2))" || exit "$status"
+done

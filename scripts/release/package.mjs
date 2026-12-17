@@ -1,17 +1,10 @@
-import { chmod, cp, mkdir, rename, rm, stat } from 'node:fs/promises'
+import { access, chmod, constants, cp, mkdir, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { artifactName, assertPlan, products, readJson, targetFromEnv, writeJson } from './model.mjs'
 import { archive, extract, hashFile, run } from './io.mjs'
-import {
-  downloadEngine,
-  injectEngine,
-  signMacEngine,
-  signWithTimestampRetry,
-  notarizeApp,
-  verifyEngineVersion,
-} from './engine.mjs'
+import { downloadEngine, injectEngine, signMacEngine, notarizeApp, verifyEngineVersion } from './engine.mjs'
 import { setVersion } from './prepare.mjs'
 
 const require = createRequire(import.meta.url)
@@ -140,6 +133,20 @@ export async function restorePackage(plan, target) {
   await extract(`.release/${target.id}.tgz`, '.release/app')
 }
 
+// @electron/osx-sign runs codesign once per file. Retrying signAsync would re-sign the whole app.
+export async function signMacApp(options) {
+  const { signAsync } = require('@electron/osx-sign')
+  const bin = path.join(root, 'scripts/release/mac-sign-bin')
+  await access(path.join(bin, 'codesign'), constants.X_OK)
+  const originalPath = process.env.PATH
+  process.env.PATH = `${bin}${path.delimiter}${originalPath}`
+  try {
+    await signAsync(options)
+  } finally {
+    process.env.PATH = originalPath
+  }
+}
+
 export function finalizePackage(plan, target, { signed = true } = {}) {
   return buildInstaller(plan, target, signed).finally(clearAsarCache)
 }
@@ -185,22 +192,19 @@ async function buildInstaller(plan, target, signed) {
       timeout: 180000,
     })
     if (macSigning) {
-      const { signAsync } = require('@electron/osx-sign')
-      await signWithTimestampRetry(() =>
-        signAsync({
-          app: path.resolve(paths.app),
-          identity,
-          keychain,
-          platform: 'darwin',
-          arch: target.arch,
-          version: target.electronVersion,
-          gatekeeperAssess: false,
-          optionsForFile: () => ({
-            hardenedRuntime: true,
-            entitlements: path.resolve('packageScript/plist/entitlements.mac.plist'),
-          }),
+      await signMacApp({
+        app: path.resolve(paths.app),
+        identity,
+        keychain,
+        platform: 'darwin',
+        arch: target.arch,
+        version: target.electronVersion,
+        gatekeeperAssess: false,
+        optionsForFile: () => ({
+          hardenedRuntime: true,
+          entitlements: path.resolve('packageScript/plist/entitlements.mac.plist'),
         }),
-      )
+      })
     }
   } finally {
     if (macSigning) {
