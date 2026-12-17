@@ -142,16 +142,20 @@ export const handleToolImageRegistration = async (
   })
 }
 
+type ToolImageAttachedEvent = {
+  state: 'attached'
+  /** 图片所在的作用域，旧版引擎可能省略 */
+  scope?: string
+  images?: Array<{
+    image_id?: string
+    source?: { tool_call_id?: string; original_name?: string; original_image_id?: string }
+  }>
+}
+
 /** 引擎 main 的批量事件：一次给出某个 Timeline 项的全部图片，逐图按 source.tool_call_id 归属工具调用 */
 export const handleToolImageAttachments = async (
   requestInfo: AIMessageHandlerParams,
-  event: {
-    scope?: unknown
-    images?: Array<{
-      image_id?: unknown
-      source?: { tool_call_id?: unknown; original_name?: unknown; original_image_id?: unknown }
-    }>
-  },
+  event: ToolImageAttachedEvent,
 ) => {
   const images = Array.isArray(event?.images) ? event.images : []
   // 子 Agent 图片在独立作用域；旧事件省略 scope 时仍用当前会话，避免主会话预览失效
