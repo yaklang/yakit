@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FC } from 'react'
+import { useEffect, useMemo, useRef, useState, type FC } from 'react'
 import { useDebounce, useMemoizedFn, useUpdateEffect } from 'ahooks'
 import useGetChatDataStoreKey, { AI_AGENT_HISTORY_AI_SOURCES } from '@/pages/ai-re-act/hooks/useGetChatDataStoreKey'
 import { useSidebarSession } from '../../hooks/useSidebarSession'
@@ -66,6 +66,7 @@ const SessionSpace: FC = () => {
   const workspaceId = currentWorkspace?.id
   const workspaceNames = useWorkspaceNames()
   const [scope, setScope] = useState<SessionScope>('space')
+  const previousListFilter = useRef({ sourceFilter, scope })
   const [supportsOnlyUnbound, setSupportsOnlyUnbound] = useState(false)
   useEffect(() => {
     let cancelled = false
@@ -104,10 +105,16 @@ const SessionSpace: FC = () => {
   useEffect(() => {
     const handleSessionData = (data: string) => {
       const payload = JSONParseLog(data, { throwOnError: false }) as
-        | { type?: string; payload?: AISession; sessionId?: string; updates?: Partial<AISession> }
+        | {
+            type?: string
+            payload?: AISession
+            sessionId?: string
+            updates?: Partial<AISession>
+            preserveSessions?: boolean
+          }
         | undefined
       if (payload?.type === 'refresh') {
-        dispatcher.setSessions([])
+        if (!payload.preserveSessions) dispatcher.setSessions([])
         dispatcher.resetPagination()
         dispatcher.loadHistoryData(true)
         return
@@ -132,7 +139,9 @@ const SessionSpace: FC = () => {
   }, [dispatcher])
 
   useUpdateEffect(() => {
-    dispatcher.setSessions([])
+    const previous = previousListFilter.current
+    previousListFilter.current = { sourceFilter, scope }
+    if (previous.sourceFilter !== sourceFilter || previous.scope !== scope) dispatcher.setSessions([])
     dispatcher.resetPagination()
     dispatcher.loadHistoryData(true)
   }, [sourceFilter, workspaceId, scope])

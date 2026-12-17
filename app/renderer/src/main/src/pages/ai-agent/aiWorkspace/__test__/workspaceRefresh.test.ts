@@ -161,7 +161,7 @@ describe('duplex workspace invalidation', () => {
       await refreshWorkspaceCatalog()
       expect(mocks.queryWorkspace).toHaveBeenCalledTimes(1)
       expect(mocks.querySession).not.toHaveBeenCalled()
-      expect(update).toHaveBeenCalledWith(JSON.stringify({ type: 'refresh' }))
+      expect(update).toHaveBeenCalledWith(JSON.stringify({ type: 'refresh', preserveSessions: true }))
     } finally {
       emiter.off('sessionData', update)
     }

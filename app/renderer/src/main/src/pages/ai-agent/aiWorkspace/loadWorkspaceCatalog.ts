@@ -215,7 +215,7 @@ export const refreshWorkspaceCatalog = (): Promise<void> => {
         const seq = beginWorkspaceCatalogLoad()
         await publishWorkspaceCatalog(await queryWorkspaceItems(), seq)
       }
-      emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
+      emiter.emit('sessionData', JSON.stringify({ type: 'refresh', preserveSessions: true }))
     }
   })().finally(() => {
     workspaceCatalogRefresh = undefined

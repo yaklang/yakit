@@ -311,12 +311,33 @@ describe('SessionSpace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.cancel' }))
   })
 
-  it('sessionData refresh 会清空并重新拉取列表', () => {
+  it('工作区通知刷新时保留已展示的会话，普通刷新仍清空旧数据', () => {
     render(<SessionSpace />)
-    emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
-    expect(mocks.setSessions).toHaveBeenCalledWith([])
+    const session = screen.getByText('历史会话一')
+    mocks.setSessions.mockClear()
+    emiter.emit('sessionData', JSON.stringify({ type: 'refresh', preserveSessions: true }))
+    expect(mocks.setSessions).not.toHaveBeenCalled()
+    expect(screen.getByText('历史会话一')).toBe(session)
     expect(mocks.resetPagination).toHaveBeenCalled()
     expect(mocks.loadHistoryData).toHaveBeenCalledWith(true)
+    emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
+    expect(mocks.setSessions).toHaveBeenCalledWith([])
+  })
+
+  it('切换工作区时保留已加载数据并按新归属筛选，切换范围时仍清空旧查询', () => {
+    mocks.sessions = [makeSession('session-1', '当前会话', 22), makeSession('session-2', '旧工作区', 11)]
+    const { rerender } = render(<SessionSpace />)
+    expect(screen.getByText('旧工作区')).toBeInTheDocument()
+    mocks.setSessions.mockClear()
+    mocks.currentWorkspace = { id: '22', name: '新空间', directories: [] }
+    rerender(<SessionSpace />)
+    expect(mocks.setSessions).not.toHaveBeenCalled()
+    expect(screen.getByText('当前会话')).toBeInTheDocument()
+    expect(screen.queryByText('旧工作区')).not.toBeInTheDocument()
+    expect(mocks.loadHistoryData).toHaveBeenCalledWith(true)
+
+    fireEvent.click(screen.getByText('SessionSpace.all'))
+    expect(mocks.setSessions).toHaveBeenCalledWith([])
   })
 
   it('新建会话插入列表后出现在本空间', () => {

@@ -14,6 +14,27 @@ beforeEach(() => {
 })
 
 describe('useSessionList 刷新', () => {
+  it('刷新期间保留当前会话，响应后替换为最新结果', async () => {
+    query.mockResolvedValueOnce({ Data: [{ SessionID: 'before' }], Total: 1 })
+    const { result } = renderHook(() => useSessionList(['ai']))
+    await act(async () => {
+      await result.current[1].loadHistoryData(true)
+    })
+
+    let resolveRefresh!: (value: { Data: { SessionID: string }[]; Total: number }) => void
+    query.mockReturnValueOnce(new Promise((resolve) => (resolveRefresh = resolve)))
+    let refresh!: Promise<number>
+    act(() => {
+      refresh = result.current[1].loadHistoryData(true)
+    })
+    expect(result.current[0].sessions.map((item) => item.SessionID)).toEqual(['before'])
+    await act(async () => {
+      resolveRefresh({ Data: [{ SessionID: 'after' }], Total: 1 })
+      await refresh
+    })
+    expect(result.current[0].sessions.map((item) => item.SessionID)).toEqual(['after'])
+  })
+
   it('查询进行中再次刷新时丢弃旧响应，并按最后一次来源重新查询', async () => {
     let resolveFirst: (value: { Data: { SessionID: string }[]; Total: number }) => void = () => {}
     query.mockImplementationOnce(
