@@ -315,6 +315,70 @@ describe('aiSingleItem handlers', () => {
     expect(upsertSessionContent).toHaveBeenLastCalledWith(req.sessionId, 'read-1', tool, req.meta.lifecycle)
   })
 
+  it('keeps a child scope from an attached batch and falls back to the session when scope is omitted', async () => {
+    const req = makeHandlerRequest({
+      sessionId: 'parent-session',
+      res: makeGrpcJsonRes('tool_call_start', { call_tool_id: 'sample-tool', tool: { name: 'read_image' } }),
+    })
+    aiToolResultDataHandlers.tool_call_start(req)
+    aiToolResultDataHandlers.tool_call_start({
+      ...req,
+      res: makeGrpcJsonRes('tool_call_start', { call_tool_id: 'legacy-tool', tool: { name: 'read_image' } }),
+    })
+    const childTool = req.rawData.contents.get('sample-tool')
+    const legacyTool = req.rawData.contents.get('legacy-tool')
+    if (childTool?.type !== AIChatQSDataTypeEnum.TOOL_RESULT) throw new Error('missing child tool fixture')
+    if (legacyTool?.type !== AIChatQSDataTypeEnum.TOOL_RESULT) throw new Error('missing legacy tool fixture')
+
+    await aiSingleItemDataHandlers.image_context({
+      ...req,
+      res: makeGrpcJsonRes('structured', {
+        state: 'attached',
+        scope: 'child-scope',
+        images: [{ image_id: 'sample-image', source: { tool_call_id: 'sample-tool', original_name: 'sample.png' } }],
+      }),
+    })
+    await aiSingleItemDataHandlers.image_context({
+      ...req,
+      res: makeGrpcJsonRes('structured', {
+        state: 'attached',
+        images: [{ image_id: 'legacy-image', source: { tool_call_id: 'legacy-tool', original_name: 'legacy.png' } }],
+      }),
+    })
+
+    expect(childTool.data.tool.images).toEqual([
+      {
+        sessionId: 'parent-session',
+        scope: 'child-scope',
+        resourceId: 'sample-image',
+        imageId: 'sample-image',
+        originalName: 'sample.png',
+      },
+    ])
+    expect(legacyTool.data.tool.images).toEqual([
+      {
+        sessionId: 'parent-session',
+        scope: 'parent-session',
+        resourceId: 'legacy-image',
+        imageId: 'legacy-image',
+        originalName: 'legacy.png',
+      },
+    ])
+    expect(persistToolResultIfTerminal).toHaveBeenLastCalledWith('parent-session', legacyTool, req.meta.lifecycle)
+
+    await aiToolResultDataHandlers.tool_call_done({
+      ...req,
+      res: makeGrpcJsonRes('tool_call_done', { call_tool_id: 'sample-tool' }, { IsSync: true }),
+    })
+    expect(upsertSessionContent).toHaveBeenLastCalledWith(
+      'parent-session',
+      'sample-tool',
+      childTool,
+      req.meta.lifecycle,
+    )
+    expect(childTool.data.tool.images?.[0]).toMatchObject({ sessionId: 'parent-session', scope: 'child-scope' })
+  })
+
   it('uses the event CallToolID for legacy registrations and dedupes the attached batch', async () => {
     const req = makeHandlerRequest({
       res: makeGrpcJsonRes('tool_call_start', { call_tool_id: 'read-1', tool: { name: 'read_image' } }),

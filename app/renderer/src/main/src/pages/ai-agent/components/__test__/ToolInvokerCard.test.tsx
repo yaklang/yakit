@@ -226,6 +226,64 @@ it('shows a tool image in the collapsed result and reads its original when opene
   }
 })
 
+it('reads child-scope and legacy session images again after returning to the history session', async () => {
+  const { createObjectURL, revokeObjectURL } = URL
+  let blobCount = 0
+  URL.createObjectURL = vi.fn(() => `blob:history-${++blobCount}`)
+  URL.revokeObjectURL = vi.fn()
+  const read = vi.mocked(grpcReadAIImage)
+  read.mockReset().mockResolvedValue({ Data: new Uint8Array([1, 2, 3]), MIMEType: 'image/png' })
+  const childImage = {
+    sessionId: 'parent-session',
+    scope: 'child-scope',
+    resourceId: 'sample-image',
+    originalName: 'child dialog.png',
+  }
+  const legacyImage = {
+    sessionId: 'parent-session',
+    scope: 'parent-session',
+    resourceId: 'legacy-image',
+    originalName: 'legacy dialog.png',
+  }
+  const item = createItem('result')
+  item.data.tool.images = [childImage, legacyImage]
+  const childRead = { SessionID: 'parent-session', Scope: 'child-scope', ImageID: 'sample-image' }
+  const legacyRead = { SessionID: 'parent-session', Scope: 'parent-session', ImageID: 'legacy-image' }
+
+  let view: ReturnType<typeof render> | undefined
+  try {
+    view = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+    const child = screen.getByRole('button', { name: childImage.originalName })
+    const legacy = screen.getByRole('button', { name: legacyImage.originalName })
+    await waitFor(() => expect(child.querySelector('img')).toHaveAttribute('src', 'blob:history-1'))
+    await waitFor(() => expect(legacy.querySelector('img')).toHaveAttribute('src', 'blob:history-2'))
+    expect(read).toHaveBeenCalledWith({ ...childRead, Variant: 'thumbnail' })
+    expect(read).toHaveBeenCalledWith({ ...legacyRead, Variant: 'thumbnail' })
+
+    view.unmount()
+    read.mockClear()
+    view = render(<ToolInvokerCard itemData={item} renderNum={2} fileList={[]} />)
+    const historyChild = screen.getByRole('button', { name: childImage.originalName })
+    const historyLegacy = screen.getByRole('button', { name: legacyImage.originalName })
+    await waitFor(() => expect(historyChild.querySelector('img')).toHaveAttribute('src', 'blob:history-3'))
+    await waitFor(() => expect(historyLegacy.querySelector('img')).toHaveAttribute('src', 'blob:history-4'))
+    expect(read).toHaveBeenCalledWith({ ...childRead, Variant: 'thumbnail' })
+    expect(read).toHaveBeenCalledWith({ ...legacyRead, Variant: 'thumbnail' })
+
+    fireEvent.click(historyChild)
+    expect(read).toHaveBeenLastCalledWith({ ...childRead, Variant: 'original' })
+    const dialog = await screen.findByRole('dialog', { hidden: true })
+    await waitFor(() => expect(dialog.querySelector('img')).toHaveAttribute('src', 'blob:history-5'))
+    fireEvent.click(within(dialog).getByRole('button', { name: '下一张', hidden: true }))
+    await waitFor(() => expect(dialog.querySelector('img')).toHaveAttribute('src', 'blob:history-6'))
+    expect(read).toHaveBeenLastCalledWith({ ...legacyRead, Variant: 'original' })
+  } finally {
+    view?.unmount()
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL = revokeObjectURL
+  }
+})
+
 it('shows the thumbnail preview until the original image resolves', async () => {
   const { createObjectURL, revokeObjectURL } = URL
   const createBlobURL = vi.fn().mockReturnValueOnce('blob:thumbnail').mockReturnValueOnce('blob:original')
