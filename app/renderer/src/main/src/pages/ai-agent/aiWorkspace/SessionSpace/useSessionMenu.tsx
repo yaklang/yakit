@@ -16,9 +16,8 @@ import { getWorkspaceCatalog, setWorkspaceNames, useWorkspaceNames } from '../cu
 import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE_ID } from '../defaultWorkspace'
 import WorkspacePicker from './WorkspacePicker/WorkspacePicker'
 
-const MAX_INLINE_WORKSPACES = 6
 type WorkspaceDialog = { session: AISession; mode: 'create' | 'pick'; initialName?: string }
-export type OpenWorkspaceDialog = (session: AISession, mode: WorkspaceDialog['mode']) => void
+export type OpenWorkspaceDialog = (session: AISession) => void
 
 const useMoveSessionWorkspace = () => {
   const { t } = useI18nNamespaces(['aiAgent'])
@@ -61,7 +60,7 @@ const useMoveSessionWorkspace = () => {
 /** 弹窗由列表持有，行被虚拟滚动回收或从活跃变成历史时仍能继续填写。 */
 export const useSessionWorkspaceModal = () => {
   const [dialog, setDialog] = useState<WorkspaceDialog>()
-  const openWorkspaceDialog = useCallback<OpenWorkspaceDialog>((session, mode) => setDialog({ session, mode }), [])
+  const openWorkspaceDialog = useCallback<OpenWorkspaceDialog>((session) => setDialog({ session, mode: 'pick' }), [])
   const names = useWorkspaceNames()
   const move = useMoveSessionWorkspace()
   const close = () => setDialog(undefined)
@@ -99,26 +98,13 @@ interface SessionMenuActions {
 export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const [source, setSource] = useState<AISession>()
-  const [moving, setMoving] = useState(false)
-  const names = useWorkspaceNames()
-  const move = useMoveSessionWorkspace()
   const setOpen = (open: boolean) => setSource(open ? item : undefined)
 
   const data: YakitMenuItemType[] = [{ key: 'edit', label: t('HistoryChatList.editTitle') }]
   if (source && isChatSession(item)) {
-    const current = resolveWorkspaceGroupKey(source.WorkSpaceId)
-    const unbound = current === UNBOUND_WORKSPACE_ID
+    const unbound = resolveWorkspaceGroupKey(source.WorkSpaceId) === UNBOUND_WORKSPACE_ID
     const label = unbound ? t('SessionSpace.addToWorkspace') : t('SessionSpace.moveToWorkspace')
-    const targets = Object.keys(names).filter((id) => id !== current && id !== UNBOUND_WORKSPACE_ID)
-    if (targets.length > MAX_INLINE_WORKSPACES) {
-      data.push({ key: 'pick', label: label + '…', disabled: moving })
-    } else {
-      const children: YakitMenuItemType[] = targets.map((id) => ({ key: 'workspace-' + id, label: names[id] }))
-      if (!unbound) children.push({ key: 'unbind', label: t('AIWorkspace.unboundName') })
-      if (children.length) children.push({ type: 'divider' })
-      children.push({ key: 'create', label: t('SessionSpace.createWorkspace') })
-      data.push({ key: 'workspace', label, disabled: moving, children })
-    }
+    data.push({ key: 'pick', label: label + '…' })
   }
   data.push({ key: 'delete', label: t('HistoryChatList.delete'), type: 'danger' })
 
@@ -128,14 +114,7 @@ export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => 
       setOpen(false)
       if (key === 'edit') return actions.edit()
       if (key === 'delete') return actions.confirmDelete()
-      if (!source || moving) return
-      if (key === 'create' || key === 'pick') return actions.openWorkspaceDialog(source, key)
-      const id = key === 'unbind' ? 0 : Number(key.match(/^workspace-([1-9]\d*)$/)?.[1])
-      if (!Number.isSafeInteger(id)) return
-      setMoving(true)
-      void move(source, { WorkSpaceId: id })
-        .catch((error) => yakitNotify('error', t('SessionSpace.moveFailed', { error: String(error) })))
-        .finally(() => setMoving(false))
+      if (key === 'pick' && source) actions.openWorkspaceDialog(source)
     },
   }
   const onContextMenu = (event: MouseEvent) => {

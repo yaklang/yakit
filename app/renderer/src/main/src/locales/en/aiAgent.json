@@ -572,6 +572,7 @@
     "workspaceChanged": "This session has moved. Select a destination again.",
     "moveUnsupported": "Update the engine to move sessions between workspaces.",
     "searchWorkspace": "Search by workspace name or folder",
+    "noAvailableWorkspace": "No workspaces available",
     "noMatchingWorkspace": "No matching workspaces",
     "moveToUnbound": "Move to unbound",
     "addToWorkspace": "Add to workspace",

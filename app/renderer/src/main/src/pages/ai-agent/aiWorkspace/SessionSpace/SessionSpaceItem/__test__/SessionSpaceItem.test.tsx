@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { VirtuosoMockContext } from 'react-virtuoso'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MessageCircleWarningOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
@@ -6,6 +7,7 @@ import { AINotifyType, type AIAgentGrpcApi } from '@/pages/ai-re-act/hooks/grpcA
 import { yakitNotify } from '@/utils/notification'
 import { grpcMoveAISessionWorkSpace } from '../../../../grpc'
 import { alignCurrentWorkspace } from '../../../alignCurrentWorkspace'
+import { useSessionWorkspaceModal } from '../../useSessionMenu'
 import SessionSpaceItem from '../SessionSpaceItem'
 import type { SessionSpaceView } from '../../type'
 
@@ -15,6 +17,10 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 vi.mock('../../../currentWorkspace', () => ({
   useCurrentWorkspace: () => ({ id: '11', name: '213' }),
   useWorkspaceNames: () => ({ '11': '213', '12': 'Bravo' }),
+  useWorkspaceCatalog: () => [
+    { id: '11', name: '213', directories: [] },
+    { id: '12', name: 'Bravo', directories: ['/bravo'] },
+  ],
   getWorkspaceCatalog: () => [{ id: '11' }, { id: '12' }],
 }))
 vi.mock('../../../../grpc', () => ({ grpcMoveAISessionWorkSpace: vi.fn() }))
@@ -29,6 +35,16 @@ const item = {
   WorkSpaceId: 11,
   StartParams: { WorkSpaceId: 999 },
 } as SessionSpaceView
+
+const ActiveSession = ({ onClick }: { onClick?: () => void }) => {
+  const { openWorkspaceDialog, workspaceModal } = useSessionWorkspaceModal()
+  return (
+    <VirtuosoMockContext.Provider value={{ viewportHeight: 264, itemHeight: 44 }}>
+      <SessionSpaceItem item={item} onClick={onClick} onWorkspaceDialog={openWorkspaceDialog} />
+      {workspaceModal}
+    </VirtuosoMockContext.Provider>
+  )
+}
 
 const openMenu = () => {
   fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
@@ -48,15 +64,16 @@ describe('SessionSpaceItem 更多菜单', () => {
 
   it.each([
     ['Bravo', 12],
-    ['AIWorkspace.unboundName', 0],
+    ['SessionSpace.moveToUnbound', 0],
   ] as const)('右键移动活跃会话到 %s，排除原工作区并同步当前侧栏', async (label, id) => {
     const onClick = vi.fn()
     vi.mocked(grpcMoveAISessionWorkSpace).mockResolvedValueOnce({ Id: id, Name: id ? label : '', Directories: [] })
-    render(<SessionSpaceItem item={item} onClick={onClick} onWorkspaceDialog={vi.fn()} />)
+    render(<ActiveSession onClick={onClick} />)
     fireEvent.contextMenu(screen.getByText('活跃会话'))
-    fireEvent.mouseOver(await screen.findByText('SessionSpace.moveToWorkspace'))
+    fireEvent.click(await screen.findByText('SessionSpace.moveToWorkspace…'))
     const target = await screen.findByText(label)
-    expect(screen.queryByRole('menuitem', { name: '213' })).toBeNull()
+    expect(screen.getByRole('combobox', { name: 'SessionSpace.searchWorkspace' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: '213' })).toBeNull()
     expect(screen.getByText('SessionSpace.createWorkspace')).toBeInTheDocument()
     fireEvent.click(target)
     expect(grpcMoveAISessionWorkSpace).toHaveBeenCalledWith({
@@ -70,12 +87,13 @@ describe('SessionSpaceItem 更多菜单', () => {
 
   it('移动失败时保留原工作区并提示错误', async () => {
     vi.mocked(grpcMoveAISessionWorkSpace).mockRejectedValueOnce(new Error('binding changed'))
-    renderItem()
+    render(<ActiveSession />)
     openMenu()
-    fireEvent.mouseOver(await screen.findByText('SessionSpace.moveToWorkspace'))
+    fireEvent.click(await screen.findByText('SessionSpace.moveToWorkspace…'))
     fireEvent.click(await screen.findByText('Bravo'))
     await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'SessionSpace.moveFailed'))
     expect(alignCurrentWorkspace).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
   it('轮次、执行时间和审阅文案随会话更新，额度通知不影响状态', () => {
@@ -102,7 +120,9 @@ describe('SessionSpaceItem 更多菜单', () => {
   })
 
   it('按列表传入的 error 状态展示错误图标', () => {
-    const { container, rerender } = render(<SessionSpaceItem item={{ ...item, kind: 'error' }} onWorkspaceDialog={vi.fn()} />)
+    const { container, rerender } = render(
+      <SessionSpaceItem item={{ ...item, kind: 'error' }} onWorkspaceDialog={vi.fn()} />,
+    )
     const expected = render(<MessageCircleWarningOutlined size={16} />).container.querySelector('svg')
     expect(container.querySelector('[aria-hidden="true"] svg')).toEqual(expected)
     rerender(<SessionSpaceItem item={{ ...item, kind: 'idle' }} onWorkspaceDialog={vi.fn()} />)

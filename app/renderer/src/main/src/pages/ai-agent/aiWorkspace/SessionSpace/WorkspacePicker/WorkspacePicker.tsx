@@ -13,6 +13,8 @@ import { useWorkspaceCatalog } from '../../currentWorkspace'
 import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE_ID } from '../../defaultWorkspace'
 import styles from './WorkspacePicker.module.scss'
 
+const ROW_HEIGHT = 44
+
 interface WorkspacePickerProps {
   session: AISession
   onSelect: (id: number) => Promise<void>
@@ -26,6 +28,10 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
   const unbound = current === UNBOUND_WORKSPACE_ID
   const title = unbound ? t('SessionSpace.addToWorkspace') : t('SessionSpace.moveToWorkspace')
   const catalog = useWorkspaceCatalog()
+  const candidates = useMemo(
+    () => catalog.filter(({ id }) => id !== current && id !== UNBOUND_WORKSPACE_ID),
+    [catalog, current],
+  )
   const [query, setQuery] = useState('')
   const [moving, setMoving] = useState(false)
   const search = useRef<InputRef>(null)
@@ -35,8 +41,7 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
     const key = query.trim().toLowerCase()
     // 名称完全匹配排在最前，其次是名称包含和目录匹配。组内沿用工作区切换器的顺序。
     const matches: { id: string; name: string; path?: string }[][] = [[], [], []]
-    for (const { id, name, directories } of catalog) {
-      if (id === current || id === UNBOUND_WORKSPACE_ID) continue
+    for (const { id, name, directories } of candidates) {
       const label = name.toLowerCase()
       if (label.includes(key)) {
         matches[label === key ? 0 : 1].push({ id, name, path: directories[0] })
@@ -46,7 +51,7 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
       }
     }
     return matches.flat()
-  }, [catalog, current, query])
+  }, [candidates, query])
 
   // 目录推送可能重排或删除候选。只在用户更改搜索词时重选第一项，删除高亮项后回车不执行移动。
   const [selection, setSelection] = useState({ query, id: results[0]?.id })
@@ -130,12 +135,19 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
             onKeyDown={onKeyDown}
           />
         </div>
-        <div id={listId} role="listbox" aria-label={title} aria-busy={moving} className={styles.results}>
+        <div
+          id={listId}
+          role="listbox"
+          aria-label={title}
+          aria-busy={moving}
+          className={styles.results}
+          style={{ maxHeight: Math.max(2, candidates.length) * ROW_HEIGHT }}
+        >
           {results.length ? (
             <Virtuoso
               ref={list}
               data={results}
-              fixedItemHeight={44}
+              fixedItemHeight={ROW_HEIGHT}
               computeItemKey={(_, item) => item.id}
               itemContent={(index, item) => (
                 <div
@@ -171,7 +183,7 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
             />
           ) : (
             <div role="status" className={styles.empty}>
-              {t('SessionSpace.noMatchingWorkspace')}
+              {candidates.length ? t('SessionSpace.noMatchingWorkspace') : t('SessionSpace.noAvailableWorkspace')}
             </div>
           )}
         </div>

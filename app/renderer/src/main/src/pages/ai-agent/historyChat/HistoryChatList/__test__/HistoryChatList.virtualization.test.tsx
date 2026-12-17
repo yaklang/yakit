@@ -181,13 +181,31 @@ describe('HistoryChatList viewport rendering', () => {
     directories: ['/code', `/folder-${i + 1}`],
   }))
 
-  it('排除当前工作区后最多六个候选仍可通过子菜单直接选择', async () => {
-    setWorkspaceNames(workspaces.slice(0, 7))
+  it.each([1, 6, 7])('有 %i 个可选工作区时，移动菜单始终打开搜索弹窗并排除当前工作区', async (count) => {
+    setWorkspaceNames(workspaces.slice(0, count + 1))
     render(view('', [{ ...sessions[1], WorkSpaceId: 1 }]))
     fireEvent.contextMenu(await screen.findByText('Session 1'))
-    fireEvent.mouseOver(await screen.findByText('SessionSpace.moveToWorkspace'))
-    expect(await screen.findByText('Project 7')).toBeInTheDocument()
+    fireEvent.click(await screen.findByText('SessionSpace.moveToWorkspace…'))
+    const search = await screen.findByRole('combobox', { name: 'SessionSpace.searchWorkspace' })
     expect(screen.queryByText('Project 1')).toBeNull()
+    expect(screen.getByText('SessionSpace.moveToUnbound')).toBeInTheDocument()
+    fireEvent.change(search, { target: { value: `Project ${count + 1}` } })
+    expect(await screen.findByRole('option', { selected: true })).toHaveTextContent(`Project ${count + 1}`)
+    expect(mocks.moveWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('没有工作区时仍打开搜索弹窗，可新建但不能解绑', async () => {
+    setWorkspaceNames([])
+    render(view('', [sessions[1]]))
+    fireEvent.contextMenu(await screen.findByText('Session 1'))
+    fireEvent.click(await screen.findByText('SessionSpace.addToWorkspace…'))
+    const search = await screen.findByRole('combobox', { name: 'SessionSpace.searchWorkspace' })
+    expect(screen.getByText('SessionSpace.noAvailableWorkspace')).toBeInTheDocument()
+    expect(screen.queryByText('SessionSpace.moveToUnbound')).toBeNull()
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(mocks.moveWorkspace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('SessionSpace.createWorkspace'))
+    expect(await screen.findByRole('textbox', { name: 'AIWorkspace.name' })).toHaveValue('')
   })
 
   it('大量工作区可以按目录搜索，回车只在输入法选词结束后执行移动', async () => {
@@ -286,9 +304,9 @@ describe('HistoryChatList viewport rendering', () => {
     mocks.moveWorkspace.mockResolvedValueOnce({ Id: 7, Name: 'Alpha', Directories: [] })
     render(view('', sessions.slice(0, 2)))
     fireEvent.contextMenu(await screen.findByText('Session 1'))
-    fireEvent.mouseOver(await screen.findByText('SessionSpace.addToWorkspace'))
+    fireEvent.click(await screen.findByText('SessionSpace.addToWorkspace…'))
     const target = await screen.findByText('Alpha')
-    expect(screen.queryByText('AIWorkspace.unboundName')).toBeNull()
+    expect(screen.queryByText('SessionSpace.moveToUnbound')).toBeNull()
     expect(screen.getByText('SessionSpace.createWorkspace')).toBeInTheDocument()
     fireEvent.click(target)
     expect(mocks.moveWorkspace).toHaveBeenCalledWith({ SessionID: 'session-1', ExpectedWorkSpaceId: 0, WorkSpaceId: 7 })
@@ -306,7 +324,7 @@ describe('HistoryChatList viewport rendering', () => {
     const source = { ...sessions[1], WorkSpaceId: 7 }
     const { rerender } = render(view('', [sessions[0], source]))
     fireEvent.contextMenu(await screen.findByText('Session 1'))
-    fireEvent.mouseOver(await screen.findByText('SessionSpace.moveToWorkspace'))
+    fireEvent.click(await screen.findByText('SessionSpace.moveToWorkspace…'))
     fireEvent.click(await screen.findByText('SessionSpace.createWorkspace'))
     const input = await screen.findByRole('textbox', { name: 'AIWorkspace.name' })
     fireEvent.change(input, { target: { value: 'New space' } })

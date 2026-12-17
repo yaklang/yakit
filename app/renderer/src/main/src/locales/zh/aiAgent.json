@@ -572,6 +572,7 @@
     "workspaceChanged": "会话所属的工作区已变更，请重新选择目标工作区。",
     "moveUnsupported": "当前引擎不支持移动会话，请升级引擎后重试。",
     "searchWorkspace": "搜索工作区名称或目录",
+    "noAvailableWorkspace": "暂无可选工作区",
     "noMatchingWorkspace": "没有匹配的工作区",
     "moveToUnbound": "移至未绑定工作区",
     "addToWorkspace": "添加到工作区",
