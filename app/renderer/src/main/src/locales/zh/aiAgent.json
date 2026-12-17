@@ -606,6 +606,7 @@
     "mcpConnected": "已接入 Memfit",
     "mcpStarting": "启动中",
     "mcpOff": "未开启",
+    "mcpOn": "已开启",
     "connectMcp": "接入 Memfit",
     "replaceMcpTitle": "替换 {{name}} 的连接配置",
     "replaceMcpHint": "无法确认原配置来自同一 YTray。替换后，此记录将使用新的本机地址和授权。",

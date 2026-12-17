@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type React from 'react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SystemInfo } from '@/constants/hardware'
 import type { MCPServer } from '../../type/aiMCP'
@@ -33,7 +34,19 @@ vi.mock('../../aiMCP/utils', () => ({
   grpcUpdateMCPServer: mocks.updateMcp,
 }))
 vi.mock('../YTraySetup', () => ({
-  useYTrayStatus: () => ({ data: mocks.status(), refresh: mocks.refreshStatus, mutate: mocks.mutateStatus }),
+  useYTrayStatus: (enabled = true) => ({
+    data: enabled ? mocks.status() : undefined,
+    refresh: mocks.refreshStatus,
+    mutate: mocks.mutateStatus,
+  }),
+}))
+vi.mock('@/components/yakitUI/YakitPopover/YakitPopover', () => ({
+  YakitPopover: ({ children, content }: { children: React.ReactNode; content: React.ReactNode }) => (
+    <>
+      {children}
+      {content}
+    </>
+  ),
 }))
 vi.mock('@/components/yakitUI/YakitSwitch/YakitSwitch', () => ({
   YakitSwitch: (props: {
@@ -79,6 +92,10 @@ describe('Memfit YTray MCP controls', () => {
     const refresh = vi.fn(async () => {})
     render(<YTrayMCPPanel onRefresh={refresh} />)
 
+    expect(screen.getByRole('region', { name: 'YTray.localYTray' })).toBeVisible()
+    expect(screen.getByText('YTray.mcpOn')).toBeVisible()
+    expect(screen.getByText('1')).toBeVisible()
+    expect(screen.getByText('2')).toBeVisible()
     expect(screen.getAllByRole('switch')).toHaveLength(3)
     expect(screen.getByRole('switch', { name: 'YTray.mcpInstances' })).toBeChecked()
     fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
@@ -94,6 +111,231 @@ describe('Memfit YTray MCP controls', () => {
     )
     expect(mocks.setEnabled).toHaveBeenCalledWith('browser', true)
     expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it('uses the supplied YTray status without starting another status request', async () => {
+    const status = {
+      data: { state: 'running' as const, canInstall: true, services },
+      refresh: mocks.refreshStatus,
+      mutate: mocks.mutateStatus,
+    }
+    render(<YTrayMCPPanel status={status} />)
+
+    expect(screen.getByRole('switch', { name: 'YTray.mcpInstances' })).toBeChecked()
+    fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
+    await waitFor(() => expect(mocks.refreshStatus).toHaveBeenCalled())
+    expect(mocks.mutateStatus).toHaveBeenCalled()
+    expect(mocks.addMcp).toHaveBeenCalled()
+    expect(mocks.status).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { name: 'an empty list', nextServices: [] },
+    { name: 'no list', nextServices: undefined },
+  ])('clears remembered services when a running poll returns $name', ({ nextServices }) => {
+    const { rerender } = render(<YTrayMCPPanel />)
+    expect(screen.getAllByRole('switch')).toHaveLength(3)
+
+    mocks.status.mockReturnValue({ state: 'running', services: nextServices })
+    rerender(<YTrayMCPPanel />)
+    expect(screen.queryAllByRole('switch')).toHaveLength(0)
+
+    mocks.status.mockReturnValue({ state: 'stopped' })
+    rerender(<YTrayMCPPanel />)
+    expect(screen.queryAllByRole('switch')).toHaveLength(0)
+  })
+
+  it.each(['resolve', 'reject'])('does not refresh or update shared status after unmount on %s', async (outcome) => {
+    let resolveRequest!: (value: YTrayMcpService[]) => void
+    let rejectRequest!: (error: Error) => void
+    mocks.setEnabled.mockReturnValue(
+      new Promise<YTrayMcpService[]>((resolve, reject) => {
+        resolveRequest = resolve
+        rejectRequest = reject
+      }),
+    )
+    const status = {
+      data: { state: 'running' as const, canInstall: true, services },
+      refresh: mocks.refreshStatus,
+      mutate: mocks.mutateStatus,
+    }
+    const { unmount } = render(<YTrayMCPPanel status={status} />)
+    await waitFor(() => expect(mocks.getMcpServers).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
+    unmount()
+    mocks.getMcpServers.mockClear()
+
+    await act(async () => {
+      if (outcome === 'resolve') resolveRequest([{ id: 'browser', enabled: true, ready: true }])
+      else rejectRequest(new Error('request failed'))
+    })
+    expect(mocks.mutateStatus).not.toHaveBeenCalled()
+    expect(mocks.refreshStatus).not.toHaveBeenCalled()
+    expect(mocks.getMcpServers).not.toHaveBeenCalled()
+    expect(mocks.addMcp).not.toHaveBeenCalled()
+    if (outcome === 'reject') expect(mocks.notifyFailure).toHaveBeenCalledWith('YTray.actionFailed')
+  })
+
+  it.each([
+    { name: 'stops', status: { state: 'stopped' } },
+    { name: 'loses its service list', status: { state: 'running', services: [] } },
+  ])('discards an old operation when YTray $name before it completes', async ({ status }) => {
+    let resolveRequest!: (value: YTrayMcpService[]) => void
+    mocks.setEnabled.mockReturnValue(
+      new Promise<YTrayMcpService[]>((resolve) => {
+        resolveRequest = resolve
+      }),
+    )
+    const { rerender } = render(<YTrayMCPPanel />)
+    await waitFor(() => expect(mocks.getMcpServers).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
+    mocks.status.mockReturnValue(status)
+    rerender(<YTrayMCPPanel />)
+    mocks.status.mockReturnValue({ state: 'running', services })
+    rerender(<YTrayMCPPanel />)
+    await act(async () => {})
+    mocks.getMcpServers.mockClear()
+
+    await act(async () => resolveRequest([{ id: 'browser', enabled: true, ready: true }]))
+    expect(mocks.mutateStatus).not.toHaveBeenCalled()
+    expect(mocks.refreshStatus).not.toHaveBeenCalled()
+    expect(mocks.getMcpServers).not.toHaveBeenCalled()
+    expect(mocks.addMcp).not.toHaveBeenCalled()
+    expect(screen.getByRole('switch', { name: 'YTray.mcpBrowser' })).toBeEnabled()
+  })
+
+  it.each(['resolve', 'reject'])(
+    'releases an invalidated operation without letting its %s affect the next one',
+    async (outcome) => {
+      let resolveOld!: (value: YTrayMcpService[]) => void
+      let rejectOld!: (error: Error) => void
+      let resolveNew!: (value: YTrayMcpService[]) => void
+      mocks.setEnabled
+        .mockReturnValueOnce(
+          new Promise<YTrayMcpService[]>((resolve, reject) => {
+            resolveOld = resolve
+            rejectOld = reject
+          }),
+        )
+        .mockReturnValueOnce(new Promise<YTrayMcpService[]>((resolve) => (resolveNew = resolve)))
+      const { rerender } = render(<YTrayMCPPanel />)
+      fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
+      mocks.status.mockReturnValue({ state: 'stopped' })
+      rerender(<YTrayMCPPanel />)
+      mocks.status.mockReturnValue({ state: 'running', services })
+      rerender(<YTrayMCPPanel />)
+
+      expect(screen.getByRole('switch', { name: 'YTray.mcpComputer' })).toBeEnabled()
+      fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpComputer' }))
+      expect(mocks.setEnabled).toHaveBeenCalledTimes(2)
+      await act(async () => {
+        if (outcome === 'resolve') resolveOld(services)
+        else rejectOld(new Error('old request failed'))
+      })
+      expect(screen.getByRole('switch', { name: 'YTray.mcpComputer' })).toBeDisabled()
+      expect(mocks.notifyFailure).not.toHaveBeenCalled()
+      await act(async () => resolveNew(services))
+      expect(screen.getByRole('switch', { name: 'YTray.mcpComputer' })).toBeEnabled()
+    },
+  )
+
+  it('continues automatic connection when a status poll only reorders services', async () => {
+    let resolveRequest!: (value: YTrayMcpService[]) => void
+    mocks.setEnabled.mockReturnValue(new Promise<YTrayMcpService[]>((resolve) => (resolveRequest = resolve)))
+    const { rerender } = render(<YTrayMCPPanel />)
+    fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
+    mocks.status.mockReturnValue({ state: 'running', services: [...services].reverse() })
+    rerender(<YTrayMCPPanel />)
+
+    await act(async () =>
+      resolveRequest(services.map((item) => (item.id === 'browser' ? { ...item, ready: true } : item))),
+    )
+    await waitFor(() => expect(mocks.addMcp).toHaveBeenCalledTimes(1))
+  })
+
+  it('does not continue connecting after the panel unmounts', async () => {
+    let resolveConfiguration!: (value: string) => void
+    mocks.getConfiguration.mockReturnValue(
+      new Promise<string>((resolve) => {
+        resolveConfiguration = resolve
+      }),
+    )
+    mocks.status.mockReturnValue({ state: 'running', services: [{ id: 'browser', enabled: true, ready: true }] })
+    const refresh = vi.fn(async () => {})
+    const { unmount } = render(<YTrayMCPPanel onRefresh={refresh} />)
+    await waitFor(() => expect(mocks.getMcpServers).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'YTray.connectMcp' }))
+    expect(mocks.getConfiguration).toHaveBeenCalledWith('browser')
+    unmount()
+    mocks.getMcpServers.mockClear()
+
+    await act(async () => resolveConfiguration(configuration('http://127.0.0.1:51374/browser/mcp')))
+    expect(mocks.getMcpServers).not.toHaveBeenCalled()
+    expect(mocks.addMcp).not.toHaveBeenCalled()
+    expect(mocks.refreshStatus).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('shows the current non-running status while retaining disabled switch positions', () => {
+    const { rerender } = render(<YTrayMCPPanel onRefresh={async () => {}} />)
+    expect(screen.getByRole('region', { name: 'YTray.localYTray' })).toBeVisible()
+
+    for (const [state, label] of [
+      ['stopped', 'YTray.stopped'],
+      ['downloading', 'YTray.downloading'],
+    ]) {
+      mocks.status.mockReturnValue({ state, canInstall: true, progress: 43 })
+      rerender(<YTrayMCPPanel onRefresh={async () => {}} />)
+      const region = screen.getByRole('region', { name: 'YTray.localYTray' })
+      expect(region).toBeVisible()
+      expect(within(screen.getByRole('button', { expanded: false })).getByText(label)).toBeVisible()
+      expect(within(region).getAllByText(label)).toHaveLength(5)
+      expect(screen.queryByText('YTray.running')).not.toBeInTheDocument()
+      expect(screen.queryByText('YTray.mcpStarting')).not.toBeInTheDocument()
+      expect(screen.queryByText('YTray.mcpOn')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'YTray.connectMcp' })).not.toBeInTheDocument()
+      expect(screen.getByRole('switch', { name: 'YTray.mcpInstances' })).toBeChecked()
+      expect(screen.getByRole('switch', { name: 'YTray.mcpInstances' })).toBeDisabled()
+      expect(screen.getByRole('switch', { name: 'YTray.mcpBrowser' })).not.toBeChecked()
+      expect(screen.getByRole('switch', { name: 'YTray.mcpBrowser' })).toBeDisabled()
+      fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
+      expect(mocks.setEnabled).not.toHaveBeenCalled()
+    }
+
+    mocks.status.mockReturnValue({ state: 'running', services })
+    rerender(<YTrayMCPPanel onRefresh={async () => {}} />)
+    expect(screen.getByText('YTray.running')).toBeVisible()
+    expect(screen.getByText('YTray.mcpOn')).toBeVisible()
+    expect(screen.getByRole('switch', { name: 'YTray.mcpInstances' })).toBeEnabled()
+
+    mocks.status.mockReturnValue({ state: 'missing', canInstall: true })
+    rerender(<YTrayMCPPanel onRefresh={async () => {}} />)
+    expect(screen.queryByRole('region', { name: 'YTray.localYTray' })).not.toBeInTheDocument()
+  })
+
+  it('counts an enabling service as on in the summary while the row says starting', () => {
+    mocks.status.mockReturnValue({ state: 'running', services: [{ id: 'browser', enabled: true, ready: false }] })
+    render(<YTrayMCPPanel onRefresh={async () => {}} />)
+
+    expect(screen.getByText('YTray.mcpOn')).toBeVisible()
+    expect(screen.getByText('1')).toBeVisible()
+    expect(screen.getByText('0')).toBeVisible()
+    expect(screen.getByText('YTray.mcpStarting')).toBeVisible()
+    expect(screen.queryByText('YTray.running')).not.toBeInTheDocument()
+  })
+
+  it('accepts a service snapshot from a non-running poll without enabling controls', () => {
+    const { rerender } = render(<YTrayMCPPanel onRefresh={async () => {}} />)
+    mocks.status.mockReturnValue({
+      state: 'stopped',
+      canInstall: true,
+      services: services.map((item) => (item.id === 'browser' ? { ...item, enabled: true, ready: true } : item)),
+    })
+    rerender(<YTrayMCPPanel onRefresh={async () => {}} />)
+
+    expect(screen.getByRole('switch', { name: 'YTray.mcpBrowser' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'YTray.mcpBrowser' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'YTray.connectMcp' })).not.toBeInTheDocument()
   })
 
   it('keeps the YTray service switch available with a remote engine without forwarding credentials', async () => {
@@ -118,6 +360,23 @@ describe('Memfit YTray MCP controls', () => {
     Envs: [],
     Headers: [{ Key: 'Authorization', Value: 'Bearer test' }],
     Tools: [],
+  })
+
+  it.each(['stopped', 'removed'])('discards a replacement confirmation when the service is %s', async (change) => {
+    const old = { ...connectedServer('http://127.0.0.1:51370/mcp'), Headers: [] }
+    const runningServices: YTrayMcpService[] = [{ id: 'browser', enabled: true, ready: true }]
+    mocks.status.mockReturnValue({ state: 'running', services: runningServices })
+    mocks.getMcpServers.mockResolvedValue({ MCPServers: [old] })
+    const { rerender } = render(<YTrayMCPPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'YTray.connectMcp' }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByText(old.URL)).toBeVisible())
+
+    mocks.status.mockReturnValue(change === 'stopped' ? { state: 'stopped' } : { state: 'running', services: [] })
+    rerender(<YTrayMCPPanel />)
+    mocks.status.mockReturnValue({ state: 'running', services: runningServices })
+    rerender(<YTrayMCPPanel />)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('shows a connect action for an old YTray port and updates the existing row when clicked', async () => {

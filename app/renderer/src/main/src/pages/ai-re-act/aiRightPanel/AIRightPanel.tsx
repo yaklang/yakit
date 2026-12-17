@@ -61,7 +61,7 @@ const emitToggleAIAgentTab = (active: AIAgentTabListEnum) => {
 /**
  * 两种模式共用的面板内核：
  * - 小屏测量（small 未传时监听 layoutRef 宽度）
- * - 内容面板（activePane）的打开与关闭
+ * - 内容面板（activePane）的打开与关闭；宽屏/小屏切换时保持已打开的面板
  * - 小屏点击打开浮层
  */
 const usePanelShared = (props: AIRightPanelProps) => {
@@ -98,10 +98,6 @@ const usePanelShared = (props: AIRightPanelProps) => {
   const openPane = useMemoizedFn((key: AIRightPanelPaneKey) => {
     setActivePane(key)
   })
-
-  useEffect(() => {
-    closePane()
-  }, [isSmall])
 
   return {
     isSmall,

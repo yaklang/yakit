@@ -171,7 +171,7 @@ const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
             allowClear
             maxLength={WORKSPACE_NAME_MAX_LENGTH}
             value={name}
-            disabled={busy}
+            disabled={saving}
             onChange={(event) => {
               setName(event.target.value)
               setError('')

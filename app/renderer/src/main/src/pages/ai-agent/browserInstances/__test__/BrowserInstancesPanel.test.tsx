@@ -142,6 +142,9 @@ vi.mock('@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu', () => ({
 vi.mock('@/components/yakitUI/YakitPopover/YakitPopover', () => ({
   YakitPopover: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }))
+vi.mock('../../ytray/YTrayMCPPanel', () => ({
+  YTrayMCPPanel: ({ status }: { status: { data?: YTrayStatus } }) => <div>YTray MCP: {status.data?.state}</div>,
+}))
 
 import {
   BrowserInstanceCard,
@@ -385,10 +388,16 @@ describe('BrowserInstancesPanel interactions', () => {
     render(<BrowserInstancesPanel />)
 
     const button = await screen.findByRole('button', { name: label })
+    expect(screen.queryByText(/YTray MCP:/)).not.toBeInTheDocument()
     mocks.getYTrayStatus.mockResolvedValue({ state: 'running', canInstall: true, protocolVersion: 1 })
     fireEvent.click(button)
     expect(method).toHaveBeenCalledOnce()
     expect(await screen.findByText('YTray.running')).toBeVisible()
+    expect(screen.getByText('YTray MCP: running')).toBeVisible()
+
+    mocks.getYTrayStatus.mockResolvedValue({ state: 'stopped', canInstall: true })
+    fireEvent.click(screen.getByRole('button', { name: 'BrowserInstances.refresh' }))
+    await waitFor(() => expect(screen.queryByText(/YTray MCP:/)).not.toBeInTheDocument())
   })
 
   it('makes installing YTray the first action on a new WSL setup', async () => {
@@ -504,9 +513,11 @@ describe('BrowserInstancesPanel interactions', () => {
     expect(screen.getByTitle('Current Page').closest('[data-identity="A"]')).toBeInTheDocument()
     expect(screen.getByText(/确认码|verificationCode/)).toBeInTheDocument()
     expect(screen.getByText('BrowserInstances.autoApprovalUnavailable')).toBeInTheDocument()
-    expect(screen.queryByText('Previous Page')).not.toBeInTheDocument()
+    expect(screen.getByText('Previous Page')).toBeInTheDocument()
     expect(screen.queryByText('Old pairing record')).not.toBeInTheDocument()
 
+    fireEvent.click(screen.getByRole('button', { name: /BrowserInstances.others/ }))
+    expect(screen.queryByText('Previous Page')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /BrowserInstances.others/ }))
     expect(screen.getByText('Previous Page')).toBeInTheDocument()
     expect(screen.queryByText('Old pairing record')).not.toBeInTheDocument()
@@ -561,7 +572,6 @@ describe('BrowserInstancesPanel interactions', () => {
     })
     render(<BrowserInstancesPanel />)
 
-    fireEvent.click(screen.getByRole('button', { name: /BrowserInstances.others/ }))
     expect(screen.getByText('BrowserInstances.statusStopped')).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('BrowserInstances.restore'))
     await waitFor(() => {
@@ -582,7 +592,6 @@ describe('BrowserInstancesPanel interactions', () => {
     })
     render(<BrowserInstancesPanel />)
 
-    fireEvent.click(screen.getByRole('button', { name: /BrowserInstances.others/ }))
     expect(screen.getByText('Broken Browser')).toBeInTheDocument()
     expect(screen.getByText('BrowserInstances.statusFailed')).toBeInTheDocument()
   })
@@ -600,7 +609,23 @@ describe('BrowserInstancesPanel interactions', () => {
     render(<BrowserInstancesPanel />)
 
     expect(screen.getByText('BrowserInstances.ytrayUnavailable')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /BrowserInstances.others/ }))
     expect(screen.getByLabelText('BrowserInstances.restore')).toBeDisabled()
+  })
+
+  it('默认展开异步加载的历史实例，并在刷新后保留手动收起状态', () => {
+    const state = emptyBrowserState()
+    mocks.useBrowserInstances.mockReturnValue(state)
+    const view = render(<BrowserInstancesPanel />)
+    expect(screen.queryByRole('button', { name: /BrowserInstances.others/ })).not.toBeInTheDocument()
+
+    mocks.useBrowserInstances.mockReturnValue({ ...state, history: [historyInstance()] })
+    view.rerender(<BrowserInstancesPanel />)
+    const toggle = screen.getByRole('button', { name: /BrowserInstances.others/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Previous Page')).toBeVisible()
+    fireEvent.click(toggle)
+    view.rerender(<BrowserInstancesPanel />)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Previous Page')).not.toBeInTheDocument()
   })
 })

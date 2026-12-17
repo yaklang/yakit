@@ -26,6 +26,7 @@ import { AIMilkdownModeSlash, aiModeSlashFactory } from './aiMilkdownModeSlash/A
 import directive from 'remark-directive'
 import { useMemoizedFn } from 'ahooks'
 import { aiCustomPlugin, insertAIMention } from './customPlugin'
+import { fallbackTextDirective } from './fallbackTextDirective'
 import { customShiftEnterPlugin } from '@/components/MilkdownEditor/utils/utils'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { upload, uploadConfig } from '@milkdown/kit/plugin/upload'
@@ -257,6 +258,7 @@ export const AIMilkdownInputBase: React.FC<AIMilkdownInputBaseProps> = React.mem
               })
             })
             .use(remarkDirective)
+            .use(fallbackTextDirective)
             /* customShiftEnterPlugin 方法的注册顺序要先于commonmark，不然会失效，导致Shift-Enter尾部换行塌陷 */
             .use(customShiftEnterPlugin)
             .use(commonmark)

@@ -136,7 +136,7 @@ describe('工作区弹窗目录交互', () => {
     )
   })
 
-  it('拖入校验未完成时禁用提交和编辑，并拒绝重复拖入', async () => {
+  it('拖入校验未完成时保留名称编辑，禁用提交并拒绝重复拖入', async () => {
     let resolvePath: (value: boolean) => void = () => {}
     mocks.invoke.mockReturnValueOnce(
       new Promise((resolve) => {
@@ -147,7 +147,8 @@ describe('工作区弹窗目录交互', () => {
     const zone = screen.getByRole('group', { name: 'AIWorkspace.sourceFolders' })
     fireEvent.drop(zone, dropData('/incoming'))
     expect(zone).toHaveAttribute('aria-busy', 'true')
-    expect(nameInput()).toBeDisabled()
+    expect(nameInput()).toBeEnabled()
+    fireEvent.change(nameInput(), { target: { value: 'Renamed' } })
     expect(screen.getByRole('button', { name: 'YakitButton.save' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'AIWorkspace.selectFolder' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'YakitButton.delete' })).toBeDisabled()
@@ -156,7 +157,34 @@ describe('工作区弹窗目录交互', () => {
     await act(async () => resolvePath(true))
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
     await waitFor(() =>
-      expect(mocks.save).toHaveBeenCalledWith({ name: 'Original', directories: ['/existing', '/incoming'] }),
+      expect(mocks.save).toHaveBeenCalledWith({ name: 'Renamed', directories: ['/existing', '/incoming'] }),
+    )
+  })
+
+  it.each([true, false])('选择文件夹时名称不禁用或清空（取消：%s）', async (canceled) => {
+    let resolveDialog: (value: { canceled: boolean; filePaths: string[] }) => void = () => {}
+    mocks.chooseFolders.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveDialog = resolve
+      }),
+    )
+    open()
+    fireEvent.change(nameInput(), { target: { value: 'My workspace' } })
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectFolder' }))
+
+    expect(nameInput()).toBeEnabled()
+    expect(nameInput()).toHaveValue('My workspace')
+    expect(screen.getByRole('button', { name: 'AIWorkspace.create' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'AIWorkspace.selectFolder' })).toBeDisabled()
+    await act(async () => resolveDialog({ canceled, filePaths: canceled ? [] : ['/app'] }))
+    expect(nameInput()).toBeEnabled()
+    expect(nameInput()).toHaveValue('My workspace')
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
+    await waitFor(() =>
+      expect(mocks.save).toHaveBeenCalledWith({
+        name: 'My workspace',
+        directories: canceled ? [] : ['/app'],
+      }),
     )
   })
 
@@ -217,6 +245,7 @@ describe('工作区弹窗目录交互', () => {
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
     expect(screen.getByRole('button', { name: 'YakitButton.cancel' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: /YakitButton.save/ }))
+    expect(nameInput()).toBeDisabled()
     expect(mocks.save).toHaveBeenCalledTimes(2)
     await act(async () => finishSave())
     expect(mocks.close).toHaveBeenCalledOnce()

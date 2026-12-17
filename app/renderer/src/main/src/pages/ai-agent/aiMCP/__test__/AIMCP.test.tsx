@@ -3,6 +3,7 @@ import type * as AhooksModule from 'ahooks'
 import type * as ElectronBridgeModule from '@/services/electronBridge'
 import { SystemInfo } from '@/constants/hardware'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../ai-re-act/hooks/__test__/setupElectron'
 import AIMCP from '../AIMCP'
@@ -521,15 +522,59 @@ describe('AIMCP 服务器列表', () => {
     try {
       render(<AIMCP />)
       const panel = await screen.findByRole('region', { name: 'YTray.localYTray' })
-      expect(await within(panel).findByText('YTray.mcpConnected')).toBeVisible()
+      const trigger = within(panel).getByRole('button', { name: /^YTray.localYTray/ })
+      await userEvent.click(trigger)
+      await waitFor(() => expect(screen.getByText('YTray.mcpConnected')).toBeVisible())
+      await waitFor(() => expect(screen.getByRole('group', { name: 'YTray.localYTray' })).toHaveFocus())
+      await userEvent.click(screen.getByRole('textbox'))
+      expect(screen.getByRole('textbox')).toHaveFocus()
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
       fireEvent.change(screen.getByRole('textbox'), { target: { value: 'sqlite' } })
       await screen.findByText('YakitEmpty.noData')
 
-      expect(within(panel).getByText('YTray.mcpConnected')).toBeVisible()
-      expect(within(panel).queryByRole('button', { name: 'YTray.connectMcp' })).not.toBeInTheDocument()
+      await userEvent.click(trigger)
+      await waitFor(() => expect(screen.getByText('YTray.mcpConnected')).toBeVisible())
+      expect(screen.queryByRole('button', { name: 'YTray.connectMcp' })).not.toBeInTheDocument()
     } finally {
       SystemInfo.mode = previousMode
     }
+  })
+
+  it('MCP 列表中的 YTray 浮层可用键盘直接访问开关并通过 Escape 关闭', async () => {
+    vi.stubEnv('YAKIT_EDITION', 'memfit')
+    ytray.useStatus.mockReturnValue({
+      data: {
+        state: 'running',
+        canInstall: true,
+        services: [{ id: 'browser', enabled: false, ready: false }],
+      },
+      refresh: vi.fn(),
+      mutate: vi.fn(),
+    })
+    const user = userEvent.setup()
+    render(<AIMCP />)
+    await screen.findByText(server.Name)
+    const trigger = screen.getByRole('button', { name: /^YTray.localYTray/ })
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('switch', { name: 'YTray.mcpBrowser' })).not.toBeInTheDocument()
+
+    act(() => trigger.focus())
+    expect(trigger).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const control = await screen.findByRole('switch', { name: 'YTray.mcpBrowser' })
+    await waitFor(() => expect(screen.getByRole('group', { name: 'YTray.localYTray' })).toHaveFocus())
+    await user.tab()
+    expect(control).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(trigger).toHaveFocus()
+    await waitFor(() => expect(screen.queryByRole('switch', { name: 'YTray.mcpBrowser' })).not.toBeInTheDocument())
+    await user.keyboard(' ')
+    await waitFor(() => expect(screen.getByRole('group', { name: 'YTray.localYTray' })).toHaveFocus())
+    await user.keyboard('{Escape}')
+    expect(trigger).toHaveFocus()
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('Memfit 在同一个新增弹窗切换手动填写和导入预览，保存后刷新列表', async () => {
