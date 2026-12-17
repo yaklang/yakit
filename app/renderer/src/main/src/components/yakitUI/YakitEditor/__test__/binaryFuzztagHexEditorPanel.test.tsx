@@ -261,19 +261,6 @@ describe('BinaryFuzztagHexEditor 编辑面板交互', () => {
     await waitFor(() => expect(screen.queryByTestId('hex-edit-pop')).toBeNull())
   })
 
-  it('键盘原地覆盖：HexEditor onSetValue 直接写共享缓冲', async () => {
-    const dataRef = makeDataRef([0x41, 0x42, 0x43, 0x44])
-    const onChange = vi.fn()
-    render(<BinaryFuzztagHexEditor dataRef={dataRef} onChange={onChange} />)
-    // mock 的 HexEditor 不转发 onSetValue，此处经 mouseDown 的 preventDefault 分支之外，
-    // 直接验证 handleSetValue 链路：通过 contextMenu 弹面板替换已是 splice 链路，
-    // 键盘链路由真实 react-hex-editor 覆盖（jsdom 无该链路入口），此处锁定 readOnly 守卫之外的数据稳定性
-    fireEvent.contextMenu(byteAt(1))
-    await screen.findByRole('textbox')
-    expect(Array.from(dataRef.current)).toEqual([0x41, 0x42, 0x43, 0x44])
-    expect(onChange).not.toHaveBeenCalled()
-  })
-
   describe('输入格式', () => {
     it('面板切 Base64 输入解码后替换选中字节', async () => {
       const dataRef = makeDataRef([0x41, 0x42, 0x43, 0x44])

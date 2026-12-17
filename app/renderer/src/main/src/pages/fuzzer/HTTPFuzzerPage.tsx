@@ -59,6 +59,7 @@ import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { YakitRadioButtons } from '@/components/yakitUI/YakitRadioButtons/YakitRadioButtons'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
+import { FuzzTagSettingsButton } from './FuzzTagSettingsButton'
 import type { Size } from 're-resizable'
 import {
   BodyLengthInputNumber,
@@ -117,7 +118,8 @@ import {
   FilterOutlined,
   SwitchHorizontalOutlined,
   CogOutlined,
-  DotsVerticalOutlined,
+  WandOutlined,
+  InformationCircleOutlined,
   ChevronDownOutlined,
   ExportOutlined,
   ClockOutlined,
@@ -166,7 +168,8 @@ import { browserTransformRequestFields } from '@/pages/browserExtension/browserT
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
 import { defYakitAutoCompleteRef } from '@/components/yakitUI/YakitAutoComplete/YakitAutoComplete'
 import type { YakitAutoCompleteRefProps } from '@/components/yakitUI/YakitAutoComplete/YakitAutoCompleteType'
-import { binaryDisplayEnabledStore, useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
+import { useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
+import { fuzzTagModeOptions, fuzzerBinaryFoldThresholdOptions, useFuzzerBinaryFold } from './fuzzerBinaryFold'
 import { availableColors } from '@/components/HTTPFlowTable/HTTPFlowTable.availableColors'
 import PluginTabs from '@/components/businessUI/PluginTabs/PluginTabs'
 import {
@@ -1010,6 +1013,18 @@ export const FuzzerRequestToolbar: React.FC<{
   )
 }
 
+const toolbarIcon = {
+  width: 14,
+  height: 14,
+  viewBox: '0 0 24 24',
+  style: { display: 'block' },
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2,
+  strokeLinejoin: 'round',
+  strokeLinecap: 'round',
+} as const
+
 const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
   const { queryPagesDataById, updatePagesDataCacheById } = usePageInfo(
     (s) => ({
@@ -1221,8 +1236,12 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
 
   const [hex, setHex] = useState<boolean>(false)
   const [privacy, setPrivacy] = useState(false)
-  const foldBinaryFuzztag = useBinaryDisplayEnabled()
-  const setFoldBinaryFuzztag = binaryDisplayEnabledStore.setEnabled
+  const [showBinary, setShowBinary] = useState(true)
+  const { fuzzTagMode } = advancedConfigValue
+  const renderFuzz = fuzzTagMode !== 'close'
+  const binaryVisible = renderFuzz && showBinary
+  const { defaultBinaryFold, foldBinaryFuzztag, setFoldBinaryFuzztag, binaryFoldThreshold, setBinaryFoldThreshold } =
+    useFuzzerBinaryFold(useBinaryDisplayEnabled())
 
   const hotPatchCodeRef = useRef<string>(initWebFuzzerPageInfo().hotPatchCode)
   const hotPatchCodeWithParamGetterRef = useRef<string>('')
@@ -2695,6 +2714,69 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
     return p
   }, [firstFull, secondFull])
 
+  const compact = Number(firstNodeSize?.width ?? 0) < 600
+  const fuzzTagSettings = useMemo(() => {
+    const content = (
+      <div className={styles['request-display-options']}>
+        <div>
+          <span>
+            {t('HttpQueryAdvancedConfig.render_fuzz')}
+            <Tooltip title={t('HttpQueryAdvancedConfig.compat_mode_tip')}>
+              <InformationCircleOutlined size={14} />
+            </Tooltip>
+          </span>
+          <YakitRadioButtons
+            size="small"
+            buttonStyle="solid"
+            options={fuzzTagModeOptions(t)}
+            value={fuzzTagMode}
+            onChange={(e) => setAdvancedConfigValue((prev) => ({ ...prev, fuzzTagMode: e.target.value }))}
+          />
+        </div>
+        {renderFuzz && (
+          <label>
+            <span>
+              {t('HttpQueryAdvancedConfig.showFuzzTagComponent')}
+              <Tooltip title={t('HttpQueryAdvancedConfig.fuzzTagComponentTip', { example: '{{hexd(00)}}' })}>
+                <InformationCircleOutlined size={14} onClick={(e) => e.preventDefault()} />
+              </Tooltip>
+            </span>
+            <YakitSwitch checked={showBinary} onChange={setShowBinary} />
+          </label>
+        )}
+        {binaryVisible && (
+          <label>
+            {t('YakitEditor.binaryFold')}
+            <YakitSwitch checked={foldBinaryFuzztag} onChange={setFoldBinaryFuzztag} />
+          </label>
+        )}
+        {binaryVisible && foldBinaryFuzztag && (
+          <div>
+            {t('YakitEditor.binaryFoldThreshold')}
+            <YakitSelect
+              size="small"
+              wrapperStyle={{ minWidth: 108 }}
+              popupMatchSelectWidth={false}
+              aria-label={t('YakitEditor.binaryFoldThreshold')}
+              value={binaryFoldThreshold}
+              onChange={setBinaryFoldThreshold}
+              options={fuzzerBinaryFoldThresholdOptions(t)}
+            />
+          </div>
+        )}
+      </div>
+    )
+    const icon = (
+      <svg {...toolbarIcon}>
+        <path d="M4 8V4a2 2 0 0 1 2-2h9l5 5v13a2 2 0 0 1-2 2H5M14 2v6h6M5 12q-1 0-1 1.5T3 15q1 0 1 1.5T5 18M10 12q1 0 1 1.5T12 15q-1 0-1 1.5T10 18" />
+      </svg>
+    )
+    return {
+      toolbar: <FuzzTagSettingsButton content={content} icon={compact && icon} />,
+      quickEdit: <FuzzTagSettingsButton content={content} />,
+    }
+  }, [compact, fuzzTagMode, showBinary, foldBinaryFuzztag, binaryFoldThreshold, i18nRefresh])
+
   const firstNodeExtra = useMemo(() => {
     return (headerVisibilityToggle?: React.ReactNode) => {
       const preDisabled = !isbuttonIsSendReqStatus || currentPage === 0 || currentPage === 1
@@ -2726,48 +2808,49 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
                 }}
               />
             </div>
-            {+(firstNodeSize?.width || 0) < 500 ? (
-              <YakitPopover
-                trigger={'click'}
-                content={
-                  <>
-                    <div>
-                      {t('YakitButton.privacy_mode')}&nbsp;
-                      <YakitSwitch checked={privacy} onChange={setPrivacy} />
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      HEX
-                      <YakitSwitch checked={hex} onChange={setHex} />
-                    </div>
-                  </>
-                }
-              >
-                <DotsVerticalOutlined className={styles['resize-card-icon']} color="currentColor" />
-              </YakitPopover>
+            <YakitCheckableTag checked={hex} onChange={setHex} style={{ marginRight: 0 }}>
+              HEX
+            </YakitCheckableTag>
+            {compact ? (
+              <Tooltip title={t('YakitButton.privacy_mode')} mouseLeaveDelay={0} destroyOnHidden>
+                <YakitButton
+                  size="small"
+                  type={privacy ? 'primary' : 'outline2'}
+                  aria-label={t('YakitButton.privacy_mode')}
+                  aria-pressed={privacy}
+                  onClick={() => setPrivacy(!privacy)}
+                  icon={
+                    <svg {...toolbarIcon}>
+                      <path d="M12 2Q8 5 4 5v7q0 7 8 10 8-3 8-10V5q-4 0-8-3ZM12 12v5m0-2h2" />
+                      <circle cx="12" cy="9.5" r="2.5" />
+                    </svg>
+                  }
+                />
+              </Tooltip>
             ) : (
-              <>
-                <YakitCheckableTag checked={privacy} onChange={setPrivacy} style={{ marginRight: 0 }}>
-                  {t('YakitButton.privacy_mode')}
-                </YakitCheckableTag>
-                <YakitCheckableTag checked={hex} onChange={setHex} style={{ marginRight: 0 }}>
-                  HEX
-                </YakitCheckableTag>
-              </>
+              <YakitCheckableTag checked={privacy} onChange={setPrivacy} style={{ marginRight: 0 }}>
+                {t('YakitButton.privacy_mode')}
+              </YakitCheckableTag>
             )}
+            {fuzzTagSettings.toolbar}
             {headerVisibilityToggle}
-            <YakitButton
-              size="small"
-              type="outline2"
-              onMouseUp={(event) => event.currentTarget.blur()}
-              onClick={async () => {
-                if (!requestRef.current) return
-                const beautifyValue = await prettifyPacketCode(requestRef.current)
-                onSetRequest(Uint8ArrayToString(beautifyValue as Uint8Array, 'utf8'))
-                refreshRequest()
-              }}
-            >
-              {t('YakitButton.beautify')}
-            </YakitButton>
+            <Tooltip title={t('YakitButton.beautify')} mouseLeaveDelay={0} destroyOnHidden>
+              <YakitButton
+                icon={compact ? <WandOutlined /> : undefined}
+                aria-label={t('YakitButton.beautify')}
+                size="small"
+                type="outline2"
+                onMouseUp={(event) => event.currentTarget.blur()}
+                onClick={async () => {
+                  if (!requestRef.current) return
+                  const beautifyValue = await prettifyPacketCode(requestRef.current)
+                  onSetRequest(Uint8ArrayToString(beautifyValue as Uint8Array, 'utf8'))
+                  refreshRequest()
+                }}
+              >
+                {!compact && t('YakitButton.beautify')}
+              </YakitButton>
+            </Tooltip>
             <div className={styles['hot-patch-trigger']} onMouseEnter={() => setHotCodeTemplateMounted(true)}>
               <YakitButton
                 size="small"
@@ -2889,7 +2972,8 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
     isbuttonIsSendReqStatus,
     currentPage,
     total,
-    firstNodeSize?.width,
+    compact,
+    fuzzTagSettings,
     privacy,
     hex,
     hotPatchTempLocal,
@@ -3856,8 +3940,9 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
                       pageId={props.id}
                       oneResponseValue={oneResponseValue}
                       privacy={privacy}
-                      foldBinaryFuzztag={foldBinaryFuzztag}
-                      onFoldBinaryFuzztagChange={setFoldBinaryFuzztag}
+                      binarySettings={fuzzTagSettings.quickEdit}
+                      foldBinaryFuzztag={binaryVisible ? foldBinaryFuzztag : undefined}
+                      binaryFoldThreshold={binaryFoldThreshold}
                     />
                     {casualReviewQueue[0] ? (
                       <WebFuzzerCasualReplaceReviewOverlay
@@ -3916,8 +4001,7 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
                                 secondNodeExtra={secondNodeExtra}
                                 onSetOnlyOneResEditor={setOnlyOneResEditor}
                                 loading={loading}
-                                foldBinaryFuzztag={foldBinaryFuzztag}
-                                onFoldBinaryFuzztagChange={setFoldBinaryFuzztag}
+                                foldBinaryFuzztag={defaultBinaryFold}
                               />
                             </div>
                           ) : (
@@ -5288,7 +5372,6 @@ interface ResponseViewerProps {
   /** 隐藏页签时不把原文留在详情状态里 */
   inViewport?: boolean
   foldBinaryFuzztag?: boolean
-  onFoldBinaryFuzztagChange?: (enabled: boolean) => void
 }
 
 export const ResponseViewer: React.FC<ResponseViewerProps> = React.memo(
@@ -5319,7 +5402,6 @@ export const ResponseViewer: React.FC<ResponseViewerProps> = React.memo(
       loading,
       pageId,
       foldBinaryFuzztag = true,
-      onFoldBinaryFuzztagChange,
     } = props
     const { t, i18nRefresh } = useI18nNamespaces(['webFuzzer'])
     const rawScope = fuzzerResponse?.RawScope || (pageId ? fuzzerPageScope(pageId) : undefined)
@@ -5666,7 +5748,6 @@ export const ResponseViewer: React.FC<ResponseViewerProps> = React.memo(
                 isShowSelectRangeMenu: true,
                 pageId,
                 foldBinaryFuzztag,
-                onFoldBinaryFuzztagChange,
               }}
               typeOptionVal={resTypeOptionVal}
               onTypeOptionVal={(typeOptionVal) => {

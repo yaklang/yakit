@@ -8,6 +8,7 @@ import {
   useInViewport,
   useDebounceEffect,
 } from 'ahooks'
+import { Tooltip } from 'antd'
 import ReactResizeDetector from 'react-resize-detector'
 import MonacoEditor, { monaco } from 'react-monaco-editor'
 // 编辑器 注册
@@ -20,7 +21,6 @@ import type {
   YakitIMonacoEditor,
   YakitEditorProps,
   KeyboardToFuncProps,
-  YakitIModelDecoration,
   OperationRecord,
   OtherMenuListProps,
   OperationRecordRes,
@@ -64,26 +64,29 @@ import { editorActionBarStore, useShowActionBar } from '@/store/editorActionBar'
 import { JSONParseLog } from '@/utils/tool'
 import {
   type BinaryFuzztagEntry,
-  collapseBinaryFuzztag,
+  type BinaryTagKind,
+  resolveBinaryTagName,
   decodeBinaryTag,
   encodeBytesToTag,
   canLocateFileReference,
-  expandBinaryFuzztag,
   findFileFuzztagPathAtOffset,
-  registerBinaryFoldEntries,
-  unregisterBinaryFoldEntries,
   rawBytesToPacketText,
 } from './binaryFuzztag'
-import type { BinaryFuzztagSubmitResult } from './BinaryFuzztagHexModal'
-const BinaryFuzztagHexModal = React.lazy(() =>
-  import('./BinaryFuzztagHexModal').then((m) => ({ default: m.BinaryFuzztagHexModal })),
+const BinaryFuzztagWorkspace = React.lazy(() =>
+  import('./BinaryFuzztagWorkspace').then((m) => ({ default: m.BinaryFuzztagWorkspace })),
 )
-import { Base64HexFuzztagModal } from './Base64HexFuzztagModal'
 import { showYakitModal } from '../YakitModal/YakitModalConfirm'
 import { SystemInfo } from '@/constants/hardware'
 import { fetchEditorFullContent } from './editorUtils'
 import { StringToUint8Array } from '@/utils/str'
 import { yakitNotify } from '@/utils/notification'
+import {
+  buildLargeRequestPillText,
+  getLargeRequestReplacementKey,
+  largeFileNameLimit,
+  parseLargeRequestReplacementMarkers,
+  type LargeRequestReplacementMarker,
+} from '@/pages/mitm/MITMManual/largeMultipartReplacement'
 import { runContextMenuAction } from '@/pages/manageRightClickPlugins/runContextMenuAction'
 import {
   ContextMenuExecutionType,
@@ -103,7 +106,18 @@ import {
   PLUGIN_RIGHT_MAG,
   type IFindController,
 } from './constants'
-import { useBinaryFold } from './hooks/useBinaryFold'
+import {
+  alignBinaryInlineHints,
+  clearBinaryInlineHints,
+  inlineSource,
+  installBinaryWrapping,
+  keepTypingOutsideBinaryTag,
+  binaryFuzztagDecorations,
+  getBinaryFuzztagHit,
+  getBinaryTagOriginals,
+} from './decorations/binaryFuzztagDecorations'
+import { installBinaryFuzztagFind, type BinaryFindHighlights } from './BinaryFuzztagFind'
+import { BinaryFuzztagQuickEdit } from './BinaryFuzztagQuickEdit'
 import { usePluginSearch } from './hooks/usePluginSearch'
 import { useYakFormat } from './hooks/useYakFormat'
 import { generateDecorations as generateDecorationsFn } from './decorations/generateDecorations'
@@ -262,24 +276,100 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
 
   const disableUnicodeDecodeRef = useRef(props.disableUnicodeDecode)
 
-  // ===== 二进制 Fuzztag 折叠：翻译边界 =====
-  const {
-    foldBinaryCapable,
-    foldBinaryEnabled,
-    binaryFoldEntriesRef,
-    binaryFoldRangesRef,
-    binaryModifiedOrdinalsRef,
-    displayValue,
-    handleBinaryChange,
-    foldBinaryOpen,
-    setFoldBinaryOpen,
-    getFoldBinaryOpen,
-  } = useBinaryFold({
-    value,
-    setValue,
-    onChange,
-    foldBinaryFuzztag: props.foldBinaryFuzztag,
-    type,
+  const binaryEnabled = type === 'http' && props.foldBinaryFuzztag !== undefined
+  const binaryFoldThreshold = props.binaryFoldThreshold ?? (binaryEnabled ? 32 : undefined)
+  // 右键「打开/关闭二进制组件」只影响当前编辑器，不写回全局折叠偏好。
+  const [binaryComponentOpen, setBinaryComponentOpen] = useState(true)
+  const expandedBinaryTagRef = useRef<monaco.editor.IEditorDecorationsCollection>()
+  const modifiedBinaryTagsRef = useRef(new Map<string, string>())
+  const [binaryQuickEdit, setBinaryQuickEdit] = useState<React.ComponentProps<typeof BinaryFuzztagQuickEdit>>()
+  const [binaryHover, setBinaryHover] = useState<{
+    chip: Element
+    title: React.ReactNode
+    anchor: React.CSSProperties
+  }>()
+  const binaryVisible = binaryEnabled && binaryComponentOpen
+  const binaryFindEnabled = binaryVisible && !disabled
+  const [binaryFindHighlights, setBinaryFindHighlights] = useState<BinaryFindHighlights>()
+  const canEditBinaryTag = useMemoizedFn(
+    (instance: monaco.editor.IStandaloneCodeEditor) =>
+      !disabled && !readOnly && !instance.getOption(monaco.editor.EditorOption.readOnly),
+  )
+
+  useEffect(() => {
+    if (!editor || !binaryFindEnabled) return
+    return installBinaryFuzztagFind(editor, t('YakitEditor.binaryFindPlaceholder'), setBinaryFindHighlights)
+  }, [editor, binaryFindEnabled, i18nRefresh])
+
+  useEffect(() => {
+    if (editor && binaryFoldThreshold !== undefined) return keepTypingOutsideBinaryTag(editor)
+  }, [editor, binaryFoldThreshold])
+
+  const getBinarySourceDecorations = useMemoizedFn((model: monaco.editor.ITextModel, maskedHosts: string[]) => {
+    const threshold = binaryFoldThreshold
+    if (!binaryVisible || threshold === undefined) return []
+    return binaryFuzztagDecorations(model, threshold, expandedBinaryTagRef.current?.getRange(0), {
+      emptyLabel: t('YakitEditor.binaryChipEmpty'),
+      foldLongTags: !!props.foldBinaryFuzztag,
+      // 隐私遮罩只作用于源码，额外跳过与遮罩重叠或解码后包含 Host 的预览。
+      isPrivate: props.privacy
+        ? (range, preview) =>
+            privacyMaskRangesRef.current.some((mask) => monaco.Range.areIntersecting(mask.range, range)) ||
+            maskedHosts.some((host) => preview?.includes(host))
+        : undefined,
+      highlights:
+        binaryFindEnabled && binaryFindHighlights?.version === model.getVersionId() ? binaryFindHighlights : undefined,
+      modified: {
+        originals: getBinaryTagOriginals(model, modifiedBinaryTagsRef.current),
+        label: t('YakitEditor.binaryTagModified'),
+      },
+    })
+  })
+
+  const replaceLargeFile = useMemoizedFn((marker: LargeRequestReplacementMarker) =>
+    props.onReplaceLargeBinaryFile?.(marker),
+  )
+
+  const getLargeFileDecorations = useMemoizedFn((model: monaco.editor.ITextModel) => {
+    if (binaryFoldThreshold === undefined) return []
+    const canReplaceLargeFile = !readOnly && !disabled && !!props.onReplaceLargeBinaryFile
+    const markers = parseLargeRequestReplacementMarkers(model.getValue())
+    if (!markers.length) return []
+    const action = canReplaceLargeFile ? t('YakitEditor.binaryLargeFileReplace') : ''
+    const layout = editor?.getLayoutInfo?.()
+    const columnWidth = editor?.getOption(monaco.editor.EditorOption.fontInfo)?.typicalHalfwidthCharacterWidth
+    const viewportColumns =
+      layout && columnWidth
+        ? Math.max(16, Math.floor((layout.contentWidth - layout.verticalScrollbarWidth - 28) / columnWidth))
+        : undefined
+    return markers.map((marker) => {
+      const hints = props.largeBinaryFileHints
+      const file =
+        (marker.resourcePath && hints?.[marker.resourcePath]) || hints?.[getLargeRequestReplacementKey(marker)]
+      const replacedName = file?.DisplayName || file?.Filename
+      const shown =
+        replacedName && marker.kind === 'multipart'
+          ? { ...marker, filename: replacedName, size: undefined }
+          : replacedName && marker.kind === 'body'
+            ? { ...marker, sizeVerbose: replacedName }
+            : marker
+      return {
+        range: new monaco.Range(marker.lineNumber, 1, marker.lineNumber, marker.lineLength + 1),
+        options: {
+          inlineClassName: 'binary-fuzz-hidden',
+          inlineClassNameAffectsLetterSpacing: true,
+          after: {
+            content: buildLargeRequestPillText(shown, action, largeFileNameLimit(shown, action, viewportColumns)),
+            inlineClassName: `binary-fuzz-chip binary-fuzz-pill binary-fuzz-chip-file binary-fuzz-large-file${
+              canReplaceLargeFile ? '' : ' binary-fuzz-large-file-static'
+            }`,
+            inlineClassNameAffectsLetterSpacing: true,
+            cursorStops: monaco.editor.InjectedTextCursorStops.None,
+            attachedData: marker,
+          },
+        },
+      }
+    })
   })
 
   useLayoutEffect(() => {
@@ -341,6 +431,24 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
   // 自定义HTTP数据包变形处理 + 右键插件
   const ref = useRef<HTMLDivElement>(null)
   const [inViewport] = useInViewport(ref)
+  useEffect(() => {
+    if (!binaryQuickEdit || !editor) return
+    if (!binaryVisible || !inViewport || disabled || readOnly) {
+      binaryQuickEdit.onClose()
+      return
+    }
+    const scroll = editor.onDidScrollChange(({ scrollTopChanged, scrollLeftChanged }) => {
+      if (scrollTopChanged || scrollLeftChanged) binaryQuickEdit.onClose()
+    })
+    const layout = editor.onDidLayoutChange(() => binaryQuickEdit.onClose())
+    return () => {
+      scroll.dispose()
+      layout.dispose()
+    }
+  }, [binaryQuickEdit, editor, binaryVisible, inViewport, disabled, readOnly])
+  useUpdateEffect(() => {
+    binaryQuickEdit?.onClose()
+  }, [props.privacy])
 
   const { customHTTPMutatePlugin, contextMenuPlugin, isGetPlugin } = usePluginSearch({
     menuType,
@@ -774,12 +882,9 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
       case 'toggle-action-bar':
         setShowActionBar((prev) => !prev)
         return
-      case 'toggle-fold-binary': {
-        const next = !getFoldBinaryOpen()
-        setFoldBinaryOpen(next)
-        props.onFoldBinaryFuzztagChange?.(next)
+      case 'toggle-fold-binary':
+        setBinaryComponentOpen((open) => !open)
         return
-      }
       case 'http-show-break':
         onOperationRecord('showBreak', getShowBreak())
         if (editorId) {
@@ -804,6 +909,10 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
         return
     }
   })
+
+  const binaryFoldMenuLabel = t(
+    binaryComponentOpen ? 'YakitEditor.hideBinaryComponent' : 'YakitEditor.showBinaryComponent',
+  )
 
   /** yak后缀文件中，右键菜单增加'Yak 代码格式化'功能 */
   useEffect(() => {
@@ -830,11 +939,11 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
         },
       ])
     }
-    if (foldBinaryCapable && type === 'http') {
+    if (binaryEnabled && !props.binarySettings) {
       rightContextMenu.current = rightContextMenu.current.concat([
         {
           key: 'toggle-fold-binary',
-          label: getFoldBinaryOpen() ? t('YakitEditor.hideBinaryComponent') : t('YakitEditor.showBinaryComponent'),
+          label: binaryFoldMenuLabel,
         },
       ])
     }
@@ -887,7 +996,7 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
     extraMenuListsObj,
     DefaultMenuTopArr,
     DefaultMenuBottomArr,
-    foldBinaryCapable,
+    binaryEnabled,
     type,
   ])
 
@@ -920,27 +1029,6 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
   const privacyMaskRangesRef = useRef<{ id: string; range: monaco.Range }[]>([])
   // 跟踪 model 是否已被释放
   const isModelDisposedRef = useRef<boolean>(false)
-
-  const resolveBinaryFoldHit = useMemoizedFn((position?: { lineNumber: number; column: number } | null) => {
-    if (!position) {
-      return undefined
-    }
-    const sameLine = binaryFoldRangesRef.current.filter((item) => item.range.startLineNumber === position.lineNumber)
-    if (sameLine.length === 1) {
-      return sameLine[0]
-    }
-    if (sameLine.length > 1) {
-      return sameLine.reduce((best, item) =>
-        Math.abs(item.range.startColumn - position.column) < Math.abs(best.range.startColumn - position.column)
-          ? item
-          : best,
-      )
-    }
-    if (binaryFoldRangesRef.current.length === 1) {
-      return binaryFoldRangesRef.current[0]
-    }
-    return undefined
-  })
 
   useEffect(() => {
     if (!editor) {
@@ -977,11 +1065,14 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
       },
       `${randomStr} && editorTextFocus`,
     )
-    const generateDecorations = (): YakitIModelDecoration[] => {
+    const restoreWrapping = props.type === 'http' ? installBinaryWrapping(editor) : undefined
+    const generateDecorations = (): monaco.editor.IModelDeltaDecoration[] => {
       // 检查 model 是否已被释放
       if (!model || isModelDisposedRef.current) return []
       try {
-        return generateDecorationsFn({
+        privacyMaskRangesRef.current = []
+        let maskedHosts: string[] = []
+        const decorations = generateDecorationsFn({
           model,
           editor,
           type: props.type,
@@ -995,17 +1086,16 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
           fixContentType: fixContentTypeFun(),
           originalContentType: originalContentTypeFun(),
           fixContentTypeHoverMessage: fixContentTypeHoverMessageFun(),
-          foldBinaryEnabled,
-          binaryFoldEntriesRef,
-          binaryFoldRangesRef,
-          binaryModifiedOrdinalsRef,
           language: i18n.language,
           t,
           showBreak: getShowBreak(),
-          onPrivacyRanges: (ranges) => {
+          onPrivacyRanges: (ranges, hosts) => {
             privacyMaskRangesRef.current = ranges
+            maskedHosts = hosts
           },
         })
+        const binaryDecorations = getBinarySourceDecorations(model, maskedHosts)
+        return [...decorations, ...binaryDecorations, ...getLargeFileDecorations(model)]
       } catch (e) {
         // model 可能已被释放
         return []
@@ -1025,6 +1115,7 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
         try {
           current = model.deltaDecorations(current, generateDecorations())
         } catch (e) {}
+        scheduleAlign()
       })
     }
 
@@ -1034,7 +1125,8 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
 
     // 用 versionId 判断内容是否变化，避免每次 getValue 全量字符串比较
     let lastVersionId = model.getVersionId()
-    const contentChangeDisposable = editor.onDidChangeModelContent(() => {
+    const contentChangeDisposable = editor.onDidChangeModelContent(({ isFlush }) => {
+      if (isFlush) modifiedBinaryTagsRef.current.clear()
       const versionId = model.getVersionId()
       if (versionId === lastVersionId) {
         return
@@ -1042,6 +1134,17 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
       lastVersionId = versionId
       scheduleDecorations()
     })
+    let alignFrame = 0
+    const scheduleAlign = () => {
+      setBinaryHover(undefined)
+      cancelAnimationFrame(alignFrame)
+      alignFrame = requestAnimationFrame(() => alignBinaryInlineHints(editor))
+    }
+    const layoutDisposable = editor.onDidLayoutChange(() => {
+      scheduleAlign()
+      scheduleDecorations()
+    })
+    const scrollDisposable = editor.onDidScrollChange(scheduleAlign)
     scheduleDecorations()
 
     // 监听光标位置变化，仅隐私模式需要按光标动态显示/隐藏打码
@@ -1142,118 +1245,182 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
     }
     const openBinaryFoldEditor = async (
       entry: BinaryFuzztagEntry,
-      hit: { id: string; range: monaco.Range; ordinal: number },
+      hit: { range: monaco.Range; version: number },
+      anchor?: React.ComponentProps<typeof BinaryFuzztagQuickEdit>['anchor'],
     ) => {
-      if (isOpeningBinaryEditor) {
+      if (isOpeningBinaryEditor || model.isDisposed()) {
         return
       }
+      const version = model.getVersionId()
+      if (hit.version !== version) return
       isOpeningBinaryEditor = true
       try {
         editor.getDomNode()?.classList.add('binary-fuzz-chip-busy')
       } catch (e) {}
 
-      const showLockedModal = (modalProps: Parameters<typeof showYakitModal>[0]) => {
-        return showYakitModal({
-          ...modalProps,
-          modalAfterClose: () => {
-            modalProps.modalAfterClose?.()
-            releaseBinaryEditorLock()
-          },
-        })
-      }
-
       try {
         let initialData: Uint8Array
         try {
           initialData = await decodeBinaryTag(entry)
-        } catch (e) {
-          initialData = new Uint8Array()
-        }
-        // 解码期间若已解锁（例如编辑器销毁）则不再弹窗
-        if (!isOpeningBinaryEditor) {
+        } catch {
+          releaseBinaryEditorLock()
+          if (!model.isDisposed()) failed(t('YakitEditor.binaryDecodeFailed'))
           return
         }
-        const handleSubmit = async (bytes: Uint8Array, result: BinaryFuzztagSubmitResult) => {
+        // 解码期间若已解锁（例如编辑器销毁）则不再弹窗
+        if (!isOpeningBinaryEditor || model.isDisposed()) {
+          return
+        }
+        if (editor.getModel() !== model || model.getVersionId() !== version) {
+          releaseBinaryEditorLock()
+          return
+        }
+        const replaceTag = (tag: string) => {
+          if (model.isDisposed() || !canEditBinaryTag(editor)) return false
+          if (editor.getModel() !== model || model.getVersionId() !== version) {
+            failed(t('YakitEditor.binarySourceChanged'))
+            return false
+          }
+          const start = hit.range.getStartPosition()
+          const markers = modifiedBinaryTagsRef.current
+          const firstChange = !!tag && !getBinaryTagOriginals(model, markers).has(model.getOffsetAt(start))
+          editor.pushUndoStop()
+          const saved = editor.executeEdits('binary-fuzz-fold', [
+            { range: hit.range, text: tag, forceMoveMarkers: false },
+          ])
+          if (saved && firstChange) {
+            // 跟踪标签的第一个字符。替换、撤销及前面插入文本时，标记跟随标签。
+            const [id] = model.deltaDecorations(
+              [],
+              [
+                {
+                  range: new monaco.Range(start.lineNumber, start.column, start.lineNumber, start.column + 1),
+                  options: {
+                    stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+                  },
+                },
+              ],
+            )
+            markers.set(id, entry.originalTagText)
+          }
+          editor.pushUndoStop()
+          return saved
+        }
+        const writeTag = (bytes: Uint8Array, kind: BinaryTagKind) => {
           try {
-            if (!result.changed) {
-              infoModal.destroy()
-              return
-            }
-            const newTagText = await encodeBytesToTag(entry.kind, entry.tagName, bytes)
-            const { text: newPlaceholderText, entries: newEntries } = collapseBinaryFuzztag(newTagText)
-            newEntries.forEach((value, key) => {
-              binaryFoldEntriesRef.current.set(key, value)
-            })
-            // 相同二进制标签会拥有相同 id；按点击命中的序号和 range 精确修改当前小块。
-            binaryModifiedOrdinalsRef.current.add(hit.ordinal)
-            editor.executeEdits('binary-fuzz-fold', [
-              {
-                range: hit.range,
-                text: newPlaceholderText,
-                forceMoveMarkers: true,
-              },
-            ])
+            return replaceTag(encodeBytesToTag(kind, resolveBinaryTagName(entry, kind), bytes))
           } catch (e) {
             failed(`encode binary fuzztag failed: ${e}`)
+            return false
           }
-          infoModal.destroy()
         }
-        // base64 / hex 走"文本/HEX 可切换"的公共编辑器（默认文本）；unquote(Binary) 走字节级 HEX 编辑器
-        const useTextHexEditor = entry.kind === 'base64' || entry.kind === 'hex'
-        const binaryReadOnly = !!readOnly || !entry.editable
-        const editorAction = binaryReadOnly ? 'View' : 'Edit'
-        const editorTitle = useTextHexEditor
-          ? `${editorAction} ${entry.kind === 'base64' ? 'Base64' : 'HexString'} - {{${entry.tagName}(...)}}`
-          : `${editorAction} Binary - {{${entry.tagName}(...)}}`
 
-        const infoModal = showLockedModal({
-          title: editorTitle,
-          width: '60%',
-          footer: null,
-          content: useTextHexEditor ? (
-            <Base64HexFuzztagModal
-              entry={entry}
-              initialData={initialData}
-              onSubmit={handleSubmit}
-              onCancel={() => infoModal.destroy()}
-            />
-          ) : (
-            <React.Suspense fallback={null}>
-              <BinaryFuzztagHexModal
-                entry={entry}
-                readOnly={binaryReadOnly}
-                initialData={initialData}
-                onSubmit={handleSubmit}
-                onCancel={() => infoModal.destroy()}
-              />
-            </React.Suspense>
-          ),
-        })
+        const binaryReadOnly = !canEditBinaryTag(editor) || !entry.editable
+        const changed = (bytes: Uint8Array, kind: BinaryTagKind) =>
+          kind !== entry.kind ||
+          bytes.length !== initialData.length ||
+          bytes.some((byte, index) => byte !== initialData[index])
+        const showAdvanced = (data: Uint8Array, kind = entry.kind) => {
+          const workspaceModal = showYakitModal({
+            modalAfterClose: releaseBinaryEditorLock,
+            width: 'min(1020px, calc(100vw - 24px))',
+            centered: true,
+            hiddenHeader: true,
+            footer: null,
+            maskClosable: false,
+            content: (
+              <React.Suspense fallback={null}>
+                <BinaryFuzztagWorkspace
+                  entry={{ ...entry, kind, tagName: resolveBinaryTagName(entry, kind) }}
+                  initialData={data}
+                  readOnly={binaryReadOnly}
+                  onSubmit={async (bytes, selectedKind) => {
+                    if (changed(bytes, selectedKind) && !writeTag(bytes, selectedKind)) return
+                    workspaceModal.destroy()
+                  }}
+                  onCancel={() => workspaceModal.destroy()}
+                />
+              </React.Suspense>
+            ),
+          })
+        }
+
+        if (anchor && !binaryReadOnly) {
+          let open = true
+          const closeQuickEdit = (restoreFocus = false) => {
+            if (!open) return
+            open = false
+            setBinaryQuickEdit(undefined)
+            releaseBinaryEditorLock()
+            if (restoreFocus && !model.isDisposed()) editor.focus()
+          }
+          setBinaryQuickEdit({
+            anchor,
+            initialData,
+            initialKind: entry.kind,
+            onClose: closeQuickEdit,
+            onDelete: () => {
+              if (open && replaceTag('')) closeQuickEdit(true)
+            },
+            onApply: async (bytes, kind) => {
+              if (open && isOpeningBinaryEditor && (!changed(bytes, kind) || writeTag(bytes, kind))) {
+                closeQuickEdit(true)
+              }
+            },
+            onAdvanced: (bytes, kind) => {
+              open = false
+              setBinaryQuickEdit(undefined)
+              showAdvanced(bytes, kind)
+            },
+          })
+        } else {
+          showAdvanced(initialData)
+        }
       } catch (e) {
         releaseBinaryEditorLock()
       }
     }
 
     const handleBinaryFoldClick = (e: monaco.editor.IEditorMouseEvent) => {
-      if (!foldBinaryEnabled || !e.event.leftButton || isOpeningBinaryEditor) {
+      if (!e.event.leftButton || isOpeningBinaryEditor) {
         return
       }
-      // 仅当点击命中小块本身（橙色/蓝色块）才触发；占位为零宽，行尾空白区域不应响应
-      const domTarget = (e.event.browserEvent?.target ?? null) as HTMLElement | null
-      const chipEl =
-        domTarget && typeof domTarget.closest === 'function' ? domTarget.closest('.binary-fuzz-chip') : null
-      if (!chipEl) {
+      const largeFileEl = e.target.element?.closest('.binary-fuzz-large-file')
+      if (largeFileEl) {
+        const detail =
+          'detail' in e.target
+            ? (e.target.detail as {
+                injectedText?: { options: { attachedData?: LargeRequestReplacementMarker } }
+              })
+            : undefined
+        const marker = detail?.injectedText?.options.attachedData
+        if (marker && canEditBinaryTag(editor)) replaceLargeFile(marker)
         return
       }
-      const hit = resolveBinaryFoldHit(e.target.position)
-      if (!hit) {
+      const sourceHit = getBinaryFuzztagHit(e.target, model, e.event.target)
+      if (sourceHit && !sourceHit.expanded) {
+        let anchor: React.ComponentProps<typeof BinaryFuzztagQuickEdit>['anchor'] | undefined
+        const host = !sourceHit.folded ? ref.current?.getBoundingClientRect() : undefined
+        if (host) {
+          const editorRect = editor.getDomNode()?.getBoundingClientRect()
+          const startPos = editor.getScrolledVisiblePosition(sourceHit.range.getStartPosition())
+          const chip = e.target.element
+            ?.closest('.binary-fuzz-chip-source, .binary-fuzz-inline')
+            ?.getBoundingClientRect()
+          if (startPos && editorRect) {
+            anchor = {
+              left: editorRect.left - host.left + startPos.left,
+              top: editorRect.top - host.top + startPos.top,
+              width: 0,
+              height: startPos.height,
+            }
+          } else if (chip) {
+            anchor = { left: chip.left - host.left, top: chip.top - host.top, width: chip.width, height: chip.height }
+          }
+        }
+        openBinaryFoldEditor(sourceHit.entry, sourceHit, anchor)
         return
       }
-      const entry = binaryFoldEntriesRef.current.get(hit.id)
-      if (!entry) {
-        return
-      }
-      openBinaryFoldEditor(entry, hit)
     }
     const binaryFoldMouseDownDisposable = editor.onMouseDown(handleBinaryFoldClick)
 
@@ -1286,38 +1453,6 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
     }
     const fileReferenceMouseDownDisposable = editor.onMouseDown(handleFileReferenceClick)
 
-    // 二进制 Fuzztag 折叠：拦截 copy/cut，确保复制到剪贴板的是真实内容而非占位
-    // 捕获阶段统一覆盖 Ctrl+C/X、monaco clipboard action、右键菜单
-    const handleEditorClipboard = (ev: ClipboardEvent) => {
-      try {
-        if (!foldBinaryEnabled) {
-          return
-        }
-        const selection = editor.getSelection()
-        if (!selection || selection.isEmpty()) {
-          return
-        }
-        const selected = model.getValueInRange(selection)
-        if (!selected || selected.indexOf('#YBIN_') < 0) {
-          return
-        }
-        const expanded = expandBinaryFuzztag(selected, binaryFoldEntriesRef.current)
-        // 选区里有占位就一定接管复制：preventDefault 并写入还原后的真实内容，
-        // 绝不让 #YBIN_ 占位泄漏到剪贴板
-        ev.clipboardData?.setData('text/plain', expanded)
-        ev.preventDefault()
-        if (ev.type === 'cut' && !readOnly) {
-          editor.executeEdits('binary-fuzz-cut', [{ range: selection, text: '' }])
-        }
-      } catch (e) {}
-    }
-    const editorDomNode = editor.getDomNode()
-    editorDomNode?.addEventListener('copy', handleEditorClipboard, true)
-    editorDomNode?.addEventListener('cut', handleEditorClipboard, true)
-    // 把本编辑器的"占位 id -> 标签信息"映射登记到全局注册表(以 model 为 key)，
-    // 供右键自定义复制/fetchCursorContent 等不经过 DOM copy 事件的路径也能还原占位
-    registerBinaryFoldEntries(model, binaryFoldEntriesRef.current)
-
     return () => {
       try {
         isModelDisposedRef.current = true
@@ -1326,22 +1461,30 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
           rafIdRef.current = null
         }
         contentChangeDisposable.dispose()
+        layoutDisposable.dispose()
+        scrollDisposable.dispose()
+        cancelAnimationFrame(alignFrame)
+        restoreWrapping?.()
+        setBinaryHover(undefined)
+        clearBinaryInlineHints(editor)
         cursorPositionDisposable.dispose()
         findStateDisposable?.dispose()
         yakAnalyzeDisposable?.dispose()
         mouseDownDisposable.dispose()
         binaryFoldMouseDownDisposable.dispose()
         fileReferenceMouseDownDisposable.dispose()
+        yakitEditor.reset()
         releaseBinaryEditorLock()
-        editorDomNode?.removeEventListener('copy', handleEditorClipboard, true)
-        editorDomNode?.removeEventListener('cut', handleEditorClipboard, true)
-        unregisterBinaryFoldEntries(model)
+        const expandedTag = expandedBinaryTagRef.current
+        expandedBinaryTagRef.current = undefined
+        setBinaryQuickEdit(undefined)
         yakStaticAnalyze.cancel()
-        // 先释放 model（含大文本 buffer），再 dispose editor。
-        // editor.dispose() 只 detach model 不释放其 buffer；model 须显式 dispose 才会从 modelService._models 移除并释放文本缓冲区。
-        // 否则大内容（如数 MB 响应）的 TextModel 会被 modelService 强引用持久持有，关闭后内存无法回收。
-        model.dispose()
-        editor.dispose()
+        const modified = modifiedBinaryTagsRef.current
+        if (!model.isDisposed()) {
+          expandedTag?.clear()
+          model.deltaDecorations([...current, ...modified.keys()], [])
+        }
+        modified.clear()
       } catch (e) {}
     }
   }, [editor])
@@ -1363,6 +1506,14 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
     props.fixContentTypeHoverMessage,
     i18nRefresh,
     props.privacy,
+    binaryFoldThreshold,
+    props.largeBinaryFileHints,
+    props.onReplaceLargeBinaryFile,
+    readOnly,
+    disabled,
+    binaryComponentOpen,
+    props.foldBinaryFuzztag,
+    binaryFindHighlights,
     showBreak,
   ])
   // 定位高亮光标位置
@@ -1414,23 +1565,67 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
   }, [showActionBar])
 
   useEffect(() => {
-    if (!foldBinaryCapable || type !== 'http') return
+    if (!binaryEnabled) return
     for (let item of rightContextMenu.current) {
       const info = item as EditorMenuItemProps
       if (info?.key === 'toggle-fold-binary') {
-        info.label = getFoldBinaryOpen() ? t('YakitEditor.hideBinaryComponent') : t('YakitEditor.showBinaryComponent')
+        info.label = binaryFoldMenuLabel
       }
     }
-  }, [foldBinaryOpen, foldBinaryCapable, type, i18nRefresh])
+  }, [binaryFoldMenuLabel, binaryEnabled])
 
   const showContextMenu = useMemoizedFn((e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
+    const model = editor?.getModel()
+    const hit =
+      binaryVisible &&
+      editor &&
+      getBinaryFuzztagHit(
+        editor.getTargetAtClientPoint(e.clientX, e.clientY),
+        model,
+        e.target instanceof Element ? e.target : null,
+      )
+    const binaryMenu: EditorMenuItemProps[] = []
+    if (hit && editor) {
+      if (props.foldBinaryFuzztag && (hit.folded || hit.expanded)) {
+        binaryMenu.push({
+          key: 'binary-toggle-source',
+          label: t(hit.expanded ? 'YakitEditor.binaryCollapse' : 'YakitEditor.binaryExpand'),
+        })
+      }
+      binaryMenu.push({ key: 'binary-copy-source', label: t('YakitEditor.binaryCopySource') })
+      if (canEditBinaryTag(editor)) binaryMenu.push({ key: 'binary-delete', label: t('YakitEditor.binaryDelete') })
+    }
     showByRightContext({
       width: 180,
       parentTitleClick: true,
       // @ts-ignore
-      data: [...rightContextMenu.current],
+      data: binaryMenu.length
+        ? [...binaryMenu, { type: 'divider' }, ...rightContextMenu.current]
+        : rightContextMenu.current,
       onClick: ({ key, keyPath }) => {
-        menuItemHandle(key, keyPath)
+        if (!hit || !editor || !binaryMenu.some((item) => item.key === key)) {
+          menuItemHandle(key, keyPath)
+          return
+        }
+        if (!model || model.isDisposed() || editor.getModel() !== model || model.getVersionId() !== hit.version) return
+        if (key === 'binary-toggle-source') {
+          expandedBinaryTagRef.current?.clear()
+          expandedBinaryTagRef.current = hit.expanded
+            ? undefined
+            : editor.createDecorationsCollection([
+                {
+                  range: hit.range,
+                  options: { stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges },
+                },
+              ])
+          deltaDecorationsRef.current?.()
+        } else if (key === 'binary-copy-source') {
+          setClipboardText(hit.entry.originalTagText)
+        } else if (key === 'binary-delete' && canEditBinaryTag(editor)) {
+          editor.pushUndoStop()
+          editor.executeEdits('binary-fuzz-delete', [{ range: hit.range, text: '' }])
+          editor.pushUndoStop()
+        }
       },
     })
   })
@@ -1521,6 +1716,35 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
     }
   }, [shortcutIds])
 
+  const showBinaryHover = (event: React.MouseEvent) => {
+    if (!editor || !ref.current || event.buttons || binaryQuickEdit) return
+    const chip = (event.target as Element).closest('.binary-fuzz-frame, .binary-fuzz-pill, .binary-fuzz-folded-badge')
+    if (!chip || (event.relatedTarget instanceof Node && chip.contains(event.relatedTarget))) return
+    const hit = getBinaryFuzztagHit(
+      editor.getTargetAtClientPoint(event.clientX, event.clientY),
+      editor.getModel(),
+      chip,
+    )
+    if (!hit?.entry) return
+    const { originalTagText } = hit.entry
+    const { left, top, width, height } = chip.getBoundingClientRect()
+    const host = ref.current.getBoundingClientRect()
+    setBinaryHover({
+      chip,
+      anchor: { left: left - host.left, top: top - host.top, width, height },
+      title: (
+        <span style={{ overflowWrap: 'anywhere' }}>
+          {inlineSource(originalTagText, 256)}
+          <br />
+          {hit.label.replace(/\s*✎$/, '')}
+        </span>
+      ),
+    })
+  }
+
+  const editorContainerRef = useRef<HTMLDivElement>(null)
+  // 普通 HTTP 长行仍使用 Monaco 的默认限制。
+  const showFullLine = binaryVisible && !!value?.includes('{{')
   const editorOptions = useMemo(
     () => ({
       readOnly: readOnly,
@@ -1529,6 +1753,8 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
       fontSize: nowFontsize || 12,
       showFoldingControls: 'always' as const,
       showUnused: true,
+      // 折叠只改变显示宽度，默认的 10000 列限制会截掉长标签后的明文。
+      stopRenderingLineAfter: showFullLine ? -1 : 10000,
       wordWrap: (noWordWrap ? 'off' : 'on') as 'off' | 'on',
       renderLineHighlight,
       lineNumbers: (noLineNumber ? 'off' : 'on') as 'off' | 'on',
@@ -1548,6 +1774,7 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
     [
       readOnly,
       nowFontsize,
+      showFullLine,
       noWordWrap,
       renderLineHighlight,
       noLineNumber,
@@ -1569,6 +1796,7 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
       {/* 查看 monaco 的对应代码 colors 所需 token 值*/}
       {/* <button onClick={inspectTokens}>查看 token</button> */}
       <ReactResizeDetector
+        targetRef={editorContainerRef}
         onResize={(width, height) => {
           if (!width || !height) return
           /** 重绘编辑器尺寸 */
@@ -1583,6 +1811,12 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
         refreshRate={30}
       />
       {disabled && <div className={styles['yakit-editor-shade']}></div>}
+      {binaryVisible && binaryHover && !binaryQuickEdit && (
+        <Tooltip title={binaryHover.title} open trigger={[]} mouseLeaveDelay={0} destroyOnHidden>
+          <span aria-hidden style={{ position: 'absolute', pointerEvents: 'none', ...binaryHover.anchor }} />
+        </Tooltip>
+      )}
+      {binaryQuickEdit && <BinaryFuzztagQuickEdit {...binaryQuickEdit} settings={props.binarySettings} />}
       {smartDecode && !disabled && (
         <SmartDecodeFloatPanel
           key={smartDecode.openId}
@@ -1598,6 +1832,16 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
         />
       )}
       <div
+        ref={editorContainerRef}
+        onMouseOver={binaryVisible ? showBinaryHover : undefined}
+        onMouseOut={
+          binaryHover &&
+          ((event) => {
+            if (!(event.relatedTarget instanceof Node && binaryHover.chip.contains(event.relatedTarget)))
+              setBinaryHover(undefined)
+          })
+        }
+        onMouseDownCapture={binaryHover && (() => setBinaryHover(undefined))}
         className={styles['yakit-editor-container']}
         onContextMenu={(e) => {
           e.stopPropagation()
@@ -1607,12 +1851,12 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
       >
         <ShortcutKeyFocusHook style={{ height: '100%', width: '100%', overflow: 'hidden' }} focusId={focusIds}>
           <MonacoEditor
-            // height={100}
-            key={foldBinaryEnabled ? 'binary-fold-on' : 'binary-fold-off'}
             theme={theme || 'kurior'}
-            value={displayValue}
-            onChange={handleBinaryChange}
+            value={value}
+            onChange={(text) => (setValue ?? onChange)?.(text)}
             language={language}
+            // effect 清理也会在热更新时执行，文本模型随 Monaco 实例卸载，避免提前释放或残留大文本。
+            editorWillUnmount={(instance) => instance.getModel()?.dispose()}
             editorDidMount={(editor: YakitIMonacoEditor, monaco) => {
               setEditor(editor)
               if (keepSearchName) {

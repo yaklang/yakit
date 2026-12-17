@@ -54,6 +54,7 @@ import {
 } from '../MatcherAndExtractionCard/constants'
 import { defaultAdvancedConfigValue, DefFuzzerConcurrent } from '@/defaultConstants/HTTPFuzzerPage'
 import { YakitCheckableTag } from '@/components/yakitUI/YakitTag/YakitCheckableTag'
+import { fuzzTagModeOptions } from '../fuzzerBinaryFold'
 import { type TFunction, useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import ProxyRulesConfig, { ProxyTest } from '@/components/configNetwork/ProxyRulesConfig'
 import { checkProxyVersion, isValidUrlWithProtocol } from '@/utils/proxyConfigUtil'
@@ -66,23 +67,6 @@ const { ipcRenderer } = window.require('electron')
 const { YakitPanel } = YakitCollapse
 
 const WEB_FUZZ_Advanced_Config_ActiveKey = 'WEB_FUZZ_Advanced_Config_ActiveKey'
-
-const fuzzTagModeOptions = (t: TFunction) => {
-  return [
-    {
-      value: 'close',
-      label: t('HttpQueryAdvancedConfig.close'),
-    },
-    {
-      value: 'standard',
-      label: t('HttpQueryAdvancedConfig.standard'),
-    },
-    {
-      value: 'legacy',
-      label: t('HttpQueryAdvancedConfig.compatibility'),
-    },
-  ]
-}
 
 const fuzzTagSyncOptions = (t: TFunction) => {
   return [

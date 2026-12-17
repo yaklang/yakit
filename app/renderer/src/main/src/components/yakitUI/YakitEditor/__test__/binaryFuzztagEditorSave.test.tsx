@@ -149,7 +149,7 @@ describe('Binary chip HEX editor save path', () => {
     expect(Array.from(edited.slice(29))).toEqual(Array.from(original.slice(29)))
 
     // Mirror YakitEditor.handleSubmit + Monaco executeEdits + useBinaryFold.
-    const editedTag = await encodeBytesToTag(entry.kind, entry.tagName, edited)
+    const editedTag = encodeBytesToTag(entry.kind, entry.tagName, edited)
     expect(editedTag).toContain('\\x11')
     expect(editedTag).not.toContain('\\\\x11')
     // The 47,213-byte fixture cycles through every byte value, including the

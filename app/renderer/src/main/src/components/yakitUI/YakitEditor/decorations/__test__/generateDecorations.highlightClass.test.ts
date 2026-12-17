@@ -32,10 +32,6 @@ const base = {
   disableUnicodeDecode: true,
   highLightText: [],
   highLightFind: [hit],
-  foldBinaryEnabled: false,
-  binaryFoldEntriesRef: { current: new Map() },
-  binaryFoldRangesRef: { current: [] },
-  binaryModifiedOrdinalsRef: { current: new Set<number>() },
   language: 'zh',
   t: ((key: string) => key) as never,
 }

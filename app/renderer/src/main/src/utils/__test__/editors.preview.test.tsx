@@ -101,7 +101,22 @@ vi.mock('@/components/yakitUI/YakitEditor/extraYakitEditor', () => ({
 }))
 vi.mock('@/components/yakitUI/YakitEditor/binaryFuzztag', () => ({
   packetTextToRawBytes: (text: string) => new TextEncoder().encode(text),
-  rawBytesToPacketText: (bytes: Uint8Array) => new TextDecoder().decode(bytes),
+  rawBytesToPacketText: (bytes: Uint8Array) => {
+    const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+    if (!text.includes('\uFFFD')) return text
+    const split = text.indexOf('\r\n\r\n')
+    return split < 0 ? `{{unquote(${text})}}` : `${text.slice(0, split + 4)}{{unquote(${text.slice(split + 4)})}}`
+  },
+  originValueMatchesOriginalPackage: (text: string, bytes: Uint8Array) => {
+    const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+    const binary =
+      utf8.includes('\uFFFD') ||
+      [...utf8].some((char) => {
+        const code = char.charCodeAt(0)
+        return code <= 0x08 || code === 0x0b || code === 0x0c || (code >= 0x0e && code <= 0x1f)
+      })
+    return binary && text === utf8
+  },
 }))
 vi.mock('@/utils/kv', () => ({ getRemoteValue: async () => undefined, setRemoteValue: mocks.save }))
 vi.mock('antd', () => ({
@@ -671,6 +686,49 @@ describe('NewHTTPPacketEditor header visibility controls', () => {
     )
     expect(useEditorHeaderVisibility.getState().hidden.request).toBe(true)
     expect(mocks.save).not.toHaveBeenCalled()
+  })
+
+  it('只在 originValue 对应当前原始包时改用二进制展示', () => {
+    const raw = new TextEncoder().encode('GET /raw HTTP/1.1\r\n\r\n')
+    const current = new TextDecoder().decode(raw)
+    const bare = 'GET /bare HTTP/1.1\r\n\r\n'
+    const encoded = 'GET /raw HTTP/1.1\r\n\r\n编码正文'
+    const view = render(
+      <NewHTTPPacketEditor {...props} readOnly foldBinaryFuzztag originValue={current} originalPackage={raw} />,
+    )
+    expect(screen.getByTestId('packet')).toHaveTextContent('GET /raw')
+    view.rerender(
+      <NewHTTPPacketEditor {...props} readOnly foldBinaryFuzztag originValue={bare} originalPackage={raw} />,
+    )
+    expect(screen.getByTestId('packet')).toHaveTextContent('GET /bare')
+    expect(screen.getByTestId('packet')).not.toHaveTextContent('GET /raw')
+    view.rerender(
+      <NewHTTPPacketEditor {...props} readOnly foldBinaryFuzztag originValue={encoded} originalPackage={raw} />,
+    )
+    expect(screen.getByTestId('packet')).toHaveTextContent('编码正文')
+  })
+
+  it('只读二进制包在视图匹配时改用 unquote 展示，bare 视图不被重写', () => {
+    const header = new TextEncoder().encode('HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n\r\n')
+    const raw = new Uint8Array(header.length + 3)
+    raw.set(header, 0)
+    raw.set([0x00, 0xff, 0x41], header.length)
+    const current = new TextDecoder().decode(raw)
+    const view = render(
+      <NewHTTPPacketEditor {...props} readOnly foldBinaryFuzztag originValue={current} originalPackage={raw} />,
+    )
+    expect(screen.getByTestId('packet')).toHaveTextContent('{{unquote(')
+    view.rerender(
+      <NewHTTPPacketEditor
+        {...props}
+        readOnly
+        foldBinaryFuzztag
+        originValue="GET /bare HTTP/1.1\r\n\r\n"
+        originalPackage={raw}
+      />,
+    )
+    expect(screen.getByTestId('packet')).toHaveTextContent('GET /bare')
+    expect(screen.getByTestId('packet')).not.toHaveTextContent('{{unquote(')
   })
 
   it('keeps the opt-in control visible when the editor header is suppressed', () => {

@@ -16,7 +16,12 @@ import ReactResizeDetector from 'react-resize-detector'
 import { useControllableValue, useDebounceFn, useMemoizedFn, useSize, useUpdateEffect } from 'ahooks'
 import { Buffer } from 'buffer'
 import { StringToUint8Array, Uint8ArrayToString } from './str'
-import { packetTextToRawBytes, rawBytesToPacketText } from '@/components/yakitUI/YakitEditor/binaryFuzztag'
+import {
+  type BinaryPacketSegment,
+  originValueMatchesOriginalPackage,
+  packetTextToRawBytes,
+  rawBytesToPacketText,
+} from '@/components/yakitUI/YakitEditor/binaryFuzztag'
 const BinaryFuzztagHexEditor = React.lazy(() =>
   import('@/components/yakitUI/YakitEditor/BinaryFuzztagHexEditor').then((m) => ({
     default: m.BinaryFuzztagHexEditor,
@@ -488,8 +493,6 @@ export interface NewHTTPPacketEditorProp extends HTTPPacketFuzzable {
   extraEditorProps?: YakitEditorProps | any
   /** 是否启用二进制 Fuzztag 折叠（unquote/hexdecode/base64decode/file 折叠为小块，点击 HEX 编辑） */
   foldBinaryFuzztag?: boolean
-  /** 右键菜单切换二进制组件时回调 */
-  onFoldBinaryFuzztagChange?: (enabled: boolean) => void
 
   highLightText?: HighLightText[] | Selection[]
   highLightFind?: HighLightText[] | Selection[]
@@ -811,16 +814,11 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
   /*如何实现 monaco editor 高亮？*/
   // https://microsoft.github.io/monaco-editor/playground.html#interacting-with-the-editor-line-and-inline-decorations
 
-  // hex editor：可编辑时复用 BinaryFuzztagHexEditor（顶部插入/替换工具栏，往下顶一行）
+  // 整包 HEX 视图
   const hexDataRef = useRef<Uint8Array>(new Uint8Array())
+  const [hexSegments, setHexSegments] = useState<BinaryPacketSegment[]>([])
   const [hexMountKey, setHexMountKey] = useState(0)
   const showHexView = type === 'hex' || !noShowHex
-
-  const getHexBytesFromOrigin = useMemoizedFn(() => {
-    return originalPackage && originalPackage.length > 0
-      ? new Uint8Array(originalPackage)
-      : packetTextToRawBytes(originValue)
-  })
 
   const bytesEqual = useMemoizedFn((a: Uint8Array, b: Uint8Array) => {
     if (a.length !== b.length) {
@@ -834,19 +832,17 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
     return true
   })
 
-  const syncHexFromOrigin = useMemoizedFn(() => {
-    const next = getHexBytesFromOrigin()
+  useEffect(() => {
+    if (!showHexView) return
+    const segments: BinaryPacketSegment[] = []
+    const next = originalPackage?.length ? new Uint8Array(originalPackage) : packetTextToRawBytes(originValue, segments)
+    // 相同字节可能来自不同标签，分段信息仍需更新
+    setHexSegments(segments)
     if (bytesEqual(next, hexDataRef.current)) {
       return
     }
     hexDataRef.current = next
     setHexMountKey((k) => k + 1)
-  })
-
-  useEffect(() => {
-    if (showHexView) {
-      syncHexFromOrigin()
-    }
   }, [showHexView, originValue, originalPackage])
 
   const handleHexEditorChange = useMemoizedFn(() => {
@@ -1119,20 +1115,35 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
     if (originValue) {
       if (type === undefined) {
         setRenderHTML(undefined)
-        setShowValue(originValue)
+        const packageBytes = originalPackage?.length ? new Uint8Array(originalPackage) : undefined
+        setShowValue(
+          props.readOnly &&
+            props.foldBinaryFuzztag &&
+            packageBytes &&
+            originValueMatchesOriginalPackage(originValue, packageBytes)
+            ? rawBytesToPacketText(packageBytes)
+            : originValue,
+        )
       } else if (type === 'beautify') {
         beautifyCode()
       } else if (type === 'render') {
         renderCode()
       } else if (type === 'hex') {
         setRenderHTML(undefined)
-        syncHexFromOrigin()
       }
     } else {
       setShowValue('')
     }
     return () => previewController.current?.abort()
-  }, [type, originValue, originalPackage, previewBaseUrl, props.previewResponseId])
+  }, [
+    type,
+    originValue,
+    originalPackage,
+    props.foldBinaryFuzztag,
+    props.readOnly,
+    previewBaseUrl,
+    props.previewResponseId,
+  ])
 
   const handleEditorMount = useMemoizedFn((editor: YakitIMonacoEditor) => {
     setMonacoEditor(editor)
@@ -1384,7 +1395,6 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
                     originalContentType={props.originalContentType}
                     fixContentTypeHoverMessage={props.fixContentTypeHoverMessage}
                     foldBinaryFuzztag={props.foldBinaryFuzztag}
-                    onFoldBinaryFuzztagChange={props.onFoldBinaryFuzztagChange}
                     contextMenuPacket={{
                       role: isResponse ? 'response' : 'request',
                       httpsState: props.defaultHttps === undefined ? undefined : props.defaultHttps ? 'https' : 'http',
@@ -1399,6 +1409,7 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
                     <BinaryFuzztagHexEditor
                       key={hexMountKey}
                       dataRef={hexDataRef}
+                      packetSegments={hexSegments}
                       readOnly={!!props.readOnly}
                       onChange={handleHexEditorChange}
                     />

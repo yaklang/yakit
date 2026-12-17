@@ -39,7 +39,7 @@ import { YakitEmpty } from './yakitUI/YakitEmpty/YakitEmpty'
 import classNames from 'classnames'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
 import { getEditorViewCache, setEditorViewCache } from '@/utils/editorViewCache'
-import { binaryDisplayEnabledStore, useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
+import { useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
 import { YakitResizeBox } from './yakitUI/YakitResizeBox/YakitResizeBox'
 import { BrowserHTTPGateway } from './BrowserHTTPGateway'
 import { YakitButton } from './yakitUI/YakitButton/YakitButton'
@@ -476,8 +476,8 @@ export const HTTPFlowDetail: React.FC<HTTPFlowDetailProp> = (props) => {
                       <NewHTTPPacketEditor
                         fromMITM={fromMITM}
                         readOnly={true}
-                        foldBinaryFuzztag={binaryDisplayEnabled}
-                        onFoldBinaryFuzztagChange={binaryDisplayEnabledStore.setEnabled}
+                        // 关闭时传 undefined：回退旧展示（直接显示 fuzztag 原文）；开启后长标签按默认阈值折叠。
+                        foldBinaryFuzztag={binaryDisplayEnabled || undefined}
                         noHeader={true}
                         originValue={flow.RequestString}
                         originalPackage={flow.Request}
@@ -2081,8 +2081,7 @@ export const HTTPFlowDetailRequestAndResponse: React.FC<HTTPFlowDetailRequestAnd
             originValue={originResValue}
             originalPackage={flow.Request}
             readOnly={true}
-            foldBinaryFuzztag={binaryDisplayEnabled}
-            onFoldBinaryFuzztagChange={binaryDisplayEnabledStore.setEnabled}
+            foldBinaryFuzztag={binaryDisplayEnabled || undefined}
             webFuzzerValue={originResValue}
             noLineNumber={true}
             sendToWebFuzzer={sendToWebFuzzer}

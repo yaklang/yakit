@@ -135,6 +135,7 @@ import { AdvancedSetV2, ConcurrencyItem, initSetValue } from './FuzzerPageConcur
 import { YakitDrawer } from '@/components/yakitUI/YakitDrawer/YakitDrawer'
 import { useProxy } from '@/hook/useProxy'
 import { HotCodeTemplate, type HotPatchTempItem } from '../hotPatchShared'
+import { useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
 import { useGlobalHotPatchTag } from '@/store/globalHotPatch'
 
 const ResponseCard = React.lazy(() => import('./ResponseCard'))
@@ -2797,6 +2798,7 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
 
     const [showExtra, setShowExtra] = useState<boolean>(false) // Response中显示payload和提取内容
     const [showResponseInfoSecondEditor, setShowResponseInfoSecondEditor] = useState<boolean>(true)
+    const foldBinaryFuzztag = useBinaryDisplayEnabled()
 
     // 匹配器和提取器相关
     const [showMatcherAndExtraction, setShowMatcherAndExtraction] = useControllableValue<boolean>(props, {
@@ -3180,6 +3182,8 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
                 }
                 hex={hex}
                 privacy={privacy}
+                foldBinaryFuzztag={advancedConfigValue.fuzzTagMode === 'close' ? undefined : foldBinaryFuzztag}
+                binaryFoldThreshold={32}
               />
             </div>
           }

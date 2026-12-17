@@ -13,6 +13,7 @@ import { showYakitModal } from '@/components/yakitUI/YakitModal/YakitModalConfir
 import { YakitDropdownMenu } from '../YakitDropdownMenu/YakitDropdownMenu'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { warn } from '@/utils/notification'
+import { binaryTagNames, type BinaryPacketSegment } from './binaryFuzztag'
 import styles from './BinaryFuzztagModal.module.scss'
 
 type EditMode = 'insert-before' | 'insert-after' | 'replace' | 'replace-pad-after' | 'replace-pad-before'
@@ -40,6 +41,8 @@ const HEX_INLINE_STYLES = {
 export interface BinaryFuzztagHexEditorProps {
   // 共享字节缓冲：编辑直接原地修改它，宿主据此提交。多模式(文本/HEX)间靠它共享同一份数据
   dataRef: MutableRefObject<Uint8Array>
+  // 仅整包视图传入，纯明文为 []
+  packetSegments?: BinaryPacketSegment[]
   readOnly?: boolean
   // 数据发生任何修改后通知宿主（用于刷新头部预览、标记"被修改"）
   onChange?: () => void
@@ -102,7 +105,9 @@ const askOverflow = (): Promise<'append' | 'discard' | 'cancel'> =>
 // 关键词: binary fuzztag, hex editor, insert mode, replace mode, 复用编辑器
 // 被 BinaryFuzztagHexModal(Binary/unquote) 与 Base64HexFuzztagModal(base64/hex 的 HEX 模式) 共用
 export const BinaryFuzztagHexEditor: React.FC<BinaryFuzztagHexEditorProps> = (props) => {
-  const { dataRef, readOnly = false, onChange, initialSelection } = props
+  const { dataRef, readOnly = false, onChange, initialSelection, packetSegments } = props
+  // 整包 HEX 暂停使用替换/插入面板，单个标签编辑器保留
+  const canOpenPanel = !readOnly && !packetSegments
   const { theme } = useTheme()
   const { t } = useI18nNamespaces(['yakitUi'])
 
@@ -128,6 +133,37 @@ export const BinaryFuzztagHexEditor: React.FC<BinaryFuzztagHexEditorProps> = (pr
   const selStartRef = useRef<number | null>(null)
   const selEndRef = useRef<number | null>(null)
   const draggingRef = useRef<boolean>(false)
+
+  const [offset, setOffset] = useState<number>()
+  const segmentAt = (pos: number) => packetSegments?.find(({ start, end }) => start <= pos && pos < end)
+  let position = `${dataRef.current.length} B`
+  if (offset != null && offset < dataRef.current.length) {
+    const segment = segmentAt(offset)
+    const source = segment
+      ? `{{${segment.tagName}(...)}} [+${offset - segment.start}]`
+      : t('YakitEditor.BinaryFuzztagHexEditor.plainText')
+    position = `0x${offset.toString(16)} · ${source}`
+  }
+
+  // react-hex-editor 虚拟滚动时会重建行，HEX 和 ASCII 单元格共享 data-offset。
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    if (!body || !packetSegments) return
+    const update = (changes?: MutationRecord[]) => {
+      const cursor = body.querySelector<HTMLElement>('.byteValue.highlight')
+      if (cursor) setOffset(Number(cursor.dataset.offset))
+      if (changes && (!packetSegments.length || !changes.some((change) => change.type === 'childList'))) return
+      body.querySelectorAll<HTMLElement>('.hexEditorBody [data-offset]').forEach((cell) => {
+        const segment = segmentAt(Number(cell.dataset.offset))
+        if (segment) cell.dataset.segment = segment.kind
+        else delete cell.dataset.segment
+      })
+    }
+    update()
+    const observer = new MutationObserver(update)
+    observer.observe(body, { subtree: true, childList: true, attributeFilter: ['class'] })
+    return () => observer.disconnect()
+  }, [packetSegments])
 
   const getOffsetFromEvent = (e: React.MouseEvent): number | null => {
     const el = (e.target as HTMLElement)?.closest?.('[data-offset]')
@@ -355,17 +391,11 @@ export const BinaryFuzztagHexEditor: React.FC<BinaryFuzztagHexEditorProps> = (pr
       selEndRef.current = off
     }
     draggingRef.current = false
-    // 选中结束弹出编辑面板（定位在选区末字节下方）
-    if (!readOnly) {
-      openPanelAtSelection()
-    }
+    openPanelAtSelection()
   }
 
   // 右键：无选区时先以右键命中的字节为锚点选中，再弹编辑面板
   const handleHexContextMenu = (e: React.MouseEvent) => {
-    if (readOnly) {
-      return
-    }
     e.preventDefault()
     const off = getOffsetFromEvent(e)
     if (off != null && (selStartRef.current == null || selEndRef.current == null)) {
@@ -376,7 +406,7 @@ export const BinaryFuzztagHexEditor: React.FC<BinaryFuzztagHexEditorProps> = (pr
 
   // 文字→HEX 切换（携带 initialSelection）时：应用选区并弹出编辑面板（仅一次）
   useEffect(() => {
-    if (readOnly || !initialSelection) {
+    if (!canOpenPanel || !initialSelection) {
       return
     }
     applySelection(initialSelection[0], initialSelection[1])
@@ -388,14 +418,25 @@ export const BinaryFuzztagHexEditor: React.FC<BinaryFuzztagHexEditorProps> = (pr
   }, [theme])
 
   return (
-    <div className={styles['hex-editor-root']}>
+    <div className={styles['hex-editor-root']} data-packet-hex={packetSegments ? '' : undefined}>
+      {packetSegments && (
+        <div className={styles['hex-legend']}>
+          <strong>{t('YakitEditor.BinaryFuzztagHexEditor.packetView')}</strong>
+          {Object.entries(binaryTagNames).map(([kind, name]) => (
+            <span key={kind} data-segment={kind}>
+              {name}
+            </span>
+          ))}
+          <code>{position}</code>
+        </div>
+      )}
       <div
         ref={bodyRef}
         className={styles['hex-body']}
-        onMouseDownCapture={handleHexMouseDown}
-        onMouseMoveCapture={handleHexMouseMove}
-        onMouseUpCapture={handleHexMouseUp}
-        onContextMenu={handleHexContextMenu}
+        onMouseDownCapture={canOpenPanel ? handleHexMouseDown : undefined}
+        onMouseMoveCapture={canOpenPanel ? handleHexMouseMove : undefined}
+        onMouseUpCapture={canOpenPanel ? handleHexMouseUp : undefined}
+        onContextMenu={canOpenPanel ? handleHexContextMenu : undefined}
         onDragStart={(e) => e.preventDefault()}
       >
         <div className={styles['hex-editor-surface']}>

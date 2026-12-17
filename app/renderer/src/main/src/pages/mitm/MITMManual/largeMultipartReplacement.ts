@@ -59,6 +59,7 @@ const isLargeRequestResourcePath = (path: string): boolean => {
   const parent = parts[parts.length - 2] || ''
   return (
     /^large-request-body-/.test(basename) ||
+    /^fuzztag-upload-/.test(basename) ||
     (/^large-request-body-.*-parts$/.test(parent) && /^part-\d+-/.test(basename))
   )
 }
@@ -196,6 +197,46 @@ export const parseLargeRequestReplacementMarkers = (packet: string): LargeReques
  * The standard file tag carries only a path. Multipart filename comes from
  * Content-Disposition; legacy markers retain their historical size display.
  */
+export { formatFileResourceSize }
+
+const displayColumns = (value: string): number => {
+  let columns = 0
+  for (const char of value) columns += char.charCodeAt(0) > 255 ? 2 : 1
+  return columns
+}
+
+/** 宽度不够时只缩短文件名，大小和操作文案保持完整。 */
+const limitFilename = (filename: string, limit?: number): string => {
+  if (!limit || limit < 1 || filename.length <= limit) return filename
+  const head = Math.floor(limit / 2)
+  const tail = limit - head - 1
+  return filename.slice(0, head) + '…' + filename.slice(filename.length - tail)
+}
+
+export const buildLargeRequestPillText = (
+  marker: LargeRequestReplacementMarker | LargeRequestReplacementLineMatch,
+  action: string,
+  filenameLimit?: number,
+): string => {
+  const parts =
+    marker.kind === 'multipart' ? ['FILE', limitFilename(marker.filename, filenameLimit)] : ['BODY', marker.sizeVerbose]
+  if (marker.kind === 'multipart' && marker.size !== undefined) parts.push(formatFileResourceSize(marker.size))
+  return sanitizeChipInjectedText(parts.join(' · ') + (action ? ' ' + action : ''))
+}
+
+/** 按编辑器可视列数计算文件名还能占多少字符，给大小和操作文案留位。 */
+export const largeFileNameLimit = (
+  marker: LargeRequestReplacementMarker | LargeRequestReplacementLineMatch,
+  action: string,
+  viewportColumns?: number,
+): number | undefined => {
+  if (marker.kind !== 'multipart' || !viewportColumns) return undefined
+  let reserved = displayColumns('FILE · ') + 6
+  if (marker.size !== undefined) reserved += displayColumns(` · ${formatFileResourceSize(marker.size)}`)
+  if (action) reserved += displayColumns(` ${action}`)
+  return Math.max(8, viewportColumns - reserved)
+}
+
 export const buildLargeRequestResourceChipLabel = (
   marker: LargeRequestReplacementMarker | LargeRequestReplacementLineMatch,
   action: string,

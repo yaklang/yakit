@@ -380,6 +380,7 @@
   "WebFuzzerNewEditor": {
     "insertTagOrDictionary": "Insert Tag/Dictionary",
     "insertEmptyByteTag": "Insert Empty Byte Tag: {{hexd(00)}}",
+    "insertEmptyHexTag": "Insert Empty HEX Tag: {{hexd()}}",
     "insertTempDictionary": "Insert Temporary Dictionary",
     "insertFuzzDictionaryTag": "Insert Fuzz Dictionary Tag",
     "insertHotReloadTag": "Insert Hot Reload Tag",
@@ -505,6 +506,8 @@
     "fuzztag_helper": "Fuzztag Helper",
     "insert_yak_fuzz": "Insert yak.fuzz syntax",
     "render_fuzz": "Render Fuzz",
+    "showFuzzTagComponent": "Show FuzzTag components",
+    "fuzzTagComponentTip": "Turn this off to show raw tags such as {{example}} instead of interactive FuzzTag components.",
     "compat_mode_tip": "In compatibility mode, inner curly braces can be omitted when nested, e.g., {{base64(url(www.example.com))}}. In standard mode, they cannot be omitted. Fuzztag will be disabled if this is turned off.",
     "render_mode": "Render Mode",
     "disable_hot_reload": "Disable Hot Loading",
