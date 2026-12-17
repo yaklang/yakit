@@ -207,10 +207,27 @@ const displayColumns = (value: string): number => {
 
 /** 宽度不够时只缩短文件名，大小和操作文案保持完整。 */
 const limitFilename = (filename: string, limit?: number): string => {
-  if (!limit || limit < 1 || filename.length <= limit) return filename
-  const head = Math.floor(limit / 2)
-  const tail = limit - head - 1
-  return filename.slice(0, head) + '…' + filename.slice(filename.length - tail)
+  if (!limit || limit < 1 || displayColumns(filename) <= limit) return filename
+  const chars = Array.from(filename)
+  const budget = Math.max(0, limit - 1)
+  const headBudget = Math.ceil(budget / 2)
+  let head = ''
+  let used = 0
+  for (const char of chars) {
+    const width = displayColumns(char)
+    if (used + width > headBudget) break
+    head += char
+    used += width
+  }
+  let tail = ''
+  for (let index = chars.length - 1; index >= 0; index--) {
+    const char = chars[index]
+    const width = displayColumns(char)
+    if (used + width > budget) break
+    tail = char + tail
+    used += width
+  }
+  return head + '…' + tail
 }
 
 export const buildLargeRequestPillText = (

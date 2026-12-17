@@ -7,6 +7,7 @@ import { createHTTPFuzzerRun } from '../httpFuzzerRun'
 import { fuzzerPageScope, fuzzerRawStore, saveFuzzerRaw } from '../fuzzerRawStore'
 import { FuzzerResponseSizeWarnBytes } from '@/defaultConstants/HTTPFuzzerPage'
 import { createMcpWebFuzzerExecutionSlot } from '../mcpWebFuzzerExecutionSlot'
+import { editorFoldBinaryFuzztag, fuzzerBinarySettingsVisible } from '../fuzzerBinaryFold'
 
 // Execute the real page control paths without loading Monaco and the Electron UI.
 // This tests IPC/state integration, not React rendering or end-to-end traffic.
@@ -1581,4 +1582,102 @@ describe('fetch-extracted-to-table listener isolation', () => {
     expect(second.setExtractedMap).toHaveBeenCalledWith(extracted)
     second.unmount()
   })
+})
+
+describe('binary fold page wiring', () => {
+  const foldCode = ['binarySettingsVisible', 'binaryVisible', 'binaryEditorFold']
+    .map((name) =>
+      findOne(
+        (node) =>
+          ts.isVariableStatement(node) &&
+          node.declarationList.declarations.some((declaration) => declaration.name.getText(source) === name),
+      ),
+    )
+    .join('\n')
+  const transpiledFoldCode = ts.transpileModule(foldCode, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const resolveFoldState = ({
+    globalEnabled,
+    fuzzTagMode,
+    showBinary,
+    fold,
+  }: {
+    globalEnabled: boolean
+    fuzzTagMode: string
+    showBinary: boolean
+    fold: boolean
+  }) =>
+    new Function(
+      'globalBinaryEnabled',
+      'fuzzTagMode',
+      'showBinary',
+      'foldBinaryFuzztag',
+      'fuzzerBinarySettingsVisible',
+      'editorFoldBinaryFuzztag',
+      `${transpiledFoldCode}\nreturn { binarySettingsVisible, binaryVisible, binaryEditorFold }`,
+    )(globalEnabled, fuzzTagMode, showBinary, fold, fuzzerBinarySettingsVisible, editorFoldBinaryFuzztag)
+
+  it.each([
+    {
+      label: 'global binary display disabled hides controls and editor folding',
+      input: { globalEnabled: false, fuzzTagMode: 'standard', showBinary: true, fold: true },
+      expected: { binarySettingsVisible: false, binaryVisible: false, binaryEditorFold: undefined },
+    },
+    {
+      label: 'fuzzTagMode close hides controls and editor folding',
+      input: { globalEnabled: true, fuzzTagMode: 'close', showBinary: true, fold: true },
+      expected: { binarySettingsVisible: false, binaryVisible: false, binaryEditorFold: undefined },
+    },
+    {
+      label: 'show component off keeps controls visible but disables editor components',
+      input: { globalEnabled: true, fuzzTagMode: 'standard', showBinary: false, fold: true },
+      expected: { binarySettingsVisible: true, binaryVisible: false, binaryEditorFold: undefined },
+    },
+    {
+      label: 'fold component off renders inline previews without folding',
+      input: { globalEnabled: true, fuzzTagMode: 'legacy', showBinary: true, fold: false },
+      expected: { binarySettingsVisible: true, binaryVisible: true, binaryEditorFold: false },
+    },
+    {
+      label: 'default enabled state folds components',
+      input: { globalEnabled: true, fuzzTagMode: 'standard', showBinary: true, fold: true },
+      expected: { binarySettingsVisible: true, binaryVisible: true, binaryEditorFold: true },
+    },
+  ])('$label', ({ input, expected }) => {
+    expect(resolveFoldState(input)).toEqual(expected)
+  })
+
+  it('hides popover binary controls when binarySettingsVisible is false', () => {
+    const settings = findNode(
+      (node) =>
+        ts.isVariableStatement(node) &&
+        node.declarationList.declarations.some((declaration) => declaration.name.getText(source) === 'fuzzTagSettings'),
+    ).getText(source)
+    expect(settings).toContain('{binarySettingsVisible && (')
+    expect(settings).toContain('{binaryVisible && (')
+    expect(settings).toContain('{binaryVisible && foldBinaryFuzztag && (')
+    expect(settings).not.toContain('{renderFuzz &&')
+  })
+
+  it.each(['WebFuzzerNewEditor', 'ResponseViewer'])(
+    'passes binary fold tri-state, threshold and settings to %s',
+    (tagName) => {
+      const element = findNode(
+        (node) =>
+          (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+          node.tagName.getText(source) === tagName,
+      ) as ts.JsxOpeningElement | ts.JsxSelfClosingElement
+      const attributes = Object.fromEntries(
+        element.attributes.properties
+          .filter(ts.isJsxAttribute)
+          .map((attr) => [attr.name.getText(source), attr.initializer?.getText(source)]),
+      )
+      expect(attributes).toMatchObject({
+        foldBinaryFuzztag: '{binaryEditorFold}',
+        binaryFoldThreshold: '{binaryFoldThreshold}',
+        binarySettings: '{fuzzTagSettings.quickEdit}',
+      })
+    },
+  )
 })

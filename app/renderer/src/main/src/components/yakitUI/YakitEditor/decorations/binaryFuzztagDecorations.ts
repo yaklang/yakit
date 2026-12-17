@@ -39,7 +39,7 @@ const buildFoldedLabel = (entry: BinaryFuzztagEntry, emptyLabel: string) => {
   return `${badge}·${size}·0x${entry.previewHex}`
 }
 
-interface BinaryFuzztagHit extends WrapHit {
+export interface BinaryFuzztagHit extends WrapHit {
   entry: BinaryFuzztagEntry
   range: monaco.Range
   version: number
@@ -76,7 +76,7 @@ export const inlineSource = (text: string, max = MAX_INLINE_SOURCE_CHARS) => {
 
 // Monaco 只按源码列数折行，看不到标签实际画出来有多宽。
 // 这里把每个标签换成等宽占位，用 Monaco 自己的折行结果，再映射回源码位置。
-type Injection = { options: monaco.editor.InjectedTextOptions }
+type Injection = { column?: number; options: monaco.editor.InjectedTextOptions }
 type Projection = { breakOffsets: number[]; wrappedTextIndentLength: number }
 type BreakComputer = {
   addRequest(text: string, injections: Injection[] | null, previous: Projection | null): void
@@ -113,7 +113,8 @@ const isLargeFileMarker = (
 
 const singleLineTags = (injections: Injection[]) => {
   const tags = new Set<WrapHit>()
-  for (const { options } of injections) {
+  const extras: { offset: number; text: string }[] = []
+  for (const { column, options } of injections) {
     if (isLargeFileMarker(options.attachedData)) {
       const marker = options.attachedData
       tags.add({
@@ -131,13 +132,19 @@ const singleLineTags = (injections: Injection[]) => {
       continue
     }
     const hit = options.attachedData as BinaryFuzztagHit | undefined
-    const sameLine = hit?.range && hit.range.startLineNumber === hit.range.endLineNumber
-    if (hit?.expanded) continue
-    if (!sameLine || typeof hit.sourceLabel !== 'string') return
+    if (!hit || typeof hit.sourceLabel !== 'string') {
+      if (typeof column === 'number' && options.content) extras.push({ offset: column - 1, text: options.content })
+      continue
+    }
+    if (hit.expanded) continue
+    if (!hit.range || hit.range.startLineNumber !== hit.range.endLineNumber) return
     delete hit.slotColumns
     tags.add(hit)
   }
-  return [...tags].sort((a, b) => a.range.startColumn - b.range.startColumn)
+  return {
+    tags: [...tags].sort((a, b) => a.range.startColumn - b.range.startColumn),
+    extras: extras.sort((a, b) => a.offset - b.offset),
+  }
 }
 
 const MIN_HINT_WIDTH = 30
@@ -377,17 +384,33 @@ export const installBinaryWrapping = (editor: monaco.editor.IStandaloneCodeEdito
       addRequest(text, injections, previous) {
         const index = row++
         native.addRequest(text, injections, previous)
-        const tags = injections?.length ? singleLineTags(injections) : undefined
-        if (!tags?.length || !canvas) return
+        const parsed = injections?.length ? singleLineTags(injections) : undefined
+        if (!parsed?.tags.length || !canvas) return
+        const { tags, extras } = parsed
         const font = editor.getOption(monaco.editor.EditorOption.fontInfo)
         fitTagColumns(text, tags, canvas, font, lines.wrappingColumn)
         let shown = ''
         let copiedUntil = 0
         let injected = 0
+        let extraIndex = 0
+        const appendPlain = (end: number) => {
+          let segment = ''
+          let cursor = copiedUntil
+          while (extraIndex < extras.length && extras[extraIndex].offset <= end) {
+            const extra = extras[extraIndex++]
+            const at = Math.max(cursor, extra.offset)
+            segment += text.slice(cursor, at) + extra.text
+            injected += extra.text.length
+            cursor = at
+          }
+          segment += text.slice(cursor, end)
+          copiedUntil = end
+          return segment
+        }
         const slots: { left: number; right: number; start: number; end: number }[] = []
         for (const [i, hit] of tags.entries()) {
           const from = hit.range.startColumn - 1
-          const gap = text.slice(copiedUntil, from)
+          const gap = appendPlain(from)
           const columns = hit.slotColumns!
           // 用 Monaco 识别的左右括号标记可折行的边界，让 &key= 和标签尽量同行。
           const join = /^&[^&\s]*$/.test(gap) && gap.length + columns <= lines.wrappingColumn
@@ -396,6 +419,9 @@ export const installBinaryWrapping = (editor: monaco.editor.IStandaloneCodeEdito
           shown += `${join ? 'x' : '['}${'x'.repeat(columns - 2)}]`
           copiedUntil = hit.range.endColumn - 1
           let start = from + injected
+          while (extraIndex < extras.length && extras[extraIndex].offset < copiedUntil) {
+            injected += extras[extraIndex++].text.length
+          }
           // 同列时 Monaco 先插入下一个标签的 before，再插入上一个标签的 after。
           const prev = tags[i - 1]
           if (prev && !prev.folded && hit.folded && prev.range.endColumn === hit.range.startColumn) {
@@ -405,7 +431,7 @@ export const installBinaryWrapping = (editor: monaco.editor.IStandaloneCodeEdito
           injected += hit.label.length + hit.badge.length
           slots.push({ left, right: shown.length, start, end: copiedUntil + injected })
         }
-        const tail = text.slice(copiedUntil)
+        const tail = appendPlain(text.length)
         const param = /^&[^&\s]+/.exec(tail)?.[0]
         const tailStart = shown.length
         shown += tail.replace(/^[& ]/, '[')

@@ -163,7 +163,7 @@ export function BinaryFuzztagQuickEdit({
             <div className={styles['binary-quick-fields']}>
               {FORMATS.map((format) => {
                 const fieldInvalid = !!invalid && draft.format === format
-                const locked = format === 'text' && !utfOk
+                const locked = format === 'text' && !utfOk && draft.format !== 'text'
                 return (
                   <label key={format}>
                     <div className={styles['binary-quick-label']}>
@@ -186,6 +186,9 @@ export function BinaryFuzztagQuickEdit({
                       disabled={saving || locked}
                       value={draft.format === format && !locked ? draft.input : values[format]}
                       onChange={(event) => edit(format, event.target.value)}
+                      onBlur={() => {
+                        if (format === 'text' && !utfOk) setDraft({ bytes })
+                      }}
                     />
                   </label>
                 )

@@ -35,6 +35,14 @@ describe('二进制标签预览', () => {
     (text) => expect(findBinaryFuzztags(text)[0].entry).toMatchObject({ byteLength: 5, lastHex: 'ff' }),
   )
 
+  it('空 unquote 标签没有末字节，不生成 00 预览', () => {
+    expect(findBinaryFuzztags('{{unquote("")}}')[0].entry).toMatchObject({
+      byteLength: 0,
+      previewHex: '',
+      lastHex: '',
+    })
+  })
+
   it('按出现位置区分同一行的重复标签并保留空标签', () => {
     const source = 'a={{hexd(00)}}{{hexd(00)}};b={{hexd()}}'
     const tags = findBinaryFuzztags(source)

@@ -2,6 +2,7 @@ import { monaco } from 'react-monaco-editor'
 import type { YakitIModelDecoration, YakitIMonacoEditor, HighLightText } from '../YakitEditorType'
 import type { Selection } from '@/pages/yakRunner/RunnerTabs/RunnerTabsType'
 import type { TFunction } from '@/i18n/useI18nNamespaces'
+import { findBinaryFuzztags } from '../binaryFuzztag'
 
 export interface GenerateDecorationsParams {
   model: monaco.editor.ITextModel
@@ -208,10 +209,12 @@ export const generateDecorations = (params: GenerateDecorationsParams): YakitIMo
     ;(() => {
       // http html json
       const text = model.getValue()
+      const binaryTags = text.includes('{{') ? findBinaryFuzztags(text) : []
       let match
       const regex = /(\\u[\dabcdef]{4})+/gi
 
       while ((match = regex.exec(text)) !== null) {
+        if (binaryTags.some((tag) => match!.index >= tag.start && match!.index < tag.end)) continue
         const start = model.getPositionAt(match.index)
         const end = model.getPositionAt(match.index + match[0].length)
         const decoded = match[0]

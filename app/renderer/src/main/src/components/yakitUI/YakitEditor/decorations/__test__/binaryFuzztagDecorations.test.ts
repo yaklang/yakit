@@ -169,6 +169,17 @@ describe('Web Fuzzer 二进制标签装饰', () => {
           minBodyWidth: undefined,
         })
 
+        // 空 unquote 没有末字节，窄宽度下不能把 0 当成 00 预览。
+        const emptyUnquote = '{{unquote("")}}'
+        const [emptyUnquoteItem] = binaryFuzztagDecorations(createModel(emptyUnquote), 32, undefined)
+        const emptyUnquoteHint = emptyUnquoteItem.options.after!
+        const emptyUnquoteData = emptyUnquoteHint.attachedData as { compactHint?: string }
+        for (let width = 40; width >= 2; width--) {
+          lines.wrappingColumn = width
+          lines.createLineBreaksComputer().addRequest(emptyUnquote, [{ options: emptyUnquoteHint }], null)
+          expect(emptyUnquoteData.compactHint ?? '').not.toContain('00')
+        }
+
         // 带「改」徽标时，徽标与最小转义宽度均不可压缩。
         const [modItem] = binaryFuzztagDecorations(createModel(hex), 32, undefined, {
           modified: { originals: new Map([[0, short]]), label: '改' },
@@ -712,5 +723,59 @@ describe('Web Fuzzer 二进制标签装饰', () => {
     const png = createModel('{{hexd(89504e470d0a1a0a)}}')
     const [decoration] = binaryFuzztagDecorations(png, 0, undefined)
     expect(decoration.options.before?.content).toBe('HEX·PNG·8B·89504e47')
+  })
+
+  it('同行存在 unicode-decode-after 等其他 injectedText 时仍正常计算槽位宽度与折行位置', () => {
+    const text = '{"a":"\\u4e2d","b":"{{hexd(41)}}"}tail-text'
+    const [tag] = binaryFuzztagDecorations(createModel(text), 32, undefined)
+    const tagInjected = tag.options.after!
+    const unicodeEndCol = text.indexOf('\\u4e2d') + 6 + 1
+    const wrappingColumn = 40
+    const lines = {
+      wrappingColumn,
+      createLineBreaksComputer: () => {
+        const result: { breakOffsets: number[]; wrappedTextIndentLength: number }[] = []
+        return {
+          addRequest(
+            value: string,
+            items?: { column?: number; options: { content: string; inlineClassName?: string | null } }[] | null,
+            _previous?: unknown,
+          ) {
+            const extraLen = (items ?? []).reduce((sum, item) => sum + item.options.content.length, 0)
+            const total = value.length + extraLen
+            const breakOffsets: number[] = []
+            for (let offset = wrappingColumn; offset < total; offset += wrappingColumn) breakOffsets.push(offset)
+            breakOffsets.push(total)
+            result.push({ breakOffsets, wrappedTextIndentLength: 0 })
+          },
+          finalize: () => result,
+        }
+      },
+    }
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      measureText: (value: string) => ({ width: value.length * 8 }),
+    } as CanvasRenderingContext2D)
+    const restore = installBinaryWrapping({
+      _getViewModel: () => ({ _lines: lines }),
+      getOption: () => ({ fontSize: 14, fontFamily: 'monospace', typicalHalfwidthCharacterWidth: 8 }),
+    } as unknown as Parameters<typeof installBinaryWrapping>[0])
+    try {
+      const computer = lines.createLineBreaksComputer()
+      computer.addRequest(
+        text,
+        [
+          { column: unicodeEndCol, options: { content: '中', inlineClassName: 'unicode-decode-after' } },
+          { column: tag.range.endColumn, options: tagInjected },
+        ],
+        null,
+      )
+      const hit = tagInjected.attachedData as { slotColumns?: number }
+      expect(hit.slotColumns).toBeGreaterThan(0)
+      const offsets = computer.finalize()[0].breakOffsets
+      expect(offsets.at(-1)).toBe(text.length + 1 + tagInjected.content.length)
+    } finally {
+      restore?.()
+      context.mockRestore()
+    }
   })
 })

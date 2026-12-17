@@ -729,6 +729,26 @@ describe('NewHTTPPacketEditor header visibility controls', () => {
     )
     expect(screen.getByTestId('packet')).toHaveTextContent('GET /bare')
     expect(screen.getByTestId('packet')).not.toHaveTextContent('{{unquote(')
+
+    // 兼容仅通过 extraEditorProps.foldBinaryFuzztag 透传的调用方
+    view.rerender(
+      <NewHTTPPacketEditor
+        {...props}
+        readOnly
+        originValue={current}
+        originalPackage={raw}
+        extraEditorProps={{ foldBinaryFuzztag: true }}
+      />,
+    )
+    expect(screen.getByTestId('packet')).toHaveTextContent('{{unquote(')
+
+    // false 仍然渲染内联预览，只是不折叠；undefined 才回到原始文本。
+    view.rerender(
+      <NewHTTPPacketEditor {...props} readOnly foldBinaryFuzztag={false} originValue={current} originalPackage={raw} />,
+    )
+    expect(screen.getByTestId('packet')).toHaveTextContent('{{unquote(')
+    view.rerender(<NewHTTPPacketEditor {...props} readOnly originValue={current} originalPackage={raw} />)
+    expect(screen.getByTestId('packet')).not.toHaveTextContent('{{unquote(')
   })
 
   it('keeps the opt-in control visible when the editor header is suppressed', () => {

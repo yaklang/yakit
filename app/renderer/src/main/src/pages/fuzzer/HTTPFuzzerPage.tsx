@@ -169,7 +169,13 @@ import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopco
 import { defYakitAutoCompleteRef } from '@/components/yakitUI/YakitAutoComplete/YakitAutoComplete'
 import type { YakitAutoCompleteRefProps } from '@/components/yakitUI/YakitAutoComplete/YakitAutoCompleteType'
 import { useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
-import { fuzzTagModeOptions, fuzzerBinaryFoldThresholdOptions, useFuzzerBinaryFold } from './fuzzerBinaryFold'
+import {
+  editorFoldBinaryFuzztag,
+  fuzzTagModeOptions,
+  fuzzerBinaryFoldThresholdOptions,
+  fuzzerBinarySettingsVisible,
+  useFuzzerBinaryFold,
+} from './fuzzerBinaryFold'
 import { availableColors } from '@/components/HTTPFlowTable/HTTPFlowTable.availableColors'
 import PluginTabs from '@/components/businessUI/PluginTabs/PluginTabs'
 import {
@@ -1238,10 +1244,13 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
   const [privacy, setPrivacy] = useState(false)
   const [showBinary, setShowBinary] = useState(true)
   const { fuzzTagMode } = advancedConfigValue
-  const renderFuzz = fuzzTagMode !== 'close'
-  const binaryVisible = renderFuzz && showBinary
-  const { defaultBinaryFold, foldBinaryFuzztag, setFoldBinaryFuzztag, binaryFoldThreshold, setBinaryFoldThreshold } =
-    useFuzzerBinaryFold(useBinaryDisplayEnabled())
+  const globalBinaryEnabled = useBinaryDisplayEnabled()
+  const { foldBinaryFuzztag, setFoldBinaryFuzztag, binaryFoldThreshold, setBinaryFoldThreshold } =
+    useFuzzerBinaryFold(globalBinaryEnabled)
+  const binarySettingsVisible = fuzzerBinarySettingsVisible(globalBinaryEnabled, fuzzTagMode)
+  const binaryVisible = binarySettingsVisible && showBinary
+  // 请求和响应共用：全局关闭或不显示组件时是 undefined，页签关掉折叠时是 false。
+  const binaryEditorFold = editorFoldBinaryFuzztag(globalBinaryEnabled, binaryVisible, foldBinaryFuzztag)
 
   const hotPatchCodeRef = useRef<string>(initWebFuzzerPageInfo().hotPatchCode)
   const hotPatchCodeWithParamGetterRef = useRef<string>('')
@@ -2733,7 +2742,7 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
             onChange={(e) => setAdvancedConfigValue((prev) => ({ ...prev, fuzzTagMode: e.target.value }))}
           />
         </div>
-        {renderFuzz && (
+        {binarySettingsVisible && (
           <label>
             <span>
               {t('HttpQueryAdvancedConfig.showFuzzTagComponent')}
@@ -2775,7 +2784,17 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
       toolbar: <FuzzTagSettingsButton content={content} icon={compact && icon} />,
       quickEdit: <FuzzTagSettingsButton content={content} />,
     }
-  }, [compact, fuzzTagMode, showBinary, foldBinaryFuzztag, binaryFoldThreshold, i18nRefresh])
+  }, [
+    compact,
+    fuzzTagMode,
+    showBinary,
+    binarySettingsVisible,
+    binaryVisible,
+    globalBinaryEnabled,
+    foldBinaryFuzztag,
+    binaryFoldThreshold,
+    i18nRefresh,
+  ])
 
   const firstNodeExtra = useMemo(() => {
     return (headerVisibilityToggle?: React.ReactNode) => {
@@ -3941,7 +3960,7 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
                       oneResponseValue={oneResponseValue}
                       privacy={privacy}
                       binarySettings={fuzzTagSettings.quickEdit}
-                      foldBinaryFuzztag={binaryVisible ? foldBinaryFuzztag : undefined}
+                      foldBinaryFuzztag={binaryEditorFold}
                       binaryFoldThreshold={binaryFoldThreshold}
                     />
                     {casualReviewQueue[0] ? (
@@ -4001,7 +4020,9 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
                                 secondNodeExtra={secondNodeExtra}
                                 onSetOnlyOneResEditor={setOnlyOneResEditor}
                                 loading={loading}
-                                foldBinaryFuzztag={defaultBinaryFold}
+                                foldBinaryFuzztag={binaryEditorFold}
+                                binaryFoldThreshold={binaryFoldThreshold}
+                                binarySettings={fuzzTagSettings.quickEdit}
                               />
                             </div>
                           ) : (
@@ -5371,7 +5392,10 @@ interface ResponseViewerProps {
   pageId?: string
   /** 隐藏页签时不把原文留在详情状态里 */
   inViewport?: boolean
+  /** undefined 不渲染二进制组件，false 只展示不折叠，true 按阈值折叠 */
   foldBinaryFuzztag?: boolean
+  binaryFoldThreshold?: number
+  binarySettings?: React.ReactElement
 }
 
 export const ResponseViewer: React.FC<ResponseViewerProps> = React.memo(
@@ -5401,7 +5425,9 @@ export const ResponseViewer: React.FC<ResponseViewerProps> = React.memo(
       onSetOnlyOneResEditor,
       loading,
       pageId,
-      foldBinaryFuzztag = true,
+      foldBinaryFuzztag,
+      binaryFoldThreshold,
+      binarySettings,
     } = props
     const { t, i18nRefresh } = useI18nNamespaces(['webFuzzer'])
     const rawScope = fuzzerResponse?.RawScope || (pageId ? fuzzerPageScope(pageId) : undefined)
@@ -5744,10 +5770,12 @@ export const ResponseViewer: React.FC<ResponseViewerProps> = React.memo(
               isAddOverlayWidget={showResponseInfoSecondEditor}
               contextMenu={responseEditorRightMenu}
               webFuzzerValue={webFuzzerValue}
+              foldBinaryFuzztag={foldBinaryFuzztag}
               extraEditorProps={{
                 isShowSelectRangeMenu: true,
                 pageId,
-                foldBinaryFuzztag,
+                binaryFoldThreshold,
+                binarySettings,
               }}
               typeOptionVal={resTypeOptionVal}
               onTypeOptionVal={(typeOptionVal) => {

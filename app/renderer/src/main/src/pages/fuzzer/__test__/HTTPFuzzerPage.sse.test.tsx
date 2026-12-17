@@ -42,8 +42,24 @@ vi.mock('@/components/yakitUI/YakitResizeBox/YakitResizeBox', () => ({
 }))
 vi.mock('@/utils/editors', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  NewHTTPPacketEditor: ({ originValue, originalPackage }: { originValue: string; originalPackage?: Uint8Array }) => (
-    <pre data-testid="response-editor" data-packet={Buffer.from(originalPackage || []).toString('base64')}>
+  NewHTTPPacketEditor: ({
+    originValue,
+    originalPackage,
+    foldBinaryFuzztag,
+    extraEditorProps,
+  }: {
+    originValue: string
+    originalPackage?: Uint8Array
+    foldBinaryFuzztag?: boolean
+    extraEditorProps?: { binaryFoldThreshold?: number; binarySettings?: unknown }
+  }) => (
+    <pre
+      data-testid="response-editor"
+      data-packet={Buffer.from(originalPackage || []).toString('base64')}
+      data-fold-binary={foldBinaryFuzztag === undefined ? '' : String(foldBinaryFuzztag)}
+      data-binary-threshold={extraEditorProps?.binaryFoldThreshold ?? ''}
+      data-binary-settings={extraEditorProps?.binarySettings ? '1' : ''}
+    >
       {originValue}
     </pre>
   ),
@@ -198,5 +214,54 @@ describe('Web Fuzzer SSE response rendering', () => {
     }
     render(<ResponseViewer {...props} />)
     await waitFor(() => expect(screen.getByTestId('response-editor').textContent).toBe(header + 'hello'))
+  })
+
+  it('响应编辑器透传折叠三态、阈值和页签设置', async () => {
+    const rawHeader = Buffer.from('HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n\r\n')
+    const rawBody = Buffer.from([0x00, 0xff, 0x41])
+    const response = decode(methods[0].method, {
+      Ok: true,
+      UUID: 'binary-response',
+      RequestRaw: Uint8Array.from(Buffer.from('GET /bin HTTP/1.1\r\nHost: example.test\r\n\r\n')),
+      ResponseRaw: Uint8Array.from(Buffer.concat([rawHeader, rawBody])),
+    })
+    const props: ComponentProps<typeof ResponseViewer> = {
+      fuzzerResponse: response,
+      defaultResponseSearch: '',
+      loading: false,
+      showMatcherAndExtraction: false,
+      setShowMatcherAndExtraction: vi.fn(),
+      showExtra: false,
+      setShowExtra: vi.fn(),
+      matcherValue: { matchersList: [] },
+      extractorValue: { extractorList: [] },
+      defActiveKey: '',
+      defActiveType: 'matchers',
+      defActiveKeyAndOrder: { order: 0, defActiveKey: '' },
+      onSaveMatcherAndExtraction: vi.fn(),
+      webFuzzerValue: '',
+      request: Buffer.from(response.RequestRaw).toString(),
+      showResponseInfoSecondEditor: false,
+      setShowResponseInfoSecondEditor: vi.fn(),
+      onSetOnlyOneResEditor: vi.fn(),
+    }
+    const settings = <span>fuzz-tag-settings</span>
+    const view = render(
+      <ResponseViewer {...props} foldBinaryFuzztag binaryFoldThreshold={16} binarySettings={settings} />,
+    )
+    await waitFor(() => expect(screen.getByTestId('response-editor')).toHaveAttribute('data-fold-binary', 'true'))
+    expect(screen.getByTestId('response-editor')).toHaveAttribute('data-binary-threshold', '16')
+    expect(screen.getByTestId('response-editor')).toHaveAttribute('data-binary-settings', '1')
+
+    // false 是「显示但不折叠」，不能收成禁用。
+    view.rerender(
+      <ResponseViewer {...props} foldBinaryFuzztag={false} binaryFoldThreshold={0} binarySettings={settings} />,
+    )
+    expect(screen.getByTestId('response-editor')).toHaveAttribute('data-fold-binary', 'false')
+    expect(screen.getByTestId('response-editor')).toHaveAttribute('data-binary-threshold', '0')
+
+    view.rerender(<ResponseViewer {...props} foldBinaryFuzztag={undefined} />)
+    expect(screen.getByTestId('response-editor')).toHaveAttribute('data-fold-binary', '')
+    expect(screen.getByTestId('response-editor')).toHaveAttribute('data-binary-settings', '')
   })
 })

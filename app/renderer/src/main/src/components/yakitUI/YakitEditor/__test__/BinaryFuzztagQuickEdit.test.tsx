@@ -131,6 +131,26 @@ describe('Web Fuzzer 二进制三栏快编', () => {
     expect(onApply).not.toHaveBeenCalled()
   })
 
+  it('在无损文本栏分步输入多字节 UTF-8 或非 UTF-8 转义时不立即锁死，失焦后仍非 UTF-8 再锁定', () => {
+    const { hex, text, base64 } = renderQuickEdit([])
+    fireEvent.change(text, { target: { value: '\\xe4' } })
+    expect(text).not.toBeDisabled()
+    expect(text).toHaveValue('\\xe4')
+    expect(hex).toHaveValue('e4')
+
+    fireEvent.change(text, { target: { value: '\\xe4\\xb8\\xad' } })
+    expect(text).not.toBeDisabled()
+    expect(hex).toHaveValue('e4b8ad')
+    expect(base64).toHaveValue('5Lit')
+
+    fireEvent.change(text, { target: { value: '\\xff' } })
+    expect(text).not.toBeDisabled()
+    expect(text).toHaveValue('\\xff')
+    fireEvent.blur(text)
+    expect(text).toBeDisabled()
+    expect(text).toHaveValue('<非 UTF-8 二进制 1B>')
+  })
+
   it.each([
     ['en', en.YakitEditor, '<Non-UTF-8 binary, 1 B>'],
     ['zh-TW', zhTW.YakitEditor, '<非 UTF-8 二進位 1B>'],

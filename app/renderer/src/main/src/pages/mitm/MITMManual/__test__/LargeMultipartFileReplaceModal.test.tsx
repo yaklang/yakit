@@ -90,6 +90,43 @@ describe('LargeRequestFileReplaceModal', () => {
     })
   })
 
+  it('拖拽带本地路径的文件后展示大小并按该路径确认替换', async () => {
+    invoke.mockImplementation((channel: string) => {
+      if (channel === 'UploadToTemporaryFile') {
+        return Promise.resolve({ FileName: 'C:\\engine\\temp\\fuzztag-upload-2', Size: 2048 })
+      }
+      return Promise.resolve({})
+    })
+    const onComplete = renderModal()
+    const file = new File([new Uint8Array(2048)], 'dropped.bin')
+    Object.defineProperty(file, 'path', { value: 'C:\\temp\\dropped.bin' })
+    const dropTarget = screen.getByText('点击选择本地文件').closest('[role="button"]')!
+
+    fireEvent.drop(dropTarget, { dataTransfer: { files: [file] } })
+    expect(await screen.findByText('已选文件：C:\\temp\\dropped.bin (2.0KB)')).toBeInTheDocument()
+    expect(openDialog).not.toHaveBeenCalled()
+    expect(invoke).not.toHaveBeenCalledWith('fetch-file-info-by-path', expect.anything())
+
+    fireEvent.click(screen.getByText('确认替换'))
+    await waitFor(() =>
+      expect(onComplete).toHaveBeenCalledWith({
+        Filename: 'C:\\engine\\temp\\fuzztag-upload-2',
+        Size: 2048,
+        DisplayName: 'dropped.bin',
+      }),
+    )
+    expect(invoke).toHaveBeenCalledWith('UploadToTemporaryFile', { FilePath: 'C:\\temp\\dropped.bin' })
+  })
+
+  it('拖拽没有本地路径的文件时忽略，不改变当前选择', () => {
+    renderModal()
+    const dropTarget = screen.getByText('点击选择本地文件').closest('[role="button"]')!
+
+    fireEvent.drop(dropTarget, { dataTransfer: { files: [new File(['x'], 'x.bin')] } })
+    expect(screen.getByText('点击选择本地文件')).toBeInTheDocument()
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
   it('确认替换时带上本地文件名', async () => {
     openDialog.mockResolvedValue({ filePaths: ['C:\\temp\\payload.bin'] })
     invoke.mockImplementation((channel: string) => {

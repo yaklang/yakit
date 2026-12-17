@@ -88,7 +88,7 @@ const { deltaDecorations, model, editor, collection, onChangeRef } = vi.hoisted(
     getScrolledVisiblePosition: () => ({ left: 0, top: 0, height: 19 }),
     getTargetAtClientPoint: vi.fn(),
     getOption: vi.fn(),
-    executeEdits: vi.fn(() => true),
+    executeEdits: vi.fn((_source: string, _edits: { range: monaco.Range; text: string }[]) => true),
     pushUndoStop: vi.fn(),
     createDecorationsCollection: vi.fn((decorations: monaco.editor.IModelDeltaDecoration[]) => {
       collection.getRange.mockReturnValue(decorations[0]?.range)
@@ -198,6 +198,7 @@ beforeEach(() => {
   model.getValue.mockReturnValue('NEEDLE')
   model.getVersionId.mockReturnValue(1)
   editor.getModel.mockReturnValue(model)
+  editor.executeEdits.mockImplementation(() => true)
   window.require = (() => ({ ipcRenderer: { invoke: vi.fn(), on: vi.fn(), removeListener: vi.fn() } })) as never
 })
 
@@ -547,6 +548,91 @@ describe('YakitEditor 二进制标签与编辑器接线', () => {
     await clickTag(binaryMouseTarget())
     expect(await screen.findByRole('textbox', { name: 'HEX' })).toBeVisible()
     expect(editor.executeEdits).not.toHaveBeenCalled()
+  })
+
+  it('快编「打开 HEX 编辑器」双击或在关闭后重入不会叠开多个弹窗', async () => {
+    await mountBinaryEditor()
+    await openQuickEdit()
+    const advancedBtn = screen.getByRole('button', { name: /打开 HEX 编辑器|Open HEX editor|binaryQuickAdvanced/ })
+    act(() => {
+      advancedBtn.click()
+      advancedBtn.click()
+    })
+    expect(showYakitModal).toHaveBeenCalledTimes(1)
+
+    // 关闭弹窗释放锁后，重新打开快编；若先点关闭再在同一批点击 onAdvanced，不会误开弹窗
+    const modal = vi.mocked(showYakitModal).mock.lastCall![0] as { modalAfterClose?: () => void }
+    act(() => modal.modalAfterClose?.())
+    await openQuickEdit()
+    const closeBtn = screen.getByRole('button', { name: /关闭|Close/ })
+    const advancedBtn2 = screen.getByRole('button', { name: /打开 HEX 编辑器|Open HEX editor|binaryQuickAdvanced/ })
+    act(() => {
+      closeBtn.click()
+      advancedBtn2.click()
+    })
+    expect(showYakitModal).toHaveBeenCalledTimes(1)
+  })
+
+  it('编辑标签 1 后在下一动画帧前立刻左键或右键操作标签 2，自动重解析最新位置并执行', async () => {
+    const tag1 = '{{hexd(41)}}'
+    const tag2 = '{{hexd(42)}}'
+    let doc = `${tag1} ${tag2}`
+    let version = 1
+    model.getValue.mockImplementation(() => doc)
+    model.getVersionId.mockImplementation(() => version)
+    editor.executeEdits.mockImplementation((_source: string, edits: { range: monaco.Range; text: string }[]) => {
+      for (const edit of edits) {
+        const start = edit.range.startColumn - 1
+        const end = edit.range.endColumn - 1
+        doc = doc.slice(0, start) + edit.text + doc.slice(end)
+      }
+      version += 1
+      return true
+    })
+
+    render(<YakitEditor {...binaryProps} value={doc} />)
+    await flushDecorations()
+    const decs = sourceDecorations()
+    expect(decs).toHaveLength(2)
+
+    const makeTarget = (dec: (typeof decs)[number]) => {
+      const injectedText = dec.options.before ?? dec.options.after
+      const element = document.createElement('span')
+      element.className = injectedText?.inlineClassName ?? ''
+      screen.getByTestId('monaco-editor').append(element)
+      return { range: dec.range, element, type: 6, detail: { injectedText: { options: injectedText } } }
+    }
+
+    // 先缓存两处旧版（version=1）点击目标，模拟第 2 帧对齐尚未刷新 DOM/frameHits
+    const staleTarget1 = makeTarget(decs[0])
+    const staleTarget2 = makeTarget(decs[1])
+
+    // 编辑标签 1：41 -> 4141（长度 +2，version 1 -> 2），不等待 flushDecorations
+    await clickTag(staleTarget1)
+    const field1 = await screen.findByRole('textbox', { name: 'HEX' })
+    fireEvent.change(field1, { target: { value: '4141' } })
+    fireEvent.submit(field1.closest('form')!)
+    await waitFor(() => expect(doc).toBe('{{hexd(4141)}} {{hexd(42)}}'))
+
+    // 不等下一帧，直接点击旧目标 2（仍带 version=1 和旧 range），应自动重解析到最新标签 2 并正确修改
+    await clickTag(staleTarget2)
+    const field2 = await screen.findByRole('textbox', { name: 'HEX' })
+    expect(field2).toHaveValue('42')
+    fireEvent.change(field2, { target: { value: '43' } })
+    fireEvent.submit(field2.closest('form')!)
+    await waitFor(() => expect(doc).toBe('{{hexd(4141)}} {{hexd(43)}}'))
+
+    // 不等下一帧，再对旧目标（tag1 仍携带过时 version）右键删除最新的 {{hexd(4141)}} 或直接右键最新装饰
+    const staleAfterEdit = makeTarget(sourceDecorations()[1])
+    // 手动递增版本模拟另一处刚完成编辑、浮层还停留在上一版
+    doc = `X${doc}`
+    version += 1
+    editor.getTargetAtClientPoint.mockReturnValue(staleAfterEdit)
+    fireEvent.contextMenu(staleAfterEdit.element)
+    const [menu] = vi.mocked(showByRightContext).mock.lastCall ?? []
+    const onClick = (menu as { onClick: (arg: { key: string; keyPath: string[] }) => void }).onClick
+    act(() => onClick({ key: 'binary-delete', keyPath: ['binary-delete'] }))
+    expect(doc).toBe('X{{hexd(4141)}} ')
   })
 })
 

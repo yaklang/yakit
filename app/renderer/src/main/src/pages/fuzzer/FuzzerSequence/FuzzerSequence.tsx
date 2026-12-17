@@ -136,6 +136,7 @@ import { YakitDrawer } from '@/components/yakitUI/YakitDrawer/YakitDrawer'
 import { useProxy } from '@/hook/useProxy'
 import { HotCodeTemplate, type HotPatchTempItem } from '../hotPatchShared'
 import { useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
+import { editorFoldBinaryFuzztag } from '../fuzzerBinaryFold'
 import { useGlobalHotPatchTag } from '@/store/globalHotPatch'
 
 const ResponseCard = React.lazy(() => import('./ResponseCard'))
@@ -2798,7 +2799,12 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
 
     const [showExtra, setShowExtra] = useState<boolean>(false) // Response中显示payload和提取内容
     const [showResponseInfoSecondEditor, setShowResponseInfoSecondEditor] = useState<boolean>(true)
-    const foldBinaryFuzztag = useBinaryDisplayEnabled()
+    const globalBinaryEnabled = useBinaryDisplayEnabled()
+    const binaryEditorFold = editorFoldBinaryFuzztag(
+      globalBinaryEnabled,
+      advancedConfigValue.fuzzTagMode !== 'close',
+      true,
+    )
 
     // 匹配器和提取器相关
     const [showMatcherAndExtraction, setShowMatcherAndExtraction] = useControllableValue<boolean>(props, {
@@ -3182,7 +3188,7 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
                 }
                 hex={hex}
                 privacy={privacy}
-                foldBinaryFuzztag={advancedConfigValue.fuzzTagMode === 'close' ? undefined : foldBinaryFuzztag}
+                foldBinaryFuzztag={binaryEditorFold}
                 binaryFoldThreshold={32}
               />
             </div>
@@ -3215,6 +3221,8 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
                   secondNodeTitle={secondNodeTitle}
                   secondNodeExtra={secondNodeExtra}
                   onSetOnlyOneResEditor={setOnlyOneResEditor}
+                  foldBinaryFuzztag={binaryEditorFold}
+                  binaryFoldThreshold={32}
                 />
               ) : (
                 <>

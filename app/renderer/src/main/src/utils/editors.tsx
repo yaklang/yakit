@@ -1110,6 +1110,8 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
     { wait: 300 },
   ).run
 
+  const foldBinaryFuzztag = props.foldBinaryFuzztag ?? props.extraEditorProps?.foldBinaryFuzztag
+
   useEffect(() => {
     previewController.current?.abort()
     if (originValue) {
@@ -1118,7 +1120,7 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
         const packageBytes = originalPackage?.length ? new Uint8Array(originalPackage) : undefined
         setShowValue(
           props.readOnly &&
-            props.foldBinaryFuzztag &&
+            foldBinaryFuzztag !== undefined &&
             packageBytes &&
             originValueMatchesOriginalPackage(originValue, packageBytes)
             ? rawBytesToPacketText(packageBytes)
@@ -1135,15 +1137,7 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
       setShowValue('')
     }
     return () => previewController.current?.abort()
-  }, [
-    type,
-    originValue,
-    originalPackage,
-    props.foldBinaryFuzztag,
-    props.readOnly,
-    previewBaseUrl,
-    props.previewResponseId,
-  ])
+  }, [type, originValue, originalPackage, foldBinaryFuzztag, props.readOnly, previewBaseUrl, props.previewResponseId])
 
   const handleEditorMount = useMemoizedFn((editor: YakitIMonacoEditor) => {
     setMonacoEditor(editor)
@@ -1394,7 +1388,6 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
                     fixContentType={props.fixContentType}
                     originalContentType={props.originalContentType}
                     fixContentTypeHoverMessage={props.fixContentTypeHoverMessage}
-                    foldBinaryFuzztag={props.foldBinaryFuzztag}
                     contextMenuPacket={{
                       role: isResponse ? 'response' : 'request',
                       httpsState: props.defaultHttps === undefined ? undefined : props.defaultHttps ? 'https' : 'http',
@@ -1402,6 +1395,7 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
                       ...props.contextMenuPacket,
                     }}
                     {...props.extraEditorProps}
+                    foldBinaryFuzztag={foldBinaryFuzztag}
                   />
                 )}
                 {showHexView && !empty && !renderHtml && !props.renderHtml && (

@@ -46,6 +46,14 @@ const FILL_PRESETS = [
   { label: '0xFF', value: 0xff },
 ]
 
+/** 选区落在字节上时返回闭区间。光标在最后一个字节之后时返回 null，避免把空位当成一个字节删掉或覆写。 */
+const selectedByteRange = (bytes: Uint8Array, selection: Selection): [number, number] | null => {
+  if (!bytes.length) return null
+  const start = Math.min(selection[0], selection[1])
+  if (start >= bytes.length) return null
+  return [start, Math.min(Math.max(selection[0], selection[1]), bytes.length - 1)]
+}
+
 const spliceBytes = (bytes: Uint8Array, start: number, count: number, insert: Uint8Array = new Uint8Array(0)) => {
   const next = new Uint8Array(bytes.length - count + insert.length)
   next.set(bytes.subarray(0, start))
@@ -104,13 +112,16 @@ const ByteInspector = ({
   onFill?: (byte: number) => void
 }) => {
   const { t } = useI18nNamespaces(['yakitUi'])
-  const count = bytes.length ? hi - lo + 1 : 0
-  const view = new DataView(bytes.buffer, bytes.byteOffset + lo, Math.min(4, bytes.length - lo))
-  const head = bytesToHex(bytes.subarray(lo, lo + 8))
+  const hasRange = bytes.length > 0 && lo < bytes.length
+  const rangeLo = hasRange ? lo : 0
+  const rangeHi = hasRange ? Math.min(hi, bytes.length - 1) : 0
+  const count = hasRange ? rangeHi - rangeLo + 1 : 0
+  const view = new DataView(bytes.buffer, bytes.byteOffset + rangeLo, Math.min(4, Math.max(0, bytes.length - rangeLo)))
+  const head = bytesToHex(bytes.subarray(rangeLo, rangeLo + 8))
   const rows = count
     ? [
-        [t('YakitEditor.binaryWorkspaceOffset'), `0x${lo.toString(16)} (${lo})`],
-        [t('YakitEditor.binaryWorkspaceRange'), `0x${lo.toString(16)}..0x${hi.toString(16)}`],
+        [t('YakitEditor.binaryWorkspaceOffset'), `0x${rangeLo.toString(16)} (${rangeLo})`],
+        [t('YakitEditor.binaryWorkspaceRange'), `0x${rangeLo.toString(16)}..0x${rangeHi.toString(16)}`],
         ['Uint8 / Int8', `${view.getUint8(0)} / ${view.getInt8(0)}`],
         ['Uint16 LE', view.byteLength >= 2 ? String(view.getUint16(0, true)) : '—'],
         ['Uint16 BE', view.byteLength >= 2 ? String(view.getUint16(0, false)) : '—'],
@@ -120,7 +131,7 @@ const ByteInspector = ({
         [
           'ASCII/UTF-8',
           new TextDecoder()
-            .decode(bytes.subarray(lo, Math.min(lo + 32, hi + 1)))
+            .decode(bytes.subarray(rangeLo, Math.min(rangeLo + 32, rangeHi + 1)))
             .replace(/[\x00-\x1f\x7f\uFFFD]/g, '.') + (count > 32 ? '…' : ''),
         ],
       ]
@@ -204,16 +215,28 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
     const delta = diff > 0 ? `+${diff}B` : diff < 0 ? `${diff}B` : t('YakitEditor.binaryWorkspaceLengthSame')
     return t('YakitEditor.binaryWorkspaceModified', { from, to, delta })
   }
-  const [current, setCurrent] = useState<Snapshot>(() => ({
+  type EditState = Snapshot & { nibble: string | null }
+  const [editState, setEditState] = useState<EditState>(() => ({
     bytes: initialData,
     selection: initialData.length ? [0, Math.min(3, initialData.length - 1)] : [0, 0],
+    nibble: null,
   }))
+  const editRef = useRef(editState)
+  const updateEdit = (updater: (prev: EditState) => EditState) => {
+    const next = updater(editRef.current)
+    if (next === editRef.current) return next
+    editRef.current = next
+    setEditState(next)
+    return next
+  }
   const {
     bytes,
     selection: [anchor, cursor],
-  } = current
+    nibble,
+  } = editState
   const lo = Math.min(anchor, cursor)
   const hi = Math.max(anchor, cursor)
+  const hasByteSelection = selectedByteRange(bytes, [anchor, cursor]) !== null
 
   const [kind, setKind] = useState(entry.kind)
   const tagName = resolveBinaryTagName(entry, kind)
@@ -224,8 +247,19 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
   const [draft, setDraft] = useState<string>()
   const [invalidSource, setInvalid] = useState(false)
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+  const runBusy = async (task: () => Promise<void>) => {
+    if (busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
+    try {
+      await task()
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+    }
+  }
   const [mode, setMode] = useState<'overwrite' | 'insert'>('overwrite')
-  const [nibble, setNibble] = useState<string | null>(null)
   const invalid = invalidSource || nibble !== null
   const [batchOpen, setBatchOpen] = useState(false)
   const [format, setFormat] = useState<BatchFormat>('hex')
@@ -274,16 +308,21 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
     if (activeTab === 'hex') list.current?.scrollIntoView({ index: Math.floor(offset / 16) })
   }
 
+  const clearNibble = () => updateEdit((prev) => (prev.nibble === null ? prev : { ...prev, nibble: null }))
+
   const select = (start: number, end = start, reveal = false) => {
-    setNibble(null)
-    setCurrent({ bytes, selection: [start, end] })
+    updateEdit((prev) => ({ bytes: prev.bytes, selection: [start, end], nibble: null }))
     if (reveal) revealRow(end)
   }
 
-  const changeBytes = (next: Uint8Array, start = lo, end = start) => {
+  const changeBytes = (next: Uint8Array, start?: number, end?: number) => {
     if (readOnly) return
-    if (next.length === bytes.length && next.every((byte, i) => byte === bytes[i])) return
-    history.undo.push(current)
+    const prev = editRef.current
+    if (next.length === prev.bytes.length && next.every((byte, i) => byte === prev.bytes[i])) return
+    const prevLo = Math.min(prev.selection[0], prev.selection[1])
+    const nextStart = start ?? prevLo
+    const nextEnd = end ?? nextStart
+    history.undo.push({ bytes: prev.bytes, selection: prev.selection })
     let retainedBytes = 0
     let first = history.undo.length - 1
     while (first > 0 && history.undo.length - first < 50) {
@@ -293,18 +332,18 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
     }
     history.undo.splice(0, first)
     history.redo.length = 0
-    const clamp = (offset: number) => Math.max(0, Math.min(offset, Math.max(0, next.length - 1)))
-    setNibble(null)
+    // 上界是 next.length：光标可以停在最后一个字节之后，下一次输入才会追加而不是盖掉刚写入的字节。
+    const clamp = (offset: number) => Math.max(0, Math.min(offset, next.length))
     setMatchIndex(-1)
-    setCurrent({ bytes: next, selection: [clamp(start), clamp(end)] })
+    updateEdit(() => ({ bytes: next, selection: [clamp(nextStart), clamp(nextEnd)], nibble: null }))
   }
 
   const restore = (direction: 'undo' | 'redo') => {
     const snapshot = history[direction].pop()
     if (!snapshot || readOnly) return
-    history[direction === 'undo' ? 'redo' : 'undo'].push(current)
-    setCurrent(snapshot)
-    setNibble(null)
+    const prev = editRef.current
+    history[direction === 'undo' ? 'redo' : 'undo'].push({ bytes: prev.bytes, selection: prev.selection })
+    updateEdit(() => ({ ...snapshot, nibble: null }))
     setMatchIndex(-1)
     revealRow(snapshot.selection[1])
   }
@@ -318,25 +357,32 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
       select(offset, Math.max(offset, map[selectionEnd] - 1), true)
     }
     setDraft(undefined)
-    setNibble(null)
+    clearNibble()
     setTab(next)
   }
 
-  const deleteSelection = () => {
-    if (bytes.length) changeBytes(spliceBytes(bytes, lo, hi - lo + 1))
+  const deleteSelection = (backspace = false) => {
+    const { bytes: curBytes, selection } = editRef.current
+    const range = selectedByteRange(curBytes, selection)
+    if (range) {
+      changeBytes(spliceBytes(curBytes, range[0], range[1] - range[0] + 1), range[0])
+    } else if (backspace && curBytes.length) {
+      // 光标在末尾之后：退格删掉前一个字节，并继续停在新的末尾。
+      changeBytes(curBytes.subarray(0, curBytes.length - 1), curBytes.length - 1)
+    }
     grid.current?.focus()
   }
 
   const openBatch = () => {
     setBatchOpen(true)
-    setNibble(null)
+    clearNibble()
     requestAnimationFrame(() => batchField.current?.focus())
   }
 
   const toggleBatch = () => {
     if (batchOpen) {
       setBatchOpen(false)
-      setNibble(null)
+      clearNibble()
       grid.current?.focus()
     } else {
       openBatch()
@@ -345,55 +391,66 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
 
   const applyBatch = (action: 'before' | 'after' | 'replace' | 'fixed') => {
     if (!batchBytes?.length) return
-    const position = action === 'after' && bytes.length ? hi + 1 : lo
-    const count = bytes.length && (action === 'replace' || action === 'fixed') ? hi - lo + 1 : 0
-    const insert = action === 'fixed' ? new Uint8Array(count) : batchBytes
-    if (action === 'fixed') insert.set(batchBytes.subarray(0, count))
-    changeBytes(spliceBytes(bytes, position, count, insert), position, position + insert.length - 1)
+    const {
+      bytes: curBytes,
+      selection: [a, b],
+    } = editRef.current
+    const range = selectedByteRange(curBytes, [a, b])
+    // 光标停在末尾之后没有字节可选：替换会变成追加，定长替换则会静默返回。
+    if ((action === 'replace' || action === 'fixed') && !range) return
+    const insert = action === 'fixed' ? new Uint8Array(range ? range[1] - range[0] + 1 : 0) : batchBytes
+    if (!insert.length) return
+    if (action === 'fixed' && range) insert.set(batchBytes.subarray(0, insert.length))
+    const position = !range ? curBytes.length : action === 'after' ? range[1] + 1 : range[0]
+    const count = range && (action === 'replace' || action === 'fixed') ? range[1] - range[0] + 1 : 0
+    changeBytes(spliceBytes(curBytes, position, count, insert), position, position + insert.length - 1)
     setBatchInput('')
     requestAnimationFrame(() => batchField.current?.focus())
   }
 
   const handleHexKey = (key: string) => {
     const ch = key.toLowerCase()
-    if (!nibble) {
+    const prev = editRef.current
+    const curLo = Math.min(prev.selection[0], prev.selection[1])
+    if (!prev.nibble) {
       // 两位输齐后再改字节，空标签也不提前补零。
-      setCurrent({ bytes, selection: [lo, lo] })
-      setNibble(ch)
+      updateEdit((state) => ({ bytes: state.bytes, selection: [curLo, curLo], nibble: ch }))
       return
     }
-    const value = Uint8Array.of(parseInt(nibble + ch, 16))
-    const overwrite = mode === 'overwrite' && bytes.length > 0
-    if (overwrite && bytes[lo] === value[0]) {
-      select(Math.min(lo + 1, bytes.length - 1), undefined, true)
+    const value = Uint8Array.of(parseInt(prev.nibble + ch, 16))
+    // 光标已经在末尾之后时没有字节可覆写，覆写模式也改为追加。
+    const overwrite = mode === 'overwrite' && curLo < prev.bytes.length
+    if (overwrite && prev.bytes[curLo] === value[0]) {
+      select(Math.min(curLo + 1, prev.bytes.length), undefined, true)
     } else {
-      changeBytes(spliceBytes(bytes, lo, overwrite ? 1 : 0, value), lo + 1)
+      changeBytes(spliceBytes(prev.bytes, curLo, overwrite ? 1 : 0, value), curLo + 1)
     }
-    revealRow(Math.min(lo + 1, bytes.length))
+    revealRow(Math.min(curLo + 1, editRef.current.bytes.length))
   }
 
   const handleWorkspaceKeyDown = (event: KeyboardEvent) => {
     const { key, ctrlKey, metaKey, shiftKey, altKey } = event
-    if (key === 'Escape' && !busy) {
+    if (key === 'Escape' && !busyRef.current) {
       event.preventDefault()
       onCancel()
       return
     }
-    if ((ctrlKey || metaKey) && key.toLowerCase() === 'e' && activeTab === 'hex' && !readOnly && !busy) {
+    if ((ctrlKey || metaKey) && key.toLowerCase() === 'e' && activeTab === 'hex' && !readOnly && !busyRef.current) {
       event.preventDefault()
       toggleBatch()
       return
     }
     if (event.target !== grid.current || activeTab !== 'hex') return
 
+    const cur = editRef.current
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -16, ArrowDown: 16 }[key]
-    if (step !== undefined && bytes.length) {
+    if (step !== undefined && cur.bytes.length) {
       event.preventDefault()
-      const next = Math.max(0, Math.min(bytes.length - 1, cursor + step))
-      select(shiftKey ? anchor : next, next, true)
+      const next = Math.max(0, Math.min(cur.bytes.length, cur.selection[1] + step))
+      select(shiftKey ? cur.selection[0] : next, next, true)
       return
     }
-    if (readOnly || busy) return
+    if (readOnly || busyRef.current) return
     if (ctrlKey || metaKey) {
       const cmd = key.toLowerCase()
       if (cmd === 'z' || cmd === 'y') {
@@ -404,8 +461,8 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
     }
     if (key === 'Delete' || key === 'Backspace') {
       event.preventDefault()
-      if (nibble) setNibble(null)
-      else deleteSelection()
+      if (cur.nibble) clearNibble()
+      else deleteSelection(key === 'Backspace')
       return
     }
     if (!altKey && /^[0-9a-f]$/i.test(key)) {
@@ -569,7 +626,7 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
                 disabled={readOnly || busy}
                 onChange={(event) => {
                   setMode(event.target.value)
-                  setNibble(null)
+                  clearNibble()
                   grid.current?.focus()
                 }}
               />
@@ -585,8 +642,8 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
               <YakitButton
                 type="outline1"
                 danger
-                disabled={readOnly || !bytes.length || busy}
-                onClick={deleteSelection}
+                disabled={readOnly || !hasByteSelection || busy}
+                onClick={() => deleteSelection()}
               >
                 {t('YakitEditor.binaryWorkspaceDeleteSelection')}
               </YakitButton>
@@ -630,15 +687,14 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
                   const file = event.target.files?.[0]
                   event.target.value = ''
                   if (!file) return
-                  setBusy(true)
-                  try {
-                    const data = new Uint8Array(await file.arrayBuffer())
-                    changeBytes(data, 0, Math.min(3, Math.max(0, data.length - 1)))
-                  } catch (error) {
-                    failed(`${t('YakitEditor.binaryWorkspaceImportFileFailed')}: ${error}`)
-                  } finally {
-                    setBusy(false)
-                  }
+                  await runBusy(async () => {
+                    try {
+                      const data = new Uint8Array(await file.arrayBuffer())
+                      changeBytes(data, 0, Math.min(3, Math.max(0, data.length - 1)))
+                    } catch (error) {
+                      failed(`${t('YakitEditor.binaryWorkspaceImportFileFailed')}: ${error}`)
+                    }
+                  })
                 }}
               />
             </div>
@@ -692,7 +748,7 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
                 placeholder={batchPlaceholders[format]}
                 onChange={(event) => setBatchInput(event.target.value)}
                 onPressEnter={() => {
-                  if (!busy) applyBatch('replace')
+                  if (!busy && hasByteSelection) applyBatch('replace')
                 }}
               />
               <span className={styles['batch-len']} data-invalid={batchBytes === null || undefined}>
@@ -704,13 +760,17 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
               <YakitButton type="outline2" disabled={!batchBytes?.length || busy} onClick={() => applyBatch('after')}>
                 {t('YakitEditor.binaryWorkspaceInsertAfter')}
               </YakitButton>
-              <YakitButton type="primary" disabled={!batchBytes?.length || busy} onClick={() => applyBatch('replace')}>
+              <YakitButton
+                type="primary"
+                disabled={!batchBytes?.length || !hasByteSelection || busy}
+                onClick={() => applyBatch('replace')}
+              >
                 {t('YakitEditor.binaryWorkspaceReplaceSelection')}
               </YakitButton>
               <YakitButton
                 type="outline1"
                 title={t('YakitEditor.binaryWorkspaceFixedReplaceTip')}
-                disabled={!batchBytes?.length || !bytes.length || busy}
+                disabled={!batchBytes?.length || !hasByteSelection || busy}
                 onClick={() => applyBatch('fixed')}
               >
                 {t('YakitEditor.binaryWorkspaceFixedReplace')}
@@ -799,9 +859,15 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
                 readOnly || busy
                   ? undefined
                   : (byte) => {
-                      const next = bytes.slice()
-                      next.fill(byte, lo, hi + 1)
-                      changeBytes(next, lo, hi)
+                      const {
+                        bytes: curBytes,
+                        selection: [a, b],
+                      } = editRef.current
+                      const range = selectedByteRange(curBytes, [a, b])
+                      if (!range) return
+                      const next = curBytes.slice()
+                      next.fill(byte, range[0], range[1] + 1)
+                      changeBytes(next, range[0], range[1])
                       grid.current?.focus()
                     }
               }
@@ -867,13 +933,10 @@ export function BinaryFuzztagWorkspace({ entry, initialData, readOnly, onSubmit,
               loading={busy}
               disabled={invalid}
               onClick={async () => {
-                if (busy || invalid) return
-                setBusy(true)
-                try {
-                  await onSubmit(bytes, kind)
-                } finally {
-                  setBusy(false)
-                }
+                if (busyRef.current || invalidSource || editRef.current.nibble !== null) return
+                await runBusy(async () => {
+                  await onSubmit(editRef.current.bytes, kind)
+                })
               }}
             >
               {t('YakitEditor.binaryWorkspaceSubmit')}

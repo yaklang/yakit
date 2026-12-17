@@ -115,6 +115,7 @@ import {
   binaryFuzztagDecorations,
   getBinaryFuzztagHit,
   getBinaryTagOriginals,
+  type BinaryFuzztagHit,
 } from './decorations/binaryFuzztagDecorations'
 import { installBinaryFuzztagFind, type BinaryFindHighlights } from './BinaryFuzztagFind'
 import { BinaryFuzztagQuickEdit } from './BinaryFuzztagQuickEdit'
@@ -282,6 +283,7 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
   const [binaryComponentOpen, setBinaryComponentOpen] = useState(true)
   const expandedBinaryTagRef = useRef<monaco.editor.IEditorDecorationsCollection>()
   const modifiedBinaryTagsRef = useRef(new Map<string, string>())
+  const latestBinaryHitsRef = useRef<BinaryFuzztagHit[]>([])
   const [binaryQuickEdit, setBinaryQuickEdit] = useState<React.ComponentProps<typeof BinaryFuzztagQuickEdit>>()
   const [binaryHover, setBinaryHover] = useState<{
     chip: Element
@@ -307,8 +309,11 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
 
   const getBinarySourceDecorations = useMemoizedFn((model: monaco.editor.ITextModel, maskedHosts: string[]) => {
     const threshold = binaryFoldThreshold
-    if (!binaryVisible || threshold === undefined) return []
-    return binaryFuzztagDecorations(model, threshold, expandedBinaryTagRef.current?.getRange(0), {
+    if (!binaryVisible || threshold === undefined) {
+      latestBinaryHitsRef.current = []
+      return []
+    }
+    const decorations = binaryFuzztagDecorations(model, threshold, expandedBinaryTagRef.current?.getRange(0), {
       emptyLabel: t('YakitEditor.binaryChipEmpty'),
       foldLongTags: !!props.foldBinaryFuzztag,
       // 隐私遮罩只作用于源码，额外跳过与遮罩重叠或解码后包含 Host 的预览。
@@ -324,6 +329,13 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
         label: t('YakitEditor.binaryTagModified'),
       },
     })
+    const seen = new Set<BinaryFuzztagHit>()
+    for (const { options } of decorations) {
+      const hit = (options.before?.attachedData ?? options.after?.attachedData) as BinaryFuzztagHit | undefined
+      if (hit?.entry) seen.add(hit)
+    }
+    latestBinaryHitsRef.current = [...seen]
+    return decorations
   })
 
   const replaceLargeFile = useMemoizedFn((marker: LargeRequestReplacementMarker) =>
@@ -1016,6 +1028,38 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
 
   const rafIdRef = useRef<number | null>(null) // RAF ID
   const deltaDecorationsRef = useRef<() => any>()
+  const syncDecorationsRef = useRef<() => void>()
+  const resolveFreshBinaryHit = useMemoizedFn(
+    (
+      hit: BinaryFuzztagHit | undefined,
+      model: monaco.editor.ITextModel | null | undefined,
+      position?: monaco.IPosition | null,
+    ) => {
+      if (!hit || !model || model.isDisposed()) return undefined
+      const version = model.getVersionId()
+      if (hit.version === version) return hit
+      // 自身编辑刚写回、浮层尚未到下一帧重排时，同步刷新装饰并按最新源码重新定位目标标签。
+      syncDecorationsRef.current?.()
+      const candidates = latestBinaryHitsRef.current.filter(
+        (item) => item.version === version && item.entry.originalTagText === hit.entry.originalTagText,
+      )
+      if (!candidates.length) return undefined
+      if (position) {
+        const atPos = candidates.find(
+          ({ range }) =>
+            position.lineNumber >= range.startLineNumber &&
+            position.lineNumber <= range.endLineNumber &&
+            (position.lineNumber > range.startLineNumber || position.column >= range.startColumn) &&
+            (position.lineNumber < range.endLineNumber || position.column <= range.endColumn),
+        )
+        if (atPos) return atPos
+      }
+      const distance = (item: BinaryFuzztagHit) =>
+        Math.abs(item.range.startLineNumber - hit.range.startLineNumber) * 10000 +
+        Math.abs(item.range.startColumn - hit.range.startColumn)
+      return candidates.reduce((best, item) => (distance(item) < distance(best) ? item : best))
+    },
+  )
   const highLightTextFun = useMemoizedFn(() => highLightText)
   const highLightFindFun = useMemoizedFn(() => highLightFind)
   // 装饰 effect 只随 editor 重建，类名必须在每次重画时读取
@@ -1102,6 +1146,18 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
       }
     }
 
+    const applyDecorationsNow = () => {
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current)
+        rafIdRef.current = null
+      }
+      if (!model || model.isDisposed()) return
+      try {
+        current = model.deltaDecorations(current, generateDecorations())
+      } catch (e) {}
+      scheduleAlign()
+    }
+
     const scheduleDecorations = () => {
       // 取消之前排队的 rAF
       if (rafIdRef.current !== null) {
@@ -1109,19 +1165,13 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
       }
 
       // 只保留最新一次触发
-      rafIdRef.current = requestAnimationFrame(() => {
-        rafIdRef.current = null
-        if (!model || model.isDisposed()) return
-        try {
-          current = model.deltaDecorations(current, generateDecorations())
-        } catch (e) {}
-        scheduleAlign()
-      })
+      rafIdRef.current = requestAnimationFrame(applyDecorationsNow)
     }
 
     deltaDecorationsRef.current = () => {
       scheduleDecorations()
     }
+    syncDecorationsRef.current = applyDecorationsNow
 
     // 用 versionId 判断内容是否变化，避免每次 getValue 全量字符串比较
     let lastVersionId = model.getVersionId()
@@ -1304,6 +1354,7 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
             markers.set(id, entry.originalTagText)
           }
           editor.pushUndoStop()
+          if (saved) applyDecorationsNow()
           return saved
         }
         const writeTag = (bytes: Uint8Array, kind: BinaryTagKind) => {
@@ -1321,6 +1372,7 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
           bytes.length !== initialData.length ||
           bytes.some((byte, index) => byte !== initialData[index])
         const showAdvanced = (data: Uint8Array, kind = entry.kind) => {
+          let submitted = false
           const workspaceModal = showYakitModal({
             modalAfterClose: releaseBinaryEditorLock,
             width: 'min(1020px, calc(100vw - 24px))',
@@ -1335,7 +1387,9 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
                   initialData={data}
                   readOnly={binaryReadOnly}
                   onSubmit={async (bytes, selectedKind) => {
+                    if (submitted) return
                     if (changed(bytes, selectedKind) && !writeTag(bytes, selectedKind)) return
+                    submitted = true
                     workspaceModal.destroy()
                   }}
                   onCancel={() => workspaceModal.destroy()}
@@ -1368,6 +1422,7 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
               }
             },
             onAdvanced: (bytes, kind) => {
+              if (!open || !isOpeningBinaryEditor || model.isDisposed()) return
               open = false
               setBinaryQuickEdit(undefined)
               showAdvanced(bytes, kind)
@@ -1397,7 +1452,11 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
         if (marker && canEditBinaryTag(editor)) replaceLargeFile(marker)
         return
       }
-      const sourceHit = getBinaryFuzztagHit(e.target, model, e.event.target)
+      const sourceHit = resolveFreshBinaryHit(
+        getBinaryFuzztagHit(e.target, model, e.event.target),
+        model,
+        e.target.position,
+      )
       if (sourceHit && !sourceHit.expanded) {
         let anchor: React.ComponentProps<typeof BinaryFuzztagQuickEdit>['anchor'] | undefined
         const host = !sourceHit.folded ? ref.current?.getBoundingClientRect() : undefined
@@ -1477,6 +1536,9 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
         releaseBinaryEditorLock()
         const expandedTag = expandedBinaryTagRef.current
         expandedBinaryTagRef.current = undefined
+        deltaDecorationsRef.current = undefined
+        syncDecorationsRef.current = undefined
+        latestBinaryHitsRef.current = []
         setBinaryQuickEdit(undefined)
         yakStaticAnalyze.cancel()
         const modified = modifiedBinaryTagsRef.current
@@ -1576,13 +1638,14 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
 
   const showContextMenu = useMemoizedFn((e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
     const model = editor?.getModel()
+    const contextTarget = binaryVisible && editor ? editor.getTargetAtClientPoint(e.clientX, e.clientY) : null
     const hit =
       binaryVisible &&
       editor &&
-      getBinaryFuzztagHit(
-        editor.getTargetAtClientPoint(e.clientX, e.clientY),
+      resolveFreshBinaryHit(
+        getBinaryFuzztagHit(contextTarget, model, e.target instanceof Element ? e.target : null),
         model,
-        e.target instanceof Element ? e.target : null,
+        contextTarget?.position,
       )
     const binaryMenu: EditorMenuItemProps[] = []
     if (hit && editor) {
@@ -1623,8 +1686,9 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
           setClipboardText(hit.entry.originalTagText)
         } else if (key === 'binary-delete' && canEditBinaryTag(editor)) {
           editor.pushUndoStop()
-          editor.executeEdits('binary-fuzz-delete', [{ range: hit.range, text: '' }])
+          const deleted = editor.executeEdits('binary-fuzz-delete', [{ range: hit.range, text: '' }])
           editor.pushUndoStop()
+          if (deleted) syncDecorationsRef.current?.()
         }
       },
     })

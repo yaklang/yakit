@@ -346,7 +346,7 @@ const computePreview = (kind: BinaryTagKind, content: string, id: string): Binar
     } else {
       // 有界扫描：统计完整 byteLength，只保留头字节做 chip 预览（对齐 hex/base64 头切片）
       const { byteLength, preview, lastByte } = goUnquotePreview(content, 4)
-      result = { byteLength, previewHex: bytesToHex(preview), lastHex: bytesToHex([lastByte]) }
+      result = { byteLength, previewHex: bytesToHex(preview), lastHex: byteLength ? bytesToHex([lastByte]) : '' }
     }
   } catch (e) {
     result = { byteLength: content.length, previewHex: '' }

@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createInstance } from 'i18next'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import zh from '@/locales/zh/yakitUi.json'
+import { failed } from '@/utils/notification'
 import { BinaryFuzztagWorkspace } from '../BinaryFuzztagWorkspace'
 import type { BinaryFuzztagEntry } from '../binaryFuzztag'
 
@@ -125,6 +126,22 @@ describe('Web Fuzzer 完整 HEX 编辑器', () => {
     expect(screen.getByText('头部 0x00000040')).toBeInTheDocument()
   })
 
+  it('光标停在最后一个字节之后时不能替换或定长替换，插入仍追加到末尾', () => {
+    const { grid } = openHex()
+    fireEvent.keyDown(grid, { key: 'ArrowRight' })
+    fireEvent.click(screen.getByRole('button', { name: /批量插入/ }))
+    const batch = screen.getByRole('textbox', { name: '批量编辑数据' })
+    fireEvent.change(batch, { target: { value: '41' } })
+    expect(screen.getByRole('button', { name: '替换选中' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '定长替换' })).toBeDisabled()
+    fireEvent.keyDown(batch, { key: 'Enter' })
+    expect(screen.getByText('字节数 4')).toBeInTheDocument()
+    expect(screen.getByText('头部 0x00000040')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '向后插入' }))
+    expect(screen.getByText('字节数 5')).toBeInTheDocument()
+    expect(screen.getByText('头部 0x0000004041')).toBeInTheDocument()
+  })
+
   it('定长替换补零，清空后展示空态且支持键盘直接录入或快捷插入', () => {
     const { grid } = openHex()
     fireEvent.click(screen.getByRole('button', { name: /批量插入/ }))
@@ -167,5 +184,84 @@ describe('Web Fuzzer 完整 HEX 编辑器', () => {
     expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument()
     fireEvent.click(screen.getByText('无损文本 (\\xNN)'))
     expect(screen.getByRole('textbox', { name: '无损文本' })).toHaveAttribute('readonly')
+  })
+
+  it('无损文本视图键入非 UTF-8 字节后自动切回 HEX 并丢弃文本草稿', () => {
+    const { grid } = openHex(false, Uint8Array.of(0x41, 0x42))
+    fireEvent.click(screen.getByText('无损文本 (\\xNN)'))
+    const textBox = screen.getByRole('textbox', { name: '无损文本' })
+    fireEvent.change(textBox, { target: { value: '\\xff' } })
+    expect(screen.queryByRole('textbox', { name: '无损文本' })).not.toBeInTheDocument()
+    expect(screen.getByText('头部 0xff')).toBeInTheDocument()
+    // 改回合法 UTF-8 后再切回文本视图，看到的是最新 HEX 结果而非残留草稿
+    const nextGrid = screen.getByLabelText('HEX 字节网格')
+    fireEvent.keyDown(nextGrid, { key: '4' })
+    fireEvent.keyDown(nextGrid, { key: '3' })
+    fireEvent.click(screen.getByText('无损文本 (\\xNN)'))
+    expect(screen.getByRole('textbox', { name: '无损文本' })).toHaveValue('C')
+  })
+
+  it('支持文件导入成功写回与失败提示', async () => {
+    vi.mocked(failed).mockClear()
+    openHex(false, Uint8Array.of(0x41))
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const goodFile = { arrayBuffer: vi.fn().mockResolvedValue(Uint8Array.of(0xde, 0xad, 0xbe, 0xef).buffer) }
+    fireEvent.change(input, { target: { files: [goodFile] } })
+    await waitFor(() => expect(screen.getByText('头部 0xdeadbeef')).toBeInTheDocument())
+
+    const badFile = { arrayBuffer: vi.fn().mockRejectedValue(new Error('disk error')) }
+    fireEvent.change(input, { target: { files: [badFile] } })
+    await waitFor(() => expect(failed).toHaveBeenCalledWith(expect.stringContaining('disk error')))
+  })
+
+  it.each([
+    ['覆写 OVR', false],
+    ['插入 INS', true],
+  ] as const)('空标签在%s下连续输入 41 42 43，字节按输入顺序追加', (modeLabel, insert) => {
+    const { grid } = openHex(false, new Uint8Array())
+    if (insert) fireEvent.click(screen.getByText(modeLabel))
+    for (const key of '414243') fireEvent.keyDown(grid, { key })
+    expect(screen.getByText('头部 0x414243')).toBeInTheDocument()
+    expect(screen.getByText('字节数 3')).toBeInTheDocument()
+  })
+
+  it('同帧连续派发 HEX 按键、撤销与双击提交不丢半字节也不重复提交', async () => {
+    let resolveSubmit!: () => void
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSubmit = resolve
+        }),
+    )
+    render(
+      <BinaryFuzztagWorkspace
+        entry={entry}
+        initialData={Uint8Array.of(0x00, 0x00, 0x00, 0x40)}
+        readOnly={false}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    )
+    const grid = screen.getByLabelText('HEX 字节网格')
+    // 同一个 act 批次内连续派发两次完整字节写入 + 一次撤销，中间不经过 React 重渲染
+    act(() => {
+      grid.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }))
+      grid.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }))
+      grid.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }))
+      grid.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }))
+      grid.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
+    })
+    expect(screen.getByText('头部 0x41000040')).toBeInTheDocument()
+
+    const submit = screen.getByRole('button', { name: '提交' })
+    act(() => {
+      submit.click()
+      submit.click()
+    })
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onSubmit).toHaveBeenCalledWith(Uint8Array.of(0x41, 0x00, 0x00, 0x40), 'hex')
+    await act(async () => {
+      resolveSubmit()
+    })
   })
 })

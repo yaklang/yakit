@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events'
 import ts from 'typescript'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fuzzerRawStore, fuzzerSequenceScope, saveFuzzerRaw } from '../../fuzzerRawStore'
+import { editorFoldBinaryFuzztag } from '../../fuzzerBinaryFold'
 
 // Exercise the actual parameter builder and start guard without loading Monaco/Electron.
 const source = ts.createSourceFile(
@@ -501,5 +502,39 @@ describe('sequence/concurrency keep-alive pin', () => {
     expect(run(true, false)).toHaveBeenCalledWith('g-1')
     expect(run(false, true)).toHaveBeenCalledWith('g-1')
     expect(run(false, false)).not.toHaveBeenCalled()
+  })
+})
+
+describe('binary fold wiring', () => {
+  const code = declarations(['globalBinaryEnabled', 'binaryEditorFold'])
+  const evaluate = (globalEnabled: boolean, fuzzTagMode: string) =>
+    new Function(
+      'useBinaryDisplayEnabled',
+      'advancedConfigValue',
+      'editorFoldBinaryFuzztag',
+      `${code}\nreturn { globalBinaryEnabled, binaryEditorFold }`,
+    )(() => globalEnabled, { fuzzTagMode }, editorFoldBinaryFuzztag)
+
+  it('derives one fold state from global switch and fuzzTagMode for request and response', () => {
+    expect(evaluate(true, 'standard')).toEqual({ globalBinaryEnabled: true, binaryEditorFold: true })
+    expect(evaluate(true, 'close')).toEqual({ globalBinaryEnabled: true, binaryEditorFold: undefined })
+    expect(evaluate(false, 'standard')).toEqual({ globalBinaryEnabled: false, binaryEditorFold: undefined })
+    expect(evaluate(false, 'close')).toEqual({ globalBinaryEnabled: false, binaryEditorFold: undefined })
+  })
+
+  it('passes the same fold state and 32-byte threshold to both editors', () => {
+    const expectProp = (tagName: string, prop: string, value: string) => {
+      const element = findOne(
+        (node) =>
+          (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+          node.tagName.getText(source) === tagName,
+      )
+      expect(element).toContain(`${prop}=${value}`)
+    }
+
+    for (const tagName of ['WebFuzzerNewEditor', 'ResponseViewer']) {
+      expectProp(tagName, 'foldBinaryFuzztag', '{binaryEditorFold}')
+      expectProp(tagName, 'binaryFoldThreshold', '{32}')
+    }
   })
 })
