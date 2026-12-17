@@ -96,6 +96,7 @@ export interface GlobalConfigEmbeddedFormProps {
   isDelPrivatePlugin: boolean
   setIsDelPrivatePlugin: (v: boolean) => void
   netInterfaceList: SelectOptionProps[]
+  onChangeSecvecAutoTagConfig?: (next: SecvecAutoTagConfig) => void
   resetConfig: () => void
   submit: () => void
 }
@@ -139,19 +140,22 @@ export const GlobalConfigEmbeddedForm: React.FC<GlobalConfigEmbeddedFormProps> =
     isDelPrivatePlugin,
     setIsDelPrivatePlugin,
     netInterfaceList,
+    onChangeSecvecAutoTagConfig,
     resetConfig,
     submit,
   } = props
   const soft = getReleaseEditionName()
   const secvecAutoTagConfig = normalizeSecvecAutoTagConfig(params.SecvecAutoTagConfig)
   const updateSecvecAutoTagConfig = (patch: Partial<SecvecAutoTagConfig>) => {
+    const next = normalizeSecvecAutoTagConfig({
+      ...secvecAutoTagConfig,
+      ...patch,
+    })
     setParams({
       ...params,
-      SecvecAutoTagConfig: {
-        ...secvecAutoTagConfig,
-        ...patch,
-      },
+      SecvecAutoTagConfig: next,
     })
+    onChangeSecvecAutoTagConfig?.(next)
   }
 
   const clampMaxContent = () => {
