@@ -2632,6 +2632,69 @@ it('replaces a stale workspace with the committed snapshot while retaining mount
   expect(setFuzzerSequenceCacheData).toHaveBeenLastCalledWith([])
 })
 
+it('keeps a mounted sequence view and selects its group when snapshot carries sequence focus', () => {
+  const oldPage = {
+    currentSelectPageId: 'other-tab',
+    pageList: [
+      { pageId: 'g-group', id: 'g-node', pageParamsInfo: {} },
+      { pageId: 'kept', id: 'k-node', pageParamsInfo: {} },
+    ],
+  }
+  const setPagesData = vi.fn()
+  const setPageCache = vi.fn()
+  const setCurrentTabKey = vi.fn()
+  const emit = vi.fn()
+  const schedulePendingSubMenuItem = vi.fn()
+  const cancelPendingSubMenuItem = vi.fn()
+  const setSelectGroupId = vi.fn()
+  const setFuzzerSequenceCacheData = vi.fn()
+  const setFuzzerSequenceList = vi.fn()
+  const sequences = { fuzzerSequenceList: [{ groupId: 'removed-group' }], fuzzerSequenceCacheData: [] }
+  const apply = execute(`return (${declaration('applyWorkspaceSnapshot')!.initializer!.getText(source)})`, {
+    useMemoizedFn: (fn: unknown) => fn,
+    YakitRoute,
+    applyWebFuzzerTabMutation,
+    countWebFuzzerTabs,
+    safeParseFuzzerCache,
+    JSONParseLog: (text: string, option?: { throwOnError?: boolean }) => {
+      try {
+        return JSON.parse(text)
+      } catch (error) {
+        if (option?.throwOnError !== false) throw error
+      }
+    },
+    sanitizeFuzzerCachePageParams: (v: unknown) => v,
+    usePageInfo: { getState: () => ({ pages: new Map([[YakitRoute.HTTPFuzzer, oldPage]]) }) },
+    _: { isEqual },
+    YakitRouteToPageInfo: { [YakitRoute.HTTPFuzzer]: { label: 'WF' } },
+    routeConvertKey: () => YakitRoute.HTTPFuzzer,
+    routeKeyToLabel: new Map(),
+    setPagesData,
+    setPageCache,
+    setCurrentTabKey,
+    acceptFuzzerSnapshot: vi.fn(),
+    getWebFuzzerFocusPageId,
+    useFuzzerSequence: { getState: () => sequences },
+    setFuzzerSequenceList,
+    setFuzzerSequenceCacheData,
+    emiter: { emit },
+    schedulePendingSubMenuItem,
+    cancelPendingSubMenuItem,
+    setSelectGroupId,
+    isSecurityExpert: false,
+  })
+  const cache = JSON.stringify([wfGroup('g-group'), wfTab('kept', 'g-group'), wfTab('second', 'g-group', 2)])
+  const sequence = [{ groupId: 'g-group', cacheData: [{ id: 'step-1', name: 'Step [1]', pageId: 'kept' }] }]
+  apply({ cache, sequence: JSON.stringify(sequence) }, undefined, { groupId: 'g-group', stepId: 'step-1' })
+  expect(setPagesData.mock.calls[0][1].currentSelectPageId).toBe('kept')
+  expect(cancelPendingSubMenuItem).toHaveBeenCalledTimes(1)
+  expect(setSelectGroupId).toHaveBeenCalledExactlyOnceWith(YakitRoute.HTTPFuzzer, 'g-group')
+  expect(setFuzzerSequenceList).toHaveBeenCalledExactlyOnceWith([{ groupId: 'g-group' }])
+  expect(setFuzzerSequenceCacheData).toHaveBeenCalledExactlyOnceWith(sequence)
+  expect(schedulePendingSubMenuItem).not.toHaveBeenCalled()
+  expect(setCurrentTabKey).toHaveBeenCalledWith(YakitRoute.HTTPFuzzer)
+})
+
 describe('MainOperatorContent Web Fuzzer create push', () => {
   const setupCreate = ({
     openFlag = true,

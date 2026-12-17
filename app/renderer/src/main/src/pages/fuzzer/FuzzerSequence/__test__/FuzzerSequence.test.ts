@@ -82,8 +82,66 @@ it('publishes sequence edits immediately and keeps group concurrency out of the 
       expect(update).toHaveBeenCalledWith('g', [list[0], list[3]])
       setList([{ pageId: '' }])
       expect(update).toHaveBeenLastCalledWith('g', [])
+      setList([
+        { pageId: '', draft: true },
+        { pageId: 'a', draft: true },
+        { pageId: 'moved', draft: true },
+      ])
+      expect(update).toHaveBeenLastCalledWith('g', [
+        { pageId: '', draft: true },
+        { pageId: 'a', draft: true },
+      ])
     }
   }
+})
+
+it('clears the saved draft flag when a sequence step is bound to a page', () => {
+  const setCurrentSequenceItem = vi.fn()
+  const setCurrentList = vi.fn()
+  const setErrorIndex = vi.fn()
+  const setIsShowSetting = vi.fn()
+  const currentList = [{ id: 'step', pageId: '', draft: true }]
+  const currentOriginList = [{ pageId: 'page-a', pageParamsInfo: { webFuzzerPageInfo: { request: '' } } }]
+  const update = new Function(
+    'useMemoizedFn',
+    'currentList',
+    'currentSequenceItem',
+    'setCurrentSequenceItem',
+    'setCurrentList',
+    'setErrorIndex',
+    'setIsShowSetting',
+    'currentOriginList',
+    'errorIndex',
+    `${declarations(['onUpdateItemPage'])}\nreturn onUpdateItemPage`,
+  )(
+    (fn: unknown) => fn,
+    currentList,
+    { id: 'step', pageId: '' },
+    setCurrentSequenceItem,
+    setCurrentList,
+    setErrorIndex,
+    setIsShowSetting,
+    currentOriginList,
+    -1,
+  )
+  const item = {
+    id: 'step',
+    name: 'Step [0]',
+    pageId: 'page-a',
+    pageName: 'A',
+    pageGroupId: 'g',
+    inheritCookies: true,
+    inheritVariables: true,
+    draft: true,
+  }
+  update(item, 0)
+  expect(setIsShowSetting).toHaveBeenCalledWith(true)
+  expect(setCurrentSequenceItem).toHaveBeenCalledWith(expect.objectContaining({ id: 'step', pageId: 'page-a' }))
+  expect('draft' in setCurrentSequenceItem.mock.calls[0][0]).toBe(false)
+  expect(setCurrentList).toHaveBeenCalledTimes(1)
+  const nextList = setCurrentList.mock.calls[0][0]
+  expect(nextList[0]).toMatchObject({ id: 'step', pageId: 'page-a' })
+  expect('draft' in nextList[0]).toBe(false)
 })
 
 it.each([false, true])('applies saved step labels without disturbing group concurrency (%s)', (concurrent) => {

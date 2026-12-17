@@ -25,7 +25,7 @@ vi.hoisted(() => {
   })
 })
 
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -72,6 +72,41 @@ const {
   saveTemporaryProjectAsProject: vi.fn(),
   setCurrentProjectRpc: vi.fn(),
 }))
+
+const layoutMocks = vi.hoisted(() => ({
+  setCurrentProject: setCurrentProjectRpc,
+  flushWebFuzzerBeforeProjectSwitch: vi.fn(async () => {}),
+  saveAIAgentCache: { flush: vi.fn(async () => {}) },
+}))
+
+const eventBusMock = vi.hoisted(() => {
+  const listeners = new Map<string, Set<(...args: any[]) => void>>()
+  return {
+    on: vi.fn((event: string, handler: (...args: any[]) => void) => {
+      const set = listeners.get(event) ?? new Set()
+      set.add(handler)
+      listeners.set(event, set)
+    }),
+    off: vi.fn((event: string, handler: (...args: any[]) => void) => {
+      listeners.get(event)?.delete(handler)
+    }),
+    emit: vi.fn((event: string, ...args: any[]) => {
+      listeners.get(event)?.forEach((handler) => handler(...args))
+    }),
+    clear: () => listeners.clear(),
+  }
+})
+
+const notificationMock = vi.hoisted(() => ({
+  failed: vi.fn(),
+  success: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn(),
+  yakitFailed: vi.fn(),
+  yakitNotify: vi.fn(),
+}))
+
+const hintMock = vi.hoisted(() => ({ props: undefined as Record<string, any> | undefined }))
 
 vi.mock('@/utils/scheduleIdleTask', () => ({ startIdleVisibleInterval }))
 
@@ -124,17 +159,10 @@ vi.mock('@/utils/kv', () => ({
 }))
 
 vi.mock('@/utils/eventBus/eventBus', () => ({
-  default: { on: vi.fn(), off: vi.fn(), emit: vi.fn() },
+  default: eventBusMock,
 }))
 
-vi.mock('@/utils/notification', () => ({
-  failed: vi.fn(),
-  success: vi.fn(),
-  info: vi.fn(),
-  warn: vi.fn(),
-  yakitFailed: vi.fn(),
-  yakitNotify: vi.fn(),
-}))
+vi.mock('@/utils/notification', () => notificationMock)
 
 vi.mock('@/store', () => ({
   useStore: () => ({ userInfo: { isLogin: false } }),
@@ -320,8 +348,20 @@ vi.mock('../basics/YakitLoading', () => ({ EngineModeVerbose: () => 'local' }))
 vi.mock('@/components/yakitUI/YakitButton/YakitButton', () => ({
   YakitButton: ({ children }: { children?: React.ReactNode }) => <button>{children}</button>,
 }))
+vi.mock('@/store/pageInfo', async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>
+  return {
+    ...actual,
+    flushWebFuzzerBeforeProjectSwitch: layoutMocks.flushWebFuzzerBeforeProjectSwitch,
+    saveAIAgentCache: layoutMocks.saveAIAgentCache,
+  }
+})
+
 vi.mock('@/components/yakitUI/YakitHint/YakitHint', () => ({
-  YakitHint: ({ visible, title }: { visible?: boolean; title?: string }) => (visible ? <span>{title}</span> : null),
+  YakitHint: (props: Record<string, any>) => {
+    hintMock.props = props
+    return props.visible ? <span>{props.title}</span> : null
+  },
 }))
 vi.mock('@/components/yakitUI/YakitSpin/YakitSpin', () => ({
   YakitSpin: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
@@ -978,5 +1018,145 @@ describe('UILayout 保存为新项目入口', () => {
     fireEvent.click(screen.getByLabelText('home'))
     expect(await screen.findByText('UIOp.exitTempProject')).toBeInTheDocument()
     expect(screen.queryByText('UILayout.enterProjectManageConfirmTitle')).not.toBeInTheDocument()
+  })
+})
+
+describe('UILayout project switch flush', () => {
+  const renderWorkbench = () => {
+    const lifecycle = { mounts: 0, unmounts: 0 }
+    const Workbench = () => {
+      useEffect(() => {
+        lifecycle.mounts += 1
+        return () => {
+          lifecycle.unmounts += 1
+        }
+      }, [])
+      return <div data-testid="workbench">workbench</div>
+    }
+    render(
+      <UILayout>
+        <Workbench />
+      </UILayout>,
+    )
+    return lifecycle
+  }
+  const waitForInitial = async (lifecycle: { mounts: number; unmounts: number }) => {
+    await screen.findByTestId('workbench')
+    await waitFor(() => expect(lifecycle.mounts).toBe(1))
+    layoutMocks.setCurrentProject.mockClear()
+  }
+
+  beforeEach(() => {
+    headerState.portable = false
+    headerState.ready = true
+    headerState.community = true
+    headerState.projectManage = false
+    headerState.engineMode = 'remote'
+    eventBusMock.clear()
+    layoutMocks.setCurrentProject.mockReset().mockResolvedValue(undefined)
+    layoutMocks.flushWebFuzzerBeforeProjectSwitch.mockReset().mockResolvedValue(undefined)
+    layoutMocks.saveAIAgentCache.flush.mockReset().mockResolvedValue(undefined)
+    notificationMock.failed.mockClear()
+    notificationMock.info.mockClear()
+    hintMock.props = undefined
+    vi.mocked(getRemoteValue)
+      .mockReset()
+      .mockImplementation(async (key) => (key === CodeGV.MenuVisible ? 'false' : ''))
+    vi.mocked(setRemoteValue).mockReset().mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    cleanup()
+    eventBusMock.clear()
+    headerState.portable = true
+    headerState.ready = true
+    headerState.community = true
+    headerState.projectManage = false
+    vi.clearAllMocks()
+  })
+
+  it('flushes before setCurrentProject and remounts children after an auto_enter push', async () => {
+    const lifecycle = renderWorkbench()
+    await waitForInitial(lifecycle)
+    const events: string[] = []
+    layoutMocks.flushWebFuzzerBeforeProjectSwitch.mockImplementationOnce(async () => {
+      events.push('flush')
+    })
+    layoutMocks.setCurrentProject.mockImplementationOnce(async () => {
+      events.push('switch')
+    })
+    await act(async () => {
+      eventBusMock.emit('onServerPushProjectChanged', JSON.stringify({ action: 'auto_enter', id: 9, type: 'project' }))
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(events).toEqual(['flush', 'switch']))
+    expect(layoutMocks.setCurrentProject).toHaveBeenLastCalledWith({ Id: 9, Type: 'project' })
+    await waitFor(() => expect(lifecycle).toEqual({ mounts: 2, unmounts: 1 }))
+    expect(notificationMock.info).toHaveBeenCalledWith('ProjectManage.switchDatabaseSuccess')
+  })
+
+  it('keeps the current project and editor mounted when the auto_enter flush fails', async () => {
+    const lifecycle = renderWorkbench()
+    await waitForInitial(lifecycle)
+    layoutMocks.flushWebFuzzerBeforeProjectSwitch.mockRejectedValueOnce(new Error('busy'))
+    await act(async () => {
+      eventBusMock.emit('onServerPushProjectChanged', JSON.stringify({ action: 'auto_enter', id: 10, type: 'project' }))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await waitFor(() =>
+      expect(notificationMock.failed).toHaveBeenCalledWith('ProjectManage.switchDatabaseFailed: Error: busy'),
+    )
+    expect(layoutMocks.setCurrentProject).not.toHaveBeenCalled()
+    expect(lifecycle).toEqual({ mounts: 1, unmounts: 0 })
+    expect(screen.getByTestId('workbench')).toBeInTheDocument()
+  })
+
+  it('aborts entering project management when the Web Fuzzer flush fails', async () => {
+    const lifecycle = renderWorkbench()
+    await waitForInitial(lifecycle)
+    layoutMocks.flushWebFuzzerBeforeProjectSwitch.mockRejectedValueOnce(new Error('flush failed'))
+    await act(async () => {
+      eventBusMock.emit('onSwitchEngine')
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await waitFor(() =>
+      expect(notificationMock.failed).toHaveBeenCalledWith('ProjectManage.switchDatabaseFailed Error: flush failed'),
+    )
+    expect(layoutMocks.setCurrentProject).not.toHaveBeenCalled()
+    expect(lifecycle).toEqual({ mounts: 1, unmounts: 0 })
+    expect(screen.getByTestId('workbench')).toBeInTheDocument()
+  })
+
+  it('keeps the pushed project confirm open when its flush fails', async () => {
+    const lifecycle = renderWorkbench()
+    await waitForInitial(lifecycle)
+    await act(async () => {
+      eventBusMock.emit(
+        'onServerPushProjectChanged',
+        JSON.stringify({ action: 'prompt_enter', id: 12, project_name: 'p12', type: 'project' }),
+      )
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(hintMock.props?.visible).toBe(true))
+    layoutMocks.setCurrentProject.mockClear()
+    layoutMocks.flushWebFuzzerBeforeProjectSwitch.mockRejectedValueOnce(new Error('busy'))
+    await act(async () => {
+      hintMock.props!.onOk()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await waitFor(() =>
+      expect(notificationMock.failed).toHaveBeenCalledWith('ProjectManage.switchDatabaseFailed: Error: busy'),
+    )
+    expect(layoutMocks.setCurrentProject).not.toHaveBeenCalled()
+    expect(hintMock.props?.visible).toBe(true)
+    expect(lifecycle).toEqual({ mounts: 1, unmounts: 0 })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 550))
+    })
   })
 })

@@ -3,8 +3,10 @@ import { finishSequenceFocus } from '../webFuzzerSequenceFocus'
 import {
   blockWorkspaceSave,
   createWorkspaceHandoff,
-  workspacePhase,
+  flushWorkspaceDrafts,
   registerWorkspaceEditor,
+  trackWorkspaceHistory,
+  workspacePhase,
 } from '../webFuzzerHandoff'
 
 const start = { phase: 'prepare', operationId: 'first', projectId: 'one' } as const
@@ -43,6 +45,66 @@ it('captures pending drafts before waiting for initialization', async () => {
     dispose()
     op.dispose()
   }
+})
+
+it('tracks pending history writes and rejects new writes while a handoff is preparing', async () => {
+  const op = setup()
+  let resolveHistory!: (value: string) => void
+  const history = trackWorkspaceHistory(
+    () =>
+      new Promise<string>((resolve) => {
+        resolveHistory = resolve
+      }),
+  )
+  const pending = op.receive(start)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(workspacePhase()).toBe('preparing')
+  expect(op.reply).not.toHaveBeenCalled()
+  await expect(trackWorkspaceHistory(async () => 'late')).rejects.toThrow('Workspace is busy')
+  resolveHistory('saved')
+  await expect(history).resolves.toBe('saved')
+  await pending
+  expect(op.reply).toHaveBeenCalledWith(expect.objectContaining({ phase: 'ready' }))
+  expect(workspacePhase()).toBe('locked')
+  op.dispose()
+})
+
+it('flushes registered editors and drains in-flight history writes before project switch', async () => {
+  let resolveHistory!: (value: string) => void
+  const history = trackWorkspaceHistory(
+    () =>
+      new Promise<string>((resolve) => {
+        resolveHistory = resolve
+      }),
+  )
+  const flush = vi.fn()
+  const dispose = registerWorkspaceEditor(flush)
+  let settled = false
+  const drained = flushWorkspaceDrafts().then(() => {
+    settled = true
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(flush).toHaveBeenCalledTimes(1)
+  expect(settled).toBe(false)
+  resolveHistory('saved')
+  await expect(history).resolves.toBe('saved')
+  await drained
+  expect(settled).toBe(true)
+  dispose()
+})
+
+it('rejects flushWorkspaceDrafts while the workspace is busy and propagates editor flush errors', async () => {
+  const op = setup()
+  op.initialize.mockReturnValueOnce(new Promise<void>(() => {}))
+  void op.receive(start)
+  expect(workspacePhase()).toBe('preparing')
+  await expect(flushWorkspaceDrafts()).rejects.toThrow('Workspace is busy')
+  op.dispose()
+  const dispose = registerWorkspaceEditor(() => {
+    throw new Error('invalid step name')
+  })
+  await expect(flushWorkspaceDrafts()).rejects.toThrow('invalid step name')
+  dispose()
 })
 
 it('recovers a stalled IPC read and ignores its late response', async () => {
