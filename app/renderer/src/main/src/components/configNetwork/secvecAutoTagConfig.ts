@@ -18,9 +18,7 @@ export const DEFAULT_SECVEC_AUTO_TAG_CONFIG: SecvecAutoTagConfig = {
 const VALID_SECVEC_MODES = new Set<string>(['fast', 'balanced', 'full'])
 const VALID_SECVEC_TIERS = new Set<string>(['T0_Benign', 'T1_LowNoise', 'T2_Review', 'T3_High', 'T4_Critical'])
 
-export const normalizeSecvecAutoTagConfig = (
-  cfg?: Partial<SecvecAutoTagConfig> | null,
-): SecvecAutoTagConfig => {
+export const normalizeSecvecAutoTagConfig = (cfg?: Partial<SecvecAutoTagConfig> | null): SecvecAutoTagConfig => {
   const rawMode = typeof cfg?.Mode === 'string' ? cfg.Mode.trim().toLowerCase() : ''
   const rawTier = typeof cfg?.MinAttackTier === 'string' ? cfg.MinAttackTier.trim() : ''
   return {
