@@ -51,6 +51,26 @@ const dropData = (...paths: string[]) => ({
 })
 
 describe('工作区弹窗目录交互', () => {
+  it('入口拖入的目录校验完成后可用于创建', async () => {
+    let resolvePath!: (value: boolean) => void
+    mocks.invoke.mockReturnValueOnce(new Promise((resolve) => (resolvePath = resolve)))
+    open({ initialDroppedPaths: ['C:\\project'] })
+    expect(screen.getByRole('group', { name: 'AIWorkspace.sourceFolders' })).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('button', { name: 'AIWorkspace.create' })).toBeDisabled()
+    await act(async () => resolvePath(true))
+    expect(screen.getByText('C:\\project')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ name: 'project', directories: ['C:\\project'] }))
+  })
+
+  it('入口拖入目录校验报错后显示错误，不自动提交', async () => {
+    mocks.invoke.mockRejectedValueOnce(new Error('offline'))
+    open({ initialDroppedPaths: ['C:\\project'] })
+    expect(await screen.findByText('Error: offline')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'AIWorkspace.name' })).toBeEnabled()
+    expect(mocks.save).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['/work/app/', 'app'],
     ['C:\\work\\my.app\\', 'my.app'],

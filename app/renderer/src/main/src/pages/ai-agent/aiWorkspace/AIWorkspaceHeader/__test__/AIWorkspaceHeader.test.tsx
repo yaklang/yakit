@@ -584,6 +584,48 @@ describe('AIWorkspaceHeader', () => {
     expect(onCreateWorkspace).toHaveBeenCalledWith('某项目代码审计')
   })
 
+  it.each(['cancel', 'create'] as const)('拖入新建后 %s 再编辑，不带入拖入的目录', async (action) => {
+    const invoke = vi.fn().mockResolvedValue(true)
+    const requireSpy = vi.spyOn(window, 'require').mockImplementation(() => ({ ipcRenderer: { invoke } }))
+    try {
+      const onCreateRequestHandled = vi.fn()
+      const { rerender } = render(
+        <AIWorkspaceHeader createRequest={{ paths: ['/dropped'] }} onCreateRequestHandled={onCreateRequestHandled} />,
+      )
+      expect(await screen.findByText('/dropped')).toBeInTheDocument()
+      expect(onCreateRequestHandled).toHaveBeenCalledOnce()
+      rerender(<AIWorkspaceHeader />)
+      if (action === 'cancel') {
+        fireEvent.click(screen.getByRole('button', { name: 'YakitButton.cancel' }))
+      } else {
+        fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
+        await waitFor(() =>
+          expect(mocks.createAIWorkSpace).toHaveBeenCalledWith({ Name: 'dropped', Directories: ['/dropped'] }),
+        )
+        await waitFor(() => expect(screen.queryByRole('textbox', { name: 'AIWorkspace.name' })).not.toBeInTheDocument())
+      }
+
+      fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
+      const option = await screen.findByRole('option', { name: /红队演练/ })
+      fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.editWorkspace' }))
+      expect(await screen.findByRole('textbox', { name: 'AIWorkspace.name' })).toHaveValue('红队演练 · redhaze')
+      expect(screen.getByText('/a')).toBeInTheDocument()
+      expect(screen.getByText('/b')).toBeInTheDocument()
+      expect(screen.queryByText('/dropped')).not.toBeInTheDocument()
+      expect(invoke).toHaveBeenCalledTimes(1)
+      fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
+      await waitFor(() =>
+        expect(mocks.updateAIWorkSpace).toHaveBeenCalledWith({
+          Id: 1,
+          Name: '红队演练 · redhaze',
+          Directories: ['/a', '/b'],
+        }),
+      )
+    } finally {
+      requireSpy.mockRestore()
+    }
+  })
+
   it('编辑工作空间回填名称和目录，支持修改主目录、增删目录并保存', async () => {
     render(<AIWorkspaceHeader />)
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))

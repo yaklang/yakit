@@ -1,4 +1,4 @@
-import { useState, type FC } from 'react'
+import { useRef, useState, type DragEvent, type FC } from 'react'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { useStore } from 'zustand'
 import { XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -32,6 +32,9 @@ const AIWorkspace: FC = () => {
   const [isSearchView, setIsSearchView] = useState(false)
   const [searchScope, setSearchScope] = useState<FileTreeSearchScopeValue>(FileTreeSearchScope.All)
   const [searchScopePath, setSearchScopePath] = useState<string>()
+  const [createRequest, setCreateRequest] = useState<{ paths: string[] }>()
+  const [dragging, setDragging] = useState(false)
+  const dragDepth = useRef(0)
   const { sessionId, sessionStore, renderStore } = useSidebarSession()
   const currentWorkspace = useCurrentWorkspace()
   const isUnboundWorkspace = (currentWorkspace?.id ?? UNBOUND_WORKSPACE_ID) === UNBOUND_WORKSPACE_ID
@@ -54,6 +57,17 @@ const AIWorkspace: FC = () => {
     setSearchScopePath(path)
     setIsSearchView(true)
   })
+  const openCreate = useMemoizedFn((paths: string[] = []) => setCreateRequest({ paths }))
+  const handleCreateRequestHandled = useMemoizedFn(() => setCreateRequest(undefined))
+  const dropFolders = (event: DragEvent<HTMLButtonElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    dragDepth.current = 0
+    setDragging(false)
+    const files = Array.from(event.dataTransfer.files)
+    if (!files.length) return
+    openCreate(files.map((file) => (file as File & { path?: string }).path || ''))
+  }
 
   return (
     <AIAgentSideBox
@@ -70,14 +84,58 @@ const AIWorkspace: FC = () => {
               />
             ),
           }
-        : { header: <AIWorkspaceHeader /> })}
+        : {
+            header: (
+              <AIWorkspaceHeader createRequest={createRequest} onCreateRequestHandled={handleCreateRequestHandled} />
+            ),
+          })}
     >
       <SlidePanels
         showSecond={isSearchView}
         data-testid="ai-workspace-view-track"
         first={
           isUnboundWorkspace ? (
-            <SessionSpace />
+            <div className={styles['unbound-workspace']}>
+              <div className={styles['unbound-create']}>
+                <div className={styles['unbound-hint']}>
+                  {t('AIWorkspace.unboundCreateHint')}{' '}
+                  <YakitButton type="text" className={styles['create-link']} onClick={() => openCreate()}>
+                    {t('AIWorkspace.addWorkspace')}
+                  </YakitButton>
+                </div>
+                <YakitButton
+                  type="outline2"
+                  isHover={dragging}
+                  className={styles['drop-zone']}
+                  data-dragging={dragging}
+                  onClick={() => openCreate()}
+                  onDrop={dropFolders}
+                  onDragEnter={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    if (!Array.from(event.dataTransfer.types).includes('Files')) return
+                    dragDepth.current += 1
+                    setDragging(true)
+                  }}
+                  onDragOver={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    event.dataTransfer.dropEffect = Array.from(event.dataTransfer.types).includes('Files')
+                      ? 'copy'
+                      : 'none'
+                  }}
+                  onDragLeave={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    dragDepth.current = Math.max(0, dragDepth.current - 1)
+                    if (!dragDepth.current) setDragging(false)
+                  }}
+                >
+                  {t(dragging ? 'AIWorkspace.dropFolders' : 'AIWorkspace.unboundDropHint')}
+                </YakitButton>
+              </div>
+              <SessionSpace />
+            </div>
           ) : (
             <SplitView
               isVertical

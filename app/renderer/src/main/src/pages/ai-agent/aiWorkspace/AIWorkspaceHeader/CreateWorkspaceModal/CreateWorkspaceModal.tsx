@@ -19,6 +19,7 @@ export interface CreateWorkspaceValue {
 export interface CreateWorkspaceModalProps {
   open: boolean
   initialName?: string
+  initialDroppedPaths?: string[]
   /** 编辑时回填名称及有序目录列表。 */
   workspace?: Pick<CreateWorkspaceValue, 'name' | 'directories'>
   /** 已有工作空间名称。编辑时当前名称除外。 */
@@ -30,6 +31,7 @@ export interface CreateWorkspaceModalProps {
 const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
   workspace,
   initialName,
+  initialDroppedPaths,
   names = [],
   onCancel,
   onCreate,
@@ -107,16 +109,9 @@ const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
     }
   }
 
-  const dropFolders = async (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault()
-    event.stopPropagation()
-    dragDepth.current = 0
-    setDragging(false)
+  const addDroppedPaths = async (paths: string[]) => {
     if (operationPending.current) return
-    // Native paths must be read while the drop event still owns the data store.
-    const files = Array.from(event.dataTransfer.files)
-    if (!files.length) return
-    const incoming = [...new Set(files.map((file) => (file as File & { path?: string }).path || ''))]
+    const incoming = [...new Set(paths)]
     operationPending.current = true
     setReadingFolders(true)
     setError('')
@@ -136,6 +131,20 @@ const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
       operationPending.current = false
       if (alive.current) setReadingFolders(false)
     }
+  }
+
+  useEffect(() => {
+    if (initialDroppedPaths?.length) void addDroppedPaths(initialDroppedPaths)
+  }, [])
+
+  const dropFolders = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    dragDepth.current = 0
+    setDragging(false)
+    const files = Array.from(event.dataTransfer.files)
+    if (!files.length) return
+    void addDroppedPaths(files.map((file) => (file as File & { path?: string }).path || ''))
   }
 
   return (

@@ -59,14 +59,23 @@ export interface AIWorkspaceHeaderProps {
   name?: string
   onSelect?: (item: WorkspaceItem) => void
   onCreateWorkspace?: (name: string) => void
+  createRequest?: { paths: string[] }
+  onCreateRequestHandled?: () => void
 }
 
 const WORKSPACE_KEY = RemoteAIAgentGV.AIAgentSelectedWorkSpace
 
-const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreateWorkspace }) => {
+const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({
+  name,
+  onSelect,
+  onCreateWorkspace,
+  createRequest,
+  onCreateRequestHandled,
+}) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const { openChatInNewTab, pageId } = useAIAgentStore()
   const [createOpen, setCreateOpen] = useState(false)
+  const [initialDroppedPaths, setInitialDroppedPaths] = useState<string[]>()
   const [editing, setEditing] = useState<WorkspaceItem>()
   const [selectOpen, setSelectOpen] = useState(false)
   const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>([])
@@ -241,22 +250,31 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
     rememberSelection(item)
   })
 
-  const handleOpenCreate = useMemoizedFn(() => {
+  const handleOpenCreate = useMemoizedFn((paths?: string[]) => {
     setSelectOpen(false)
     setEditing(undefined)
+    setInitialDroppedPaths(paths)
     setCreateOpen(true)
   })
+
+  useEffect(() => {
+    if (!createRequest) return
+    handleOpenCreate(createRequest.paths)
+    onCreateRequestHandled?.()
+  }, [createRequest, handleOpenCreate, onCreateRequestHandled])
 
   const handleOpenEdit = useMemoizedFn((item: WorkspaceItem) => {
     if (item.id === UNBOUND_WORKSPACE_ID) return
     setSelectOpen(false)
     setCreateOpen(false)
+    setInitialDroppedPaths(undefined)
     setEditing(item)
   })
 
   const handleCloseModal = useMemoizedFn(() => {
     setCreateOpen(false)
     setEditing(undefined)
+    setInitialDroppedPaths(undefined)
   })
 
   const handleCreateWorkspace = useMemoizedFn(async ({ name, directories }: CreateWorkspaceValue) => {
@@ -359,8 +377,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   const handleMenuClick = useMemoizedFn(({ key }: { key: string }) => {
     switch (key) {
       case 'workspace':
-        setEditing(undefined)
-        setCreateOpen(true)
+        handleOpenCreate()
         break
       case 'session':
         onNewChat(openChatInNewTab ?? true, pageId)
@@ -389,7 +406,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
             loaded={loaded}
             selectedId={selectedId}
             onSelect={handleSelectWorkspace}
-            onCreate={handleOpenCreate}
+            onCreate={() => handleOpenCreate()}
             onEdit={handleOpenEdit}
             onDelete={handleDeleteWorkspace}
           />
@@ -446,6 +463,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
       <CreateWorkspaceModal
         open={createOpen || !!editing}
         workspace={editing}
+        initialDroppedPaths={initialDroppedPaths}
         names={workspaces.map((item) => item.name)}
         onCancel={handleCloseModal}
         onCreate={editing ? handleUpdateWorkspace : handleCreateWorkspace}

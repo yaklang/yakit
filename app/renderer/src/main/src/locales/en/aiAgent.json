@@ -535,6 +535,8 @@
     "create": "Create",
     "editWorkspace": "Edit Workspace",
     "unboundName": "No workspace",
+    "unboundCreateHint": "Drag folders below or click",
+    "unboundDropHint": "Drop folders here to create a workspace",
     "deleteWorkspace": "Delete Workspace",
     "deleteConfirm": "Delete workspace \"{{name}}\"? Sessions in this workspace will also be deleted and cannot be recovered.",
     "updateFailed": "Failed to update workspace: {{error}}",

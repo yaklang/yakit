@@ -535,6 +535,8 @@
     "create": "建立",
     "editWorkspace": "編輯工作空間",
     "unboundName": "未綁定工作區",
+    "unboundCreateHint": "拖入資料夾，或點擊",
+    "unboundDropHint": "將資料夾拖曳至此處建立工作空間",
     "deleteWorkspace": "刪除工作空間",
     "deleteConfirm": "確定刪除工作空間「{{name}}」嗎？該空間下的會話也會一併刪除，且無法恢復。",
     "updateFailed": "更新工作空間失敗：{{error}}",

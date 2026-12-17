@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { YakitRoute } from '@/enums/yakitRoute'
@@ -10,6 +10,7 @@ import type { AISession } from '../../type/aiChat'
 import { AITabsEnum } from '../../defaultConstant'
 import { setCurrentWorkspace } from '../currentWorkspace'
 import { UNBOUND_WORKSPACE } from '../defaultWorkspace'
+import type * as WorkspaceSelection from '../workspaceSelection'
 import AIWorkspace from '../AIWorkspace'
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
@@ -91,15 +92,19 @@ vi.mock('../../aiChatWelcome/FileTreeList/FileTreeSearchView/FileTreeSearchView'
     />
   ),
 }))
-vi.mock('../workspaceSelection', () => ({
-  useWorkspaceDirectories: () => [],
-  addToCurrentWorkspace: vi.fn(),
-  removeFromCurrentWorkspace: vi.fn(),
-  setCurrentWorkspace: vi.fn(),
-  setWorkspaceNames: vi.fn(),
-  getCurrentWorkspace: () => undefined,
-  subscribeCurrentWorkspace: () => () => {},
-}))
+vi.mock('../workspaceSelection', async (importOriginal) => {
+  const actual = await importOriginal<typeof WorkspaceSelection>()
+  return {
+    ...actual,
+    useWorkspaceDirectories: () => [],
+    addToCurrentWorkspace: vi.fn(),
+    removeFromCurrentWorkspace: vi.fn(),
+    setCurrentWorkspace: vi.fn(),
+    setWorkspaceNames: vi.fn(),
+    getCurrentWorkspace: () => undefined,
+    subscribeCurrentWorkspace: () => () => {},
+  }
+})
 vi.mock('@/pages/ai-re-act/hooks/useCurrentDataBySession', () => ({
   useCurrentStore: () => ({}),
   useCurrentRawData: () => ({ draftMaterials: { files: [] } }),
@@ -151,6 +156,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   usePageInfo.getState().clearAllData()
   setCurrentWorkspace(undefined)
   globalSessionEngine.updateDraftMaterials('session-1', 'files', [])
@@ -158,12 +164,69 @@ afterEach(() => {
 })
 
 describe('AIWorkspace', () => {
-  it('未绑定工作区不展示文件系统，只展示会话', () => {
+  it('未绑定工作区展示创建入口和会话，不展示文件系统', () => {
     render(<AIWorkspace />)
     expect(screen.getByRole('button', { name: 'AIWorkspace.unboundName' })).toBeInTheDocument()
     expect(screen.queryByText('FileTreeSystem.fileSystem')).not.toBeInTheDocument()
     expect(screen.queryByTestId('workspace-split')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AIWorkspace.unboundDropHint' })).toBeInTheDocument()
     expect(screen.getByText('Session')).toBeInTheDocument()
+  })
+
+  it.each(['AIWorkspace.addWorkspace', 'AIWorkspace.unboundDropHint'])('点击 %s 打开创建表单', async (name) => {
+    render(<AIWorkspace />)
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(await screen.findByRole('textbox', { name: 'AIWorkspace.name' })).toHaveValue('')
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.cancel' }))
+    expect(screen.queryByRole('textbox', { name: 'AIWorkspace.name' })).not.toBeInTheDocument()
+  })
+
+  it('仅文件拖入激活状态，离开嵌套区域后恢复，并设置允许的 dropEffect', () => {
+    render(<AIWorkspace />)
+    const zone = screen.getByRole('button', { name: 'AIWorkspace.unboundDropHint' })
+    const textTransfer = { types: ['text/plain'], dropEffect: 'copy' }
+    fireEvent.dragEnter(zone, { dataTransfer: textTransfer })
+    expect(zone).toHaveAttribute('data-dragging', 'false')
+    fireEvent.dragOver(zone, { dataTransfer: textTransfer })
+    expect(textTransfer.dropEffect).toBe('none')
+
+    const fileTransfer = { types: ['Files'], dropEffect: 'none' }
+    fireEvent.dragEnter(zone, { dataTransfer: fileTransfer })
+    fireEvent.dragEnter(zone, { dataTransfer: fileTransfer })
+    expect(zone).toHaveAttribute('data-dragging', 'true')
+    fireEvent.dragOver(zone, { dataTransfer: fileTransfer })
+    expect(fileTransfer.dropEffect).toBe('copy')
+    fireEvent.dragLeave(zone, { dataTransfer: fileTransfer })
+    expect(zone).toHaveAttribute('data-dragging', 'true')
+    fireEvent.dragLeave(zone, { dataTransfer: fileTransfer })
+    expect(zone).toHaveAttribute('data-dragging', 'false')
+  })
+
+  it('拖入文件夹后打开表单并预填有效目录，普通文件提示并过滤', async () => {
+    const invoke = vi.fn(async (_channel: string, path: string) => path !== 'C:\\readme.txt')
+    vi.spyOn(window, 'require').mockImplementation(() => ({ ipcRenderer: { invoke } }))
+    render(<AIWorkspace />)
+    const zone = screen.getByRole('button', { name: 'AIWorkspace.unboundDropHint' })
+    const dataTransfer = {
+      types: ['Files'],
+      files: ['C:\\project', 'C:\\readme.txt', 'C:\\project'].map((path) =>
+        Object.assign(new File([], 'file'), { path }),
+      ),
+      dropEffect: 'none',
+    }
+    fireEvent.dragEnter(zone, { dataTransfer })
+    expect(screen.getByRole('button', { name: 'AIWorkspace.dropFolders' })).toHaveAttribute('data-dragging', 'true')
+    fireEvent.drop(zone, { dataTransfer })
+    expect(await screen.findByText('C:\\project')).toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.dropFoldersOnly')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'AIWorkspace.name' })).toHaveAttribute('placeholder', 'project')
+    expect(invoke).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('C:\\readme.txt')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.cancel' }))
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'AIWorkspace.name' })).not.toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundDropHint' }))
+    expect(await screen.findByRole('textbox', { name: 'AIWorkspace.name' })).toHaveValue('')
+    expect(screen.queryByText('C:\\project')).not.toBeInTheDocument()
   })
 
   it('绑定工作区上半区渲染文件系统，下半区为会话', () => {
