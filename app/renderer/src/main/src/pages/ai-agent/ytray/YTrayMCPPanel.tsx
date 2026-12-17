@@ -110,8 +110,17 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
   else if (data?.services?.length) remembered.current = data.services
   const services = remembered.current
   const live = data?.state === 'running'
-  const serviceIds = live ? services?.map(({ id }) => id).join(',') : undefined
-  const readyIds = services?.filter(({ ready }) => ready).map(({ id }) => id) ?? []
+  const serviceIds = live
+    ? services
+        ?.map(({ id }) => id)
+        .sort()
+        .join(',')
+    : undefined
+  const readyIds =
+    services
+      ?.filter(({ ready }) => ready)
+      .map(({ id }) => id)
+      .sort() ?? []
   const canConnect = live && SystemInfo.mode === 'local'
 
   useLayoutEffect(() => {
@@ -123,8 +132,12 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
   useLayoutEffect(
     () => () => {
       requestId.current += 1
+      if (mounted.current) {
+        setBusyId(undefined)
+        setReplacement(undefined)
+      }
     },
-    [live, serviceIds],
+    [live, serviceIds, canConnect],
   )
 
   const onEscape = (event: KeyboardEvent) => {
@@ -216,10 +229,10 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
         }
       }
     } catch (error) {
-      failed(t('YTray.actionFailed', { error: String(error) }))
+      if (!mounted.current || isCurrent()) failed(t('YTray.actionFailed', { error: String(error) }))
     } finally {
-      if (mounted.current) setBusyId(undefined)
       if (isCurrent()) {
+        setBusyId(undefined)
         refresh()
         refreshConnections()
       }
@@ -239,7 +252,7 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
     <section className={styles['ytray-mcp']} aria-label={title}>
       <YakitPopover
         trigger="click"
-        placement="right"
+        placement="rightTop"
         destroyOnHidden
         open={open}
         onOpenChange={setOpen}

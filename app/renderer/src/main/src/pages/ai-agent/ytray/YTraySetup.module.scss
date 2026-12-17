@@ -119,6 +119,7 @@
     gap: 8px;
     align-items: center;
     flex: 1;
+    min-width: 0;
     .ytray-mcp-trigger-name {
       flex: 1;
       min-width: 0;
@@ -139,12 +140,18 @@
   }
   .ytray-mcp-trigger-meta {
     display: flex;
-    flex-shrink: 0;
+    min-width: 0;
+    flex-shrink: 1;
     align-items: center;
     gap: 4px;
     color: var(--Colors-Use-Neutral-Text-3-Secondary);
     font-size: 12px;
     line-height: 16px;
+
+    > span {
+      min-width: 0;
+      @include mixin.text-ellipsis();
+    }
 
     em {
       font-style: normal;
@@ -152,6 +159,7 @@
     }
 
     svg {
+      flex-shrink: 0;
       width: 12px;
       height: 12px;
     }
@@ -165,11 +173,6 @@
 .ytray-mcp-popover:global(.ant-popover) {
   width: 394px;
   max-width: calc(100vw - 24px);
-
-  :global(.ant-popover-content) {
-    margin-top: 40px;
-    margin-bottom: 12px;
-  }
 
   :global(.ant-popover-inner) {
     padding: 0;

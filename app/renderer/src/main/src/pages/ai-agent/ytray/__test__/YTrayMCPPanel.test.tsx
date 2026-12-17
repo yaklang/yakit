@@ -204,6 +204,55 @@ describe('Memfit YTray MCP controls', () => {
     expect(screen.getByRole('switch', { name: 'YTray.mcpBrowser' })).toBeEnabled()
   })
 
+  it.each(['resolve', 'reject'])(
+    'releases an invalidated operation without letting its %s affect the next one',
+    async (outcome) => {
+      let resolveOld!: (value: YTrayMcpService[]) => void
+      let rejectOld!: (error: Error) => void
+      let resolveNew!: (value: YTrayMcpService[]) => void
+      mocks.setEnabled
+        .mockReturnValueOnce(
+          new Promise<YTrayMcpService[]>((resolve, reject) => {
+            resolveOld = resolve
+            rejectOld = reject
+          }),
+        )
+        .mockReturnValueOnce(new Promise<YTrayMcpService[]>((resolve) => (resolveNew = resolve)))
+      const { rerender } = render(<YTrayMCPPanel />)
+      fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
+      mocks.status.mockReturnValue({ state: 'stopped' })
+      rerender(<YTrayMCPPanel />)
+      mocks.status.mockReturnValue({ state: 'running', services })
+      rerender(<YTrayMCPPanel />)
+
+      expect(screen.getByRole('switch', { name: 'YTray.mcpComputer' })).toBeEnabled()
+      fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpComputer' }))
+      expect(mocks.setEnabled).toHaveBeenCalledTimes(2)
+      await act(async () => {
+        if (outcome === 'resolve') resolveOld(services)
+        else rejectOld(new Error('old request failed'))
+      })
+      expect(screen.getByRole('switch', { name: 'YTray.mcpComputer' })).toBeDisabled()
+      expect(mocks.notifyFailure).not.toHaveBeenCalled()
+      await act(async () => resolveNew(services))
+      expect(screen.getByRole('switch', { name: 'YTray.mcpComputer' })).toBeEnabled()
+    },
+  )
+
+  it('continues automatic connection when a status poll only reorders services', async () => {
+    let resolveRequest!: (value: YTrayMcpService[]) => void
+    mocks.setEnabled.mockReturnValue(new Promise<YTrayMcpService[]>((resolve) => (resolveRequest = resolve)))
+    const { rerender } = render(<YTrayMCPPanel />)
+    fireEvent.click(screen.getByRole('switch', { name: 'YTray.mcpBrowser' }))
+    mocks.status.mockReturnValue({ state: 'running', services: [...services].reverse() })
+    rerender(<YTrayMCPPanel />)
+
+    await act(async () =>
+      resolveRequest(services.map((item) => (item.id === 'browser' ? { ...item, ready: true } : item))),
+    )
+    await waitFor(() => expect(mocks.addMcp).toHaveBeenCalledTimes(1))
+  })
+
   it('does not continue connecting after the panel unmounts', async () => {
     let resolveConfiguration!: (value: string) => void
     mocks.getConfiguration.mockReturnValue(
@@ -311,6 +360,23 @@ describe('Memfit YTray MCP controls', () => {
     Envs: [],
     Headers: [{ Key: 'Authorization', Value: 'Bearer test' }],
     Tools: [],
+  })
+
+  it.each(['stopped', 'removed'])('discards a replacement confirmation when the service is %s', async (change) => {
+    const old = { ...connectedServer('http://127.0.0.1:51370/mcp'), Headers: [] }
+    const runningServices: YTrayMcpService[] = [{ id: 'browser', enabled: true, ready: true }]
+    mocks.status.mockReturnValue({ state: 'running', services: runningServices })
+    mocks.getMcpServers.mockResolvedValue({ MCPServers: [old] })
+    const { rerender } = render(<YTrayMCPPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'YTray.connectMcp' }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByText(old.URL)).toBeVisible())
+
+    mocks.status.mockReturnValue(change === 'stopped' ? { state: 'stopped' } : { state: 'running', services: [] })
+    rerender(<YTrayMCPPanel />)
+    mocks.status.mockReturnValue({ state: 'running', services: runningServices })
+    rerender(<YTrayMCPPanel />)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('shows a connect action for an old YTray port and updates the existing row when clicked', async () => {

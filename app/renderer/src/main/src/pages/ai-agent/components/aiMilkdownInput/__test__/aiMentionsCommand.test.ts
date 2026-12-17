@@ -201,6 +201,49 @@ it('列表内引用块中的未知指令不保留列表缩进或引用前缀', a
   checkDocument(editor.action((ctx) => ctx.get(editorViewCtx).state.doc))
 })
 
+it.each([
+  { markdown: '- :::tip\n  正文\n    缩进\n  :::', text: ':::tip\n正文\n  缩进\n:::' },
+  { markdown: '1. :::tip\n   正文\n   :::', text: ':::tip\n正文\n:::' },
+  { markdown: '> - :::tip\n>   正文\n>   :::', text: ':::tip\n正文\n:::' },
+  { markdown: '>  - :::tip\n>    正文\n>    :::', text: ':::tip\n正文\n:::' },
+  { markdown: '- - :::tip\n    正文\n    :::', text: ':::tip\n正文\n:::' },
+  { markdown: '-\t:::tip\n\t正文\n\t:::', text: ':::tip\n正文\n:::' },
+  { markdown: '- :::tip\n\t正文\n  :::', text: ':::tip\n  正文\n:::' },
+  { markdown: '-   \n  :::tip\n  正文\n  :::', text: ':::tip\n正文\n:::' },
+  { markdown: '- :unknown[正文\r\n  续行]', text: ':unknown[正文\n续行]' },
+])('列表中的未知指令去除结构缩进并保留正文', async ({ markdown, text }) => {
+  const checkDocument = (doc: ProseMirrorNode) => {
+    const paragraphs: ProseMirrorNode[] = []
+    doc.descendants((node) => {
+      if (node.type.name === 'paragraph' && node.textContent) paragraphs.push(node)
+    })
+    expect(paragraphs).toHaveLength(1)
+    expect(paragraphs[0].textBetween(0, paragraphs[0].content.size, '\n', '\n')).toBe(text)
+  }
+
+  editor = await createDirectiveEditor(markdown)
+  checkDocument(editor.action((ctx) => ctx.get(parserCtx)(markdown)))
+  checkDocument(editor.action((ctx) => ctx.get(editorViewCtx).state.doc))
+  const saved = editor.action(getMarkdown())
+  await editor.destroy()
+  editor = await createDirectiveEditor(saved)
+  checkDocument(editor.action((ctx) => ctx.get(editorViewCtx).state.doc))
+})
+
+it('嵌套引用的懒续行保留正文中的引用符', async () => {
+  const markdown = '> > :unknown[正文\n    > 续行]'
+  const checkDocument = (doc: ProseMirrorNode) => {
+    expect(doc.textContent).toContain('> 续行]')
+  }
+  editor = await createDirectiveEditor(markdown)
+  checkDocument(editor.action((ctx) => ctx.get(parserCtx)(markdown)))
+  checkDocument(editor.action((ctx) => ctx.get(editorViewCtx).state.doc))
+  const saved = editor.action(getMarkdown())
+  await editor.destroy()
+  editor = await createDirectiveEditor(saved)
+  checkDocument(editor.action((ctx) => ctx.get(editorViewCtx).state.doc))
+})
+
 it('引用块中的多行内联指令不混入引用前缀', async () => {
   const markdown = '> :unknown[正文\n> 续行]'
   const checkDocument = (doc: ProseMirrorNode) => {
