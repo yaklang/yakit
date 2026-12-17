@@ -42,7 +42,8 @@ function stripContainers(value: string, containers: Container[], lineNumber: num
 export const fallbackTextDirective = $remark('ai-fallback-text-directive', (ctx) => () => (tree, file) => {
   const schema = ctx.get(schemaCtx)
   const parsers = Object.values({ ...schema.nodes, ...schema.marks })
-  const source = String(file)
+  // Markdown parser offsets exclude an initial BOM.
+  const source = String(file).replace(/^\uFEFF/, '')
   const visit = (node: MarkdownNode, containers: Container[] = []) => {
     if (!node.children) return
     let childContainers = containers

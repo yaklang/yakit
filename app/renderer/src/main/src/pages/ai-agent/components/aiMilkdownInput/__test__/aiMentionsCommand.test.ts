@@ -141,6 +141,26 @@ it.each(['::foo[bar]', '::foo', ':::tip\n正文\n:::', ':::tip[标题]{#test}\n*
 )
 
 it.each([
+  '- 第一项\n- 第二项',
+  '# 标题\n\n1. 第一项\n2. 第二项',
+  '- :::tip\n  正\uFEFF文\n    保留缩进\n  :::',
+  ':unknown[正\uFEFF文]',
+])('带 BOM 的 Markdown 解析和草稿恢复与原文一致', async (markdown) => {
+  editor = await createDirectiveEditor('')
+  const expected = editor.action((ctx) => ctx.get(parserCtx)(markdown).toJSON())
+  const pasted = editor.action((ctx) => ctx.get(parserCtx)(`\uFEFF${markdown}`))
+  expect(pasted.toJSON()).toEqual(expected)
+
+  await editor.destroy()
+  editor = await createDirectiveEditor(`\uFEFF${markdown}`)
+  expect(editor.action((ctx) => ctx.get(editorViewCtx).state.doc.toJSON())).toEqual(expected)
+  const saved = editor.action(getMarkdown())
+  await editor.destroy()
+  editor = await createDirectiveEditor(saved)
+  expect(editor.action((ctx) => ctx.get(editorViewCtx).state.doc.toJSON())).toEqual(expected)
+})
+
+it.each([
   {
     markdown: ':::tip\n> 原文引用\n:::',
     depth: 0,
