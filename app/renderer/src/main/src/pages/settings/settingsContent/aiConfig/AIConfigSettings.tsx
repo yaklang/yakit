@@ -191,13 +191,16 @@ export const AIConfigSettings: React.FC = () => {
 
   const reviewDesc = AIReviewRuleOptions.find((item) => item.value === setting.ReviewPolicy)?.describe
   const callModeOptions = [
+    { value: 'auto', label: t('AIChatSetting.agentCallModeAuto') },
     { value: 'function_call', label: t('AIChatSetting.agentCallModeFunctionCall') },
     { value: 'native_action', label: t('AIChatSetting.agentCallModeNativeAction') },
   ]
   const agentCallMode =
-    (setting.EnableFunctionCallMode ?? AIAgentSettingDefault.EnableFunctionCallMode ?? true)
+    setting.EnableFunctionCallMode === true
       ? 'function_call'
-      : 'native_action'
+      : setting.EnableFunctionCallMode === false
+        ? 'native_action'
+        : 'auto'
 
   return (
     <div
@@ -420,7 +423,13 @@ export const AIConfigSettings: React.FC = () => {
               buttonStyle="solid"
               options={callModeOptions}
               value={agentCallMode}
-              onChange={(e) => apply({ EnableFunctionCallMode: e.target.value === 'function_call' })}
+              onChange={(e) => {
+                const mode = e.target.value
+                apply({
+                  EnableFunctionCallMode:
+                    mode === 'function_call' ? true : mode === 'native_action' ? false : undefined,
+                })
+              }}
             />
           </SettingRow>
           <SettingRow title={t('AIChatSetting.modelRPM')} desc={t('AIChatSetting.modelRPMDesc')}>

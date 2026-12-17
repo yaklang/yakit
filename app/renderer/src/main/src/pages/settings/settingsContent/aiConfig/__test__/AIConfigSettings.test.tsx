@@ -681,22 +681,29 @@ describe('AIConfigSettings', () => {
     expect(persistAIAgentChatSetting).not.toHaveBeenCalled()
   })
 
-  it('Agent 调用模式写入默认会话配置，默认展示 Function Call', async () => {
-    vi.mocked(loadAIAgentChatSetting).mockResolvedValue(successLoad({ EnableFunctionCallMode: false }))
+  it('Agent 调用模式默认展示跟随默认，支持三态切换写入全局会话配置', async () => {
+    vi.mocked(loadAIAgentChatSetting).mockResolvedValue(successLoad({ EnableFunctionCallMode: undefined }))
     render(<AIConfigSettings />)
     await waitReady()
+    const autoMode = screen.getByRole('radio', { name: 'AIChatSetting.agentCallModeAuto' })
     const functionCall = screen.getByRole('radio', { name: 'AIChatSetting.agentCallModeFunctionCall' })
     const nativeAction = screen.getByRole('radio', { name: 'AIChatSetting.agentCallModeNativeAction' })
-    expect(nativeAction).toBeChecked()
+    expect(autoMode).toBeChecked()
     expect(functionCall).not.toBeChecked()
+    expect(nativeAction).not.toBeChecked()
+
+    fireEvent.click(nativeAction)
+    await waitFor(() => expect(persistAIAgentChatSetting).toHaveBeenCalledWith({ EnableFunctionCallMode: false }))
 
     fireEvent.click(functionCall)
-
     await waitFor(() => expect(persistAIAgentChatSetting).toHaveBeenCalledWith({ EnableFunctionCallMode: true }))
+
+    fireEvent.click(autoMode)
+    await waitFor(() => expect(persistAIAgentChatSetting).toHaveBeenCalledWith({ EnableFunctionCallMode: undefined }))
     expect(grpcSetAIGlobalConfig).not.toHaveBeenCalled()
   })
 
-  it('自动化分区重置恢复默认 Agent 调用模式为 Function Call', async () => {
+  it('自动化分区重置恢复默认 Agent 调用模式为跟随默认', async () => {
     vi.mocked(loadAIAgentChatSetting).mockResolvedValue(successLoad({ EnableFunctionCallMode: false }))
     render(<AIConfigSettings />)
     await waitReady()
@@ -706,9 +713,11 @@ describe('AIConfigSettings', () => {
     await act(async () => fireEvent.click(within(header).getByRole('button')))
 
     await waitFor(() =>
-      expect(persistAIAgentChatSetting).toHaveBeenCalledWith(expect.objectContaining({ EnableFunctionCallMode: true })),
+      expect(persistAIAgentChatSetting).toHaveBeenCalledWith(
+        expect.objectContaining({ EnableFunctionCallMode: undefined }),
+      ),
     )
-    expect(screen.getByRole('radio', { name: 'AIChatSetting.agentCallModeFunctionCall' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'AIChatSetting.agentCallModeAuto' })).toBeChecked()
   })
 
   it('自动化分区重置会显式关闭三项全局控制', async () => {

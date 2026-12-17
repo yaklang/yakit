@@ -8,11 +8,15 @@ import type { AIAgentSetting } from '../../aiAgentType'
 import {
   applyAIAgentChatSettingBroadcast,
   applyAIAgentChatSettingSessionDefaults,
+  getLatestEnableFunctionCallMode,
+  hasConfirmedEnableFunctionCallMode,
   loadAIAgentChatSetting,
   mergeAIAgentChatSettingCache,
   persistAIAgentChatSetting,
+  resetLatestEnableFunctionCallModeForTest,
   getChatSettingPatch,
   serializeAIAgentChatSetting,
+  withConfirmedEnableFunctionCallMode,
 } from '../aiAgentChatSettingCache'
 
 vi.mock('@/utils/kv', () => ({
@@ -338,5 +342,65 @@ describe('persistAIAgentChatSetting', () => {
       expect.stringContaining('"AICallTokenLimit":600'),
     )
     expect(emitMock).toHaveBeenNthCalledWith(2, 'onAIAgentChatSettingChange', JSON.stringify({ ReviewPolicy: 'ai' }))
+  })
+})
+
+describe('EnableFunctionCallMode 内存缓存与确认读取', () => {
+  beforeEach(() => {
+    getRemoteValueMock.mockReset()
+    setRemoteValueMock.mockReset()
+    emitMock.mockReset()
+    resetLatestEnableFunctionCallModeForTest()
+  })
+
+  it('读取远端配置后同步缓存，远端为空时重置缓存避免残留旧值', async () => {
+    expect(hasConfirmedEnableFunctionCallMode()).toBe(false)
+    getRemoteValueMock.mockResolvedValueOnce(JSON.stringify({ EnableFunctionCallMode: false }))
+    await loadAIAgentChatSetting()
+    expect(hasConfirmedEnableFunctionCallMode()).toBe(true)
+    expect(getLatestEnableFunctionCallMode()).toBe(false)
+
+    getRemoteValueMock.mockResolvedValueOnce('')
+    await expect(loadAIAgentChatSetting()).resolves.toEqual({ status: 'empty' })
+    expect(hasConfirmedEnableFunctionCallMode()).toBe(true)
+    expect(getLatestEnableFunctionCallMode()).toBeUndefined()
+  })
+
+  it('持久化失败不污染已确认缓存，写入成功后更新并支持广播清空为 undefined', async () => {
+    getRemoteValueMock.mockResolvedValueOnce(JSON.stringify({ EnableFunctionCallMode: false }))
+    await loadAIAgentChatSetting()
+    expect(getLatestEnableFunctionCallMode()).toBe(false)
+
+    getRemoteValueMock.mockResolvedValueOnce(JSON.stringify({ EnableFunctionCallMode: false }))
+    setRemoteValueMock.mockRejectedValueOnce(new Error('disk full'))
+    await expect(persistAIAgentChatSetting({ EnableFunctionCallMode: true })).rejects.toThrow('disk full')
+    expect(getLatestEnableFunctionCallMode()).toBe(false)
+
+    getRemoteValueMock.mockResolvedValueOnce(JSON.stringify({ EnableFunctionCallMode: false }))
+    setRemoteValueMock.mockResolvedValueOnce(undefined)
+    await persistAIAgentChatSetting({ EnableFunctionCallMode: undefined })
+    expect(getLatestEnableFunctionCallMode()).toBeUndefined()
+    expect(JSON.parse(setRemoteValueMock.mock.calls[1][1])).not.toHaveProperty('EnableFunctionCallMode')
+    const broadcastPayload = JSON.parse(
+      (emitMock.mock.calls[0] as unknown as [string, string])[1],
+    ) as Partial<AIAgentSetting>
+    expect(
+      applyAIAgentChatSettingBroadcast({ ...AIAgentSettingDefault, EnableFunctionCallMode: false }, broadcastPayload)
+        .EnableFunctionCallMode,
+    ).toBeUndefined()
+  })
+
+  it('冷启动未加载时等待远端读取完成后回调，读取后同步执行', async () => {
+    getRemoteValueMock.mockResolvedValueOnce(JSON.stringify({ EnableFunctionCallMode: false }))
+    const run = vi.fn()
+    const ret = withConfirmedEnableFunctionCallMode(run, { asyncReturn: 'pending' })
+    expect(ret).toBe('pending')
+    expect(run).not.toHaveBeenCalled()
+
+    await vi.waitFor(() => expect(run).toHaveBeenCalledExactlyOnceWith(false))
+
+    const syncRun = vi.fn(() => 'done')
+    expect(withConfirmedEnableFunctionCallMode(syncRun, { asyncReturn: 'pending' })).toBe('done')
+    expect(syncRun).toHaveBeenCalledExactlyOnceWith(false)
   })
 })

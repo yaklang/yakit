@@ -17,6 +17,7 @@ import { YakitRoute } from '@/enums/yakitRoute'
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
 import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
 import { defaultAIGlobalConfig } from '@/pages/ai-agent/defaultConstant'
+import { setConfirmedEnableFunctionCallModeForTest } from '@/pages/ai-agent/utils/aiAgentChatSettingCache'
 
 vi.mock('lodash', async (importOriginal) => {
   const original = await importOriginal<{ default: typeof lodash }>()
@@ -108,6 +109,7 @@ beforeEach(() => {
     persistedAiGlobalConfig: { ...defaultAIGlobalConfig },
     configSavePending: false,
   })
+  setConfirmedEnableFunctionCallModeForTest(undefined)
 })
 afterEach(async () => {
   cleanup()

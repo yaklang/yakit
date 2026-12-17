@@ -337,4 +337,12 @@ describe('AIAgentChat 当前会话在别处被删除', () => {
     markDeleted('s-keep')
     expect(mocks.setActiveChat).not.toHaveBeenCalled()
   })
+
+  it('打开历史会话时不向 onReStart 透传页面初始 EnableFunctionCallMode，避免短路全局配置', () => {
+    mocks.getSetting.mockReturnValue({ EnableFunctionCallMode: true })
+    ctx.activeChat = { SessionID: 'history-session' }
+    render(<AIAgentChat />)
+    expect(mocks.onReStart).toHaveBeenCalledOnce()
+    expect(mocks.onReStart.mock.calls[0][0]).not.toHaveProperty('enableFunctionCallMode')
+  })
 })

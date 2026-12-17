@@ -119,6 +119,7 @@ vi.mock('@/pages/ai-agent/utils', () => ({
   withConfirmedCommandRules: <T,>(
     run: (rules: { DisableCommandSecurityRules: boolean; DisableBuiltinSyntaxFlowRules: boolean }) => T,
   ) => run({ DisableCommandSecurityRules: false, DisableBuiltinSyntaxFlowRules: false }),
+  withConfirmedEnableFunctionCallMode: <T,>(run: (mode: boolean | undefined) => T) => run(undefined),
 }))
 
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))

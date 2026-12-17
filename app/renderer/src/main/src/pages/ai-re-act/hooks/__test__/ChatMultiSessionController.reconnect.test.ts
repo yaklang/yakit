@@ -15,6 +15,7 @@ import { restoreAIAgentTabCache } from '@/store/aiAgentTabCache'
 import { onReStart } from '@/pages/ai-agent/utils'
 import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
 import { defaultAIGlobalConfig } from '@/pages/ai-agent/defaultConstant'
+import { setConfirmedEnableFunctionCallModeForTest } from '@/pages/ai-agent/utils/aiAgentChatSettingCache'
 
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/pages/ai-agent/grpc', () => ({ grpcQueryAIEvent: vi.fn().mockResolvedValue({ Events: [], Total: 0 }) }))
@@ -94,6 +95,7 @@ describe('session reconnect / IDB lifecycle', () => {
       persistedAiGlobalConfig: { ...defaultAIGlobalConfig },
       configSavePending: false,
     })
+    setConfirmedEnableFunctionCallModeForTest(undefined)
     vi.mocked(grpcQueryAIEvent).mockResolvedValue({ Events: [], Total: 0 } as any)
     for (const name of [
       'deleteSessionPersist',

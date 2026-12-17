@@ -52,7 +52,7 @@ export const applyAIAgentChatSettingBroadcast = (
   incoming: Partial<AIAgentSetting>,
 ): AIAgentSetting => {
   const patch = stripAIAgentChatSettingForPersist(incoming)
-  return {
+  const next: AIAgentSetting = {
     ...current,
     ...patch,
     Strategy: {
@@ -60,12 +60,16 @@ export const applyAIAgentChatSettingBroadcast = (
       ...patch.Strategy,
     },
   }
+  if ((patch as Record<string, unknown>).EnableFunctionCallMode === null) {
+    next.EnableFunctionCallMode = undefined
+  }
+  return next
 }
 
 /** 读已保存设置：只铺默认值、去掉模型字段，不改会话开关 */
 export const mergeAIAgentChatSettingCache = (cache: Partial<AIAgentSetting>): AIAgentSetting => {
   const saved = omit(cache, omitPersistKeys) as Partial<AIAgentSetting>
-  return {
+  const merged: AIAgentSetting = {
     ...cloneDeep(AIAgentSettingDefault),
     ...saved,
     Strategy: {
@@ -73,6 +77,10 @@ export const mergeAIAgentChatSettingCache = (cache: Partial<AIAgentSetting>): AI
       ...saved.Strategy,
     },
   }
+  if ((merged as Record<string, unknown>).EnableFunctionCallMode === null) {
+    merged.EnableFunctionCallMode = undefined
+  }
+  return merged
 }
 
 export const applyAIAgentChatSettingSessionDefaults = (setting: AIAgentSetting): AIAgentSetting => {
@@ -96,20 +104,46 @@ export type LoadAIAgentChatSettingResult =
   | { status: 'error' }
 
 let latestEnableFunctionCallMode: boolean | undefined
+let hasConfirmedEnableFunctionCallModeSnapshot = false
+let pendingEnableFunctionCallModeWrites = 0
 
 export const getLatestEnableFunctionCallMode = () => latestEnableFunctionCallMode
 
+export const hasConfirmedEnableFunctionCallMode = () =>
+  hasConfirmedEnableFunctionCallModeSnapshot && pendingEnableFunctionCallModeWrites === 0
+
+export const setConfirmedEnableFunctionCallModeForTest = (value: boolean | undefined) => {
+  latestEnableFunctionCallMode = value
+  hasConfirmedEnableFunctionCallModeSnapshot = true
+  pendingEnableFunctionCallModeWrites = 0
+}
+
 export const resetLatestEnableFunctionCallModeForTest = () => {
   latestEnableFunctionCallMode = undefined
+  hasConfirmedEnableFunctionCallModeSnapshot = false
+  pendingEnableFunctionCallModeWrites = 0
+}
+
+const serializeAIAgentChatSettingBroadcast = (source: Partial<AIAgentSetting>, isFullReset: boolean) => {
+  const stripped = stripAIAgentChatSettingForPersist(source) as Record<string, unknown>
+  if (isFullReset || ('EnableFunctionCallMode' in source && source.EnableFunctionCallMode === undefined)) {
+    stripped.EnableFunctionCallMode = source.EnableFunctionCallMode ?? null
+  }
+  return JSON.stringify(stripped)
 }
 
 const readAIAgentChatSetting = async (): Promise<Exclude<LoadAIAgentChatSettingResult, { status: 'error' }>> => {
   const res = await getRemoteValue(RemoteAIAgentGV.AIAgentChatSetting)
-  if (!res) return { status: 'empty' }
+  if (!res) {
+    latestEnableFunctionCallMode = undefined
+    hasConfirmedEnableFunctionCallModeSnapshot = true
+    return { status: 'empty' }
+  }
   const cache = JSON.parse(res) as unknown
   if (typeof cache !== 'object' || !cache) throw new Error('Invalid AI chat settings')
   const setting = mergeAIAgentChatSettingCache(cache as AIAgentSetting)
   latestEnableFunctionCallMode = setting.EnableFunctionCallMode
+  hasConfirmedEnableFunctionCallModeSnapshot = true
   return { status: 'success', setting }
 }
 
@@ -122,6 +156,37 @@ export const loadAIAgentChatSetting = async (): Promise<LoadAIAgentChatSettingRe
   return writesBeforeRead === pendingWrite ? result : loadAIAgentChatSetting()
 }
 
+/**
+ * 调用模式（EnableFunctionCallMode）以确认后的全局设置快照为准：
+ * - 已有确认快照且无进行中的保存时同步执行；
+ * - 冷启动未加载或有保存进行中时，等待队列读取完成后再执行；
+ * - 读取失败时退回最近一次已确认值（默认 undefined，跟随厂商默认）。
+ */
+export const withConfirmedEnableFunctionCallMode = <T>(
+  run: (enableFunctionCallMode: boolean | undefined) => T,
+  options?: { shouldRun?: () => boolean; onRejected?: () => void; asyncReturn?: T | 'pending' },
+): T | 'pending' | undefined => {
+  if (hasConfirmedEnableFunctionCallMode()) {
+    return run(latestEnableFunctionCallMode)
+  }
+  void loadAIAgentChatSetting()
+    .then((result) => {
+      if (options?.shouldRun && !options.shouldRun()) return
+      const mode =
+        result.status === 'success'
+          ? result.setting.EnableFunctionCallMode
+          : result.status === 'empty'
+            ? undefined
+            : latestEnableFunctionCallMode
+      if (run(mode) === false) options?.onRejected?.()
+    })
+    .catch(() => {
+      if (options?.shouldRun && !options.shouldRun()) return
+      if (run(latestEnableFunctionCallMode) === false) options?.onRejected?.()
+    })
+  return options?.asyncReturn
+}
+
 const queueSettingWrite = <T>(write: () => Promise<T>) => {
   const result = pendingWrite.then(write)
   pendingWrite = result.catch(() => undefined)
@@ -129,15 +194,22 @@ const queueSettingWrite = <T>(write: () => Promise<T>) => {
 }
 
 /** 全局设置按字段合并到队列执行时的最新配置；省略 patch 表示重置全部。 */
-export const persistAIAgentChatSetting = (patch?: Partial<AIAgentSetting>) =>
-  queueSettingWrite(async () => {
-    let saved = AIAgentSettingDefault
-    if (patch) {
-      const cached = await readAIAgentChatSetting()
-      saved = applyAIAgentChatSettingBroadcast(cached.status === 'success' ? cached.setting : saved, patch)
+export const persistAIAgentChatSetting = (patch?: Partial<AIAgentSetting>) => {
+  pendingEnableFunctionCallModeWrites += 1
+  return queueSettingWrite(async () => {
+    try {
+      let saved = AIAgentSettingDefault
+      if (patch) {
+        const cached = await readAIAgentChatSetting()
+        saved = applyAIAgentChatSettingBroadcast(cached.status === 'success' ? cached.setting : saved, patch)
+      }
+      await setRemoteValue(RemoteAIAgentGV.AIAgentChatSetting, serializeAIAgentChatSetting(saved))
+      latestEnableFunctionCallMode = saved.EnableFunctionCallMode
+      hasConfirmedEnableFunctionCallModeSnapshot = true
+      emiter.emit('onAIAgentChatSettingChange', serializeAIAgentChatSettingBroadcast(patch ?? saved, !patch))
+      return saved
+    } finally {
+      pendingEnableFunctionCallModeWrites = Math.max(0, pendingEnableFunctionCallModeWrites - 1)
     }
-    latestEnableFunctionCallMode = saved.EnableFunctionCallMode
-    await setRemoteValue(RemoteAIAgentGV.AIAgentChatSetting, serializeAIAgentChatSetting(saved))
-    emiter.emit('onAIAgentChatSettingChange', serializeAIAgentChatSetting(patch ?? saved))
-    return saved
   })
+}

@@ -2,7 +2,11 @@ import '../../../ai-re-act/hooks/__test__/setupElectron'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { onReStart } from '..'
-import { resetLatestEnableFunctionCallModeForTest } from '../aiAgentChatSettingCache'
+import {
+  resetLatestEnableFunctionCallModeForTest,
+  setConfirmedEnableFunctionCallModeForTest,
+} from '../aiAgentChatSettingCache'
+import { getRemoteValue } from '@/utils/kv'
 import type { AISession } from '../../type/aiChat'
 import { grpcGetAIGlobalConfig, grpcSetAIGlobalConfig, type AIGlobalConfig } from '../../aiModelList/utils'
 import { defaultAIGlobalConfig } from '../../defaultConstant'
@@ -20,6 +24,7 @@ vi.mock('../../aiModelList/utils', () => ({
   grpcSetAIGlobalConfig: vi.fn(),
 }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
+vi.mock('@/utils/kv', () => ({ getRemoteValue: vi.fn().mockResolvedValue(''), setRemoteValue: vi.fn() }))
 
 const getGlobalConfigMock = vi.mocked(grpcGetAIGlobalConfig)
 const setGlobalConfigMock = vi.mocked(grpcSetAIGlobalConfig)
@@ -51,7 +56,8 @@ beforeEach(() => {
   mocks.isSessionClosing.mockReset().mockReturnValue(false)
   mocks.whenSessionClosed.mockReset()
   mocks.getSessionExecute.mockReset().mockReturnValue(false)
-  resetLatestEnableFunctionCallModeForTest()
+  vi.mocked(getRemoteValue).mockReset().mockResolvedValue('')
+  setConfirmedEnableFunctionCallModeForTest(undefined)
 })
 
 it.each([undefined, { TimelineSessionID: 'stale-settings', UserQuery: '' }])(
@@ -311,7 +317,9 @@ it('cancels a delayed connection when its page unmounts or session changes', asy
 it.each([
   { name: '历史 Function Call、当前全局原生 Action', history: true, current: false },
   { name: '历史原生 Action、当前全局 Function Call', history: false, current: true },
+  { name: '历史原生 Action、当前全局跟随默认', history: false, current: undefined },
 ])('断线重连/恢复会话时调用模式遵守当前全局配置（$name）', ({ history, current }) => {
+  setConfirmedEnableFunctionCallModeForTest(current)
   const onStart = vi.fn()
   const activeChat = {
     SessionID: 'reconnect-session',
@@ -322,9 +330,49 @@ it.each([
     },
   } as AISession
 
-  onReStart({ activeChat, enableFunctionCallMode: current, onStart })
+  onReStart({ activeChat, onStart })
 
   expect(onStart).toHaveBeenCalledOnce()
-  expect(onStart.mock.calls[0][0].params.Params.EnableFunctionCallMode).toBe(current)
-  expect(onStart.mock.calls[0][0].params.Params.PreferSessionCachedConfig).toBe(true)
+  const params = onStart.mock.calls[0][0].params.Params
+  if (current === undefined) expect(params).not.toHaveProperty('EnableFunctionCallMode')
+  else expect(params.EnableFunctionCallMode).toBe(current)
+  expect(params.PreferSessionCachedConfig).toBe(true)
+})
+
+it('显式传入 setting（如历史任务树恢复）时同样以全局调用模式覆写旧值', () => {
+  setConfirmedEnableFunctionCallModeForTest(false)
+  const onStart = vi.fn()
+  const activeChat = {
+    SessionID: 'task-tree-session',
+    Source: 'ai',
+    StartParams: { TimelineSessionID: 'task-tree-session', EnableFunctionCallMode: true },
+  } as AISession
+
+  onReStart({
+    activeChat,
+    setting: { TimelineSessionID: 'task-tree-session', UserQuery: '', EnableFunctionCallMode: true },
+    onStart,
+  })
+
+  expect(onStart).toHaveBeenCalledOnce()
+  expect(onStart.mock.calls[0][0].params.Params.EnableFunctionCallMode).toBe(false)
+})
+
+it('冷启动未加载全局会话设置时等待 KV 回读后再建联并应用全局调用模式', async () => {
+  resetLatestEnableFunctionCallModeForTest()
+  const pendingRead = deferred<string>()
+  vi.mocked(getRemoteValue).mockReturnValueOnce(pendingRead.promise)
+  const onStart = vi.fn()
+  const activeChat = {
+    SessionID: 'cold-start-history',
+    Source: 'ai',
+    StartParams: { TimelineSessionID: 'cold-start-history', EnableFunctionCallMode: true },
+  } as AISession
+
+  onReStart({ activeChat, onStart })
+  expect(onStart).not.toHaveBeenCalled()
+
+  pendingRead.resolve(JSON.stringify({ EnableFunctionCallMode: false }))
+  await waitFor(() => expect(onStart).toHaveBeenCalledOnce())
+  expect(onStart.mock.calls[0][0].params.Params.EnableFunctionCallMode).toBe(false)
 })

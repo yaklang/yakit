@@ -18,6 +18,7 @@ import type { AIGlobalConfig } from '../../aiModelList/utils'
 import type * as StartAIChatModule from '@/pages/ai-re-act/hooks/useStartAIChat'
 import type * as AiAgentUtilsModule from '../../utils'
 import { syncAIAgentPageInfo } from '../../utils/syncAIAgentPageInfo'
+import { setConfirmedEnableFunctionCallModeForTest } from '../../utils/aiAgentChatSettingCache'
 
 const mocks = vi.hoisted(() => ({
   activeChat: undefined as { SessionID: string; isDraftSession?: boolean } | undefined,
@@ -404,6 +405,7 @@ describe('welcome submission', () => {
       persistedAiGlobalConfig: undefined,
       configSavePending: false,
     })
+    setConfirmedEnableFunctionCallModeForTest(undefined)
     const { meta } = globalSessionEngine.ensureSession('welcome-session')
     meta.pendingWelcomeInput = { qs: 'first question' }
     meta.welcomeDraft = { status: 'pending', draft }

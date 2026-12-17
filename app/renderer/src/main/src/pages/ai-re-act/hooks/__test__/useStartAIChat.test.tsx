@@ -14,6 +14,11 @@ import { grpcGetAIGlobalConfig, grpcSetAIGlobalConfig, type AIGlobalConfig } fro
 import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
 import useAIGlobalConfig from '../useAIGlobalConfig'
 import { yakitNotify } from '@/utils/notification'
+import {
+  resetLatestEnableFunctionCallModeForTest,
+  setConfirmedEnableFunctionCallModeForTest,
+} from '@/pages/ai-agent/utils/aiAgentChatSettingCache'
+import { getRemoteValue } from '@/utils/kv'
 
 const mocks = vi.hoisted(() => ({
   activeChat: undefined as AISession | undefined,
@@ -45,6 +50,7 @@ vi.mock('@/pages/ai-agent/aiModelList/utils', () => ({
   grpcSetAIGlobalConfig: vi.fn(),
 }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
+vi.mock('@/utils/kv', () => ({ getRemoteValue: vi.fn().mockResolvedValue(''), setRemoteValue: vi.fn() }))
 vi.mock('@/utils/eventBus/eventBus', () => ({ default: { emit: mocks.emit } }))
 vi.mock('@/pages/ai-agent/utils/syncAIAgentPageInfo', () => ({
   syncAIAgentPageInfo: mocks.syncAIAgentPageInfo,
@@ -85,6 +91,8 @@ beforeEach(() => {
   mocks.activeChat = undefined
   mocks.workspace = { id: '11' }
   mocks.setting = { Source: 'ai', TimelineSessionID: 'stale-setting' }
+  vi.mocked(getRemoteValue).mockReset().mockResolvedValue('')
+  setConfirmedEnableFunctionCallModeForTest(undefined)
 })
 afterEach(cleanup)
 
@@ -454,5 +462,33 @@ describe('submission identity', () => {
     act(() => result.current({ qs: 'hello', target: { kind: 'new', sessionId: 'client-session' } }))
     mocks.onStart.mock.calls[0][0].onLinkSuccess('client-session', true)
     expect(mocks.setActiveChat).toHaveBeenCalledWith(expect.objectContaining({ SessionID: 'client-session' }))
+  })
+
+  it.each([
+    { name: '全局原生 Action 覆盖页面旧 true', pageValue: true, globalValue: false },
+    { name: '全局 Function Call 覆盖页面旧 false', pageValue: false, globalValue: true },
+    { name: '全局跟随默认时剥离页面旧值', pageValue: true, globalValue: undefined },
+  ])('提交启动时调用模式以已确认全局配置为准（$name）', ({ pageValue, globalValue }) => {
+    mocks.setting = { Source: 'ai', EnableFunctionCallMode: pageValue }
+    setConfirmedEnableFunctionCallModeForTest(globalValue)
+    const { result } = renderHook(() => useStartAIChat())
+    act(() => result.current({ qs: 'hello', target: { kind: 'resume', sessionId: 'history' } }))
+    const params = mocks.onStart.mock.calls[0][0].params.Params
+    if (globalValue === undefined) expect(params).not.toHaveProperty('EnableFunctionCallMode')
+    else expect(params.EnableFunctionCallMode).toBe(globalValue)
+  })
+
+  it('冷启动未加载全局调用模式时等待 KV 回读后再启动', async () => {
+    resetLatestEnableFunctionCallModeForTest()
+    const pendingRead = deferred<string>()
+    vi.mocked(getRemoteValue).mockReturnValueOnce(pendingRead.promise)
+    mocks.setting = { Source: 'ai', EnableFunctionCallMode: true }
+    const { result } = renderHook(() => useStartAIChat())
+    expect(result.current({ qs: 'hello', target: { kind: 'resume', sessionId: 'history' } })).toBe('pending')
+    expect(mocks.onStart).not.toHaveBeenCalled()
+
+    pendingRead.resolve(JSON.stringify({ EnableFunctionCallMode: false }))
+    await waitFor(() => expect(mocks.onStart).toHaveBeenCalledOnce())
+    expect(mocks.onStart.mock.calls[0][0].params.Params.EnableFunctionCallMode).toBe(false)
   })
 })
