@@ -12,7 +12,6 @@ import { Flex } from 'antd'
 import { useMemoizedFn } from 'ahooks'
 import WelcomeRecentSessions, { type WelcomeRecentSessionsDensity } from './WelcomeRecentSessions/WelcomeRecentSessions'
 import WelcomeTipsCards from './WelcomeTipsCards/WelcomeTipsCards'
-import WelcomeDurationButton from './WelcomeDurationButton/WelcomeDurationButton'
 import WelcomeSceneCards from './WelcomeSceneCards/WelcomeSceneCards'
 import type { WorkspaceAddedCounts } from '../template/aiAddMaterialsPopover/workspaceAddedCounts'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
@@ -160,7 +159,6 @@ const AIChatWelcome: React.FC<AIChatWelcomeProps> = React.memo(
                 <AIChatTextarea
                   ref={aiChatTextareaRef}
                   onSubmitWithDraft={onTriageSubmit}
-                  inputFooterRight={<WelcomeDurationButton label={t('AIMilkdownModeSlash.duration')} />}
                   initialDraft={props.initialDraft}
                   showScenarioCapabilities
                   filterMentionType={['recent']}

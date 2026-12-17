@@ -59,7 +59,6 @@ vi.mock('../../template/template', () => ({
         <button onClick={() => setRevision(1)}>更换输入框 ref</button>
         <button onClick={() => props.onHttpFlowRemove?.('101', false)}>删除单条流量</button>
         <button onClick={() => props.onHttpFlowRemove?.('101,102', true)}>删除聚合流量</button>
-        {props.inputFooterRight}
         <button onClick={() => props.onSubmitWithDraft?.({ qs: 'hello', sessionId: 'stale-image-draft' }, firstDraft)}>
           发送首问
         </button>
@@ -178,16 +177,6 @@ afterEach(() => {
 const WELCOME_TITLE = 'Memfit AI Agent'
 
 describe('AIChatWelcome 输入框转发', () => {
-  it('在欢迎页输入框右侧显示持续时间图标', () => {
-    render(<AIChatWelcome onTriageSubmit={vi.fn()} onSetReAct={vi.fn()} />)
-    const duration = screen.getByRole('button', { name: 'AIMilkdownModeSlash.duration' })
-    expect(duration).toHaveTextContent(/^$/)
-    expect(duration).toHaveAttribute('type', 'button')
-    const svg = duration.querySelector('svg')
-    expect(svg).toHaveAttribute('viewBox', '0 0 24 24')
-    expect(svg?.querySelector('path')).toHaveAttribute('stroke', 'currentColor')
-  })
-
   it('欢迎页开启场景能力入口', () => {
     render(<AIChatWelcome onTriageSubmit={vi.fn()} onSetReAct={vi.fn()} />)
     expect(screen.getByTestId('scenario-capabilities')).toHaveAttribute('data-enabled', 'true')

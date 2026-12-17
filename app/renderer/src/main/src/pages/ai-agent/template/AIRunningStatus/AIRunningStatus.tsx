@@ -151,19 +151,26 @@ const RunningStatusButton = ({
     round != null && !waitingReview
       ? t('AIRunningStatus.label', { round, time: badgeElapsed })
       : `${stateLabel} ${roundLabel ? `${roundLabel} · ` : ''}${badgeElapsed}`
-  const content = (
-    <>
-      <span className={styles.dot} aria-hidden="true" />
-      {(timing || waitingReview) && <span className={styles.label}>{stateLabel}</span>}
-      {roundLabel && <span className={styles.round}>{roundLabel}</span>}
-      {(used !== undefined || timing?.panel) && (
-        <span className={timing && roundLabel ? styles.time : undefined}>
-          {roundLabel && <span className={styles.round}>· </span>}
-          {badgeElapsed}
-        </span>
-      )}
-    </>
-  )
+  // 避免按钮为 Fragment 额外包裹 span，影响状态点和文字的间距。
+  const content = [
+    <span key="dot" className={styles.dot} aria-hidden="true" />,
+    (timing || waitingReview) && (
+      <span key="label" className={styles.label}>
+        {stateLabel}
+      </span>
+    ),
+    roundLabel && (
+      <span key="round" className={styles.round}>
+        {roundLabel}
+      </span>
+    ),
+    (used !== undefined || timing?.panel) && (
+      <span key="time" className={timing && roundLabel ? styles.time : undefined}>
+        {roundLabel && <span className={styles.round}>· </span>}
+        {badgeElapsed}
+      </span>
+    ),
+  ]
   if (waitingReview && !timing?.panel) {
     return (
       <span

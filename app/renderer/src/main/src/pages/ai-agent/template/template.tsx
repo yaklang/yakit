@@ -27,6 +27,7 @@ import { AIMilkdownInput } from '../components/aiMilkdownInput/AIMilkdownInput'
 import type { EditorMilkdownProps } from '@/components/MilkdownEditor/MilkdownEditorType'
 import { callCommand, getMarkdown } from '@milkdown/kit/utils'
 import useAIChatDrop from '../aiChatWelcome/hooks/useAIChatDrop'
+import WelcomeDurationButton from '../aiChatWelcome/WelcomeDurationButton/WelcomeDurationButton'
 import {
   aiMentionCustomId,
   aiMentionCustomSchema,
@@ -711,8 +712,14 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
         switch (item.type) {
           case AIInputFooterRightEnum.AIContextUsage:
             return <Fragment key={item.type}>{component ?? <AIContextUsage key={sessionId} />}</Fragment>
-          case AIInputFooterRightEnum.AIRunningStatus:
-            return <Fragment key={item.type}>{component ?? <AIRunningStatus key={sessionId} />}</Fragment>
+          case AIInputFooterRightEnum.AIRunningStatus: {
+            const statusButton = running ? (
+              <AIRunningStatus key={sessionId} />
+            ) : (
+              <WelcomeDurationButton key={sessionId} label={t('AIMilkdownModeSlash.duration')} />
+            )
+            return <Fragment key={item.type}>{component ?? statusButton}</Fragment>
+          }
           case AIInputFooterRightEnum.Custom:
             return 'key' in item ? <Fragment key={item.key}>{item.component}</Fragment> : null
           default:

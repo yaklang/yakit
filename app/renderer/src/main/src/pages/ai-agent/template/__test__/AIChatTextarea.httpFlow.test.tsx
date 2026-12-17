@@ -1,7 +1,6 @@
 import React, { createRef, useEffect, useImperativeHandle, useRef } from 'react'
 import type { ContextType } from 'react'
 import { ChatContentWidthContext } from '../../aiAgentChat/AIAgentChatLayout/ChatContentWidthContext'
-import WelcomeDurationButton from '../../aiChatWelcome/WelcomeDurationButton/WelcomeDurationButton'
 import { getLocalFileLinkInfo } from '@/components/MilkdownEditor/CustomFile/utils'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1267,14 +1266,17 @@ describe('输入框资料栏', () => {
     expect(stop.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('空闲时上下文独占状态区，普通和目标模式运行时均显示轮次状态', () => {
+  it('上下文右侧默认显示持续时间，运行时切换为轮次状态，结束后原位恢复', () => {
     const { container, rerender } = render(<AIChatTextarea chatDataStoreKey="test" />)
 
     expect(screen.getByRole('progressbar', { name: 'AIContextUsage.label' })).toBeInTheDocument()
     expect(screen.queryByText('AIRunningStatus.state')).not.toBeInTheDocument()
     const contextButton = screen.getByRole('button', { name: 'AIContextUsage.label' })
     const statusItems = contextButton.parentElement!
-    expect(Array.from(statusItems.children)).toEqual([contextButton])
+    expect(Array.from(statusItems.children)).toEqual([
+      contextButton,
+      screen.getByRole('button', { name: 'AIMilkdownModeSlash.duration' }),
+    ])
     expect(screen.getByRole('button', { name: '默认模型选择' })).toHaveAttribute('data-icon-only', 'false')
     expect(screen.getByTitle('AiAgengt.focusMode').querySelector('svg')).toBeInTheDocument()
     expect(screen.getByText('AiAgengt.focusMode')).toBeInTheDocument()
@@ -1289,19 +1291,38 @@ describe('输入框资料栏', () => {
     act(() => {
       startSessionTask()
       sessionStore.setState({ sessionSnapshot: processingSnapshot })
-      publishGoalPolicy(false)
     })
+    act(() => publishGoalPolicy(false))
     expect(Array.from(statusItems.children)).toEqual([contextButton, screen.getByRole('status')])
     expect(screen.getByRole('status')).toHaveTextContent('AIRunningStatus.round')
     act(() => publishGoalPolicy(true))
     expect(Array.from(statusItems.children)).toEqual([contextButton, screen.getByRole('status')])
 
+    act(() => sessionStore.getState().updateCurrentChatStatus({ status: AITaskStatus.success }))
+    const duration = screen.getByRole('button', { name: 'AIMilkdownModeSlash.duration' })
+    expect(Array.from(statusItems.children)).toEqual([contextButton, duration])
+    fireEvent.click(duration)
+    expect(screen.getByRole('group', { name: 'AIMilkdownModeSlash.duration' })).toBeInTheDocument()
+
     rerender(<AIChatTextarea chatDataStoreKey="test" footerRightTypes={[]} />)
+    expect(duration).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'AIMilkdownModeSlash.duration' })).not.toBeInTheDocument()
     expect(container.querySelector('button[data-ai-context-usage]')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '默认模型选择' })).toHaveAttribute('data-icon-only', 'false')
     expect(screen.getByText('AiAgengt.focusMode')).toBeVisible()
     expect(screen.getByRole('button', { name: 'AIRightPanel.aiSettings' })).toHaveTextContent('AIRightPanel.aiSettings')
   })
+
+  it.each([AITaskStatus.error, AITaskStatus.cancel, AITaskStatus.skipped])(
+    '任务状态为 %s 时，即使仍有运行快照也显示持续时间按钮',
+    (status) => {
+      sessionStore.setState({ execute: true, sessionSnapshot: processingSnapshot })
+      sessionStore.getState().updateCurrentChatStatus({ status })
+      render(<AIChatTextarea chatDataStoreKey="test" />)
+      expect(screen.getByRole('button', { name: 'AIMilkdownModeSlash.duration' })).toBeInTheDocument()
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    },
+  )
 
   it('上下文用量控制实际按钮，布局文字保留给 CSS 决定显隐', () => {
     modelContext.promptTokens = undefined
@@ -1568,9 +1589,11 @@ describe('输入框资料栏', () => {
       })),
     )
     expect(screen.queryByText('AIRunningStatus.state')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AIMilkdownModeSlash.duration' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'YakitButton.send' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'YakitButton.stop' })).not.toBeInTheDocument()
     act(startSessionTask)
+    expect(screen.queryByRole('button', { name: 'AIMilkdownModeSlash.duration' })).not.toBeInTheDocument()
     view.rerender(<AIChatTextarea chatDataStoreKey="test" footerRightTypes={[]} />)
     expect(screen.queryByText('AIContextUsage.label')).not.toBeInTheDocument()
     expect(screen.queryByText('AIRunningStatus.state')).not.toBeInTheDocument()
@@ -1600,6 +1623,7 @@ describe('输入框资料栏', () => {
     })
 
     expect(screen.getByText('AIChatTextarea.waitingReviewHint')).toHaveAttribute('role', 'status')
+    expect(screen.queryByRole('button', { name: 'AIMilkdownModeSlash.duration' })).not.toBeInTheDocument()
     expect(editor).toBeInTheDocument()
     expect(editor).not.toBeVisible()
     expect(ref.current?.getValue()).toBe('审阅前的草稿')
@@ -1633,6 +1657,7 @@ describe('输入框资料栏', () => {
       }))
     })
     expect(screen.getByText('AIChatTextarea.waitingReviewHint')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'AIMilkdownModeSlash.duration' })).toBeVisible()
     const sendButton = screen.getByRole('button', { name: 'YakitButton.send' })
     expect(sendButton).toBeDisabled()
     fireEvent.click(sendButton)
@@ -1664,18 +1689,18 @@ describe('输入框资料栏', () => {
     )
   })
 
-  it('持续时间按钮位于发送左侧，不触发首问发送，切换到会话后消失', async () => {
+  it('欢迎页发送左侧只显示一个持续时间图标，点击不触发首问发送', async () => {
     const onSubmitWithDraft = vi.fn()
     const view = render(
-      <AIChatTextarea
-        chatDataStoreKey="test"
-        defaultValue="hello"
-        onSubmitWithDraft={onSubmitWithDraft}
-        inputFooterRight={<WelcomeDurationButton label="持续时间" />}
-      />,
+      <AIChatTextarea chatDataStoreKey="test" defaultValue="hello" onSubmitWithDraft={onSubmitWithDraft} />,
     )
     await waitFor(() => expect(view.container.querySelector('.ProseMirror')).toBeTruthy())
-    const duration = screen.getByRole('button', { name: '持续时间' })
+    const duration = screen.getByRole('button', { name: 'AIMilkdownModeSlash.duration' })
+    expect(duration).toHaveTextContent(/^$/)
+    expect(duration).toHaveAttribute('type', 'button')
+    const svg = duration.querySelector('svg')
+    expect(svg).toHaveAttribute('viewBox', '0 0 24 24')
+    expect(svg?.querySelector('path')).toHaveAttribute('stroke', 'currentColor')
     const send = screen.getByRole('button', { name: 'YakitButton.send' })
     expect(duration.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(duration)
@@ -1684,8 +1709,10 @@ describe('输入框资料栏', () => {
     fireEvent.click(send)
     expect(onSubmitWithDraft).toHaveBeenCalledOnce()
 
+    act(startSessionTask)
     view.rerender(<AIChatTextarea chatDataStoreKey="test" />)
-    expect(screen.queryByRole('button', { name: '持续时间' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'AIMilkdownModeSlash.duration' })).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeInTheDocument()
   })
 
   it('停止待连接的会话时走取消连接入口，欢迎页保留普通发送入口', () => {
