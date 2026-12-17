@@ -55,6 +55,7 @@ import { AINotifyType } from '../../hooks/grpcApi'
 import emiter from '@/utils/eventBus/eventBus'
 import { isCommunityEdition } from '@/utils/envfile'
 
+let isLogin: boolean
 let chatStore: ReturnType<typeof createChatStore>
 let rawData: { contents: Map<string, AIChatQSData> }
 
@@ -67,6 +68,7 @@ beforeEach(() => {
       disconnect() {}
     },
   )
+  isLogin = true
   chatStore = createChatStore()
   rawData = { contents: new Map() }
   vi.clearAllMocks()
@@ -99,8 +101,7 @@ vi.mock('ahooks', async () => {
 })
 
 vi.mock('@/store', () => ({
-  useStore: (selector: (state: { userInfo: { isLogin: boolean } }) => boolean) =>
-    selector({ userInfo: { isLogin: true } }),
+  useStore: (selector: (state: { userInfo: { isLogin: boolean } }) => boolean) => selector({ userInfo: { isLogin } }),
 }))
 
 vi.mock('@/pages/ai-agent/useContext/useStore', () => ({
@@ -849,6 +850,15 @@ describe('AIReActChat', () => {
       chatStore.getState().updateState({ notifyMessage: { type, content, label: { Zh: '', En: '' } } })
     })
   }
+
+  it('未登录时配额耗尽仍显示充值，但不显示更换 API Key', () => {
+    isLogin = false
+    showNotify(AINotifyType.notify429TypeQuotaExceeded)
+    render(<AIReActChat {...baseProps} />)
+
+    expect(screen.getByRole('button', { name: '充值' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '更换 API Key' })).not.toBeInTheDocument()
+  })
 
   it('配额耗尽时显示充值和关闭，任务停止后仍显示，关闭后新消息仍可显示', () => {
     showNotify(AINotifyType.notify429TypeQuotaExceeded)
