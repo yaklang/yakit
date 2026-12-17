@@ -618,6 +618,73 @@ if [ "$1" = find-identity ]; then echo '1) ABC "Developer ID (TEAM)"'; fi
   })
 })
 
+describe('macOS signing cleanup', () => {
+  const cwd = process.cwd()
+  const cleanupError = new Error('delete-keychain failed')
+
+  afterEach(() => {
+    process.chdir(cwd)
+    vi.restoreAllMocks()
+  })
+
+  async function setup() {
+    const candidate = plan()
+    const target = candidate.targets.find((item) => item.platform === 'darwin')
+    process.chdir(await directory())
+    await writeFile('package.json', JSON.stringify({ version: candidate.version }))
+    const resources = '.release/app/Yakit.app/Contents/Resources'
+    await mkdir(resources, { recursive: true })
+    await writeFile(`${resources}/app.asar`, 'app')
+    await writeFile('.release/app/prepared.json', JSON.stringify({ ...descriptor(target), asarSha256: sha256('app') }))
+    for (const name of ['APPLE_ID', 'APPLE_TEAM_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'CERT_BASE64', 'CERT_PASSWORD']) {
+      vi.stubEnv(name, 'TEST')
+    }
+    vi.stubEnv('MAC_SIGN_KEYCHAIN', path.resolve('job.keychain-db'))
+    vi.stubEnv('MAC_SIGN_CERT_FILE', path.resolve('job.p12'))
+    await writeFile('job.p12', 'test')
+    const engine = await import('../../../scripts/release/engine.mjs')
+    vi.spyOn(engine, 'downloadEngine').mockResolvedValue({ binary: 'yak' })
+    vi.spyOn(engine, 'signMacEngine').mockResolvedValue()
+    vi.spyOn(engine, 'verifyEngineVersion').mockResolvedValue()
+    vi.spyOn(engine, 'injectEngine').mockResolvedValue({})
+    vi.spyOn(engine, 'notarizeApp').mockRejectedValue(new Error('Unexpected notarization'))
+    vi.spyOn(await import('../../../scripts/release/io.mjs'), 'run').mockImplementation(async (command, args) => {
+      if (command !== 'security') return
+      if (args[0] === 'find-identity') return '1) ABC "Developer ID (TEST)"'
+      if (args[0] === 'delete-keychain') throw cleanupError
+    })
+    const sign = vi.spyOn(require('@electron/osx-sign'), 'signAsync').mockResolvedValue()
+    return { sign, finalize: () => finalizePackage(candidate, target) }
+  }
+
+  it('preserves the signing error and reports the cleanup failure', async () => {
+    const { sign, finalize } = await setup()
+    const signingError = new Error('codesign failed')
+    sign.mockRejectedValueOnce(signingError)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(finalize()).rejects.toBe(signingError)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('cleanup'), cleanupError)
+    await expect(stat('job.p12')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('fails on cleanup errors after successful signing', async () => {
+    const { sign, finalize } = await setup()
+    await expect(finalize()).rejects.toBe(cleanupError)
+    expect(sign).toHaveBeenCalledOnce()
+    await expect(stat('job.p12')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('reports both cleanup errors when the certificate cannot be removed either', async () => {
+    const { finalize } = await setup()
+    await rm('job.p12')
+    await mkdir('job.p12')
+    await expect(finalize()).rejects.toMatchObject({
+      name: 'AggregateError',
+      errors: [cleanupError, expect.objectContaining({ path: path.resolve('job.p12') })],
+    })
+  })
+})
+
 describe.skipIf(process.platform === 'win32')('per-file macOS signing retries', () => {
   async function setup(message, failures) {
     const cwd = await directory()

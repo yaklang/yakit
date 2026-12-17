@@ -151,6 +151,22 @@ export function finalizePackage(plan, target, { signed = true } = {}) {
   return buildInstaller(plan, target, signed).finally(clearAsarCache)
 }
 
+async function cleanupMacSigning(keychain, certFile, signingSucceeded) {
+  const results = await Promise.allSettled([
+    run('security', ['delete-keychain', keychain]),
+    rm(certFile, { force: true }),
+  ])
+  const errors = results.filter((result) => result.status === 'rejected').map((result) => result.reason)
+  if (!signingSucceeded) {
+    // Preserve the original failure while reporting any credentials that may remain.
+    for (const error of errors) console.warn('macOS signing cleanup failed:', error)
+  } else if (errors.length === 1) {
+    throw errors[0]
+  } else if (errors.length > 1) {
+    throw new AggregateError(errors, 'macOS signing cleanup failed')
+  }
+}
+
 async function buildInstaller(plan, target, signed) {
   assertPlan(plan)
   await setVersion(plan.version)
@@ -172,6 +188,7 @@ async function buildInstaller(plan, target, signed) {
     await run('bash', ['packageScript/script/signature.sh', 'build'])
   }
   let receipt
+  let signingSucceeded = false
   try {
     let identity
     if (macSigning) {
@@ -205,11 +222,10 @@ async function buildInstaller(plan, target, signed) {
           entitlements: path.resolve('packageScript/plist/entitlements.mac.plist'),
         }),
       })
+      signingSucceeded = true
     }
   } finally {
-    if (macSigning) {
-      await Promise.all([run('security', ['delete-keychain', keychain]), rm(certFile, { force: true })])
-    }
+    if (macSigning) await cleanupMacSigning(keychain, certFile, signingSucceeded)
   }
   const config = makeConfig(plan, target)
   if (macSigning) {
