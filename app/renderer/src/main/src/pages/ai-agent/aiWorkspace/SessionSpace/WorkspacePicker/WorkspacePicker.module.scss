@@ -37,14 +37,14 @@
   border-radius: 6px;
   cursor: pointer;
 
-  > svg {
+  svg {
     color: var(--Colors-Use-Neutral-Text-3-Secondary);
   }
 
   &[aria-selected='true'] {
     background: var(--Colors-Use-Main-Bg);
 
-    > svg {
+    svg {
       color: var(--Colors-Use-Main-Primary);
     }
   }

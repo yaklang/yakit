@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type FC, type KeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FC, type KeyboardEvent } from 'react'
 import type { InputRef } from 'antd'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import { CodepenOutlined, PlusOutlined, SearchOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -34,6 +34,22 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
   )
   const [query, setQuery] = useState('')
   const [moving, setMoving] = useState(false)
+  const operationPending = useRef(false)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  useEffect(() => {
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing || operationPending.current) return
+      onCancel()
+    }
+    window.addEventListener('keydown', onEscape)
+    return () => window.removeEventListener('keydown', onEscape)
+  }, [onCancel])
   const search = useRef<InputRef>(null)
   const list = useRef<VirtuosoHandle>(null)
   const listId = useId()
@@ -53,25 +69,31 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
     return matches.flat()
   }, [candidates, query])
 
-  // 目录推送可能重排或删除候选。只在用户更改搜索词时重选第一项，删除高亮项后回车不执行移动。
+  // 目录推送可能重排或删除候选。只在用户更改搜索词时重选第一项，删除高亮项后回车不执行移动；
+  // 首次打开时目录未就绪，则在目录到达后补选首项。
   const [selection, setSelection] = useState({ query, id: results[0]?.id })
-  if (selection.query !== query) setSelection({ query, id: results[0]?.id })
+  if (selection.query !== query || (selection.id === undefined && results.length > 0)) {
+    setSelection({ query, id: results[0]?.id })
+  }
   const active = results.findIndex((item) => item.id === selection.id)
 
   const select = async (id: number) => {
-    if (moving) return
+    if (operationPending.current) return
+    operationPending.current = true
     setMoving(true)
     try {
       await onSelect(id)
-      onCancel()
+      if (alive.current) onCancel()
     } catch (error) {
-      setMoving(false)
-      yakitNotify('error', t('SessionSpace.moveFailed', { error: String(error) }))
+      if (alive.current) yakitNotify('error', t('SessionSpace.moveFailed', { error: String(error) }))
+    } finally {
+      operationPending.current = false
+      if (alive.current) setMoving(false)
     }
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || moving) return
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || operationPending.current) return
     if (event.key === 'Enter') {
       event.preventDefault()
       if (results[active]) void select(Number(results[active].id))
@@ -95,7 +117,9 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
       size="large"
       width={460}
       title={title}
-      subTitle={<span className={styles.session}>{getSessionDisplayTitle(session)}</span>}
+      subTitle={
+        <span className={styles.session}>{getSessionDisplayTitle(session) || t('AIChatContent.newChatTitle')}</span>
+      }
       headerStyle={{ padding: '16px 20px 12px' }}
       bodyStyle={{ padding: 0 }}
       footer={null}
@@ -103,12 +127,15 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
       afterOpenChange={(open) => {
         if (open) search.current?.focus()
       }}
-      onCancel={() => !moving && onCancel()}
+      onCancel={() => !operationPending.current && onCancel()}
     >
       <div
         className={styles.picker}
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && !event.nativeEvent.isComposing && !moving) onCancel()
+          if (event.key === 'Escape' && !event.nativeEvent.isComposing && !operationPending.current) {
+            event.preventDefault()
+            onCancel()
+          }
         }}
       >
         <div className={styles.search}>
@@ -191,7 +218,9 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
           <YakitButton
             type="text"
             icon={<PlusOutlined />}
-            onClick={() => onCreate(results.length ? undefined : query.trim())}
+            onClick={() => {
+              if (!operationPending.current) onCreate(results.length ? undefined : query.trim())
+            }}
             disabled={moving}
           >
             {t('SessionSpace.createWorkspace')}

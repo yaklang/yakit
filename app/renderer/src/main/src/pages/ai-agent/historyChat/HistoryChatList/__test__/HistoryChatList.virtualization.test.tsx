@@ -8,6 +8,7 @@ import HistoryChatList from '../HistoryChatList'
 import styles from '../HistoryChatList.module.scss'
 import type { AISession } from '../../../type/aiChat'
 import { getCurrentWorkspace, setWorkspaceNames } from '../../../aiWorkspace/currentWorkspace'
+import { useSessionWorkspaceModal } from '../../../aiWorkspace/SessionSpace/useSessionMenu'
 import { AISessionDeleteCancelledError } from '../../utils'
 import { YakitRoute } from '@/enums/yakitRoute'
 import emiter from '@/utils/eventBus/eventBus'
@@ -116,9 +117,25 @@ const pageInfo = createStore(() => ({
   queryPagesDataById: (route: YakitRoute, pageId: string) =>
     mocks.pages.get(route)?.pageList.find((page: { pageId: string }) => page.pageId === pageId),
 }))
+const WorkspaceHistory = ({ search, data }: { search: string; data: AISession[] }) => {
+  const { openWorkspaceDialog, workspaceModal } = useSessionWorkspaceModal()
+  return (
+    <>
+      <HistoryChatList
+        search={search}
+        sessionList={data}
+        aiSource={['ai']}
+        setSessions={mocks.setSessions}
+        embedded
+        onWorkspaceDialog={openWorkspaceDialog}
+      />
+      {workspaceModal}
+    </>
+  )
+}
 const view = (search = '', data = sessions) => (
   <VirtuosoMockContext.Provider value={{ viewportHeight: 480, itemHeight: 32 }}>
-    <HistoryChatList search={search} sessionList={data} aiSource={['ai']} setSessions={mocks.setSessions} embedded />
+    <WorkspaceHistory search={search} data={data} />
   </VirtuosoMockContext.Provider>
 )
 
@@ -180,6 +197,17 @@ describe('HistoryChatList viewport rendering', () => {
     name: `Project ${i + 1}`,
     directories: ['/code', `/folder-${i + 1}`],
   }))
+
+  it('业务页内嵌历史不提供工作区移动入口', async () => {
+    render(
+      <VirtuosoMockContext.Provider value={{ viewportHeight: 480, itemHeight: 32 }}>
+        <HistoryChatList search="" sessionList={[sessions[1]]} aiSource={['ai']} embedded />
+      </VirtuosoMockContext.Provider>,
+    )
+    fireEvent.contextMenu(await screen.findByText('Session 1'))
+    expect(await screen.findByText('HistoryChatList.editTitle')).toBeInTheDocument()
+    expect(screen.queryByText('SessionSpace.addToWorkspace…')).toBeNull()
+  })
 
   it.each([1, 6, 7])('有 %i 个可选工作区时，移动菜单始终打开搜索弹窗并排除当前工作区', async (count) => {
     setWorkspaceNames(workspaces.slice(0, count + 1))

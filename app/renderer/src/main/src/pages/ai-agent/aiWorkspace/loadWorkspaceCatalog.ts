@@ -9,10 +9,11 @@ import { getRemoteValue, setRemoteValue } from '@/utils/kv'
 import {
   alignCurrentWorkspace,
   applyPendingWorkspaceAlignment,
+  getWorkspaceSelectionRevision,
   workspaceChosenDuringRead,
 } from './alignCurrentWorkspace'
-import { getCurrentWorkspace, setCurrentWorkspace, setWorkspaceNames } from './currentWorkspace'
-import { UNBOUND_WORKSPACE } from './defaultWorkspace'
+import { getCurrentWorkspace, getWorkspaceCatalog, setCurrentWorkspace, setWorkspaceNames } from './currentWorkspace'
+import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE, UNBOUND_WORKSPACE_ID } from './defaultWorkspace'
 import type { WorkspaceItem } from './AIWorkspaceHeader/type'
 import { normalizeSessionWorkSpaceId, sessionWorkSpaceIndex } from '../sessionWorkSpaceIndex'
 
@@ -148,13 +149,21 @@ export const useActiveSessionWorkspace = (sessionId?: string) => {
     if (!sessionId) return
     const cached = sessionWorkSpaceIndex.getState().ids[sessionId]
     if (cached !== undefined) alignCurrentWorkspace(cached)
-    const before = getCurrentWorkspace()?.id
+    const revision = getWorkspaceSelectionRevision()
     let cancelled = false
     void queryWorkspaceSession(sessionId)
-      .then(({ Data }) => {
-        if (cancelled || workspaceChosenDuringRead(before)) return
+      .then(async ({ Data }) => {
+        if (cancelled || revision !== getWorkspaceSelectionRevision()) return
         const session = Data.find((item) => item.SessionID === sessionId)
-        if (session) alignCurrentWorkspace(session.WorkSpaceId)
+        if (!session) return
+        alignCurrentWorkspace(session.WorkSpaceId)
+        const id = resolveWorkspaceGroupKey(session.WorkSpaceId)
+        if (id !== UNBOUND_WORKSPACE_ID && !getWorkspaceCatalog().some((workspace) => workspace.id === id)) {
+          const seq = beginWorkspaceCatalogLoad()
+          const items = await queryWorkspaceItems()
+          if (cancelled || revision !== getWorkspaceSelectionRevision()) return
+          await publishWorkspaceCatalog(items, seq)
+        }
       })
       .catch(() => {
         // 查询失败时保留现有目录，后续变更通知或再次激活时重试。

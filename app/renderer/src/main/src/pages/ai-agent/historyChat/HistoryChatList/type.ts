@@ -7,7 +7,7 @@ export interface HistoryChatListItemProps {
   handleSetActiveChat: (session: AISession) => void
   getPopupContainer?: () => HTMLElement
   handleOpenEditName: (session: AISession) => void
-  onWorkspaceDialog: OpenWorkspaceDialog
+  onWorkspaceDialog?: OpenWorkspaceDialog
   handleDeleteChat: (session: AISession) => Promise<void>
   overlayClassName?: string
 }

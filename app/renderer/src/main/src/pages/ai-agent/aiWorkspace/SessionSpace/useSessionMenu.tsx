@@ -91,17 +91,22 @@ export const useSessionWorkspaceModal = () => {
 interface SessionMenuActions {
   edit: () => void
   confirmDelete: () => void
-  openWorkspaceDialog: OpenWorkspaceDialog
+  openWorkspaceDialog?: OpenWorkspaceDialog
 }
 
 /** 活跃会话和历史会话共用菜单，操作对象始终是打开菜单时点中的会话。 */
 export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const [source, setSource] = useState<AISession>()
-  const setOpen = (open: boolean) => setSource(open ? item : undefined)
+  const [open, setOpen] = useState(false)
+  const setOpenState = (next: boolean) => {
+    if (next) setSource(item)
+    setOpen(next)
+  }
 
   const data: YakitMenuItemType[] = [{ key: 'edit', label: t('HistoryChatList.editTitle') }]
-  if (source && isChatSession(item)) {
+  const sourceType = source?.Source ?? source?.StartParams?.Source ?? ''
+  if (source && actions.openWorkspaceDialog && isChatSession(source) && (sourceType === 'ai' || sourceType === '')) {
     const unbound = resolveWorkspaceGroupKey(source.WorkSpaceId) === UNBOUND_WORKSPACE_ID
     const label = unbound ? t('SessionSpace.addToWorkspace') : t('SessionSpace.moveToWorkspace')
     data.push({ key: 'pick', label: label + '…' })
@@ -111,17 +116,17 @@ export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => 
   const menu: YakitMenuProp = {
     data,
     onClick: ({ key }) => {
-      setOpen(false)
+      setOpenState(false)
       if (key === 'edit') return actions.edit()
       if (key === 'delete') return actions.confirmDelete()
-      if (key === 'pick' && source) actions.openWorkspaceDialog(source)
+      if (key === 'pick' && source) actions.openWorkspaceDialog?.(source)
     },
   }
   const onContextMenu = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
-    setOpen(true)
+    setOpenState(true)
   }
 
-  return { menu, open: !!source, setOpen, onContextMenu }
+  return { menu, open, setOpen: setOpenState, onContextMenu }
 }

@@ -8,7 +8,7 @@ import {
   resetWorkspaceCatalogLoadState,
   useActiveSessionWorkspace,
 } from '../loadWorkspaceCatalog'
-import { alignCurrentWorkspace } from '../alignCurrentWorkspace'
+import { alignCurrentWorkspace, markWorkspaceSelected } from '../alignCurrentWorkspace'
 import { getCurrentWorkspace, setCurrentWorkspace, setWorkspaceNames } from '../currentWorkspace'
 import emiter from '@/utils/eventBus/eventBus'
 import { sessionWorkSpaceIndex } from '../../sessionWorkSpaceIndex'
@@ -78,8 +78,46 @@ describe('useActiveSessionWorkspace', () => {
     sessionWorkSpaceIndex.setState({ ids: { active: 0 } })
     renderHook(() => useActiveSessionWorkspace('active'))
     expect(getCurrentWorkspace()).toMatchObject({ id: '0', directories: [] })
+    markWorkspaceSelected()
     setCurrentWorkspace(alpha)
     await act(async () => {})
+    expect(getCurrentWorkspace()).toEqual(alpha)
+  })
+
+  it('冷启动的目录默认值不覆盖稍后返回的会话归属，缺少目标时重新加载目录', async () => {
+    let resolveSession: (value: unknown) => void = () => {}
+    mocks.querySession.mockReturnValueOnce(new Promise((resolve) => (resolveSession = resolve)))
+    setWorkspaceNames([])
+    setCurrentWorkspace(undefined)
+    sessionWorkSpaceIndex.setState({ ids: { active: 1 } })
+    renderHook(() => useActiveSessionWorkspace('active'))
+    await act(async () => {
+      await publishWorkspaceCatalog([{ ...alpha, folderCount: 1 }], beginWorkspaceCatalogLoad())
+    })
+    expect(getCurrentWorkspace()?.id).toBe('1')
+    await act(async () => resolveSession({ Data: [{ SessionID: 'active', WorkSpaceId: 2 }] }))
+    await waitFor(() => expect(getCurrentWorkspace()).toMatchObject({ id: '2', directories: ['/z', '/a'] }))
+    expect(mocks.queryWorkspace).toHaveBeenCalledTimes(1)
+  })
+
+  it('查询或目录刷新期间手选空间会取消挂起的对齐', async () => {
+    let resolveCatalog: (value: unknown) => void = () => {}
+    mocks.queryWorkspace.mockReturnValueOnce(new Promise((resolve) => (resolveCatalog = resolve)))
+    setWorkspaceNames([alpha])
+    renderHook(() => useActiveSessionWorkspace('active'))
+    await waitFor(() => expect(mocks.queryWorkspace).toHaveBeenCalledOnce())
+    markWorkspaceSelected()
+    setCurrentWorkspace(alpha)
+    await act(async () => resolveCatalog({ Total: 1, Data: [{ Id: 2, Name: 'project', Directories: ['/z'] }] }))
+    await act(async () =>
+      publishWorkspaceCatalog(
+        [
+          { ...bravo, folderCount: 1 },
+          { ...alpha, folderCount: 1 },
+        ],
+        beginWorkspaceCatalogLoad(),
+      ),
+    )
     expect(getCurrentWorkspace()).toEqual(alpha)
   })
 })

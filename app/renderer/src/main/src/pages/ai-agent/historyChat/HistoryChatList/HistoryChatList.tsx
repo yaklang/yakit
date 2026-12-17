@@ -37,11 +37,7 @@ import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { syncAIAgentPageInfo } from '../../utils/syncAIAgentPageInfo'
 import emiter from '@/utils/eventBus/eventBus'
 import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
-import {
-  useSessionMenu,
-  useSessionWorkspaceModal,
-  type OpenWorkspaceDialog,
-} from '../../aiWorkspace/SessionSpace/useSessionMenu'
+import { useSessionMenu, type OpenWorkspaceDialog } from '../../aiWorkspace/SessionSpace/useSessionMenu'
 
 export const HOUR_MS = 60 * 60 * 1000
 export const DAY_MS = 24 * HOUR_MS
@@ -178,7 +174,6 @@ const HistoryChatList: FC<{
   const chatTotalRef = useRef(0)
   const editInfo = useRef<AISession>()
   const [editShow, setEditShow] = useState(false)
-  const { openWorkspaceDialog, workspaceModal } = useSessionWorkspaceModal()
   const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Record<string, boolean>>({})
 
   const chatDataStoreKey = useGetChatDataStoreKey()
@@ -450,7 +445,7 @@ const HistoryChatList: FC<{
                   getPopupContainer={getPopupContainer}
                   overlayClassName={overlayClassName}
                   handleOpenEditName={handleOpenEditName}
-                  onWorkspaceDialog={onWorkspaceDialog ?? openWorkspaceDialog}
+                  onWorkspaceDialog={onWorkspaceDialog}
                   handleDeleteChat={handleDeleteChat}
                 />
               </div>
@@ -459,7 +454,6 @@ const HistoryChatList: FC<{
         />
         {loading && <div className={styles['history-loading']}>{t('YakitSpin.loading')}</div>}
 
-        {workspaceModal}
         {editInfo.current && (
           <EditChatNameModal
             getContainer={
