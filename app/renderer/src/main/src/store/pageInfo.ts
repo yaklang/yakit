@@ -748,7 +748,7 @@ let lastFuzzerCacheValue: string | undefined
 let serializationFailure: unknown
 
 // 编辑器会补齐配置。缓存中未指定的字段继续继承用户配置，显式的 false 和 [] 则表示重置。
-const profileFields = ['proxy', 'dnsServers', 'etcHosts', 'noSystemProxy', 'disableUseConnPool'] as const
+const profileFields = ['proxy', 'dnsServers', 'etcHosts', 'resNumlimit', 'noSystemProxy', 'disableUseConnPool'] as const
 export const rememberInheritedFuzzerSettings = (
   page: PageProps,
   nodes: { id: string; pageParams?: object | null }[],

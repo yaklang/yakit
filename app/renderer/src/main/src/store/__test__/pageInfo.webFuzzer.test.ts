@@ -16,6 +16,7 @@ vi.mock('@/defaultConstants/HTTPFuzzerPage', () => ({
     proxy: [],
     dnsServers: [],
     etcHosts: [],
+    resNumlimit: 2000,
     noSystemProxy: false,
     disableUseConnPool: false,
   },
@@ -133,17 +134,18 @@ describe('Web Fuzzer cache persistence', () => {
       proxy: ['inherited'],
       dnsServers: [],
       etcHosts: [],
+      resNumlimit: 2000,
       noSystemProxy: false,
       disableUseConnPool: false,
     }
-    const render = (name: string, noSystemProxy = false, proxy = ['inherited']) => {
+    const render = (name: string, noSystemProxy = false, proxy = ['inherited'], resNumlimit = 2000) => {
       const view = page('a', 'b')
       view.pageList[0].pageName = name
       for (const item of view.pageList) {
         item.pageParamsInfo = {
           webFuzzerPageInfo: {
             pageId: item.pageId,
-            advancedConfigValue: { ...defaultAdvancedConfigValue, ...settings, noSystemProxy, proxy },
+            advancedConfigValue: { ...defaultAdvancedConfigValue, ...settings, noSystemProxy, proxy, resNumlimit },
             request: '',
             hotPatchCode: '',
           },
@@ -168,8 +170,16 @@ describe('Web Fuzzer cache persistence', () => {
     const [inherited, explicit] = await persist(render('renamed'))
     for (const key of Object.keys(settings)) expect(inherited).not.toHaveProperty(key)
     expect(explicit).toMatchObject(settings)
-    expect((await persist(render('renamed', true, [])))[0]).toMatchObject({ noSystemProxy: true, proxy: [] })
-    expect((await persist(render('renamed')))[0]).toMatchObject({ noSystemProxy: false, proxy: ['inherited'] })
+    expect((await persist(render('renamed', true, [], 1000)))[0]).toMatchObject({
+      noSystemProxy: true,
+      proxy: [],
+      resNumlimit: 1000,
+    })
+    expect((await persist(render('renamed')))[0]).toMatchObject({
+      noSystemProxy: false,
+      proxy: ['inherited'],
+      resNumlimit: 2000,
+    })
   })
 
   it('cancels an older pending snapshot when a remote mutation is applied', async () => {
