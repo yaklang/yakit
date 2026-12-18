@@ -1,7 +1,9 @@
 import type React from 'react'
+import type * as Ahooks from 'ahooks'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SystemInfo } from '@/constants/hardware'
+import { getLocalValue, setLocalValue } from '@/utils/kv'
 import type { MCPServer } from '../../type/aiMCP'
 import { YTrayMCPPanel } from '../YTrayMCPPanel'
 
@@ -18,6 +20,11 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/constants/hardware', () => ({ SystemInfo: { mode: 'local' } }))
+vi.mock('@/utils/kv', () => ({ getLocalValue: vi.fn(), setLocalValue: vi.fn() }))
+vi.mock('ahooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof Ahooks>()),
+  useInViewport: () => [true],
+}))
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
 }))
@@ -86,6 +93,28 @@ describe('Memfit YTray MCP controls', () => {
     mocks.getConfiguration.mockResolvedValue(configuration('http://127.0.0.1:51374/browser/mcp'))
     mocks.getMcpServers.mockResolvedValue({ MCPServers: [] })
     mocks.addMcp.mockResolvedValue({ Ok: true })
+  })
+
+  it('仅在浏览器实例面板出现本机 YTray 服务行时引导，完成后不再展示', async () => {
+    vi.mocked(getLocalValue).mockResolvedValue(undefined)
+    const view = render(<YTrayMCPPanel />)
+    expect(getLocalValue).not.toHaveBeenCalled()
+    mocks.status.mockReturnValue({ state: 'running', services: [] })
+    view.rerender(<YTrayMCPPanel showGuide />)
+    expect(getLocalValue).not.toHaveBeenCalled()
+    mocks.status.mockReturnValue({ state: 'running', services })
+    view.rerender(<YTrayMCPPanel showGuide />)
+    expect(await screen.findByText('YTray.localYTrayGuideContent')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.iKnow' }))
+    expect(setLocalValue).toHaveBeenCalledExactlyOnceWith('ai-local-ytray-guide-seen', true)
+    expect(mocks.setEnabled).not.toHaveBeenCalled()
+    view.unmount()
+    vi.mocked(getLocalValue).mockResolvedValue(true)
+    await act(async () => {
+      render(<YTrayMCPPanel showGuide />)
+    })
+    expect(getLocalValue).toHaveBeenLastCalledWith('ai-local-ytray-guide-seen')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('discovers three switches and connects a newly started service to the local engine', async () => {

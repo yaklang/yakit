@@ -1686,7 +1686,35 @@ describe('AIRightPanel', () => {
     expect(screen.queryByLabelText('AI 文件')).not.toBeInTheDocument()
   })
 
-  it('小屏主菜单保留流量、漏洞并新增 AI 文件', async () => {
+  it('小屏按会话数据独立显示流量和漏洞，清零后隐藏对应入口', () => {
+    const updateExecution = (execution: Record<string, unknown>) => {
+      act(() => {
+        mockTaskStore.setState({ sessionSnapshot: { execution } })
+      })
+    }
+    const result = render(<AIRightPanel small />)
+    try {
+      expect(screen.queryByLabelText('流量')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('漏洞')).not.toBeInTheDocument()
+      expect(screen.getByLabelText('AI 文件')).toBeInTheDocument()
+
+      updateExecution({ http_flow_count: 7 })
+      expect(screen.getByLabelText('流量 7')).toBeInTheDocument()
+      expect(screen.queryByLabelText('漏洞')).not.toBeInTheDocument()
+
+      updateExecution({ http_flow_count: 0, risk_level_count: { total: 3 } })
+      expect(screen.queryByLabelText('流量')).not.toBeInTheDocument()
+      expect(screen.getByLabelText('漏洞 3')).toBeInTheDocument()
+
+      updateExecution({ risk_level_count: { total: 0 } })
+      expect(screen.queryByLabelText('漏洞')).not.toBeInTheDocument()
+    } finally {
+      result.unmount()
+      resetMockStore()
+    }
+  })
+
+  it('小屏有数据时可从主菜单打开流量、漏洞和 AI 文件', async () => {
     setMockQuestionID('task-small-output')
     setPinnedFiles(4)
     mockTaskDetailsMap.set('task-small-output', {
@@ -1996,7 +2024,7 @@ describe('AIRightPanel', () => {
       if (expected) {
         expect(screen.getByLabelText(`漏洞 ${expected}`)).toBeInTheDocument()
       } else {
-        expect(screen.queryByLabelText('漏洞 0')).not.toBeInTheDocument()
+        expect(screen.queryByLabelText('漏洞')).not.toBeInTheDocument()
       }
     } finally {
       resetMockStore()

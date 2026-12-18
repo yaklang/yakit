@@ -130,6 +130,7 @@ const MemfitWorkspace: FC<MemfitWorkspaceProps> = ({ children }) => {
             ref={secondNodeContentRef}
             className={styles.content}
             onClickCapture={(event) => {
+              if ((event.target as Element).closest('[data-yakit-guide], .react-joyride__overlay')) return
               if (sideListVisible && autoHide && event.button === 0) setSideListVisible(false)
             }}
           >

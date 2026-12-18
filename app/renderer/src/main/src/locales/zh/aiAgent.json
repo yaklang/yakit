@@ -35,6 +35,7 @@
     "expandReview": "展开审阅信息"
   },
   "AIChatWelcome": {
+    "durationGuideContent": "在这里为 Goal 模式设置持续时间。可以选择预设时长，也可以自定义小时和分钟。",
     "knowledgeBase": "知识库",
     "skillBase": "技能库",
     "toolBase": "工具库",
@@ -531,6 +532,8 @@
     "browser": "浏览器实例"
   },
   "AIWorkspace": {
+    "addGuideTitle": "工作空间快捷操作",
+    "addGuideContent": "点此可创建新工作区，创建时可添加文件夹",
     "empty": "暂无工作空间",
     "add": "添加",
     "addWorkspace": "新建工作空间",
@@ -633,6 +636,7 @@
     "connectingBrowser": "等待浏览器连接 Memfit",
     "connectionTimedOut": "浏览器连接超时，请检查 YTray 实例和配对状态",
     "localYTray": "本机 YTray",
+    "localYTrayGuideContent": "点击查看本机Ytray MCP服务开启状态，按需开启或关闭浏览器实例编排、浏览器页面控制和电脑控制。",
     "running": "已启动",
     "stopped": "已安装，等待启动",
     "downloading": "正在下载 {{progress}}%",
@@ -1229,6 +1233,7 @@
     "setSubAgentCount": "设置子 Agent 数量"
   },
   "AIRunModeSelect": {
+    "guideContent": "用 Plan 规划任务，让 Multi-Agent 分工协作，或用 Goal 设置验收条件。三种模式可以组合使用。",
     "executionMode": "执行模式",
     "modeCount": "{{count}}种模式",
     "modeCountShort": "{{count}}种",

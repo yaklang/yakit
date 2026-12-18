@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import YakitGuide from '@/components/yakitUI/YakitGuide/YakitGuide'
 import { LocalGVS } from '@/enums/localGlobal'
 import { getLocalValue, setLocalValue } from '@/utils/kv'
 import {
@@ -38,10 +39,18 @@ const renderGuide = () =>
     </>,
   )
 
+const renderRunModeGuide = () =>
+  render(
+    <>
+      <button id="run-mode">执行模式</button>
+      <YakitGuide cacheKey={LocalGVS.AIRunModeGuideSeen} steps={[{ target: '#run-mode', content: '执行模式说明' }]} />
+    </>,
+  )
+
 describe('菜单显隐引导', () => {
   beforeEach(() => {
     edition.current = 'memfit'
-    vi.mocked(getLocalValue).mockResolvedValue('')
+    vi.mocked(getLocalValue).mockReset().mockResolvedValue('')
     vi.mocked(setLocalValue).mockReset()
   })
   afterEach(() => {
@@ -95,6 +104,36 @@ describe('菜单显隐引导', () => {
     renderGuide()
     expect(await screen.findByText('UILayout.menuGuideStep1Title')).toBeInTheDocument()
     expect(document.querySelector('img')?.getAttribute('src')).toBe(src)
+  })
+
+  it('菜单引导完成两步后才展示等待中的执行模式引导', async () => {
+    renderGuide()
+    const next = await screen.findByRole('button', { name: 'YakitButton.next' })
+    renderRunModeGuide()
+    fireEvent.click(next)
+    const start = await screen.findByRole('button', { name: 'UILayout.menuGuideStart' })
+    expect(screen.queryByText('执行模式说明')).not.toBeInTheDocument()
+    expect(getLocalValue).not.toHaveBeenCalledWith(LocalGVS.AIRunModeGuideSeen)
+
+    fireEvent.click(start)
+    expect(await screen.findByText('执行模式说明')).toBeInTheDocument()
+    expect(screen.queryByText('UILayout.menuGuideStep2Title')).not.toBeInTheDocument()
+    expect(setLocalValue).toHaveBeenCalledExactlyOnceWith(LocalGVS.MenuVisibilityGuideSeen, true)
+  })
+
+  it('执行模式引导先展示时，菜单引导等它关闭后再开始', async () => {
+    renderRunModeGuide()
+    const close = await screen.findByRole('button', { name: '关闭' })
+    await act(async () => {
+      renderGuide()
+    })
+    expect(getLocalValue).toHaveBeenCalledWith(LocalGVS.MenuVisibilityGuideSeen)
+    expect(screen.queryByText('UILayout.menuGuideStep1Title')).not.toBeInTheDocument()
+
+    fireEvent.click(close)
+    expect(await screen.findByText('UILayout.menuGuideStep1Title')).toBeInTheDocument()
+    expect(screen.queryByText('执行模式说明')).not.toBeInTheDocument()
+    expect(setLocalValue).toHaveBeenCalledExactlyOnceWith(LocalGVS.AIRunModeGuideSeen, true)
   })
 
   it('下一步进入第二步，开始体验后写入已读缓存', async () => {

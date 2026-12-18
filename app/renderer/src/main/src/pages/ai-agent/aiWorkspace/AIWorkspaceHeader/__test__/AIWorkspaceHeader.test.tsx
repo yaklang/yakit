@@ -5,6 +5,20 @@ import { alignCurrentWorkspace } from '../../alignCurrentWorkspace'
 import { resetWorkspaceCatalogLoadState, useEnsureWorkspaceCatalog } from '../../loadWorkspaceCatalog'
 import { getCurrentWorkspace, getWorkspaceNames, setCurrentWorkspace, setWorkspaceNames } from '../../currentWorkspace'
 import emiter from '@/utils/eventBus/eventBus'
+import type * as Ahooks from 'ahooks'
+
+const guideState = vi.hoisted(() => ({ visible: false, cache: new Map<string, unknown>() }))
+const guideCache = vi.hoisted(() => ({
+  get: vi.fn(async (key: string) => guideState.cache.get(key)),
+  set: vi.fn((key: string, value: unknown) => {
+    guideState.cache.set(key, value)
+  }),
+}))
+
+vi.mock('ahooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof Ahooks>()),
+  useInViewport: () => [guideState.visible],
+}))
 
 const mocks = vi.hoisted(() => ({
   onNewChat: vi.fn(),
@@ -61,6 +75,8 @@ vi.mock('../../../components/aiFileSystemList/utils', () => ({
   },
 }))
 vi.mock('@/utils/kv', () => ({
+  getLocalValue: guideCache.get,
+  setLocalValue: guideCache.set,
   getRemoteValue: (key: string) => mocks.getRemoteValue(key),
   setRemoteValue: (key: string, value: string) => mocks.setRemoteValue(key, value),
 }))
@@ -113,6 +129,8 @@ const selectFolders = async (paths: string[]) => {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  guideState.visible = false
+  guideState.cache.clear()
   resetWorkspaceCatalogLoadState()
   mocks.openChatInNewTab = false
   mocks.activeCounts = {}
@@ -153,6 +171,39 @@ beforeEach(() => {
 })
 
 describe('AIWorkspaceHeader', () => {
+  it('添加入口隐藏时不读取引导缓存，首次可见后展示并独立记录完成状态', async () => {
+    guideState.cache.set('ai-run-mode-guide-seen', true)
+    const view = render(<AIWorkspaceHeader />)
+    expect(guideCache.get).not.toHaveBeenCalled()
+    expect(screen.queryByText('AIWorkspace.addGuideContent')).not.toBeInTheDocument()
+
+    guideState.visible = true
+    view.rerender(<AIWorkspaceHeader />)
+    expect(await screen.findByText('AIWorkspace.addGuideTitle')).toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.addGuideContent')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.iKnow' }))
+    expect(guideCache.set).toHaveBeenCalledExactlyOnceWith('ai-workspace-add-guide-seen', true)
+    expect(screen.queryByText('AIWorkspace.addGuideContent')).not.toBeInTheDocument()
+    expect(guideState.cache.get('ai-run-mode-guide-seen')).toBe(true)
+
+    view.unmount()
+    render(<AIWorkspaceHeader />)
+    await waitFor(() => expect(guideCache.get).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText('AIWorkspace.addGuideContent')).not.toBeInTheDocument()
+    expect(guideCache.set).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([true, 'true'])('已有完成标记 %s 时不重复展示添加入口引导', async (seen) => {
+    guideState.visible = true
+    guideState.cache.set('ai-workspace-add-guide-seen', seen)
+    await act(async () => {
+      render(<AIWorkspaceHeader />)
+    })
+    expect(guideCache.get).toHaveBeenCalledWith('ai-workspace-add-guide-seen')
+    expect(screen.queryByText('AIWorkspace.addGuideContent')).not.toBeInTheDocument()
+    expect(guideCache.set).not.toHaveBeenCalled()
+  })
+
   it('无名称时展示占位文案、添加和固定', () => {
     render(<AIWorkspaceHeader />)
     expect(screen.getByRole('button', { name: 'AIWorkspace.unboundName' })).toBeInTheDocument()
