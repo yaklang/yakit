@@ -703,7 +703,7 @@ export const BrowserInstancesPanel: React.FC = () => {
       {showSetup && <YTraySetup status={ytray} onRefresh={refreshYTray} onLaunch={awaitInstance} />}
       {memfit && ytray?.state === 'running' && (
         <div className={styles['ytray-mcp-panel']}>
-          <YTrayMCPPanel status={ytrayStatus} />
+          <YTrayMCPPanel status={ytrayStatus} showGuide />
         </div>
       )}
       <YakitSpin spinning={loading && !hasContent} wrapperClassName={styles['panel-spin']}>

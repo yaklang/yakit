@@ -27,4 +27,16 @@ export enum LocalGVS {
 
   /** @name 菜单显隐入口迁移引导是否已看过 */
   MenuVisibilityGuideSeen = 'menu-visibility-guide-seen',
+
+  /** @name 工作空间「+」快捷操作引导是否已看过 */
+  AIWorkspaceAddGuideSeen = 'ai-workspace-add-guide-seen',
+
+  /** @name AI Agent 执行模式引导是否已看过 */
+  AIRunModeGuideSeen = 'ai-run-mode-guide-seen',
+
+  /** @name AI Agent 固定欢迎页的 Goal 模式持续时间设置引导是否已看过 */
+  AIWelcomeDurationGuideSeen = 'ai-welcome-duration-guide-seen',
+
+  /** @name 浏览器实例面板中「本机 YTray」入口引导是否已看过 */
+  AILocalYTrayGuideSeen = 'ai-local-ytray-guide-seen',
 }

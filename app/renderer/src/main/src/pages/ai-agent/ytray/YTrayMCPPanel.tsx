@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useRequest } from 'ahooks'
 import { ChevronRightOutlined, DesktopComputerOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -7,12 +7,14 @@ import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { YakitSwitch } from '@/components/yakitUI/YakitSwitch/YakitSwitch'
 import { SystemInfo } from '@/constants/hardware'
+import { LocalGVS } from '@/enums/localGlobal'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { yakitManagedBrowser } from '@/services/electronBridge'
 import { failed } from '@/utils/notification'
 import { parseMCPImportConfig } from '../aiMCP/mcpImportConfig'
 import { grpcAddMCPServer, grpcGetAllMCPServers, grpcUpdateMCPServer } from '../aiMCP/utils'
 import type { MCPServer } from '../type/aiMCP'
+import AIEntryGuide from '../components/AIEntryGuide/AIEntryGuide'
 import { useYTrayStatus } from './YTraySetup'
 import styles from './YTraySetup.module.scss'
 
@@ -89,12 +91,14 @@ interface PortReplacement {
 }
 
 interface YTrayMCPPanelProps {
+  showGuide?: boolean
   onRefresh?: () => Promise<void>
   status?: Pick<ReturnType<typeof useYTrayStatus>, 'data' | 'mutate' | 'refresh'>
 }
 
-export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
+export const YTrayMCPPanel = ({ onRefresh, status, showGuide }: YTrayMCPPanelProps) => {
   const { t } = useI18nNamespaces(['aiAgent'])
+  const triggerId = useId()
   const ownStatus = useYTrayStatus(!status)
   const { data, mutate, refresh } = status ?? ownStatus
   const [busyId, setBusyId] = useState<YTrayMcpServiceId>()
@@ -320,6 +324,7 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
         }
       >
         <button
+          id={triggerId}
           ref={triggerRef}
           type="button"
           className={styles['ytray-mcp-trigger']}
@@ -348,6 +353,15 @@ export function YTrayMCPPanel({ onRefresh, status }: YTrayMCPPanelProps) {
           </span>
         </button>
       </YakitPopover>
+      {showGuide && !open && (
+        <AIEntryGuide
+          targetId={triggerId}
+          cacheKey={LocalGVS.AILocalYTrayGuideSeen}
+          placement="right"
+          title={title}
+          content={t('YTray.localYTrayGuideContent')}
+        />
+      )}
       {replacement && canConnect && (
         <YakitModal
           open

@@ -22,7 +22,7 @@ const guide = (inViewport: boolean) => (
 
 describe('YakitGuide', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     vi.mocked(getLocalValue).mockResolvedValue(undefined)
   })
 
@@ -32,6 +32,47 @@ describe('YakitGuide', () => {
     const arrow = document.querySelector('.__floater__arrow svg')
     expect(arrow?.getAttribute('width')).toBe('16')
     expect(arrow?.getAttribute('height')).toBe('8')
+  })
+
+  it('同时可见的引导依次展示，其他实例不会重复展示已完成的同一引导', async () => {
+    const seen = new Set<string>()
+    vi.mocked(getLocalValue).mockImplementation(async (key) => seen.has(key))
+    vi.mocked(setLocalValue).mockImplementation((key) => {
+      seen.add(key)
+    })
+    render(
+      <>
+        <button id="first" />
+        <button id="second" />
+        <YakitGuide cacheKey="first" steps={[steps[0]]} />
+        <YakitGuide cacheKey="second" steps={[steps[1]]} />
+        <YakitGuide cacheKey="first" steps={[steps[0]]} />
+      </>,
+    )
+    expect(await screen.findByText('检查模型')).toBeTruthy()
+    expect(await screen.findAllByRole('alertdialog')).toHaveLength(1)
+    fireEvent.click(screen.getByText('完成'))
+    expect(await screen.findByText('拖拽文件')).toBeTruthy()
+    expect([...seen]).toEqual(['first'])
+    fireEvent.click(screen.getByText('开始创建'))
+    await waitFor(() => expect(getLocalValue).toHaveBeenCalledTimes(3))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect([...seen]).toEqual(['first', 'second'])
+  })
+
+  it('一个引导缓存读取失败时不阻塞其他引导', async () => {
+    vi.mocked(getLocalValue).mockRejectedValueOnce(new Error('缓存读取失败'))
+    render(
+      <>
+        <button id="first" />
+        <button id="second" />
+        <YakitGuide cacheKey="first" steps={[steps[0]]} />
+        <YakitGuide cacheKey="second" steps={[steps[1]]} />
+      </>,
+    )
+    expect(await screen.findByText('拖拽文件')).toBeTruthy()
+    expect(screen.queryByText('检查模型')).toBeNull()
+    expect(setLocalValue).not.toHaveBeenCalled()
   })
 
   it('按顺序前进、后退，在最后一步完成并记录一次', async () => {

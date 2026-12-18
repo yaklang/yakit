@@ -35,6 +35,7 @@
     "expandReview": "Expand review info"
   },
   "AIChatWelcome": {
+    "durationGuideContent": "Set the duration for Goal mode here. Choose a preset or enter a custom duration in hours and minutes.",
     "knowledgeBase": "Knowledge",
     "skillBase": "Skill",
     "toolBase": "Tool",
@@ -531,6 +532,8 @@
     "browser": "Browser Instance"
   },
   "AIWorkspace": {
+    "addGuideTitle": "Workspace quick actions",
+    "addGuideContent": "Click here to create a new workspace. You can add folders during setup.",
     "empty": "No workspaces yet",
     "add": "Add",
     "addWorkspace": "New workspace",
@@ -633,6 +636,7 @@
     "connectingBrowser": "Waiting for the browser to connect to Memfit",
     "connectionTimedOut": "Browser connection timed out. Check the instance and its pairing status.",
     "localYTray": "Local YTray",
+    "localYTrayGuideContent": "Click to see which local YTray MCP services are enabled. You can turn browser instance management, browser page control, and computer control on or off as needed.",
     "running": "Running",
     "stopped": "Installed and ready to start",
     "downloading": "Downloading {{progress}}%",
@@ -1229,6 +1233,7 @@
     "setSubAgentCount": "Set sub-agent count"
   },
   "AIRunModeSelect": {
+    "guideContent": "Use Plan to plan tasks, Multi-Agent to share work across agents, or Goal to set acceptance criteria. You can combine all three modes.",
     "executionMode": "Execution modes",
     "modeCount": "{{count}} modes",
     "modeCountShort": "{{count}}",

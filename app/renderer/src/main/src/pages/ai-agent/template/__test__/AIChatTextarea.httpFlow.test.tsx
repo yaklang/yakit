@@ -56,6 +56,7 @@ import type { AIAgentGrpcApi } from '@/pages/ai-re-act/hooks/grpcApi'
 import type * as CurrentDataBySession from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
 import type * as AIAgentStoreModule from '@/pages/ai-agent/useContext/useStore'
 import type * as AIAgentDispatcherModule from '@/pages/ai-agent/useContext/useDispatcher'
+import { YakitRoute } from '@/enums/yakitRoute'
 
 const runModeSelect = vi.hoisted(() => ({
   open: undefined as boolean | undefined,
@@ -124,7 +125,12 @@ const fileSessions = new Map<
 >()
 const fileSession = { id: 'file-session' }
 let sessionStore: ReturnType<typeof createChatStore>
-const sessionControls = vi.hoisted(() => ({ pending: false, onSend: vi.fn(), cancelPendingChat: vi.fn() }))
+const sessionControls = vi.hoisted(() => ({
+  pending: false,
+  pageId: 'session-tab',
+  onSend: vi.fn(),
+  cancelPendingChat: vi.fn(),
+}))
 const processingSnapshot = {
   current_round: 1,
   revision: 1,
@@ -158,6 +164,7 @@ vi.mock('@/pages/ai-agent/useContext/useStore', async (importOriginal) => {
   return {
     default: () => ({
       ...actual.default(),
+      pageId: sessionControls.pageId,
       pendingChat: sessionControls.pending ? { status: 'connecting' } : undefined,
     }),
   }
@@ -271,6 +278,9 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
   }),
 }))
 vi.mock('ahooks', async () => ({ ...(await vi.importActual('ahooks')), useInViewport: () => [true] }))
+vi.mock('@/pages/ai-agent/components/AIEntryGuide/AIEntryGuide', () => ({
+  default: () => <div data-testid="entry-guide" />,
+}))
 vi.mock('../../aiChatWelcome/hooks/useAIChatDrop', () => ({
   default: function useAIChatDrop() {
     return { isHovering: false, dropRef: useRef(null) }
@@ -495,6 +505,7 @@ beforeEach(() => {
   fileSession.id = 'file-session'
   sessionStore = createChatStore()
   sessionControls.pending = false
+  sessionControls.pageId = 'session-tab'
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true })
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
     return this.classList.contains('container') ? 480 : 0
@@ -1724,6 +1735,22 @@ describe('输入框资料栏', () => {
       expect.objectContaining({ qs: '独立草稿' }),
       expect.objectContaining({ markdown: '独立草稿' }),
     )
+  })
+
+  it('只有固定 AI Agent 欢迎页展示持续时间引导，切到会话后隐藏', () => {
+    sessionControls.pageId = YakitRoute.AI_Agent
+    const { rerender } = render(<AIChatTextarea chatDataStoreKey="test" onSubmitWithDraft={vi.fn()} />)
+    expect(screen.getByTestId('entry-guide')).toBeInTheDocument()
+
+    rerender(<AIChatTextarea chatDataStoreKey="test" />)
+    expect(screen.getByRole('button', { name: 'AIMilkdownModeSlash.duration' })).toBeInTheDocument()
+    expect(screen.queryByTestId('entry-guide')).not.toBeInTheDocument()
+  })
+
+  it.each([false, true])('其他会话标签页不展示持续时间引导（欢迎页=%s）', (welcome) => {
+    render(<AIChatTextarea chatDataStoreKey="test" onSubmitWithDraft={welcome ? vi.fn() : undefined} />)
+    expect(screen.getByRole('button', { name: 'AIMilkdownModeSlash.duration' })).toBeInTheDocument()
+    expect(screen.queryByTestId('entry-guide')).not.toBeInTheDocument()
   })
 
   it('欢迎页发送左侧只显示一个持续时间图标，点击不触发首问发送', async () => {
