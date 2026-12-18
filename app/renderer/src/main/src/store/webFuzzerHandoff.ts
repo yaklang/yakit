@@ -112,6 +112,8 @@ const update = (fn: () => void) => {
   }
 }
 
+export class WorkspaceProjectMismatchError extends Error {}
+
 export interface WorkspaceFrame {
   operationId: string
   projectId: string
@@ -151,7 +153,6 @@ export function createWorkspaceHandoff(hooks: Hooks) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const release = () => {
     clearTimeout(timer)
-    if (active && phase === 'preparing') hooks.discard?.()
     if (active?.focusSequence) finishSequenceFocus(active.focusSequence, false)
     active = undefined
     transition('idle')
@@ -248,6 +249,8 @@ export function createWorkspaceHandoff(hooks: Hooks) {
         await reply(frame, 'ready')
       } catch (error) {
         if (active !== frame) return
+        // 只有引擎已切到其他项目时才丢弃草稿。普通失败保留待写内容，供下次 flush 重试。
+        if (!validated && error instanceof WorkspaceProjectMismatchError) hooks.discard?.()
         release()
         hooks.report(error, 'flush')
         await reply(frame, 'ready', 'flush failed')

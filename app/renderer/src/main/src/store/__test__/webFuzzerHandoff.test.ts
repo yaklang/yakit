@@ -160,13 +160,13 @@ it('waits for failed history writes without rejecting a valid prepare', async ()
   op.dispose()
 })
 
-it.each(['abort', 'timeout'])('discards unvalidated drafts on %s', async (reason) => {
+it.each(['abort', 'timeout'])('preserves pending drafts on %s during initialization', async (reason) => {
   const op = setup()
   op.initialize.mockReturnValueOnce(new Promise<void>(() => {}))
   void op.receive(start)
   if (reason === 'abort') await op.receive({ ...start, phase: 'abort' })
   else await vi.advanceTimersByTimeAsync(30000)
-  expect(op.discard).toHaveBeenCalledOnce()
+  expect(op.discard).not.toHaveBeenCalled()
   expect(op.flush).not.toHaveBeenCalled()
   expect(workspacePhase()).toBe('idle')
 })
@@ -252,6 +252,7 @@ it('never acknowledges an aborted prepare that resolves late', async () => {
   await op.receive({ ...start, phase: 'abort' })
   resolve()
   await ready
+  expect(op.discard).not.toHaveBeenCalled()
   expect(op.reply).not.toHaveBeenCalled()
   expect(workspacePhase()).toBe('idle')
 })
@@ -260,6 +261,7 @@ it('rejects a failed flush without losing the local view', async () => {
   const op = setup()
   op.flush.mockRejectedValueOnce(new Error('offline'))
   await op.receive(start)
+  expect(op.discard).not.toHaveBeenCalled()
   expect(op.report).toHaveBeenCalledWith(expect.any(Error), 'flush')
   expect(op.reply).toHaveBeenCalledWith(expect.objectContaining({ phase: 'ready', error: 'flush failed' }))
   expect(op.read).not.toHaveBeenCalled()

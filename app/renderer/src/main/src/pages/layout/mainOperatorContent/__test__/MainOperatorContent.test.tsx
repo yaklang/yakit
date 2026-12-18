@@ -3335,6 +3335,7 @@ describe('MainOperatorContent workspace handoff effect', () => {
       getFuzzerCacheData: async () => ({ proxy: ['profile'] }),
       currentWebFuzzerProject,
       createWorkspaceHandoff,
+      WorkspaceProjectMismatchError: handoff.WorkspaceProjectMismatchError,
       fuzzerInitializationRef,
       saveFuzzerCache,
       flushFuzzerSequenceCache,
@@ -3467,9 +3468,12 @@ describe('MainOperatorContent workspace handoff effect', () => {
     await expect(initialize).resolves.toBeUndefined()
     expect(ctx.getRemoteProjectValue).toHaveBeenCalledWith('web-fuzzer-workspace/project')
 
+    await expect(hooks.initialize('stale-project')).rejects.not.toBeInstanceOf(handoff.WorkspaceProjectMismatchError)
+    ctx.remoteValues['web-fuzzer-workspace/project'] = ''
+    await expect(hooks.initialize('project-1')).rejects.not.toBeInstanceOf(handoff.WorkspaceProjectMismatchError)
     ctx.remoteValues['web-fuzzer-workspace/project'] = 'another-project'
-    await expect(hooks.initialize('project-1')).rejects.toThrow('Workspace project changed before flush')
-    await expect(hooks.initialize('another-project')).rejects.toThrow('Workspace project changed before flush')
+    await expect(hooks.initialize('project-1')).rejects.toBeInstanceOf(handoff.WorkspaceProjectMismatchError)
+    await expect(hooks.initialize('another-project')).rejects.toBeInstanceOf(handoff.WorkspaceProjectMismatchError)
     ctx.remoteValues['web-fuzzer-workspace/project'] = 'project-1'
 
     ctx.setActiveProject(undefined)

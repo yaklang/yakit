@@ -119,6 +119,7 @@ import { sendDuplexConn } from '@/utils/duplex/duplex'
 import {
   type WorkspaceSnapshot,
   type WorkspaceFrame,
+  WorkspaceProjectMismatchError,
   blockWorkspaceEdit,
   createWorkspaceHandoff,
   trackWorkspaceHistory,
@@ -4118,6 +4119,10 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       initialize: async (projectId) => {
         await fuzzerInitializationRef.current
         const current = await getRemoteProjectValue('web-fuzzer-workspace/project')
+        // 过期帧的 projectId 可能不同，判断是否切库只看引擎和已绑定的项目。
+        const bound = await project.identity
+        if (current && bound && current !== bound && currentWebFuzzerProject() === project)
+          throw new WorkspaceProjectMismatchError('Workspace project changed before flush')
         if (current !== projectId || !(await project.confirmIdentity(current)) || currentWebFuzzerProject() !== project)
           throw new Error('Workspace project changed before flush')
       },

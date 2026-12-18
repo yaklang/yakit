@@ -65,8 +65,49 @@ afterEach(() => {
 })
 
 describe('Web Fuzzer cache persistence', () => {
-  it('does not write editor drafts or old trailing saves before validation or after a mismatched prepare', async () => {
+  const prepareWithEditor = async (flushEditor: () => void) => {
     const { createWorkspaceHandoff, registerWorkspaceEditor } = await import('../webFuzzerHandoff')
+    const unregister = registerWorkspaceEditor(flushEditor)
+    const session = createWorkspaceHandoff({
+      initialize: async () => {},
+      flush: api.saveFuzzerCache.flush,
+      discard: api.saveFuzzerCache.cancel,
+      read: vi.fn(),
+      apply: vi.fn(),
+      report: vi.fn(),
+      reply: async () => {},
+    })
+    try {
+      await session.receive({ phase: 'prepare', projectId: 'project', operationId: 'op' })
+    } finally {
+      unregister()
+      session.dispose()
+    }
+  }
+
+  it('retries the same draft on the next flush after a validated prepare failed to save', async () => {
+    write.mockRejectedValueOnce(new Error('offline'))
+    await prepareWithEditor(() => setPage(page('draft')))
+    expect(write).toHaveBeenCalledOnce()
+    expect(saved()[0].id).toBe('draft')
+    await api.saveFuzzerCache.flush()
+    expect(write).toHaveBeenCalledTimes(2)
+    expect(write.mock.calls[1]).toEqual(write.mock.calls[0])
+  })
+
+  it('keeps a pending tab edit when another editor fails validation', async () => {
+    setPage(page('first'))
+    setPage(page('trailing'))
+    await prepareWithEditor(() => {
+      throw new Error('invalid step name')
+    })
+    await vi.advanceTimersByTimeAsync(600)
+    expect(saved()[0].id).toBe('trailing')
+  })
+
+  it.each(['stale frame', 'project changed'])('protects pending drafts during prepare: %s', async (reason) => {
+    const { createWorkspaceHandoff, registerWorkspaceEditor, WorkspaceProjectMismatchError } =
+      await import('../webFuzzerHandoff')
     const { useFuzzerSequence, cancelFuzzerSequenceCache, flushFuzzerSequenceCache } = await import('../fuzzerSequence')
     const editSequence = (id: string) =>
       useFuzzerSequence.getState().setFuzzerSequenceCacheData([
@@ -113,11 +154,22 @@ describe('Web Fuzzer cache persistence', () => {
       await vi.advanceTimersByTimeAsync(600)
       expect(write).not.toHaveBeenCalled()
       await expect(api.saveFuzzerCache.flush()).rejects.toThrow('Workspace is busy')
-      reject(new Error('project changed'))
+      reject(reason === 'project changed' ? new WorkspaceProjectMismatchError(reason) : new Error(reason))
       await pending
       await vi.advanceTimersByTimeAsync(600)
-      await Promise.all([api.saveFuzzerCache.flush(), flushFuzzerSequenceCache()])
       expect(write).not.toHaveBeenCalled()
+      await Promise.all([api.saveFuzzerCache.flush(), flushFuzzerSequenceCache()])
+      if (reason === 'project changed') {
+        expect(write).not.toHaveBeenCalled()
+      } else {
+        expect(write).toHaveBeenCalledTimes(2)
+        expect(write).toHaveBeenCalledWith(FuzzerRemoteGV.FuzzerCache, expect.stringContaining('draft'), 'project')
+        expect(write).toHaveBeenCalledWith(
+          FuzzerRemoteGV.FuzzerSequenceCache,
+          expect.stringContaining('draft'),
+          'project',
+        )
+      }
     } finally {
       unregister()
       session.dispose()
