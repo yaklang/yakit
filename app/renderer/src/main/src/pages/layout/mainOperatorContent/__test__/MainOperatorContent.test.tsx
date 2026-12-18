@@ -19,10 +19,13 @@ import { useConfigManagementTab } from '@/store'
 import { useHttpFlowStore } from '@/store/httpFlow'
 import { restoreAIAgentTabCache, serializeAIAgentTabCache } from '@/store/aiAgentTabCache'
 import { safeParseFuzzerCache } from '@/store/parseFuzzerCache'
+import { openWebFuzzerProject as openProject } from '@/store/webFuzzerProject'
+import * as handoff from '@/store/webFuzzerHandoff'
 import { dedupeCacheNodesById, dedupeMultipleNodeTree, dedupePageNodesByPageId } from '../cacheNodeDedupe'
 import { getWebFuzzerNodeKind } from '../webFuzzerNode'
 import {
   applyWebFuzzerTabMutation,
+  buildWebFuzzerSnapshot,
   countWebFuzzerTabs,
   filterMissingWebFuzzerNodes,
   getChangedWebFuzzerTabIds,
@@ -81,6 +84,8 @@ const execute = (code: string, bindings: Record<string, unknown>) => {
     getWebFuzzerNodeKind,
     rememberInheritedFuzzerSettings: vi.fn(),
     blockWorkspaceEdit: () => false,
+    workspacePhase: handoff.workspacePhase,
+    buildWebFuzzerSnapshot,
     applyRemoteFuzzerCache: (apply: () => Promise<unknown>) => apply(),
     fuzzerInitializationRef: { current: null },
     webFuzzerFocusEpochRef: { current: 0 },
@@ -141,6 +146,7 @@ const setupTabActions = () => {
   const confirm = vi.fn((_options: { onOk: () => void; onCancel?: () => void }) => ({ destroy }))
   const bindings = {
     pageCache: tabs,
+    blockWorkspaceEdit: vi.fn(() => false),
     useMemoizedFn: (fn: unknown) => fn,
     usePageInfo: { getState: () => store },
     YakitRoute: { AI_Agent: 'ai', HTTPFuzzer: 'wf' },
@@ -943,6 +949,22 @@ describe('MainOperatorContent first-level tab actions', () => {
       app.callback('onDragEnd')({ source: { droppableId: 'droppable1', index: 2 }, destination })
       expect(app.bindings.setPageCache).not.toHaveBeenCalled()
       expect(app.store.setPagesData).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(['onRemoveAllTabs', 'onRemoveOtherTabs'] as const)(
+    'blocks %s even when confirmation predates the lock',
+    (name) => {
+      const app = setupTabActions()
+      const close = app.callback(name)
+      close(app.first, 2)
+      app.bindings.blockWorkspaceEdit.mockReturnValue(true)
+      close(app.first, 2)
+      expect(app.confirm).toHaveBeenCalledOnce()
+      app.confirm.mock.calls[0][0].onOk()
+      expect(app.bindings.setPageCache).not.toHaveBeenCalled()
+      expect(app.store.clearDataByRoute).not.toHaveBeenCalled()
+      expect(app.bindings.clearFuzzerSequence).not.toHaveBeenCalled()
     },
   )
 
@@ -2540,12 +2562,70 @@ it('records the selected Web Fuzzer tab before idle work and never restores a cl
   expect(setCurrentSelectPageId).toHaveBeenLastCalledWith(YakitRoute.HTTPFuzzer, 'fallback')
 })
 
+it('skips initialization, restore and external tab actions while the workspace is busy', async () => {
+  const read = vi.fn()
+  const action = (name: string) =>
+    execute(`return ${declaration(name)!.initializer!.getText(source)}`, {
+      useMemoizedFn: (fn: unknown) => fn,
+      isWFCacheEdition: () => true,
+      workspacePhase: () => 'syncing',
+      blockWorkspaceEdit: () => true,
+      pageRouteKey: YakitRoute.HTTPFuzzer,
+      YakitRoute,
+      applyRemoteFuzzerCache: read,
+      apiQueryFuzzerConfig: read,
+    })
+  await action('onInitFuzzer')(true)
+  await expect(action('onRestoreHTTPFuzzer')({})).resolves.toBeNull()
+  action('onAddGroup')(null, { pageId: 'p', type: 'sequence' })
+  action('onRemoveSecondPageByFocusFun')('p')
+  expect(read).not.toHaveBeenCalled()
+})
+
+it('tracks the full sequence history save with project metadata', async () => {
+  const project = openProject('project')
+  const write = vi.fn(async () => {})
+  const save = execute(`return ${declaration('onSaveHTTPFuzzer')!.initializer!.getText(source)}`, {
+    useMemoizedFn: (fn: unknown) => fn,
+    loading: false,
+    pages: new Map(),
+    YakitRoute,
+    getFuzzerProcessedCacheData: () => [],
+    setLoading: vi.fn(),
+    currentWebFuzzerProject: () => project,
+    trackWorkspaceHistory: handoff.trackWorkspaceHistory,
+    apiSaveFuzzerConfig: async () => {},
+    getRemoteProjectValue: async () => '[{"groupId":"g"}]',
+    FuzzerRemoteGV: { FuzzerSequenceCacheHistoryList: 'history' },
+    JSONParseLog: JSON.parse,
+    setRemoteProjectValue: write,
+    yakitNotify: vi.fn(),
+    t: (key: string) => key,
+  })
+  const pending = save()
+  expect(project.historyWrites.size).toBe(1)
+  await pending
+  expect(write).toHaveBeenCalledExactlyOnceWith('history', '[[{"groupId":"g"}]]', 'project')
+  expect(project.historyWrites.size).toBe(0)
+})
+
 it('replaces a stale workspace with the committed snapshot while retaining mounted editor IDs', () => {
   const oldPage = {
     currentSelectPageId: 'removed',
     pageList: [
       { pageId: 'removed', id: 'gone', pageParamsInfo: {} },
-      { pageId: 'kept', id: 'mounted-editor', pageParamsInfo: { webFuzzerPageInfo: { request: 'old' } } },
+      {
+        pageId: 'kept',
+        id: 'mounted-editor',
+        pageParamsInfo: {
+          webFuzzerPageInfo: {
+            request: 'old',
+            hotPatchCode: 'old',
+            browserTransformSelection: 'old',
+            advancedConfigValue: { proxy: ['old'] },
+          },
+        },
+      },
     ],
   }
   const setPagesData = vi.fn()
@@ -2595,11 +2675,19 @@ it('replaces a stale workspace with the committed snapshot while retaining mount
     { ...wfTab('kept', 'g-group'), pageParams: { request: 'new' } },
     wfTab('added', 'g-group', 2),
   ])
-  apply({ cache, sequence: '[]' })
+  apply({ cache, sequence: '[]', profile: { proxy: ['profile'], dnsServers: ['dns'] } })
   const page = setPagesData.mock.calls[0][1]
   expect(page.pageList.map((node) => node.pageId)).toEqual(['g-group', 'kept', 'added'])
   expect(page.pageList[1].id).toBe('mounted-editor')
   expect(page.pageList[1].pageParamsInfo.webFuzzerPageInfo.request).toBe('new')
+  expect(page.pageList[1].pageParamsInfo.webFuzzerPageInfo.hotPatchCode).toBe('')
+  expect(page.pageList[1].pageParamsInfo.webFuzzerPageInfo.browserTransformSelection).toBeUndefined()
+  for (const tab of page.pageList.slice(1)) {
+    expect(tab.pageParamsInfo.webFuzzerPageInfo.advancedConfigValue).toMatchObject({
+      proxy: ['profile'],
+      dnsServers: ['dns'],
+    })
+  }
   expect(emit).toHaveBeenCalledWith('onRefreshWebFuzzerPage', 'kept')
   expect(setCurrentTabKey).not.toHaveBeenCalled()
   expect(schedulePendingSubMenuItem).toHaveBeenCalledWith('kept')
@@ -2682,7 +2770,7 @@ it('keeps a mounted sequence view and selects its group when snapshot carries se
     schedulePendingSubMenuItem,
     cancelPendingSubMenuItem,
     setSelectGroupId,
-    isSecurityExpert: false,
+    isSecurityExpert: true,
   })
   const cache = JSON.stringify([wfGroup('g-group'), wfTab('kept', 'g-group'), wfTab('second', 'g-group', 2)])
   const sequence = [{ groupId: 'g-group', cacheData: [{ id: 'step-1', name: 'Step [1]', pageId: 'kept' }] }]
@@ -2797,13 +2885,14 @@ describe('MainOperatorContent Web Fuzzer create push', () => {
 describe('Web Fuzzer execute wins over an older create awaiting IPC', () => {
   const setup = ({
     wfCacheEdition = true,
-    project = { identity: 'project' } as { identity: string } | undefined,
+    project = wfCacheEdition ? openProject('project') : undefined,
     remoteProject = 'project',
   } = {}) => {
     const restore = deferred()
     const idleCallbacks: (() => void)[] = []
     const emit = vi.fn()
     const queueMcpWebFuzzerExecution = vi.fn()
+    const currentWebFuzzerProject = vi.fn(() => project)
     const fetchFuzzerList = vi.fn(() => restore.promise)
     const names = [
       'webFuzzerFocusEpochRef',
@@ -2837,7 +2926,9 @@ describe('Web Fuzzer execute wins over an older create awaiting IPC', () => {
         setCurrentTabKey: vi.fn(),
         routeConvertKey: (route: string) => route,
         assertValidMcpWebFuzzerExecution: vi.fn(),
-        currentWebFuzzerProject: () => project,
+        currentWebFuzzerProject,
+        workspacePhase: handoff.workspacePhase,
+        waitForWorkspaceIdle: handoff.waitForWorkspaceIdle,
         getRemoteProjectValue: async () => remoteProject,
         queueMcpWebFuzzerExecution,
         emiter: { emit },
@@ -2845,8 +2936,57 @@ describe('Web Fuzzer execute wins over an older create awaiting IPC', () => {
         t: (key: string) => key,
       },
     )
-    return { ...api, restore, idleCallbacks, emit, fetchFuzzerList, queueMcpWebFuzzerExecution }
+    return {
+      ...api,
+      restore,
+      idleCallbacks,
+      emit,
+      fetchFuzzerList,
+      queueMcpWebFuzzerExecution,
+      currentWebFuzzerProject,
+    }
   }
+
+  it('recovers an empty binding only when the engine confirms the execution project', async () => {
+    const project = openProject(async () => '')
+    const ctx = setup({ project })
+    await ctx.execute(JSON.stringify({ pageId: 'tab', projectId: 'stale', expiresAt: Date.now() + 5000 }))
+    expect(await project.identity).toBe('')
+    await ctx.execute(JSON.stringify({ pageId: 'tab', projectId: 'project', expiresAt: Date.now() + 5000 }))
+    expect(await project.identity).toBe('project')
+    expect(ctx.queueMcpWebFuzzerExecution).toHaveBeenCalledOnce()
+  })
+
+  it.each(['released', 'expired', 'switched'])('waits for release before dispatching execute (%s)', async (state) => {
+    vi.useFakeTimers()
+    const ctx = setup()
+    const frame = { operationId: 'op', projectId: 'project' }
+    const session = handoff.createWorkspaceHandoff({
+      initialize: vi.fn(),
+      flush: vi.fn(),
+      read: vi.fn(),
+      apply: vi.fn(),
+      reply: vi.fn(async () => {}),
+      report: vi.fn(),
+    })
+    try {
+      await session.receive({ ...frame, phase: 'prepare' })
+      const projectId = state === 'switched' ? undefined : 'project'
+      const pending = ctx.execute(JSON.stringify({ pageId: 'tab', projectId, expiresAt: Date.now() + 100 }))
+      await vi.advanceTimersByTimeAsync(state === 'expired' ? 100 : 1)
+      expect(ctx.queueMcpWebFuzzerExecution).not.toHaveBeenCalled()
+      expect(ctx.emit).not.toHaveBeenCalled()
+      if (state === 'expired') await pending
+      if (state === 'switched') ctx.currentWebFuzzerProject.mockReturnValue(openProject('other'))
+      await session.receive({ ...frame, phase: 'abort' })
+      await pending
+      expect(ctx.queueMcpWebFuzzerExecution).toHaveBeenCalledTimes(state === 'released' ? 1 : 0)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      session.dispose()
+      vi.useRealTimers()
+    }
+  })
 
   it('ignores a tab command from a previous project', async () => {
     const ctx = setup()
@@ -3157,8 +3297,8 @@ describe('MainOperatorContent workspace handoff effect', () => {
       node.getText(source).includes('openWebFuzzerProject'),
   )[0].getText(source)
 
-  const setupWorkspace = (edition = true) => {
-    const project: { identity: Promise<string> } = { identity: Promise.resolve('project-1') }
+  const setupWorkspace = (edition = true, initialIdentity = 'project-1') => {
+    const project = openProject(async () => initialIdentity)
     const remoteValues: Record<string, string> = { 'web-fuzzer-workspace/project': 'project-1' }
     const getRemoteProjectValue = vi.fn(async (key: string) => remoteValues[key] ?? '')
     let capturedIdentity: (() => Promise<string>) | undefined
@@ -3192,6 +3332,7 @@ describe('MainOperatorContent workspace handoff effect', () => {
       isWFCacheEdition: () => edition,
       openWebFuzzerProject,
       getRemoteProjectValue,
+      getFuzzerCacheData: async () => ({ proxy: ['profile'] }),
       currentWebFuzzerProject,
       createWorkspaceHandoff,
       fuzzerInitializationRef,
@@ -3263,7 +3404,7 @@ describe('MainOperatorContent workspace handoff effect', () => {
     expect(ctx.flushFuzzerSequenceCache).toHaveBeenCalledOnce()
     const snapshot = { projectId: 'project-1', workspaceRevision: 'project-1/2', cache: '[]', sequence: '[]' }
     ctx.remoteValues['web-fuzzer-workspace/snapshot'] = JSON.stringify(snapshot)
-    await expect(hooks.read()).resolves.toEqual(snapshot)
+    await expect(hooks.read()).resolves.toEqual({ ...snapshot, profile: { proxy: ['profile'] } })
 
     const ack = {
       operationId: 'op-1',
@@ -3301,6 +3442,12 @@ describe('MainOperatorContent workspace handoff effect', () => {
     expect(ctx.clearMcpWebFuzzerExecutions).toHaveBeenCalledOnce()
   })
 
+  it('binds the confirmed project before flush when startup returned an empty identity', async () => {
+    const ctx = setupWorkspace(true, '')
+    await ctx.workspaceHooks.current!.initialize('project-1')
+    expect(await ctx.project.identity).toBe('project-1')
+  })
+
   it('waits for initialization and verifies the project identity before flush', async () => {
     const ctx = setupWorkspace()
     const hooks = ctx.workspaceHooks.current!
@@ -3322,11 +3469,8 @@ describe('MainOperatorContent workspace handoff effect', () => {
 
     ctx.remoteValues['web-fuzzer-workspace/project'] = 'another-project'
     await expect(hooks.initialize('project-1')).rejects.toThrow('Workspace project changed before flush')
+    await expect(hooks.initialize('another-project')).rejects.toThrow('Workspace project changed before flush')
     ctx.remoteValues['web-fuzzer-workspace/project'] = 'project-1'
-
-    ctx.project.identity = Promise.resolve('another-project')
-    await expect(hooks.initialize('project-1')).rejects.toThrow('Workspace project changed before flush')
-    ctx.project.identity = Promise.resolve('project-1')
 
     ctx.setActiveProject(undefined)
     await expect(hooks.initialize('project-1')).rejects.toThrow('Workspace project changed before flush')

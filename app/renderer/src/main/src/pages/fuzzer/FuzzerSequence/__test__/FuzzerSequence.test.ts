@@ -804,6 +804,9 @@ describe('sequence focus confirmation effect', () => {
   }) => {
     const setCurrentSequenceItem = vi.fn()
     const finishSequenceFocus = vi.fn()
+    const requestFrame = vi.fn((_callback: () => void) => 42)
+    const cancelFrame = vi.fn()
+    let cleanup: (() => void) | undefined
     const querySelector = vi.fn(() => options.row ?? null)
     const escape = vi.fn((value: string) => `escaped:${value}`)
     new Function(
@@ -818,9 +821,13 @@ describe('sequence focus confirmation effect', () => {
       'fuzzerSequenceRef',
       'CSS',
       'finishSequenceFocus',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
       focusEffect,
     )(
-      (fn: () => void) => fn(),
+      (fn: () => (() => void) | undefined) => {
+        cleanup = fn()
+      },
       options.focus ?? null,
       options.propsGroupId ?? 'g',
       options.isConcurrency ?? false,
@@ -831,9 +838,25 @@ describe('sequence focus confirmation effect', () => {
       { current: { querySelector } },
       { escape },
       finishSequenceFocus,
+      requestFrame,
+      cancelFrame,
     )
-    return { setCurrentSequenceItem, finishSequenceFocus, querySelector, escape }
+    return { setCurrentSequenceItem, finishSequenceFocus, querySelector, escape, requestFrame, cancelFrame, cleanup }
   }
+
+  it('retries layout on the next frame and cancels the pending frame on cleanup', () => {
+    const focus = { groupId: 'g', stepId: 'step' }
+    const step = { id: 'step', pageId: 'page' }
+    const row = { getClientRects: vi.fn().mockReturnValueOnce([]).mockReturnValue([{}]), scrollIntoView: vi.fn() }
+    const options = { focus, sequenceList: [step], currentSequenceItem: step }
+    const result = run({ ...options, row })
+    expect(result.finishSequenceFocus).not.toHaveBeenCalled()
+    result.requestFrame.mock.calls[0][0]()
+    expect(result.finishSequenceFocus).toHaveBeenCalledExactlyOnceWith(focus, true)
+    const hidden = run(options)
+    hidden.cleanup?.()
+    expect(hidden.cancelFrame).toHaveBeenCalledWith(42)
+  })
 
   it('selects the target step, then scrolls and confirms the exact focus once the row is visible', () => {
     const focus = { groupId: 'g', stepId: 'step.1' }

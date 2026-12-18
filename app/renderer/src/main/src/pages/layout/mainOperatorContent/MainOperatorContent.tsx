@@ -121,6 +121,9 @@ import {
   type WorkspaceFrame,
   blockWorkspaceEdit,
   createWorkspaceHandoff,
+  trackWorkspaceHistory,
+  waitForWorkspaceIdle,
+  workspacePhase,
 } from '@/store/webFuzzerHandoff'
 import { type SequenceFocus, useSequenceFocus } from '@/store/webFuzzerSequenceFocus'
 import { WebFuzzerWorkspaceBoundary } from './WebFuzzerWorkspaceBoundary'
@@ -236,6 +239,7 @@ import { debugToPrintLogs } from '@/utils/logCollection'
 import { scheduleIdleTask } from '@/utils/scheduleIdleTask'
 import {
   applyWebFuzzerTabMutation,
+  buildWebFuzzerSnapshot,
   countWebFuzzerTabs,
   filterMissingWebFuzzerNodes,
   getChangedWebFuzzerTabIds,
@@ -3177,7 +3181,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
   )
   const fuzzerInitializationRef = useRef<Promise<void> | null>(null)
   const onInitFuzzer = useMemoizedFn(async (newOpen: boolean) => {
-    if (!isWFCacheEdition()) return
+    if (!isWFCacheEdition() || workspacePhase() !== 'idle') return
     // 自动恢复和首次推送可能同时进入；共用这一次读取，避免旧恢复结果覆盖已应用的推送。
     if (fuzzerInitializationRef.current) return fuzzerInitializationRef.current
     if (!newOpen && getPageCache().some((ele) => ele.route === YakitRoute.HTTPFuzzer)) return
@@ -3253,6 +3257,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         noSystemProxy: false,
         disableUseConnPool: false,
       }
+      if (blockWorkspaceEdit()) return
       const defaultCache = {
         proxy: cacheData.proxy,
         dnsServers: cacheData.dnsServers,
@@ -3822,8 +3827,10 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     }
   })
   const onRestoreHTTPFuzzer: (query: QueryFuzzerConfigRequest) => Promise<null> = useMemoizedFn(async (query) => {
+    if (blockWorkspaceEdit()) return null
     return new Promise(async (resolve) => {
       apiQueryFuzzerConfig(query).then(async ({ Data = [] }) => {
+        if (blockWorkspaceEdit()) return resolve(null)
         try {
           const pageList =
             Data.map((ele) => ({
@@ -3833,7 +3840,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
             await fetchFuzzerList(pageList, recoveryModel === 'new')
             // FuzzerSequence
             const resSequence = await getRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCacheHistoryList)
-            if (resSequence) {
+            if (resSequence && !blockWorkspaceEdit()) {
               const listSequence = JSONParseLog(resSequence, {
                 page: 'MainOperatorContent',
                 fun: 'onRestoreHTTPFuzzer',
@@ -4049,7 +4056,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       const preferred = targetGroup
         ? getWebFuzzerFocusPageId([targetGroup], tree as MultipleNodeInfo[], previous?.currentSelectPageId)
         : focus
-      const result = applyWebFuzzerTabMutation([], previous, tree, [], preferred)
+      const result = buildWebFuzzerSnapshot(tree, previous, snapshot.profile, preferred)
       const oldPages = new Map(previous?.pageList.map((node) => [node.pageId, node]))
       const refresh: string[] = []
       for (const node of result.page.pageList) {
@@ -4095,7 +4102,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       })
       emiter.emit('secondMenuTabDataChange', '')
       refresh.forEach((id) => emiter.emit('onRefreshWebFuzzerPage', id))
-      if (focus && !isSecurityExpert) setCurrentTabKey(routeKey)
+      if (focus && (!isSecurityExpert || sequenceFocus)) setCurrentTabKey(routeKey)
       const changedSelection = result.selectedPageId !== previous?.currentSelectPageId
       if (!sequenceFocus && result.selectedPageId && (changedSelection || (focus && !targetGroup))) {
         schedulePendingSubMenuItem(result.selectedPageId)
@@ -4111,13 +4118,24 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       initialize: async (projectId) => {
         await fuzzerInitializationRef.current
         const current = await getRemoteProjectValue('web-fuzzer-workspace/project')
-        if (current !== projectId || (await project.identity) !== projectId || currentWebFuzzerProject() !== project)
+        if (current !== projectId || !(await project.confirmIdentity(current)) || currentWebFuzzerProject() !== project)
           throw new Error('Workspace project changed before flush')
       },
       flush: async () => {
         await Promise.all([saveFuzzerCache.flush(), flushFuzzerSequenceCache()])
       },
-      read: async () => JSON.parse(await getRemoteProjectValue('web-fuzzer-workspace/snapshot')),
+      discard: () => {
+        if (currentWebFuzzerProject() !== project) return
+        saveFuzzerCache.cancel()
+        cancelFuzzerSequenceCache()
+      },
+      read: async () => {
+        const [snapshot, profile] = await Promise.all([
+          getRemoteProjectValue('web-fuzzer-workspace/snapshot'),
+          getFuzzerCacheData().catch(() => undefined),
+        ])
+        return { ...JSON.parse(snapshot), profile }
+      },
       apply: applyWorkspaceSnapshot,
       reply: (ack) =>
         sendDuplexConn({
@@ -4186,14 +4204,18 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         fun: 'onServerPushExecuteWebFuzzerTab',
       }) as McpWebFuzzerExecution
       assertValidMcpWebFuzzerExecution(execution)
-      if (execution.projectId) {
-        const project = currentWebFuzzerProject()
-        if (isWFCacheEdition() && (!project || (await project.identity) !== execution.projectId)) return
-        const current = await getRemoteProjectValue('web-fuzzer-workspace/project').catch(() => '')
-        if (current && current !== execution.projectId) return
-        if (isWFCacheEdition() && (!current || project !== currentWebFuzzerProject())) return
-      }
-      if (execution.expiresAt <= Date.now()) return
+      const project = currentWebFuzzerProject()
+      // 等待期间可能切换项目，校验项目的 IPC 期间也可能开始下一次交接。
+      do {
+        if (workspacePhase() !== 'idle') await waitForWorkspaceIdle(execution.expiresAt)
+        if (execution.expiresAt <= Date.now() || project !== currentWebFuzzerProject()) return
+        if (execution.projectId) {
+          const current = await getRemoteProjectValue('web-fuzzer-workspace/project').catch(() => '')
+          if (current && current !== execution.projectId) return
+          if (isWFCacheEdition() && (!project || !(await project.confirmIdentity(current)))) return
+        }
+      } while (workspacePhase() !== 'idle')
+      if (execution.expiresAt <= Date.now() || project !== currentWebFuzzerProject()) return
       queueMcpWebFuzzerExecution(execution)
       // 立即切换一级/二级菜单并触发执行：queue 已覆盖挂载竞态；
       // scheduleIdleTask 默认 2s 可能晚于 expiresAt / MCP timeoutSeconds，导致命令被丢且截图停在错误页。
@@ -4237,20 +4259,29 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       Data: pageData,
     }
     setLoading(true)
-    apiSaveFuzzerConfig(params)
-      .then(async () => {
-        // FuzzerSequence
-        const resSequence = await getRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache)
-        const cacheSequence = JSONParseLog(resSequence || '[]', {
-          page: 'MainOperatorContent',
-          fun: 'onSaveHTTPFuzzer',
-        })
-        if (cacheSequence.length > 0) {
-          const historySequenceList = [cacheSequence]
-          setRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCacheHistoryList, JSON.stringify(historySequenceList))
-        }
-        yakitNotify('success', t('MainOperatorContent.save_fuzzer_history_success'))
+    const project = currentWebFuzzerProject()
+    return trackWorkspaceHistory(async () => {
+      await apiSaveFuzzerConfig(params)
+      if (project !== currentWebFuzzerProject()) return
+      // FuzzerSequence
+      const resSequence = await getRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache)
+      const cacheSequence = JSONParseLog(resSequence || '[]', {
+        page: 'MainOperatorContent',
+        fun: 'onSaveHTTPFuzzer',
       })
+      if (cacheSequence.length > 0) {
+        const historySequenceList = [cacheSequence]
+        const identity = await project?.identity
+        if (project !== currentWebFuzzerProject()) return
+        await setRemoteProjectValue(
+          FuzzerRemoteGV.FuzzerSequenceCacheHistoryList,
+          JSON.stringify(historySequenceList),
+          identity || undefined,
+        )
+      }
+      yakitNotify('success', t('MainOperatorContent.save_fuzzer_history_success'))
+    })
+      .catch(() => {})
       .finally(() => setTimeout(() => setLoading(false), 200))
   })
   // webfuzzer页面触发快捷键事件
@@ -4661,6 +4692,7 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
   })
   /**关闭所有标签页 如果有首页需要保留首页 */
   const onRemoveAllTabs = useMemoizedFn((item: PageCache, index: number) => {
+    if (blockWorkspaceEdit()) return
     const m = YakitModalConfirm({
       width: 420,
       type: 'white',
@@ -4668,6 +4700,7 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
       onOkText: (modalT) => modalT('MainOperatorContent.closeAll'),
       icon: <ExclamationCircleOutlined />,
       onOk: () => {
+        if (blockWorkspaceEdit()) return
         const fixedTabs = pageCache.filter(isFixedTab)
         if (fixedTabs.length > 0) {
           const key = fixedTabs[fixedTabs.length - 1].routeKey
@@ -4694,6 +4727,7 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
   })
   /**关闭其他标签页 如果有首页需要保留首页*/
   const onRemoveOtherTabs = useMemoizedFn((item: PageCache) => {
+    if (item.route !== YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
     const m = YakitModalConfirm({
       width: 420,
       type: 'white',
@@ -4701,6 +4735,7 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
       onOkText: (modalT) => modalT('MainOperatorContent.closeOther'),
       icon: <ExclamationCircleOutlined />,
       onOk: () => {
+        if (item.route !== YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
         if (pageCache.length <= 0) return
         const fixedTabs = pageCache.filter(isFixedTab)
         const newPage: PageCache[] = [...fixedTabs.filter((page) => page.routeKey !== item.routeKey), item]
@@ -4924,15 +4959,17 @@ const SubTabList: React.FC<SubTabListProps> = React.memo(
       })
     })
     const onAddGroup = useMemoizedFn((e, { pageId, type: addType }: { pageId: string; type: WebFuzzerType }) => {
+      if (pageRouteKey === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
       const { index } = getPageItemById(subPage, pageId)
       if (index === -1) return
       subTabsRef.current?.onNewGroup(subPage[index])
       setTimeout(() => {
-        setType(addType)
+        if (pageRouteKey !== YakitRoute.HTTPFuzzer || !blockWorkspaceEdit()) setType(addType)
       }, 200)
     })
     /**快捷关闭或者新增或切换二级tab页 */
     const onKeyDown = useMemoizedFn((e, subItem: MultipleNodeInfo) => {
+      if (pageRouteKey === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
       const keys = convertKeyEventToKeyCombination(e)
       if (!keys) return
       const triggerKeys = sortKeysCombination(keys).join('')
@@ -4981,6 +5018,7 @@ const SubTabList: React.FC<SubTabListProps> = React.memo(
     })
 
     const onRemoveSecondPageByFocusFun = useMemoizedFn((focus: string) => {
+      if (pageRouteKey === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
       if (!isPageRouteActive(pageRouteKey)) return
       if (focus === selectSubMenu.id) {
         if (pageCacheLength === 0) return

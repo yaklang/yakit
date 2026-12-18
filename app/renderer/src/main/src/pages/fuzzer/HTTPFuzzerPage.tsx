@@ -1810,7 +1810,7 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
     const params: SaveFuzzerConfigRequest = {
       Data: [pageData],
     }
-    apiSaveFuzzerConfig(params)
+    apiSaveFuzzerConfig(params).catch(() => {})
   })
 
   const [isPause, setIsPause] = useState<boolean>(true) // 暂停或继续请求标识

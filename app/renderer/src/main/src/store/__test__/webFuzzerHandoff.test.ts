@@ -1,3 +1,4 @@
+import { openWebFuzzerProject } from '../webFuzzerProject'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { finishSequenceFocus } from '../webFuzzerSequenceFocus'
 import {
@@ -16,6 +17,7 @@ const snapshot = { projectId: 'one', workspaceRevision: 'one/2', cache: '[]', se
 const setup = () => {
   const hooks = {
     initialize: vi.fn(async () => {}),
+    discard: vi.fn(),
     flush: vi.fn(async () => {}),
     read: vi.fn(async () => snapshot),
     apply: vi.fn(),
@@ -27,6 +29,7 @@ const setup = () => {
 }
 beforeEach(() => {
   vi.useFakeTimers()
+  openWebFuzzerProject('one')
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -36,6 +39,7 @@ it('captures pending drafts before waiting for initialization', async () => {
   const op = setup()
   let captured = false
   const dispose = registerWorkspaceEditor(() => {
+    expect(blockWorkspaceSave()).toBe(true)
     captured = true
   })
   try {
@@ -141,6 +145,30 @@ it('tracks pending history writes and rejects new writes while a handoff is prep
   expect(op.reply).toHaveBeenCalledWith(expect.objectContaining({ phase: 'ready' }))
   expect(workspacePhase()).toBe('locked')
   op.dispose()
+})
+
+it('waits for failed history writes without rejecting a valid prepare', async () => {
+  const op = setup()
+  const history = trackWorkspaceHistory(async () => {
+    throw new Error('history failed')
+  })
+  const ready = op.receive(start)
+  await expect(history).rejects.toThrow('history failed')
+  await ready
+  expect(op.flush).toHaveBeenCalledOnce()
+  expect(workspacePhase()).toBe('locked')
+  op.dispose()
+})
+
+it.each(['abort', 'timeout'])('discards unvalidated drafts on %s', async (reason) => {
+  const op = setup()
+  op.initialize.mockReturnValueOnce(new Promise<void>(() => {}))
+  void op.receive(start)
+  if (reason === 'abort') await op.receive({ ...start, phase: 'abort' })
+  else await vi.advanceTimersByTimeAsync(30000)
+  expect(op.discard).toHaveBeenCalledOnce()
+  expect(op.flush).not.toHaveBeenCalled()
+  expect(workspacePhase()).toBe('idle')
 })
 
 it('flushes registered editors and drains in-flight history writes before project switch', async () => {

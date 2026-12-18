@@ -65,6 +65,65 @@ afterEach(() => {
 })
 
 describe('Web Fuzzer cache persistence', () => {
+  it('does not write editor drafts or old trailing saves before validation or after a mismatched prepare', async () => {
+    const { createWorkspaceHandoff, registerWorkspaceEditor } = await import('../webFuzzerHandoff')
+    const { useFuzzerSequence, cancelFuzzerSequenceCache, flushFuzzerSequenceCache } = await import('../fuzzerSequence')
+    const editSequence = (id: string) =>
+      useFuzzerSequence.getState().setFuzzerSequenceCacheData([
+        {
+          groupId: 'group',
+          cacheData: [
+            {
+              id,
+              pageId: id,
+              name: id,
+              pageName: id,
+              pageGroupId: 'group',
+              inheritCookies: true,
+              inheritVariables: true,
+            },
+          ],
+        },
+      ])
+    setPage(page('first'))
+    setPage(page('pending'))
+    write.mockClear()
+    const unregister = registerWorkspaceEditor(() => {
+      setPage(page('draft'))
+      editSequence('draft')
+    })
+    let reject!: (error: Error) => void
+    const session = createWorkspaceHandoff({
+      initialize: () =>
+        new Promise<void>((_, fail) => {
+          reject = fail
+        }),
+      flush: vi.fn(),
+      discard: () => {
+        api.saveFuzzerCache.cancel()
+        cancelFuzzerSequenceCache()
+      },
+      read: vi.fn(),
+      apply: vi.fn(),
+      report: vi.fn(),
+      reply: async () => {},
+    })
+    try {
+      const pending = session.receive({ phase: 'prepare', projectId: 'other', operationId: 'op' })
+      await vi.advanceTimersByTimeAsync(600)
+      expect(write).not.toHaveBeenCalled()
+      await expect(api.saveFuzzerCache.flush()).rejects.toThrow('Workspace is busy')
+      reject(new Error('project changed'))
+      await pending
+      await vi.advanceTimersByTimeAsync(600)
+      await Promise.all([api.saveFuzzerCache.flush(), flushFuzzerSequenceCache()])
+      expect(write).not.toHaveBeenCalled()
+    } finally {
+      unregister()
+      session.dispose()
+    }
+  })
+
   it('drains both pending and in-flight writes before Ready, suppresses even forced writes until Synced', async () => {
     const { createWorkspaceHandoff, registerWorkspaceEditor, workspacePhase } = await import('../webFuzzerHandoff')
     let complete!: () => void
@@ -319,6 +378,21 @@ it('falls back to legacy writes without project metadata when older engines omit
   await vi.advanceTimersByTimeAsync(600)
   await api.flushWebFuzzerBeforeProjectSwitch()
   expect(write).toHaveBeenCalledWith(FuzzerRemoteGV.FuzzerCache, expect.stringContaining('legacy-draft'), undefined)
+})
+
+it('binds an initially empty identity once for both workspace writers', async () => {
+  const { openWebFuzzerProject } = await import('../webFuzzerProject')
+  const project = openWebFuzzerProject(async () => '')
+  expect(await project.identity).toBe('')
+  expect(await project.confirmIdentity('project-a')).toBe(true)
+  expect(await project.confirmIdentity('project-b')).toBe(false)
+  expect(await project.identity).toBe('project-a')
+  await project.tabs.enqueue('tabs')
+  await project.sequence.enqueue('sequence')
+  expect(write.mock.calls).toEqual([
+    [FuzzerRemoteGV.FuzzerCache, 'tabs', 'project-a'],
+    [FuzzerRemoteGV.FuzzerSequenceCache, 'sequence', 'project-a'],
+  ])
 })
 
 it('retries resolving project identity after a transient initial failure', async () => {

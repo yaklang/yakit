@@ -101,7 +101,8 @@ import { WebFuzzerNewEditor } from '../WebFuzzerNewEditor/WebFuzzerNewEditor'
 import { shallow } from 'zustand/shallow'
 import { useFuzzerSequence, watchSequenceSnapshot } from '@/store/fuzzerSequence'
 import { finishSequenceFocus, useSequenceFocus } from '@/store/webFuzzerSequenceFocus'
-import { registerWorkspaceEditor } from '@/store/webFuzzerHandoff'
+import { isApplyingWorkspaceSnapshot, registerWorkspaceEditor, watchWorkspace } from '@/store/webFuzzerHandoff'
+import { useSequenceEditor } from './useSequenceEditor'
 import { type PageNodeItemProps, type WebFuzzerPageInfoProps, usePageInfo } from '@/store/pageInfo'
 import { compareAsc } from '@/pages/yakitStore/viewers/base'
 import { YakitResizeBox } from '@/components/yakitUI/YakitResizeBox/YakitResizeBox'
@@ -1028,9 +1029,9 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
    * 组内的webFuzzer页面高级配置或者request发生变化，或者组发生变化，
    * 则更新原始序列originSequenceListRef,选中的item内容
    */
-  const onUpdateSequence = useDebounceFn(
+  const updateSequence = useDebounceFn(
     useMemoizedFn(() => {
-      if (loading || !inViewport) return
+      if (loading || !inViewport || isApplyingWorkspaceSnapshot()) return
       const pageChildrenList = getCurrentGroupSequence()
       if (pageChildrenList.length === 0) {
         if (setType) setType('config')
@@ -1055,22 +1056,26 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
       if (newList.findIndex((ele) => ele.pageId === currentSequenceItem?.pageId) === -1) {
         setCurrentSequenceItem(undefined)
       }
-      if (newList.length === 0) {
-        const newItem: SequenceProps = {
-          id: '1',
-          name: `Step [0]`,
-          pageId: '',
-          pageGroupId: '',
-          pageName: '',
-          inheritCookies: true,
-          inheritVariables: true,
-        }
-        newList.push(newItem)
-      }
+      if (newList.length === 0) newList.push(emptySequenceStep(propsGroupId))
       setCurrentList([...newList])
     }),
     { wait: 200 },
-  ).run
+  )
+  const onUpdateSequence = useMemoizedFn(() => {
+    if (isApplyingWorkspaceSnapshot()) {
+      // 只刷新可选标签，快照中的步骤由 watchSequenceSnapshot 同步。
+      onSetOriginSequence(getCurrentGroupSequence())
+      return
+    }
+    updateSequence.run()
+  })
+  useEffect(
+    () =>
+      watchWorkspace(() => {
+        if (isApplyingWorkspaceSnapshot()) updateSequence.cancel()
+      }),
+    [updateSequence.cancel],
+  )
 
   // 首次进入或切换模式时的初始化逻辑
   useEffect(() => {
@@ -1122,12 +1127,20 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
       setCurrentSequenceItem(target)
       return
     }
-    const row = fuzzerSequenceRef.current?.querySelector<HTMLElement>(
-      `[data-sequence-step-id="${CSS.escape(focus.stepId)}"]`,
-    )
-    if (!row?.getClientRects().length) return
-    row.scrollIntoView({ block: 'nearest' })
-    finishSequenceFocus(focus, true)
+    const selector = `[data-sequence-step-id="${CSS.escape(focus.stepId)}"]`
+    // requestSequenceFocus 到期后会清空 focus，触发 cleanup 停止逐帧检查。
+    let frame = 0
+    const confirm = () => {
+      const row = fuzzerSequenceRef.current?.querySelector<HTMLElement>(selector)
+      if (!row?.getClientRects().length) {
+        frame = requestAnimationFrame(confirm)
+        return
+      }
+      row.scrollIntoView({ block: 'nearest' })
+      finishSequenceFocus(focus, true)
+    }
+    confirm()
+    return () => cancelAnimationFrame(frame)
   }, [focus, propsGroupId, isConcurrency, inViewport, sequenceList, currentSequenceItem?.id, setCurrentSequenceItem])
 
   const getPageNodeInfoByPageIdByRoute = useMemoizedFn(() => {
@@ -1479,15 +1492,7 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
       setErrorIndex(-1)
     }
     if (currentList.length <= 1) {
-      const newItem: SequenceProps = {
-        id: '1',
-        name: `Step [0]`,
-        pageId: '',
-        pageGroupId: '',
-        pageName: '',
-        inheritCookies: true,
-        inheritVariables: true,
-      }
+      const newItem = emptySequenceStep(propsGroupId)
       setCurrentList([newItem])
       setCurrentSequenceItem({ ...newItem })
       setIsShowSetting(false)
@@ -2992,7 +2997,7 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
 
     const onSetRequestHttp = useMemoizedFn((i: string) => {
       requestHttpRef.current = i
-      onUpdatePageInfo(i, pageId || '')
+      onUpdatePageInfo.run(i, pageId || '')
     })
     const onUpdatePageInfo = useDebounceFn(
       (value: string, pId: string) => {
@@ -3014,7 +3019,15 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
         }
       },
       { wait: 200, leading: true },
-    ).run
+    )
+    const refreshRequest = useMemoizedFn(() => {
+      if (!pageId) return
+      const info = queryPagesDataById(YakitRoute.HTTPFuzzer, pageId)?.pageParamsInfo.webFuzzerPageInfo
+      if (!info) return
+      requestHttpRef.current = info.request
+      setRefreshTrigger(!refreshTrigger)
+    })
+    useSequenceEditor(pageId, onUpdatePageInfo, refreshRequest)
 
     const [firstFull, setFirstFull] = useState<boolean>(false)
     const [secondFull, setSecondFull] = useState<boolean>(false)

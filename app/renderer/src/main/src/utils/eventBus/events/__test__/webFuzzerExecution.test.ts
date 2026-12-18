@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   assertValidMcpWebFuzzerExecution,
+  clearMcpWebFuzzerExecutions,
   consumeMcpWebFuzzerExecution,
   queueMcpWebFuzzerExecution,
   type McpWebFuzzerExecution,
@@ -8,13 +9,20 @@ import {
 
 const pageId = 'mcp-web-fuzzer-tab'
 
-afterEach(() => {
-  while (consumeMcpWebFuzzerExecution(pageId)) {
-    // The queue is module-local; drain the page used by this test.
-  }
-})
+afterEach(clearMcpWebFuzzerExecutions)
 
 describe('MCP Web Fuzzer execution queue', () => {
+  it('preserves project identity and clears all pending pages on project switch', () => {
+    const cmd = { executionId: 'first', pageId, projectId: 'project-a', expiresAt: Date.now() + 10000 }
+    queueMcpWebFuzzerExecution(cmd)
+    queueMcpWebFuzzerExecution({ ...cmd, executionId: 'second' })
+    queueMcpWebFuzzerExecution({ ...cmd, pageId: 'other' })
+    expect(consumeMcpWebFuzzerExecution(pageId)?.projectId).toBe('project-a')
+    clearMcpWebFuzzerExecutions()
+    expect(consumeMcpWebFuzzerExecution(pageId)).toBeUndefined()
+    expect(consumeMcpWebFuzzerExecution('other')).toBeUndefined()
+  })
+
   it('keeps distinct commands in FIFO order', () => {
     const expiresAt = Date.now() + 10_000
     queueMcpWebFuzzerExecution({ executionId: 'first', pageId, expiresAt })

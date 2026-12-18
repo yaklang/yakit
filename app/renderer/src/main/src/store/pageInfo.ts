@@ -29,7 +29,7 @@ import type { CodecResponseProps, RightItemsProps } from '@/pages/codec/NewCodec
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
 import { omitAIAgentDraftSessionId, serializeAIAgentTabCache } from './aiAgentTabCache'
 import { dedupePageNodesByPageId } from '@/pages/layout/mainOperatorContent/cacheNodeDedupe'
-import { blockWorkspaceEdit, blockWorkspaceSave, flushWorkspaceDrafts } from './webFuzzerHandoff'
+import { blockWorkspaceEdit, debounceWorkspaceSave, flushWorkspaceDrafts } from './webFuzzerHandoff'
 import { applyRemoteFuzzerSequenceCache, flushFuzzerSequenceCache } from './fuzzerSequence'
 const tOriginal = i18n.getFixedT(null, 'store')
 
@@ -785,30 +785,26 @@ const serializeFuzzerCache = (page?: PageProps, saving = false) => {
   return JSON.stringify(cache)
 }
 
-const writeFuzzerCache = debounce(
-  (project: WebFuzzerProject, selectedState: PageProps, force = false) => {
-    if (currentWebFuzzerProject() !== project) return
-    try {
-      const value = serializeFuzzerCache(selectedState, true)
-      serializationFailure = undefined
-      if (!force && value === lastFuzzerCacheValue) return
-      lastFuzzerCacheValue = value
-      project.tabs.enqueue(value).catch(() => {
-        if (currentWebFuzzerProject() === project && lastFuzzerCacheValue === value) lastFuzzerCacheValue = undefined
-      })
-    } catch (error) {
-      serializationFailure = error
-      yakitNotify('error', tOriginal('pageInfo.webFuzzerCacheFailed', { error: String(error) }))
-    }
-  },
-  500,
-  { leading: true },
-)
+const writeFuzzerCache = debounceWorkspaceSave((project: WebFuzzerProject, selectedState: PageProps, force = false) => {
+  if (currentWebFuzzerProject() !== project) return
+  try {
+    const value = serializeFuzzerCache(selectedState, true)
+    serializationFailure = undefined
+    if (!force && value === lastFuzzerCacheValue) return
+    lastFuzzerCacheValue = value
+    project.tabs.enqueue(value).catch(() => {
+      if (currentWebFuzzerProject() === project && lastFuzzerCacheValue === value) lastFuzzerCacheValue = undefined
+    })
+  } catch (error) {
+    serializationFailure = error
+    yakitNotify('error', tOriginal('pageInfo.webFuzzerCacheFailed', { error: String(error) }))
+  }
+})
 
 /** 只保存内容变化；选中项等运行态变化不应重写整个工作区。force 用于修复损坏的历史缓存。 */
 export const saveFuzzerCache = Object.assign(
   (selectedState: PageProps, force = false) => {
-    if (blockWorkspaceSave() || (remoteFuzzerCacheDepth > 0 && !force)) return
+    if (remoteFuzzerCacheDepth > 0 && !force) return
     const project = currentWebFuzzerProject()
     if (project) writeFuzzerCache(project, selectedState, force)
   },

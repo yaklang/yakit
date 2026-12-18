@@ -5,9 +5,8 @@
 import type { SequenceProps } from '@/pages/fuzzer/FuzzerSequence/FuzzerSequenceType'
 import { currentWebFuzzerProject, type WebFuzzerProject } from './webFuzzerProject'
 import { subscribeWithSelector, persist, createJSONStorage } from 'zustand/middleware'
-import debounce from 'lodash/debounce'
 import isEqual from 'lodash/isEqual'
-import { blockWorkspaceEdit, blockWorkspaceSave, workspacePhase } from './webFuzzerHandoff'
+import { blockWorkspaceEdit, debounceWorkspaceSave, isApplyingWorkspaceSnapshot } from './webFuzzerHandoff'
 import { yakitNotify } from '@/utils/notification'
 import { createWithEqualityFn } from 'zustand/traditional'
 import i18n from '@/i18n/i18n'
@@ -220,8 +219,7 @@ try {
     (state) => state.fuzzerSequenceCacheData,
     (selectedState, previousSelectedState) => {
       const project = currentWebFuzzerProject()
-      if (project && !blockWorkspaceSave() && remoteSequenceCacheDepth === 0)
-        saveFuzzerSequenceCache(project, selectedState)
+      if (project && remoteSequenceCacheDepth === 0) saveFuzzerSequenceCache(project, selectedState)
     },
   )
 } catch (error) {
@@ -233,18 +231,15 @@ export const watchSequenceSnapshot = (groupId: string, apply: (steps: SequencePr
   useFuzzerSequence.subscribe(
     (state) => state.fuzzerSequenceCacheData.find((group) => group.groupId === groupId)?.cacheData,
     (steps, previous) => {
-      const phase = workspacePhase()
-      if (phase !== 'syncing' && phase !== 'recovering') return
+      if (!isApplyingWorkspaceSnapshot()) return
       if (!isEqual(steps ?? [], previous ?? [])) apply(steps ?? [])
     },
   )
 
-const saveFuzzerSequenceCache = debounce(
+const saveFuzzerSequenceCache = debounceWorkspaceSave(
   (project: WebFuzzerProject, values: FuzzerSequenceCacheDataProps[]) => {
     void project.sequence.enqueue(JSON.stringify(getFuzzerSequenceProcessedCacheData(values))).catch(() => {})
   },
-  500,
-  { leading: true },
 )
 export const cancelFuzzerSequenceCache = () => {
   saveFuzzerSequenceCache.cancel()

@@ -1,6 +1,7 @@
 import { defaultAdvancedConfigValue, defaultPostTemplate } from '@/defaultConstants/HTTPFuzzerPage'
 import { YakitRoute } from '@/enums/yakitRoute'
 import type { PageNodeItemProps, PageProps } from '@/store/pageInfo'
+import type { FuzzerCacheDataProps } from '@/pages/fuzzer/fuzzerCacheData'
 import type { MultipleNodeInfo } from './MainOperatorContentType'
 import { dedupeCacheNodesById } from './cacheNodeDedupe'
 import { getWebFuzzerNodeKind } from './webFuzzerNode'
@@ -241,16 +242,49 @@ export const applyWebFuzzerTabMutation = (
   preferredPageId = '',
 ): ApplyWebFuzzerTabMutationResult => {
   const multipleNode = rebuildWebFuzzerTabTree(currentNodes, changedNodes, deletedPageIds)
-  const currentByPageId = new Map((currentPage?.pageList || []).map((item) => [item.pageId, item]))
-  const displayNodes = flattenTreeInDisplayOrder(multipleNode)
   const changedById = new Map(changedNodes.map((node) => [node.id, node]))
-  const pageList = displayNodes.map((node) => {
+  return buildTabState(multipleNode, currentPage, preferredPageId, (node, current) => {
     // Menu nodes may hold an older request than pageInfo/editor state. Only
     // explicit incoming content is allowed to replace the current content.
-    const current = currentByPageId.get(node.id)
     const content = current ? changedById.get(node.id)?.pageParams : node.pageParams
     return toPageNode({ ...node, pageParams: content }, current)
   })
+}
+
+// 全量快照仅复用编辑器身份和折叠状态。缺失的配置重新继承用户默认值。
+export const buildWebFuzzerSnapshot = (
+  nodes: WebFuzzerPushNode[],
+  currentPage: PageProps | undefined,
+  profile?: FuzzerCacheDataProps,
+  preferredPageId = '',
+) => {
+  const { advancedConfigShow, ...defaults } = profile ?? {}
+  return buildTabState(rebuildWebFuzzerTabTree([], nodes, []), currentPage, preferredPageId, (node, current) => {
+    const params = node.pageParams ?? {}
+    const page = toPageNode({ ...node, pageParams: { ...defaults, ...params } })
+    if (current) page.id = current.id
+    const info = page.pageParamsInfo.webFuzzerPageInfo
+    if (info) {
+      info.advancedConfigShow = current?.pageParamsInfo?.webFuzzerPageInfo?.advancedConfigShow ?? advancedConfigShow
+      info.requestHeadersHidden = params.requestHeadersHidden ?? false
+      info.responseHeadersHidden = params.responseHeadersHidden ?? false
+      info.previewRequestHeadersHidden = params.previewRequestHeadersHidden ?? false
+      info.previewResponseHeadersHidden = params.previewResponseHeadersHidden ?? false
+      info.lastSelectedHistory = params.lastSelectedHistory
+    }
+    return page
+  })
+}
+
+const buildTabState = (
+  multipleNode: MultipleNodeInfo[],
+  currentPage: PageProps | undefined,
+  preferredPageId: string,
+  buildNode: typeof toPageNode,
+): ApplyWebFuzzerTabMutationResult => {
+  const currentByPageId = new Map((currentPage?.pageList || []).map((item) => [item.pageId, item]))
+  const displayNodes = flattenTreeInDisplayOrder(multipleNode)
+  const pageList = displayNodes.map((node) => buildNode(node, currentByPageId.get(node.id)))
   const selectablePageIds = displayNodes.map((node) => node.id)
   const firstTabId = displayNodes.find((node) => !isGroupNode(node))?.id || ''
   const previousSelected = currentPage?.currentSelectPageId || ''

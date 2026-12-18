@@ -1,4 +1,8 @@
+import debounce from 'lodash/debounce'
+import type { FuzzerCacheDataProps } from '@/pages/fuzzer/fuzzerCacheData'
+import { currentWebFuzzerProject } from './webFuzzerProject'
 import { finishSequenceFocus, requestSequenceFocus, type SequenceFocus } from './webFuzzerSequenceFocus'
+export { createWorkspaceWriter } from './webFuzzerProject'
 
 // A single renderer owns the editable workspace. Only synchronous draft collection
 // and snapshot application may update it between prepare and release.
@@ -6,23 +10,43 @@ type Phase = 'idle' | 'preparing' | 'locked' | 'syncing' | 'recovering'
 let phase: Phase = 'idle'
 const listeners = new Set<() => void>()
 const editors = new Set<() => void>()
-const historyWrites = new Set<Promise<unknown>>()
+
+const drainHistory = () => Promise.allSettled(currentWebFuzzerProject()?.historyWrites ?? [])
+
 export const trackWorkspaceHistory = <T>(write: () => Promise<T>): Promise<T> => {
   if (phase !== 'idle') return Promise.reject(new Error('Workspace is busy'))
+  const historyWrites = currentWebFuzzerProject()?.historyWrites
   const job = write()
+  if (!historyWrites) return job
   historyWrites.add(job)
   const done = () => historyWrites.delete(job)
   job.then(done, done)
   return job
 }
 let internalUpdate = false
+let validated = false
 export const workspacePhase = () => phase
+export const isApplyingWorkspaceSnapshot = () => phase === 'syncing' || phase === 'recovering'
 export const watchWorkspace = (fn: () => void) => {
   listeners.add(fn)
   return () => {
     listeners.delete(fn)
   }
 }
+export const waitForWorkspaceIdle = (expiresAt: number) =>
+  new Promise<void>((resolve) => {
+    if (workspacePhase() === 'idle' || expiresAt <= Date.now()) return resolve()
+    const finish = () => {
+      unsubscribe()
+      clearTimeout(timer)
+      resolve()
+    }
+    const unsubscribe = watchWorkspace(() => {
+      if (workspacePhase() === 'idle') finish()
+    })
+    const timer = setTimeout(finish, expiresAt - Date.now())
+  })
+
 export const registerWorkspaceEditor = (flush: () => void) => {
   editors.add(flush)
   return () => {
@@ -32,13 +56,50 @@ export const registerWorkspaceEditor = (flush: () => void) => {
 export const flushWorkspaceDrafts = async () => {
   if (phase !== 'idle') throw new Error('Workspace is busy')
   editors.forEach((flush) => flush())
-  await Promise.all(historyWrites)
+  await drainHistory()
 }
 
 export const blockWorkspaceEdit = () => phase !== 'idle' && !internalUpdate
-export const blockWorkspaceSave = () => phase !== 'idle' && !(phase === 'preparing' && internalUpdate)
+export const blockWorkspaceSave = () => phase !== 'idle'
+
+// 交接时只保留最新草稿。即使旧定时器在校验期间到期，也只能由校验通过后的 flush 提交。
+export const debounceWorkspaceSave = <T extends unknown[]>(save: (...args: T) => void) => {
+  let pending: T | undefined
+  const commit = () => {
+    if (!pending) return
+    const args = pending
+    pending = undefined
+    save(...args)
+  }
+  const schedule = debounce(
+    () => {
+      if (!blockWorkspaceSave()) commit()
+    },
+    500,
+    { leading: true },
+  )
+  return Object.assign(
+    (...args: T) => {
+      if (blockWorkspaceSave() && !(phase === 'preparing' && internalUpdate)) return
+      pending = args
+      if (!blockWorkspaceSave()) schedule()
+    },
+    {
+      flush: () => {
+        if (blockWorkspaceSave() && !validated) throw new Error('Workspace is busy')
+        schedule.cancel()
+        commit()
+      },
+      cancel: () => {
+        schedule.cancel()
+        pending = undefined
+      },
+    },
+  )
+}
 
 const transition = (value: Phase) => {
+  validated = false
   phase = value
   listeners.forEach((fn) => fn())
 }
@@ -51,56 +112,6 @@ const update = (fn: () => void) => {
   }
 }
 
-// Keep the leading write synchronous. Later IPC requests for this key must
-// complete in submission order, even when the first one is still in flight.
-export const createWorkspaceWriter = (write: (value: string) => Promise<unknown>) => {
-  let pending: Promise<void> | undefined
-  let pendingGeneration = 0
-  let failed: string | undefined
-  // Bump when a remote snapshot supersedes local drafts so a late failure cannot
-  // requeue the discarded value, and drain() will not rewrite it.
-  let generation = 0
-  const enqueue = (value: string) => {
-    const gen = generation
-    const run = async () => {
-      try {
-        await write(value)
-        if (gen === generation) failed = undefined
-      } catch (error) {
-        if (gen === generation) failed = value
-        throw error
-      }
-    }
-    const job = pending ? pending.then(run, run) : run()
-    pending = job
-    pendingGeneration = gen
-    const done = () => {
-      if (pending === job) pending = undefined
-    }
-    job.then(done, done)
-    return job
-  }
-  return {
-    enqueue,
-    discard: () => {
-      generation++
-      failed = undefined
-    },
-    drain: async () => {
-      if (!pending && failed !== undefined) enqueue(failed)
-      while (pending) {
-        const job = pending
-        const gen = pendingGeneration
-        try {
-          await job
-        } catch (error) {
-          if (gen === generation) throw error
-        }
-      }
-    },
-  }
-}
-
 export interface WorkspaceFrame {
   operationId: string
   projectId: string
@@ -110,6 +121,7 @@ export interface WorkspaceFrame {
   focusSequence?: SequenceFocus
 }
 export interface WorkspaceSnapshot {
+  profile?: FuzzerCacheDataProps
   projectId: string
   workspaceRevision: string
   cache: string
@@ -118,6 +130,7 @@ export interface WorkspaceSnapshot {
 interface Hooks {
   initialize: (projectId: string) => Promise<void>
   flush: () => Promise<void>
+  discard?: () => void
   read: () => Promise<WorkspaceSnapshot>
   apply: (snapshot: WorkspaceSnapshot, focus?: string, sequence?: SequenceFocus) => void
   reply: (ack: {
@@ -138,6 +151,7 @@ export function createWorkspaceHandoff(hooks: Hooks) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const release = () => {
     clearTimeout(timer)
+    if (active && phase === 'preparing') hooks.discard?.()
     if (active?.focusSequence) finishSequenceFocus(active.focusSequence, false)
     active = undefined
     transition('idle')
@@ -225,8 +239,9 @@ export function createWorkspaceHandoff(hooks: Hooks) {
         // Collect the drafts before the first await. Otherwise a pending editor
         // debounce can run during the identity check and be rejected by the lock.
         update(() => editors.forEach((flush) => flush()))
-        await Promise.all([hooks.initialize(frame.projectId), ...historyWrites])
+        await Promise.all([hooks.initialize(frame.projectId), drainHistory()])
         if (active !== frame) return
+        validated = true
         await hooks.flush()
         if (active !== frame) return
         transition('locked')

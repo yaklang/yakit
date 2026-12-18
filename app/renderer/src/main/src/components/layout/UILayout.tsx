@@ -1719,7 +1719,13 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
           Type: getEnvTypeByProjects(),
         })
         if (res) {
-          yakitProject.setCurrentProject({ Id: +res.Id, Type: getEnvTypeByProjects() })
+          try {
+            await yakitProject.setCurrentProject({ Id: +res.Id, Type: getEnvTypeByProjects() })
+          } catch (error) {
+            setShowProjectManage(true)
+            setYakitMode('soft')
+            throw error
+          }
           setCurrentProject(res)
           setNowProjectDescription(res)
           setShowProjectManage(false)

@@ -69,6 +69,7 @@ const restore = async (cache: unknown, add: boolean) => {
     add,
     useMemoizedFn: (fn: unknown) => fn,
     getFuzzerCacheData: async () => ({}),
+    blockWorkspaceEdit: () => false,
     clearDataByRoute: vi.fn(),
     clearFuzzerSequence: vi.fn(),
     YakitRoute: { HTTPFuzzer: 'wf' },

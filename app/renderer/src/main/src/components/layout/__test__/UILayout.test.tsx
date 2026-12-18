@@ -1111,6 +1111,27 @@ describe('UILayout project switch flush', () => {
     vi.clearAllMocks()
   })
 
+  it('waits for the default project switch before mounting the workbench', async () => {
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    setCurrentProjectRpc.mockReturnValueOnce(pending)
+    const lifecycle = renderWorkbench()
+    await waitFor(() => expect(setCurrentProjectRpc).toHaveBeenCalledOnce())
+    expect(lifecycle.mounts).toBe(0)
+    release()
+    await waitForInitial(lifecycle)
+  })
+
+  it('keeps the workbench unmounted if the default project switch fails', async () => {
+    setCurrentProjectRpc.mockRejectedValueOnce(new Error('switch failed'))
+    const lifecycle = renderWorkbench()
+    await screen.findByText('进入项目')
+    expect(lifecycle.mounts).toBe(0)
+    expect(notificationMock.yakitFailed).toHaveBeenCalledWith('Error: switch failed')
+  })
+
   it('flushes before setCurrentProject and remounts children after an auto_enter push', async () => {
     const lifecycle = renderWorkbench()
     await waitForInitial(lifecycle)

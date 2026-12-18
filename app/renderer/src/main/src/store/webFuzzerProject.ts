@@ -1,6 +1,55 @@
 import { FuzzerRemoteGV } from '@/enums/fuzzer'
 import { setRemoteProjectValue } from '@/utils/kv'
-import { createWorkspaceWriter } from './webFuzzerHandoff'
+
+// Keep the leading write synchronous. Later IPC requests for this key must
+// complete in submission order, even when the first one is still in flight.
+export const createWorkspaceWriter = (write: (value: string) => Promise<unknown>) => {
+  let pending: Promise<void> | undefined
+  let pendingGeneration = 0
+  let failed: string | undefined
+  // Bump when a remote snapshot supersedes local drafts so a late failure cannot
+  // requeue the discarded value, and drain() will not rewrite it.
+  let generation = 0
+  const enqueue = (value: string) => {
+    const gen = generation
+    const run = async () => {
+      try {
+        await write(value)
+        if (gen === generation) failed = undefined
+      } catch (error) {
+        if (gen === generation) failed = value
+        throw error
+      }
+    }
+    const job = pending ? pending.then(run, run) : run()
+    pending = job
+    pendingGeneration = gen
+    const done = () => {
+      if (pending === job) pending = undefined
+    }
+    job.then(done, done)
+    return job
+  }
+  return {
+    enqueue,
+    discard: () => {
+      generation++
+      failed = undefined
+    },
+    drain: async () => {
+      if (!pending && failed !== undefined) enqueue(failed)
+      while (pending) {
+        const job = pending
+        const gen = pendingGeneration
+        try {
+          await job
+        } catch (error) {
+          if (gen === generation) throw error
+        }
+      }
+    },
+  }
+}
 
 // Capture the binding once, before edits. Each mounted project owns both queues,
 // including pending IPC and any value that must be retried after a failed save.
@@ -36,6 +85,15 @@ export const openWebFuzzerProject = (identity: string | Promise<string> | (() =>
     get identity() {
       return resolveIdentity()
     },
+    async confirmIdentity(current: string): Promise<boolean> {
+      if (!current) return false
+      if (resolved === undefined) await resolveIdentity()
+      if (active !== project) return false
+      // 启动时可能先读到空值，只允许用引擎确认的项目补绑一次。
+      if (resolved === '') resolved = current
+      return resolved === current
+    },
+    historyWrites: new Set<Promise<unknown>>(),
     inheritedSettings: new Map<string, Map<string, unknown>>(),
     tabs: writer(FuzzerRemoteGV.FuzzerCache),
     sequence: writer(FuzzerRemoteGV.FuzzerSequenceCache),

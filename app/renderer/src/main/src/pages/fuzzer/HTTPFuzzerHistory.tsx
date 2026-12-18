@@ -96,7 +96,7 @@ export const HTTPFuzzerHistorySelector: React.FC<HTTPFuzzerHistorySelectorProp> 
     } else {
       deleteFuzzerConfigRequest.PageId = [fuzzerTabIndex]
     }
-    apiDeleteFuzzerConfig(deleteFuzzerConfigRequest)
+    apiDeleteFuzzerConfig(deleteFuzzerConfigRequest).catch(() => {})
   })
 
   const reload = useMemoizedFn((pageInt: number, limitInt: number) => {
