@@ -1,38 +1,47 @@
-import '@/pages/ai-re-act/hooks/__test__/setupElectron'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { ipcRendererMock, resetIpcMocks } from '@/pages/ai-re-act/hooks/__test__/setupElectron'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Schema } from '@milkdown/kit/prose/model'
+import { EditorState, type Transaction } from '@milkdown/kit/prose/state'
+import { history, redo, undo } from '@milkdown/kit/prose/history'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { yakitNotify } from '@/utils/notification'
 import { AICustomFile } from '../AICustomFile'
 
-const mocks = vi.hoisted(() => ({
-  editable: false,
-  setAttrs: vi.fn(),
-  src: '/test-images/ai/session/image.png',
-  alt: 'test.png',
-}))
-
-vi.mock('@prosemirror-adapter/react', () => {
-  const imageType = { name: 'image' }
-  const createNode = (src: string, alt: string) => ({ type: imageType, attrs: { src, alt } })
-  return {
-    useNodeViewContext: () => {
-      const docImages = [createNode(mocks.src, mocks.alt), createNode('/test-images/ai/session/other.png', 'other.png')]
-      return {
-        node: docImages[0],
-        contentRef: { current: null },
-        view: {
-          editable: mocks.editable,
-          state: {
-            doc: {
-              descendants: (callback: (node: (typeof docImages)[number]) => void) => docImages.forEach(callback),
-            },
-          },
-        },
-        setAttrs: mocks.setAttrs,
-      }
-    },
-  }
+const schema = new Schema({
+  nodes: {
+    doc: { content: 'paragraph+' },
+    paragraph: { content: 'inline*' },
+    text: { group: 'inline' },
+    image: { inline: true, group: 'inline', attrs: { src: {}, alt: {}, title: {} } },
+  },
 })
+const image = (src: string, alt = 'test.png') => schema.nodes.image.create({ src, alt, title: 'attachment' })
+let state: EditorState
+const dispatch = vi.fn((tr: Transaction) => {
+  state = state.apply(tr)
+})
+const view = {
+  editable: false,
+  composing: false,
+  dom: document.createElement('div'),
+  get state() {
+    return state
+  },
+  dispatch,
+}
+const getPos = vi.fn(() => 1)
+const onSaved = vi.fn()
+
+vi.mock('@prosemirror-adapter/react', () => ({
+  useNodeViewContext: () => ({
+    node: state.doc.nodeAt(getPos()),
+    contentRef: { current: null },
+    getPos,
+    view,
+  }),
+}))
+vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
 }))
@@ -79,17 +88,29 @@ vi.mock('../AICustomFile.module.scss', () => ({
   default: {
     'ai-custom-file': 'ai-custom-file',
     'ai-custom-file-readonly': 'ai-custom-file-readonly',
-    'ai-custom-file-update': 'ai-custom-file-update',
     'image-preview-trigger': 'image-preview-trigger',
-    progress: 'progress',
   },
 }))
 
-const renderFile = () => render(<AICustomFile sessionId="session" chatDataStoreKey="ai" />)
+const renderFile = () => render(<AICustomFile sessionId="session" chatDataStoreKey="ai" onSaved={onSaved} />)
 
 beforeEach(() => {
-  mocks.editable = false
-  mocks.setAttrs.mockClear()
+  getPos.mockReturnValue(1)
+  view.editable = false
+  view.composing = false
+  onSaved.mockClear()
+  state = EditorState.create({
+    schema,
+    doc: schema.node('doc', null, [
+      schema.node('paragraph', null, [
+        image('/test-images/ai/session/image.png'),
+        image('/test-images/ai/session/other.png', 'other.png'),
+      ]),
+    ]),
+  })
+  resetIpcMocks()
+  vi.mocked(yakitNotify).mockClear()
+  dispatch.mockClear()
 })
 
 describe('AICustomFile 图片展示与预览', () => {
@@ -140,7 +161,7 @@ describe('AICustomFile 图片展示与预览', () => {
   })
 
   it('编辑态图片点击同样展示完整图片', () => {
-    mocks.editable = true
+    view.editable = true
     renderFile()
     const trigger = screen.getByRole('button', { name: 'test.png' })
     const thumbnail = screen.getByRole('img', { name: 'test.png' })
@@ -149,5 +170,151 @@ describe('AICustomFile 图片展示与预览', () => {
 
     fireEvent.click(trigger)
     expect(screen.getByRole('dialog', { hidden: true }).querySelector('img')).toBeInTheDocument()
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('粘贴图片保存', () => {
+  beforeEach(() => {
+    view.editable = true
+    state = EditorState.create({ schema, plugins: [history()] })
+    // 粘贴时间早于保存回写，确保超过历史记录的默认分组间隔。
+    state = state.apply(state.tr.replaceSelectionWith(image('blob:first')).setTime(1))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        blob: async () => ({ type: 'image/png', arrayBuffer: async () => new ArrayBuffer(1) }),
+      }),
+    )
+    ipcRendererMock.invoke.mockResolvedValue('/session/saved.png')
+  })
+
+  it('没有输入法组合时直接写回保存路径和本次上传的文件名', async () => {
+    renderFile()
+    await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1))
+    const [, { filename }] = ipcRendererMock.invoke.mock.calls[0]
+    expect(filename).toMatch(/^image_.+\.png$/)
+    expect(state.doc.nodeAt(1)?.attrs).toMatchObject({ src: '/session/saved.png', alt: filename, title: 'attachment' })
+    expect(onSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('保存较慢时一次撤销即可移除图片，重做恢复已保存路径', async () => {
+    const { rerender } = renderFile()
+    await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1))
+    expect(undo(state, dispatch)).toBe(true)
+    expect(state.doc.nodeAt(1)).toBeNull()
+    expect(redo(state, dispatch)).toBe(true)
+    expect(state.doc.nodeAt(1)?.attrs.src).toBe('/session/saved.png')
+    rerender(<AICustomFile sessionId="session" chatDataStoreKey="ai" onSaved={onSaved} />)
+    expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(1)
+  })
+
+  it('第二张图片保存后缩略图沿用 Blob 地址，点击预览直接定位到第二张', async () => {
+    state = state.apply(state.tr.insert(1, image('/session/previous.png')))
+    getPos.mockReturnValue(2)
+    const { rerender } = renderFile()
+    await waitFor(() => expect(state.doc.nodeAt(2)?.attrs.src).toBe('/session/saved.png'))
+    rerender(<AICustomFile sessionId="session" chatDataStoreKey="ai" onSaved={onSaved} />)
+    expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:first')
+    fireEvent.click(screen.getByRole('button'))
+    const dialog = screen.getByRole('dialog', { hidden: true })
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'blob:first')
+    fireEvent.click(screen.getByRole('button', { name: '上一张', hidden: true }))
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'atom:///session/previous.png')
+    fireEvent.click(screen.getByRole('button', { name: '下一张', hidden: true }))
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'blob:first')
+  })
+
+  it('同一组件替换图片时中止旧请求，旧保存结果晚到也不会覆盖新图片', async () => {
+    const first = Promise.withResolvers<string>()
+    ipcRendererMock.invoke.mockReturnValueOnce(first.promise).mockResolvedValueOnce('/session/second.png')
+    const { rerender } = renderFile()
+    await waitFor(() => expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(1))
+    const signal = vi.mocked(fetch).mock.calls[0][1]!.signal!
+    expect(signal.aborted).toBe(false)
+
+    state = state.apply(state.tr.setNodeAttribute(1, 'src', 'blob:second'))
+    rerender(<AICustomFile sessionId="session" chatDataStoreKey="ai" onSaved={onSaved} />)
+    expect(signal.aborted).toBe(true)
+    await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(fetch).mock.calls.map(([src]) => src)).toEqual(['blob:first', 'blob:second'])
+    expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:second')
+
+    await act(async () => first.resolve('/session/first.png'))
+    expect(dispatch).toHaveBeenCalledTimes(1)
+    expect(state.doc.nodeAt(1)?.attrs).toMatchObject({
+      src: '/session/second.png',
+      alt: ipcRendererMock.invoke.mock.calls[1][1].filename,
+    })
+    expect(yakitNotify).not.toHaveBeenCalled()
+  })
+
+  it('读取 Blob 失败时提示错误，不调用保存或写回节点', async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('读取失败'))
+    renderFile()
+    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', '图片上传失败: Error: 读取失败'))
+    expect(ipcRendererMock.invoke).not.toHaveBeenCalled()
+    expect(dispatch).not.toHaveBeenCalled()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  })
+
+  it('保存期间只展示缩略图，不显示上传进度，失败时保留图片并提示错误', async () => {
+    const saving = Promise.withResolvers<string>()
+    ipcRendererMock.invoke.mockReturnValueOnce(saving.promise)
+    renderFile()
+    await waitFor(() => expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(1))
+    const thumbnail = screen.getByRole('img')
+    expect(thumbnail).toHaveAttribute('src', 'blob:first')
+    expect(ipcRendererMock.on).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^save-ai-image-progress-/),
+      expect.any(Function),
+    )
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    await act(async () => saving.reject(new Error('写入失败')))
+    expect(yakitNotify).toHaveBeenCalledWith('error', '图片上传失败: Error: 写入失败')
+    expect(screen.getByRole('img')).toBe(thumbnail)
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(dispatch).not.toHaveBeenCalled()
+    expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(1)
+  })
+
+  const renderPastedImage = async () => {
+    view.composing = true
+    const result = renderFile()
+    await waitFor(() => expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(1))
+    return result
+  }
+
+  it('图片保存完成后等待拼音上屏，再一次性写回路径和文件名', async () => {
+    await renderPastedImage()
+    expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:first')
+    expect(dispatch).not.toHaveBeenCalled()
+    state = state.apply(state.tr.insertText('正文'))
+    view.composing = false
+    fireEvent.compositionEnd(view.dom)
+    await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1))
+    expect(state.doc.nodeAt(1)?.attrs).toMatchObject({
+      src: '/session/saved.png',
+      alt: ipcRendererMock.invoke.mock.calls[0][1].filename,
+    })
+    expect(undo(state, dispatch)).toBe(true)
+    expect(state.doc.textContent).toBe('')
+    expect(state.doc.nodeAt(1)?.attrs.src).toBe('/session/saved.png')
+    expect(redo(state, dispatch)).toBe(true)
+    expect(state.doc.textContent).toBe('正文')
+    expect(state.doc.nodeAt(1)?.attrs.src).toBe('/session/saved.png')
+  })
+
+  it('拼音结束时旧图片已被替换，不覆盖新图片', async () => {
+    await renderPastedImage()
+    state = state.apply(state.tr.setNodeAttribute(1, 'src', 'blob:second'))
+    view.composing = false
+    fireEvent.compositionEnd(view.dom)
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+    expect(dispatch).not.toHaveBeenCalled()
   })
 })
