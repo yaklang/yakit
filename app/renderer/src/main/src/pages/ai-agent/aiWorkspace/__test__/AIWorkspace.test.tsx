@@ -94,6 +94,10 @@ vi.mock('../../aiChatWelcome/FileTreeList/FileTreeSearchView/FileTreeSearchView'
 vi.mock('../workspaceSelection', () => ({
   useWorkspaceDirectories: () => [],
   addToCurrentWorkspace: vi.fn(),
+  appendWorkspaceDirectories: (current: string[], incoming: string[]) => [
+    ...current,
+    ...incoming.filter((path) => !current.includes(path)),
+  ],
   removeFromCurrentWorkspace: vi.fn(),
   setCurrentWorkspace: vi.fn(),
   setWorkspaceNames: vi.fn(),
@@ -161,9 +165,42 @@ describe('AIWorkspace', () => {
   it('未绑定工作区不展示文件系统，只展示会话', () => {
     render(<AIWorkspace />)
     expect(screen.getByRole('button', { name: 'AIWorkspace.unboundName' })).toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.unboundCreateHint')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AIWorkspace.unboundDropHint' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AIWorkspace.addWorkspace' })).toBeInTheDocument()
     expect(screen.queryByText('FileTreeSystem.fileSystem')).not.toBeInTheDocument()
     expect(screen.queryByTestId('workspace-split')).not.toBeInTheDocument()
     expect(screen.getByText('Session')).toBeInTheDocument()
+  })
+
+  it.each(['AIWorkspace.unboundDropHint', 'AIWorkspace.addWorkspace'])('点击 %s 打开创建表单', async (name) => {
+    render(<AIWorkspace />)
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(await screen.findByRole('button', { name: 'AIWorkspace.create' })).toBeInTheDocument()
+  })
+
+  it('拖入文件夹后打开创建表单并预填目录', async () => {
+    const invoke = vi.fn().mockResolvedValue(true)
+    const originalRequire = Object.getOwnPropertyDescriptor(window, 'require')
+    Object.defineProperty(window, 'require', {
+      configurable: true,
+      value: () => ({ ipcRenderer: { invoke } }),
+    })
+    try {
+      render(<AIWorkspace />)
+      const zone = screen.getByRole('button', { name: 'AIWorkspace.unboundDropHint' })
+      fireEvent.drop(zone, {
+        dataTransfer: {
+          types: ['Files'],
+          files: [Object.assign(new File([], 'workspace'), { path: '/workspace' })],
+        },
+      })
+      expect(await screen.findByText('/workspace')).toBeInTheDocument()
+      expect(invoke).toHaveBeenCalledWith('fetch-file-is-dir-by-path', '/workspace')
+    } finally {
+      if (originalRequire) Object.defineProperty(window, 'require', originalRequire)
+      else Reflect.deleteProperty(window, 'require')
+    }
   })
 
   it('绑定工作区上半区渲染文件系统，下半区为会话', () => {

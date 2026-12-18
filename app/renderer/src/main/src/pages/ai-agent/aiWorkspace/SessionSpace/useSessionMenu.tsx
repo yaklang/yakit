@@ -109,7 +109,7 @@ export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => 
   if (source && actions.openWorkspaceDialog && isChatSession(source) && (sourceType === 'ai' || sourceType === '')) {
     const unbound = resolveWorkspaceGroupKey(source.WorkSpaceId) === UNBOUND_WORKSPACE_ID
     const label = unbound ? t('SessionSpace.addToWorkspace') : t('SessionSpace.moveToWorkspace')
-    data.push({ key: 'pick', label: label + '…' })
+    data.push({ key: 'pick', label })
   }
   data.push({ key: 'delete', label: t('HistoryChatList.delete'), type: 'danger' })
 

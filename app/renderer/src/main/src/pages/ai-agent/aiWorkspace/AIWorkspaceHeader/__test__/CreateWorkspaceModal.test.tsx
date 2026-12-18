@@ -65,6 +65,17 @@ describe('工作区弹窗目录交互', () => {
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ name: expected, directories: [path] }))
   })
 
+  it('初始拖入路径会校验为本机目录并预填创建表单', async () => {
+    mocks.invoke.mockImplementation(async (_channel, path) => path !== '/README.md')
+    open({ initialDroppedPaths: ['/workspace', '/README.md'] })
+    expect(await screen.findByText('/workspace')).toBeInTheDocument()
+    expect(screen.queryByText('/README.md')).not.toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.dropFoldersOnly')).toBeInTheDocument()
+    expect(mocks.invoke).toHaveBeenCalledWith('fetch-file-is-dir-by-path', '/workspace')
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ name: 'workspace', directories: ['/workspace'] }))
+  })
+
   it('未输入名称时切换和删除主目录会更新默认名称', async () => {
     open()
     await choose('/app', '/docs', '/assets')

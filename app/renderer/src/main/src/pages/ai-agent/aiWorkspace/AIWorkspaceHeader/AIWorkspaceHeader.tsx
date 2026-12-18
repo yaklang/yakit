@@ -61,13 +61,21 @@ import styles from './AIWorkspaceHeader.module.scss'
 
 export interface AIWorkspaceHeaderProps {
   name?: string
+  createRequest?: { id: number; paths?: string[] }
+  onCreateRequestHandled?: () => void
   onSelect?: (item: WorkspaceItem) => void
   onCreateWorkspace?: (name: string) => void
 }
 
 const WORKSPACE_KEY = RemoteAIAgentGV.AIAgentSelectedWorkSpace
 
-const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreateWorkspace }) => {
+const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({
+  name,
+  createRequest,
+  onCreateRequestHandled,
+  onSelect,
+  onCreateWorkspace,
+}) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const { openChatInNewTab, pageId } = useAIAgentStore()
   const [createOpen, setCreateOpen] = useState(false)
@@ -262,6 +270,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   const handleCloseModal = useMemoizedFn(() => {
     setCreateOpen(false)
     setEditing(undefined)
+    onCreateRequestHandled?.()
   })
 
   const handleCreateWorkspace = useMemoizedFn(async ({ name, directories }: CreateWorkspaceValue) => {
@@ -449,8 +458,9 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
       </YakitDropdownMenu>
       <SideSettingButton />
       <CreateWorkspaceModal
-        open={createOpen || !!editing}
+        open={createOpen || !!editing || !!createRequest}
         workspace={editing}
+        initialDroppedPaths={editing ? undefined : createRequest?.paths}
         names={workspaces.map((item) => item.name)}
         onCancel={handleCloseModal}
         onCreate={editing ? handleUpdateWorkspace : handleCreateWorkspace}
