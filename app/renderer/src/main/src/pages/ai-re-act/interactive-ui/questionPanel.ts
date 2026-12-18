@@ -1,11 +1,14 @@
 import type { StoreApi } from 'zustand'
 import { AIChatQSDataTypeEnum, type AIChatQSData, type ChatStoreState } from '../hooks/aiRender'
-import type { QuestionDraft } from './types'
+import type { QuestionDraft, QuestionRequest } from './types'
 
 export type PanelQuestion = Extract<AIChatQSData, { type: AIChatQSDataTypeEnum.UI_QUESTION }>
 
-export function questionPanelOutcome(item: PanelQuestion) {
-  const draft = item.uiState as QuestionDraft | undefined
+export function canAnswerQuestion(outcome: QuestionRequest['state'], mode: QuestionRequest['mode']) {
+  return outcome === 'pending' || (outcome === 'expired' && mode === 'async')
+}
+
+export function questionPanelOutcome(item: PanelQuestion, draft = item.uiState as QuestionDraft | undefined) {
   return item.data.request.state === 'submitted' ? 'submitted' : draft?.outcome || item.data.request.state
 }
 
@@ -13,7 +16,7 @@ export function isQueuedQuestion(item: AIChatQSData | undefined): item is PanelQ
   if (item?.type !== AIChatQSDataTypeEnum.UI_QUESTION) return false
   const draft = item.uiState as QuestionDraft | undefined
   const outcome = questionPanelOutcome(item)
-  return outcome === 'pending' || (item.data.request.mode === 'async' && outcome === 'expired' && !!draft?.touched)
+  return canAnswerQuestion(outcome, item.data.request.mode) && (outcome === 'pending' || !!draft?.touched)
 }
 
 export function syncQuestionPanel(
@@ -24,8 +27,7 @@ export function syncQuestionPanel(
   const state = store.getState()
   const outcome = questionPanelOutcome(item)
   const tokens = state.questionPanelTokens || []
-  const reopen = activate && item.data.request.mode === 'async' && outcome === 'expired'
-  const keep = reopen || isQueuedQuestion(item)
+  const keep = activate ? canAnswerQuestion(outcome, item.data.request.mode) : isQueuedQuestion(item)
   const next = tokens.filter((token) => token !== item.id)
   if (keep) {
     if (activate) next.unshift(item.id)

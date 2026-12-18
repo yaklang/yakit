@@ -1,5 +1,6 @@
 import './setupElectron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PanelQuestion } from '../../interactive-ui/questionPanel'
 import { ChatMultiSessionController } from '../ChatMultiSessionController'
 import { AIChatQSDataTypeEnum } from '../aiRender'
 import { AITaskStatus } from '../grpcApi'
@@ -127,6 +128,35 @@ describe('ChatMultiSessionController concurrency / working / close', () => {
     if (token) pendingTokens.add(token)
     return token
   }
+
+  it.each(['blocking', 'async'] as const)('checks the latest %s question before persisting a reopen', (mode) => {
+    const sessionId = 'expiry-' + mode
+    sessions.add(sessionId)
+    const { store, rawData } = ctrl.ensureSession(sessionId)
+    const current: PanelQuestion = {
+      type: AIChatQSDataTypeEnum.UI_QUESTION,
+      id: 'ui-question:q',
+      chatType: 'reAct',
+      Timestamp: 0,
+      AIService: '',
+      AIModelName: '',
+      data: { sessionId, request: { id: 'q', taskId: 'task', state: 'expired', mode, touched: false } },
+    }
+    rawData.contents.set(current.id, current)
+    const persist = vi.spyOn(ctrl, 'persistUIState')
+    if (mode === 'blocking') ctrl.openQuestion(current)
+    ctrl.openQuestion({ ...current, data: { sessionId, request: { ...current.data.request, state: 'pending' } } })
+    expect(rawData.contents.get(current.id)).toBe(current)
+    if (mode === 'blocking') {
+      expect(persist).not.toHaveBeenCalled()
+      expect(current.uiState).toBeUndefined()
+      expect(store.getState().questionPanelTokens).not.toContain(current.id)
+    } else {
+      expect(persist).toHaveBeenCalledTimes(1)
+      expect(current.uiState).toMatchObject({ touched: true, collapsed: false })
+      expect(store.getState().questionPanelTokens).toContain(current.id)
+    }
+  })
 
   it('counts pending first questions across Tabs and only cancels the closing Tab', async () => {
     const first = startPending('tab-1')

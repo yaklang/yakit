@@ -1,4 +1,4 @@
-import { syncQuestionPanel } from '../interactive-ui/questionPanel'
+import { canAnswerQuestion, questionPanelOutcome, syncQuestionPanel } from '../interactive-ui/questionPanel'
 import type { QuestionDraft } from '../interactive-ui/types'
 import { UI_PROTOCOL, isQuestionnaireSubmission } from '../interactive-ui/utils'
 import catalogManifest from '../interactive-ui/catalog.manifest.json'
@@ -284,15 +284,18 @@ export class ChatMultiSessionController {
   }
 
   public openQuestion(item: Extract<AIChatQSData, { type: AIChatQSDataTypeEnum.UI_QUESTION }>) {
-    const { sessionId, request } = item.data
+    const { sessionId } = item.data
     const store = this.storePool.get(sessionId)
-    if (!store || !['pending', 'expired'].includes(request.state)) return
-    const draft = item.uiState as QuestionDraft | undefined
-    if (draft?.outcome) return
+    const contents = this.rawDataPool.get(sessionId)?.contents
+    // A server update can replace the question between rendering and clicking.
+    const current = contents?.get(item.id) ?? item
+    if (!store || current.type !== AIChatQSDataTypeEnum.UI_QUESTION) return
+    if (!canAnswerQuestion(questionPanelOutcome(current), current.data.request.mode)) return
+    const draft = current.uiState as QuestionDraft | undefined
     const next: QuestionDraft = { answers: {}, page: 0, ...draft, collapsed: false, touched: true }
-    this.rawDataPool.get(sessionId)?.contents.set(item.id, item)
-    this.persistUIState(sessionId, item, next)
-    syncQuestionPanel(store, item, true)
+    contents?.set(current.id, current)
+    this.persistUIState(sessionId, current, next)
+    syncQuestionPanel(store, current, true)
   }
 
   public async sendUIInteraction(sessionId: string, request: AIInputEvent, submissionId?: string): Promise<void> {

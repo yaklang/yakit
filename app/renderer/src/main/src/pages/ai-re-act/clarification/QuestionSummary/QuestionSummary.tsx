@@ -4,6 +4,7 @@ import type { AIChatQSDataTypeEnum, AIChatQSData } from '../../hooks/aiRender'
 import { globalSessionEngine } from '../../hooks/ChatMultiSessionController'
 import type { QuestionDraft } from '../../interactive-ui/types'
 import { questionAnswers, questionSummaryLines } from '../../interactive-ui/utils'
+import { canAnswerQuestion, questionPanelOutcome } from '../../interactive-ui/questionPanel'
 import { questionStatusLabel } from '../questionStatus'
 import styles from './QuestionSummary.module.scss'
 import { CheckCircleOutlineIcon } from '@yakit-libs/yakit-ui-icons/oldicon'
@@ -18,8 +19,8 @@ export function QuestionSummary({
   const { t } = useI18nNamespaces(['aiAgent'])
   const { request } = item.data
   const draft = item.uiState as QuestionDraft | undefined
-  const outcome = request.state === 'submitted' ? 'submitted' : draft?.outcome || request.state
-  const canAnswer = outcome === 'pending' || (outcome === 'expired' && request.mode === 'async')
+  const outcome = questionPanelOutcome(item)
+  const canAnswer = canAnswerQuestion(outcome, request.mode)
   const status = questionStatusLabel(outcome, request.mode, t)
   const answers = request.answers || (draft ? questionAnswers(request, draft) : [])
   const summaryLines =

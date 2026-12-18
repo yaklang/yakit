@@ -20,6 +20,7 @@ import { globalSessionEngine } from '../../hooks/ChatMultiSessionController'
 import type { QuestionOption, QuestionDraft } from '../../interactive-ui/types'
 import { resolveBrowserHandoff } from '../../interactive-ui/browserHandoff'
 import { emptyAnswer, questionAnswers, questionText, formAnswerText } from '../../interactive-ui/utils'
+import { canAnswerQuestion, questionPanelOutcome } from '../../interactive-ui/questionPanel'
 import { questionStatusLabel } from '../questionStatus'
 import styles from './QuestionCard.module.scss'
 import { QuestionFormFields } from '../QuestionFormFields/QuestionFormFields'
@@ -72,10 +73,9 @@ export function QuestionCard({
       setDraft(saved)
     }
   }, [item.uiState])
-  const submitted = request.state === 'submitted' || draft.outcome === 'submitted'
-  const outcome = submitted ? 'submitted' : draft.outcome || request.state
-  const terminal =
-    ['submitted', 'skipped', 'cancelled'].includes(outcome) || (outcome === 'expired' && request.mode === 'blocking')
+  const outcome = questionPanelOutcome(item, draft)
+  const submitted = outcome === 'submitted'
+  const terminal = !canAnswerQuestion(outcome, request.mode)
   const save = (next: QuestionDraft) => {
     current.current = next
     item.uiState = next
@@ -94,10 +94,11 @@ export function QuestionCard({
     if (!browserHandoff) void control('touch').catch((reason) => setError(String(reason)))
   }
   useEffect(() => {
-    if (request.state === 'expired' && !current.current.touched && !request.touched) {
+    if (outcome !== 'expired' || current.current.collapsed) return
+    if (terminal || (!current.current.touched && !request.touched)) {
       save({ ...current.current, collapsed: true })
     }
-  }, [request.state])
+  }, [outcome, terminal, request.touched])
   useEffect(() => {
     // A persisted local touch is retried after reconnect; it never restarts a timer.
     if (!browserHandoff && draft.touched && !request.touched && !terminal) {
@@ -358,7 +359,7 @@ export function QuestionCard({
         </div>
       )}
       {error && !terminal && <YakitAlert type="error" message={error} />}
-      {!draft.collapsed && terminal && !form && (
+      {!draft.collapsed && submitted && !form && (
         <dl className={styles.answers}>
           {questions.map((question, index) => {
             const accepted =
@@ -384,9 +385,9 @@ export function QuestionCard({
           })}
         </dl>
       )}
-      {!draft.collapsed && terminal && form && (
+      {!draft.collapsed && terminal && (!submitted || form) && (
         <div className={styles.questionSummary}>
-          {submitted ? formAnswerText(form, request.values || draft.values || {}) : status}
+          {submitted && form ? formAnswerText(form, request.values || draft.values || {}) : status}
         </div>
       )}
       {!draft.collapsed && !terminal && (
