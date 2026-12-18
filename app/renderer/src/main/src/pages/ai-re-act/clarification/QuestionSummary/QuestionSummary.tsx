@@ -19,7 +19,7 @@ export function QuestionSummary({
   const { request } = item.data
   const draft = item.uiState as QuestionDraft | undefined
   const outcome = request.state === 'submitted' ? 'submitted' : draft?.outcome || request.state
-  const canAnswer = outcome === 'pending' || outcome === 'expired'
+  const canAnswer = outcome === 'pending' || (outcome === 'expired' && request.mode === 'async')
   const status = questionStatusLabel(outcome, request.mode, t)
   const answers = request.answers || (draft ? questionAnswers(request, draft) : [])
   const summaryLines =

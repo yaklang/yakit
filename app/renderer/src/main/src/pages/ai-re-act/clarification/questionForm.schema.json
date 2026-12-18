@@ -14,7 +14,7 @@
         },
         "description": {
           "type": "string",
-          "maxLength": 256
+          "maxLength": 2048
         },
         "properties": {
           "type": "object",
