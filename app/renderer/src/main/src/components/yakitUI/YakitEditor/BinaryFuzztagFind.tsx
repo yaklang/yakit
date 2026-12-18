@@ -37,6 +37,29 @@ const hiddenFindMark = {
   showIfCollapsed: false,
 }
 
+type DecodedTag = { bytes: Uint8Array; text: string }
+const findCache = new WeakMap<
+  monaco.editor.ITextModel,
+  {
+    versionId: number
+    tags: ReturnType<typeof findBinaryFuzztags>
+    decoded: Map<string, DecodedTag | null>
+  }
+>()
+
+const getFindCache = (model: monaco.editor.ITextModel) => {
+  const versionId = model.getVersionId()
+  const cached = findCache.get(model)
+  if (cached?.versionId === versionId) return cached
+  const next = {
+    versionId,
+    tags: findBinaryFuzztags(model.getValue(), Infinity),
+    decoded: new Map<string, DecodedTag | null>(),
+  }
+  findCache.set(model, next)
+  return next
+}
+
 const findPacketMatches = (
   model: monaco.editor.ITextModel,
   state: FindState,
@@ -62,22 +85,29 @@ const findPacketMatches = (
     return { matches: raw, starts }
   }
 
+  const { tags, decoded } = getFindCache(model)
   const decoder = new TextDecoder()
   const needle = isRegex ? null : readEncodedBytes('hex', searchString.trim().replace(/^0x/i, ''))
   const matchesDecoded = (encoded: string) => {
-    try {
-      const bytes = packetTextToRawBytes(encoded)
-      if (regex.test(decoder.decode(bytes))) return true
-      if (!needle?.length) return false
-      for (let at = bytes.indexOf(needle[0]); at >= 0; at = bytes.indexOf(needle[0], at + 1)) {
-        if (needle.every((byte, index) => bytes[at + index] === byte)) return true
+    let value = decoded.get(encoded)
+    if (value === undefined) {
+      try {
+        const bytes = packetTextToRawBytes(encoded)
+        value = { bytes, text: decoder.decode(bytes) }
+      } catch {
+        value = null
       }
-    } catch {
-      // 单个标签解码失败时继续搜索其余标签。
+      decoded.set(encoded, value)
+    }
+    if (!value) return false
+    if (regex.test(value.text)) return true
+    if (!needle?.length) return false
+    const { bytes } = value
+    for (let at = bytes.indexOf(needle[0]); at >= 0; at = bytes.indexOf(needle[0], at + 1)) {
+      if (needle.every((byte, index) => bytes[at + index] === byte)) return true
     }
     return false
   }
-  const tags = findBinaryFuzztags(model.getValue(), Infinity)
   for (const [index, { start, end, entry }] of tags.entries()) {
     const position = model.getPositionAt(start)
     const range = monaco.Range.fromPositions(position, model.getPositionAt(end))

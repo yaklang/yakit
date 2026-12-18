@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { monaco } from 'react-monaco-editor'
 import { installBinaryFuzztagFind } from '../BinaryFuzztagFind'
+import * as binaryFuzztag from '../binaryFuzztag'
 
 const range = (start: number, end: number) => ({
   startColumn: start + 1,
@@ -57,8 +58,8 @@ const setupFind = async (options?: { trackDecorations?: boolean; text?: string }
   }
   const source = {
     isDisposed: () => false,
-    getVersionId: () => 1,
-    getValue: () => text,
+    getVersionId: vi.fn(() => 1),
+    getValue: vi.fn(() => text),
     getPositionAt: (offset: number) => ({ column: offset + 1 }),
     getOffsetAt: ({ column }: { column: number }) => column - 1,
     getDecorationRange: (id: string) => rangesById.get(id) ?? null,
@@ -121,6 +122,7 @@ const setupFind = async (options?: { trackDecorations?: boolean; text?: string }
 
   return {
     model,
+    source,
     rawFind,
     input,
     decorations,
@@ -146,6 +148,25 @@ const setupFind = async (options?: { trackDecorations?: boolean; text?: string }
 }
 
 describe('使用 Monaco 原生查找搜索请求', () => {
+  it('同版本复用扫描和解码结果，编辑后重建缓存', async () => {
+    const find = await setupFind({ text: '{{hexd(4142)}}' })
+    const decode = vi.spyOn(binaryFuzztag, 'packetTextToRawBytes')
+    try {
+      expect(find.search('A')).toEqual([0])
+      expect(find.search('AB')).toEqual([0])
+      expect(find.source.getValue).toHaveBeenCalledOnce()
+      expect(decode).toHaveBeenCalledOnce()
+      find.source.getVersionId.mockReturnValue(2)
+      find.source.getValue.mockReturnValue('{{hexd(4344)}}')
+      expect(find.search('CD')).toEqual([0])
+      expect(find.source.getValue).toHaveBeenCalledTimes(2)
+      expect(decode).toHaveBeenCalledTimes(2)
+    } finally {
+      decode.mockRestore()
+      find.teardown?.()
+    }
+  })
+
   it('原生结果列表同时计入明文和标签，标签只跳转到起点', async () => {
     const find = await setupFind()
     expect(find.input.placeholder).toBe(placeholder)

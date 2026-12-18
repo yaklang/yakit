@@ -66,7 +66,7 @@ Monaco 对"简单行"会走**等宽快速路径** `FastRenderedViewLine`
 ### 3.1 `renderWhitespace: 'all'` 会把空格画成圆点
 本编辑器开启了 `renderWhitespace: 'all'`，**普通空格 U+0020 / Tab** 会被渲染成 middot 圆点，
 且空格会成为换行点。注入文本（chip 文案）里**不要用普通空格**：
-- 需要分词时用**不间断空格 U+00A0**（`buildChipLabel` 中 `Click\u00A0to\u00A0modify`）；
+- 需要分词时用**不间断空格 U+00A0**（如 `buildInlineHint` 中预览文本与编辑图标之间的 `NBSP`）；
 - 单测用 `expect(label).not.toContain(' ')` 守住这条约定（U+00A0 不等于 U+0020，断言仍成立）。
 
 ### 3.2 注入文本 vs `::after` 伪元素

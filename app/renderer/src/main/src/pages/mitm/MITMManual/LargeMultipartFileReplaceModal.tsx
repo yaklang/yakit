@@ -45,12 +45,16 @@ export const LargeRequestFileReplaceModal: React.FC<LargeRequestFileReplaceModal
 
   const pickFile = async () => {
     if (loading) return
-    const data = await handleOpenFileSystemDialog({
-      title: t('MITMManual.select_replacement_file'),
-      properties: ['openFile'],
-    })
-    const path = data.filePaths?.[0]
-    if (path) rememberFile(path)
+    try {
+      const data = await handleOpenFileSystemDialog({
+        title: t('MITMManual.select_replacement_file'),
+        properties: ['openFile'],
+      })
+      const path = data.filePaths?.[0]
+      if (path) rememberFile(path)
+    } catch (error) {
+      yakitNotify('error', error instanceof Error ? error.message : String(error))
+    }
   }
 
   const onDropFile = (event: React.DragEvent<HTMLDivElement>) => {
@@ -91,6 +95,8 @@ export const LargeRequestFileReplaceModal: React.FC<LargeRequestFileReplaceModal
       yakitNotify('success', t('MITMManual.replace_large_file_uploaded'))
       const displayName = filePath.replace(/\\/g, '/').split('/').pop() || filePath
       onComplete({ ...result, DisplayName: displayName })
+    } catch (error) {
+      yakitNotify('error', error instanceof Error ? error.message : String(error))
     } finally {
       setLoading(false)
     }

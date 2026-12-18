@@ -105,6 +105,10 @@ const TAG_NAME_KIND: Record<string, BinaryTagKind> = {
   base64decode: 'base64',
 }
 
+const BINARY_TAG_PREFIX_RE = new RegExp(`\\{\\{\\s*(?:${Object.keys(TAG_NAME_KIND).join('|')})\\s*\\(`, 'i')
+
+export const hasBinaryFuzztagPrefix = (raw?: string) => !!raw && raw.includes('{{') && BINARY_TAG_PREFIX_RE.test(raw)
+
 // 确定性 hash（cyrb53），保证 collapse(expand(x)) === x，避免受控组件覆盖死循环
 const hashId = (str: string): string => {
   let h1 = 0xdeadbeef

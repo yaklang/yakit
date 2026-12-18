@@ -278,8 +278,8 @@ describe('Web Fuzzer 二进制标签装饰', () => {
     }
   })
 
-  it('宽字符参数按实际宽度压缩，首字符放不下时只保留省略号', () => {
-    const wide = '{{unquote("你好你好你好")}}'
+  it.each(['你好', '你好你好你好'])('宽字符参数 %s 按实际宽度压缩，首字符放不下时只保留省略号', (body) => {
+    const wide = `{{unquote("${body}")}}`
     const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       measureText: (value: string) => ({
         width: Array.from(value).reduce((sum, ch) => sum + (/[\u4e00-\u9fff]/.test(ch) ? 16 : 8), 0),
@@ -310,7 +310,7 @@ describe('Web Fuzzer 二进制标签装饰', () => {
         return hint.attachedData
       }
       expect(layoutWide(20)).toMatchObject({
-        sourceLabel: '{{unquote("你好…")}}',
+        sourceLabel: '{{unquote("你…")}}',
         compactHint: '',
         slotColumns: 20,
         bodyCharsLimit: 3,

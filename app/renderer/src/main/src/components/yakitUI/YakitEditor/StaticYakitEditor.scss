@@ -316,15 +316,6 @@ html[data-theme='dark'] [data-packet-hex] {
   box-shadow: 0 0 0 2px var(--bin-warn);
 }
 
-.binary-fuzz-changed-badge {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  vertical-align: middle;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
 // Monaco 原文只占位，单行标签在上层绘制。
 .binary-fuzz-frames {
   position: absolute;
@@ -451,6 +442,11 @@ html[data-theme='dark'] [data-packet-hex] {
 }
 
 .binary-fuzz-changed-badge {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  vertical-align: middle;
+  cursor: pointer;
   position: relative;
   z-index: 0;
   flex-shrink: 0;
@@ -500,7 +496,8 @@ html[data-theme='dark'] [data-packet-hex] {
 }
 
 // 打开 Binary 编辑弹窗过程中禁用小块点击，避免连点叠窗
-.binary-fuzz-chip-busy .binary-fuzz-chip {
+.binary-fuzz-chip-busy .binary-fuzz-chip,
+.binary-fuzz-chip-busy .binary-fuzz-frame {
   pointer-events: none;
   cursor: wait;
   opacity: 0.75 !important;

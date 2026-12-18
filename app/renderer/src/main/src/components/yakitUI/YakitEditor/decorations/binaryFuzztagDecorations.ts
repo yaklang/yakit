@@ -49,6 +49,15 @@ export interface BinaryFuzztagHit extends WrapHit {
 
 const MAX_INLINE_SOURCE_CHARS = 74
 
+const truncateBodyByPx = (ctx: CanvasRenderingContext2D, chars: string[], maxPx: number) => {
+  let prefix = ''
+  for (const char of chars) {
+    if (ctx.measureText(prefix + char + '…').width > maxPx + 1) break
+    prefix += char
+  }
+  return prefix + '…'
+}
+
 // 拆分标签外壳与可收缩参数，空标签或单字符内容不可收缩。
 export const splitInlineTag = (text: string) => {
   const open = text.indexOf('(')
@@ -201,11 +210,10 @@ const fitTagColumns = (
       headWidth,
       tailWidth,
       fullSource,
-      bodyLength: bodyChars.length,
-      firstBodyChar: bodyChars[0] ?? '',
+      bodyChars,
+      fullBodyWidth,
+      parts,
       cappedLimit: capped ? maxBodyChars : undefined,
-      headLength: parts?.head.length ?? 0,
-      tailLength: parts?.tail.length ?? 0,
       hint,
       badge,
       original,
@@ -224,11 +232,10 @@ const fitTagColumns = (
       headWidth,
       tailWidth,
       fullSource,
-      bodyLength,
-      firstBodyChar,
+      bodyChars,
+      fullBodyWidth,
+      parts,
       cappedLimit,
-      headLength,
-      tailLength,
       hint,
       original,
     }: (typeof sizes)[number],
@@ -238,18 +245,15 @@ const fitTagColumns = (
     const slotPx = width * cell
     if (slotPx < fixedNoHint + fullSource) {
       hit.compactHint = ''
-      if (bodyLength > 1) {
+      const availBodyPx = Math.max(0, slotPx - fixedNoHint - headWidth - tailWidth)
+      if (parts && availBodyPx + 1 < fullBodyWidth) {
         ctx.font = sourceFont
-        const rawCols = Math.max(1, Math.floor((slotPx - fixedNoHint - headWidth - tailWidth) / cell))
-        const bodyCols =
-          rawCols < bodyLength && rawCols >= 2 && ctx.measureText(firstBodyChar + '…').width > rawCols * cell + 1
-            ? 1
-            : rawCols
-        hit.bodyCharsLimit = bodyCols < bodyLength ? bodyCols : cappedLimit
-        hit.sourceLabel = inlineSource(original, headLength + bodyCols + tailLength)
+        const body = truncateBodyByPx(ctx, bodyChars, availBodyPx)
+        hit.bodyCharsLimit = body === '…' ? 1 : Math.max(1, Math.floor(availBodyPx / cell))
+        hit.sourceLabel = parts.head + body + parts.tail
       } else {
-        hit.bodyCharsLimit = undefined
-        hit.sourceLabel = original
+        hit.bodyCharsLimit = cappedLimit
+        hit.sourceLabel = inlineSource(original)
       }
       return width
     }

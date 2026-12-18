@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { yakitNotify } from '@/utils/notification'
 import { LargeRequestFileReplaceModal } from '../LargeMultipartFileReplaceModal'
 import type { LargeRequestReplacementMarker } from '../largeMultipartReplacement'
 
@@ -44,6 +45,25 @@ describe('LargeRequestFileReplaceModal', () => {
     invoke.mockReset()
     openDialog.mockReset()
     window.require = (() => ({ ipcRenderer: { invoke } })) as never
+  })
+
+  it('文件选择失败时提示错误，仍可重新选择', async () => {
+    openDialog.mockRejectedValueOnce(new Error('dialog error'))
+    renderModal()
+    fireEvent.click(screen.getByText('点击选择本地文件'))
+    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'dialog error'))
+    expect(screen.getByText('点击选择本地文件')).toBeInTheDocument()
+  })
+
+  it('上传失败时提示错误，不提交替换', async () => {
+    openDialog.mockResolvedValue({ filePaths: ['test.bin'] })
+    invoke.mockResolvedValueOnce({ size: 5 }).mockRejectedValueOnce(new Error('upload error'))
+    const onComplete = renderModal()
+    fireEvent.click(screen.getByText('点击选择本地文件'))
+    await screen.findByText(/已选文件：test.bin/)
+    fireEvent.click(screen.getByText('确认替换'))
+    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'upload error'))
+    expect(onComplete).not.toHaveBeenCalled()
   })
 
   it('选择文件后展示路径和大小', async () => {

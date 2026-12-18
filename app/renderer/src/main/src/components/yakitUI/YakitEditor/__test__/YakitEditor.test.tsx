@@ -62,8 +62,14 @@ const { deltaDecorations, model, editor, collection, onChangeRef } = vi.hoisted(
     deltaDecorations,
     isDisposed: () => false,
     getVersionId: vi.fn(() => 1),
-    getPositionAt: (offset: number) => ({ lineNumber: 1, column: offset + 1 }),
-    getOffsetAt: (position: monaco.IPosition) => position.column - 1,
+    getPositionAt: (offset: number): monaco.IPosition => {
+      const prefix = model.getValue().slice(0, offset)
+      return { lineNumber: prefix.split('\n').length, column: offset - prefix.lastIndexOf('\n') }
+    },
+    getOffsetAt: ({ lineNumber, column }: monaco.IPosition): number => {
+      const lines = model.getValue().split('\n')
+      return lines.slice(0, lineNumber - 1).reduce((offset, line) => offset + line.length + 1, column - 1)
+    },
     getDecorationRange: () => null,
     getValueInRange: () => '',
     getValue: vi.fn(() => 'NEEDLE'),
@@ -141,7 +147,10 @@ vi.mock('react-monaco-editor', () => {
           return new this(start.lineNumber, start.column, end.lineNumber, end.column)
         }
         static areIntersecting(a: monaco.IRange, b: monaco.IRange) {
-          return a.startColumn < b.endColumn && b.startColumn < a.endColumn
+          const startsBeforeEnd = (left: monaco.IRange, right: monaco.IRange) =>
+            left.startLineNumber < right.endLineNumber ||
+            (left.startLineNumber === right.endLineNumber && left.startColumn < right.endColumn)
+          return startsBeforeEnd(a, b) && startsBeforeEnd(b, a)
         }
         getStartPosition() {
           return { lineNumber: this.startLineNumber, column: this.startColumn }
@@ -217,8 +226,8 @@ const mountBinaryEditor = async (threshold = 32) => {
   return view
 }
 
-const binaryMouseTarget = () => {
-  const { range, options } = sourceDecorations()[0]
+const binaryMouseTarget = (index = 0) => {
+  const { range, options } = sourceDecorations()[index]
   const injectedText = options.before ?? options.after
   const element = document.createElement('span')
   element.className = injectedText?.inlineClassName ?? ''
@@ -245,9 +254,8 @@ const openQuickEdit = async () => {
   return { field, range: target.range }
 }
 
-const openBinaryContextMenu = () => {
-  const target = binaryMouseTarget()
-  editor.getTargetAtClientPoint.mockReturnValue(target)
+const openBinaryContextMenu = (target = binaryMouseTarget(), position?: monaco.IPosition) => {
+  editor.getTargetAtClientPoint.mockReturnValue({ ...target, position })
   fireEvent.contextMenu(target.element)
   const [menu] = vi.mocked(showByRightContext).mock.lastCall ?? []
   if (!menu || typeof menu !== 'object' || !('onClick' in menu) || !menu.onClick) {
@@ -255,6 +263,7 @@ const openBinaryContextMenu = () => {
   }
   const onClick = menu.onClick
   return {
+    data: menu.data,
     click: (key: string) => onClick({ key, keyPath: [key] } as Parameters<typeof onClick>[0]),
     range: target.range,
   }
@@ -437,6 +446,29 @@ describe('YakitEditor 二进制标签与编辑器接线', () => {
     expect(screen.getByTestId('monaco-editor')).toHaveAttribute('data-word-wrap', 'off')
   })
 
+  it('超长模板行保留渲染保护，只有二进制标签才解除限制', () => {
+    const text = 'x'.repeat(12000)
+    const view = render(<YakitEditor {...binaryProps} value={text + '{{foo}}'} />)
+    expect(screen.getByTestId('monaco-editor')).toHaveAttribute('data-line-limit', '10000')
+    view.rerender(<YakitEditor {...binaryProps} value={text + '{{hexd(00)}}'} />)
+    expect(screen.getByTestId('monaco-editor')).toHaveAttribute('data-line-limit', '-1')
+  })
+
+  it('同一批更新关闭再打开另一个标签时不复用快编草稿', async () => {
+    const value = '{{hexd(41)}} {{hexd(42)}}'
+    model.getValue.mockReturnValue(value)
+    render(<YakitEditor {...binaryProps} value={value} />)
+    await flushDecorations()
+    const { field } = await openQuickEdit()
+    fireEvent.change(field, { target: { value: 'ff' } })
+    const target = binaryMouseTarget(1)
+    await act(async () => {
+      screen.getByRole('button', { name: /关闭|Close/ }).click()
+      await clickTag(target)
+    })
+    expect(screen.getByRole('textbox', { name: 'HEX' })).toHaveValue('42')
+  })
+
   it('点击短标签打开快编，确认后只替换命中范围', async () => {
     await mountBinaryEditor()
     const { field, range } = await openQuickEdit()
@@ -571,6 +603,79 @@ describe('YakitEditor 二进制标签与编辑器接线', () => {
       advancedBtn2.click()
     })
     expect(showYakitModal).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['跨行', '\n'],
+    ['同行', ' '],
+    ['紧邻', ''],
+  ])('删除首个重复标签后，旧浮层的左键和右键都不能命中%s的另一个标签', async (_, separator) => {
+    const value = binaryTag + separator + binaryTag
+    model.getValue.mockReturnValue(value)
+    render(<YakitEditor {...binaryProps} value={value} />)
+    await flushDecorations()
+    const stale = binaryMouseTarget()
+    const position = { lineNumber: 1, column: 2 }
+    editor.executeEdits.mockImplementationOnce(() => {
+      model.getValue.mockReturnValue(separator + binaryTag)
+      model.getVersionId.mockReturnValue(2)
+      return true
+    })
+    act(() => openBinaryContextMenu(stale, position).click('binary-delete'))
+    expect(editor.executeEdits).toHaveBeenCalledOnce()
+    expect(sourceDecorations()).toHaveLength(1)
+
+    for (const pos of [position, undefined]) {
+      const { data } = openBinaryContextMenu(stale, pos)
+      expect(data).not.toContainEqual(expect.objectContaining({ key: 'binary-delete' }))
+      expect(data).not.toContainEqual(expect.objectContaining({ key: 'binary-copy-source' }))
+      await clickTag(stale, pos)
+      expect(screen.queryByRole('textbox', { name: 'HEX' })).toBeNull()
+      expect(showYakitModal).not.toHaveBeenCalled()
+    }
+    expect(model.getValue()).toBe(separator + binaryTag)
+    expect(editor.executeEdits).toHaveBeenCalledOnce()
+  })
+
+  it('连同换行符删除首行时，旧浮层不能操作顶到原位置的重复标签', async () => {
+    const value = binaryTag + '\n' + binaryTag
+    model.getValue.mockReturnValue(value)
+    render(<YakitEditor {...binaryProps} value={value} />)
+    await flushDecorations()
+    const stale = binaryMouseTarget()
+    model.getValue.mockReturnValue(binaryTag)
+    model.getVersionId.mockReturnValue(2)
+    const position = { lineNumber: 1, column: 2 }
+    await clickTag(stale, position)
+    expect(screen.queryByRole('textbox', { name: 'HEX' })).toBeNull()
+    expect(openBinaryContextMenu(stale, position).data).not.toContainEqual(
+      expect.objectContaining({ key: 'binary-delete' }),
+    )
+  })
+
+  it('旧位置已空时不跳到同行远处的同名标签', async () => {
+    await mountBinaryEditor()
+    const stale = binaryMouseTarget()
+    model.getValue.mockReturnValue(' '.repeat(50) + binaryTag)
+    model.getVersionId.mockReturnValue(2)
+    await clickTag(stale, { lineNumber: 1, column: 2 })
+    expect(screen.queryByRole('textbox', { name: 'HEX' })).toBeNull()
+    expect(openBinaryContextMenu(stale).data).not.toContainEqual(expect.objectContaining({ key: 'binary-delete' }))
+  })
+
+  it.each(['', '\n' + binaryTag])('标签改值后在原位置点击和右键均命中新内容，后缀 %j', async (suffix) => {
+    const value = binaryTag + suffix
+    model.getValue.mockReturnValue(value)
+    render(<YakitEditor {...binaryProps} value={value} />)
+    await flushDecorations()
+    const stale = binaryMouseTarget()
+    const position = { lineNumber: 1, column: 2 }
+    model.getValue.mockReturnValue('{{hexd(42)}}' + suffix)
+    model.getVersionId.mockReturnValue(2)
+    openBinaryContextMenu(stale, position).click('binary-copy-source')
+    expect(setClipboardText).toHaveBeenCalledWith('{{hexd(42)}}')
+    await clickTag(stale, position)
+    expect(screen.getByRole('textbox', { name: 'HEX' })).toHaveValue('42')
   })
 
   it('编辑标签 1 后在下一动画帧前立刻左键或右键操作标签 2，自动重解析最新位置并执行', async () => {

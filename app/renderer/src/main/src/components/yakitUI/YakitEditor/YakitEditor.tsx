@@ -65,6 +65,7 @@ import { JSONParseLog } from '@/utils/tool'
 import {
   type BinaryFuzztagEntry,
   type BinaryTagKind,
+  hasBinaryFuzztagPrefix,
   resolveBinaryTagName,
   decodeBinaryTag,
   encodeBytesToTag,
@@ -284,7 +285,11 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
   const expandedBinaryTagRef = useRef<monaco.editor.IEditorDecorationsCollection>()
   const modifiedBinaryTagsRef = useRef(new Map<string, string>())
   const latestBinaryHitsRef = useRef<BinaryFuzztagHit[]>([])
-  const [binaryQuickEdit, setBinaryQuickEdit] = useState<React.ComponentProps<typeof BinaryFuzztagQuickEdit>>()
+  const previousBinaryLayoutRef = useRef<{ version: number; ranges: monaco.IRange[] }>()
+  const quickEditId = useRef(0)
+  const [binaryQuickEdit, setBinaryQuickEdit] = useState<
+    React.ComponentProps<typeof BinaryFuzztagQuickEdit> & { openId: number }
+  >()
   const [binaryHover, setBinaryHover] = useState<{
     chip: Element
     title: React.ReactNode
@@ -311,6 +316,7 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
     const threshold = binaryFoldThreshold
     if (!binaryVisible || threshold === undefined) {
       latestBinaryHitsRef.current = []
+      previousBinaryLayoutRef.current = undefined
       return []
     }
     const decorations = binaryFuzztagDecorations(model, threshold, expandedBinaryTagRef.current?.getRange(0), {
@@ -333,6 +339,14 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
     for (const { options } of decorations) {
       const hit = (options.before?.attachedData ?? options.after?.attachedData) as BinaryFuzztagHit | undefined
       if (hit?.entry) seen.add(hit)
+    }
+    const previous = latestBinaryHitsRef.current
+    // 删除整行或相邻重复标签后，其他标签可能正好占据原坐标。
+    if (!previous.length || previous.length !== seen.size) {
+      previousBinaryLayoutRef.current = undefined
+    } else if (previous[0].version !== model.getVersionId()) {
+      // 只保留上一版的坐标，避免旧浮层延长大标签源码的生命周期。
+      previousBinaryLayoutRef.current = { version: previous[0].version, ranges: previous.map(({ range }) => range) }
     }
     latestBinaryHitsRef.current = [...seen]
     return decorations
@@ -1038,26 +1052,30 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
       if (!hit || !model || model.isDisposed()) return undefined
       const version = model.getVersionId()
       if (hit.version === version) return hit
-      // 自身编辑刚写回、浮层尚未到下一帧重排时，同步刷新装饰并按最新源码重新定位目标标签。
-      syncDecorationsRef.current?.()
-      const candidates = latestBinaryHitsRef.current.filter(
-        (item) => item.version === version && item.entry.originalTagText === hit.entry.originalTagText,
+      if (latestBinaryHitsRef.current[0]?.version !== version) syncDecorationsRef.current?.()
+      const previous = previousBinaryLayoutRef.current
+      if (previous?.version !== hit.version) return undefined
+      const line = hit.range.startLineNumber
+      const before = previous.ranges.filter((range) => range.startLineNumber === line)
+      const after = latestBinaryHitsRef.current.filter(
+        (item) => item.version === version && item.range.startLineNumber === line,
       )
-      if (!candidates.length) return undefined
+      if (before.length !== after.length) return undefined
+      const index = before.findIndex((range) => range.startColumn === hit.range.startColumn)
+      const current = after[index]
+      if (!current) return undefined
+      const { startColumn, endColumn } = current.range
       if (position) {
-        const atPos = candidates.find(
-          ({ range }) =>
-            position.lineNumber >= range.startLineNumber &&
-            position.lineNumber <= range.endLineNumber &&
-            (position.lineNumber > range.startLineNumber || position.column >= range.startColumn) &&
-            (position.lineNumber < range.endLineNumber || position.column <= range.endColumn),
-        )
-        if (atPos) return atPos
+        return position.lineNumber === line && position.column >= startColumn && position.column <= endColumn
+          ? current
+          : undefined
       }
-      const distance = (item: BinaryFuzztagHit) =>
-        Math.abs(item.range.startLineNumber - hit.range.startLineNumber) * 10000 +
-        Math.abs(item.range.startColumn - hit.range.startColumn)
-      return candidates.reduce((best, item) => (distance(item) < distance(best) ? item : best))
+      // Monaco 未提供光标位置时，只接受同一位置改值，或同行前文编辑导致的原标签偏移。
+      return startColumn === hit.range.startColumn ||
+        (monaco.Range.areIntersecting(current.range, hit.range) &&
+          current.entry.originalTagText === hit.entry.originalTagText)
+        ? current
+        : undefined
     },
   )
   const highLightTextFun = useMemoizedFn(() => highLightText)
@@ -1409,6 +1427,7 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
             if (restoreFocus && !model.isDisposed()) editor.focus()
           }
           setBinaryQuickEdit({
+            openId: ++quickEditId.current,
             anchor,
             initialData,
             initialKind: entry.kind,
@@ -1539,6 +1558,7 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
         deltaDecorationsRef.current = undefined
         syncDecorationsRef.current = undefined
         latestBinaryHitsRef.current = []
+        previousBinaryLayoutRef.current = undefined
         setBinaryQuickEdit(undefined)
         yakStaticAnalyze.cancel()
         const modified = modifiedBinaryTagsRef.current
@@ -1808,7 +1828,7 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
 
   const editorContainerRef = useRef<HTMLDivElement>(null)
   // 普通 HTTP 长行仍使用 Monaco 的默认限制。
-  const showFullLine = binaryVisible && !!value?.includes('{{')
+  const showFullLine = useMemo(() => binaryVisible && hasBinaryFuzztagPrefix(value), [binaryVisible, value])
   const editorOptions = useMemo(
     () => ({
       readOnly: readOnly,
@@ -1880,7 +1900,9 @@ export const YakitEditor: React.FC<YakitEditorProps> = React.memo((props) => {
           <span aria-hidden style={{ position: 'absolute', pointerEvents: 'none', ...binaryHover.anchor }} />
         </Tooltip>
       )}
-      {binaryQuickEdit && <BinaryFuzztagQuickEdit {...binaryQuickEdit} settings={props.binarySettings} />}
+      {binaryQuickEdit && (
+        <BinaryFuzztagQuickEdit key={binaryQuickEdit.openId} {...binaryQuickEdit} settings={props.binarySettings} />
+      )}
       {smartDecode && !disabled && (
         <SmartDecodeFloatPanel
           key={smartDecode.openId}

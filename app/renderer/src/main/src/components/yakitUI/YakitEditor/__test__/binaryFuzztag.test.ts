@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import {
   buildChipLabel,
   findBinaryFuzztags,
+  hasBinaryFuzztagPrefix,
   collapseBinaryFuzztag,
   expandBinaryFuzztag,
   expandBinaryFuzztagByModelKey,
@@ -28,6 +29,19 @@ import {
 } from '../binaryFuzztag'
 
 const HEX_DIGITS = '0123456789abcdef'
+
+describe('二进制标签前缀', () => {
+  it.each(['unquote', 'hexdec', 'hexd', 'hexdecode', 'base64dec', 'base64d', 'b64d', 'base64decode'])(
+    '识别 %s 的大小写和空白',
+    (name) => {
+      expect(hasBinaryFuzztagPrefix(`{{${name}(`)).toBe(true)
+      expect(hasBinaryFuzztagPrefix(`text {{  ${name.toUpperCase()} (data)}}`)).toBe(true)
+    },
+  )
+  it.each([undefined, '', '{{user}}', '{{int(1-10)}}', '{{file(a.bin)}}', '{{hexdExtra(00)}}'])('跳过 %s', (raw) =>
+    expect(hasBinaryFuzztagPrefix(raw)).toBe(false),
+  )
+})
 
 describe('二进制标签预览', () => {
   it.each(['{{hexd(00010203ff)}}', '{{base64d(AAECA/8=)}}', '{{unquote("abcd\\xff")}}'])(
