@@ -244,7 +244,8 @@ process.on('loaded', function () {
       setRemoteKey: (key, value) => invoke('SetKey', { Key: key, Value: value }),
       setRemoteKeyWithTTL: (key, value, ttl) => invoke('SetKey', { Key: key, Value: value, TTL: ttl }),
       getRemoteProjectKey: (key) => invoke('GetProjectKey', { Key: key }),
-      setRemoteProjectKey: (key, value) => invoke('SetProjectKey', { Key: key, Value: value }),
+      setRemoteProjectKey: (key, value, workspaceProject) =>
+        invoke('SetProjectKey', { Key: key, Value: value }, workspaceProject),
     },
     clipboard: {
       setText: (text) => invoke('set-clipboard-text', text),

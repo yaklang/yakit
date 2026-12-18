@@ -29,6 +29,12 @@ const extractTextContent = (result) => {
   return values.length === 1 ? values[0] : values.length ? values : result
 }
 
+function toolError(name, result) {
+  const error = new Error(`MCP tool ${name} returned an error: ${JSON.stringify(result.content)}`)
+  error.value = extractTextContent(result)
+  return error
+}
+
 /** Optional third-party transport for the same suite; no shell or internal tool handlers. */
 export class InspectorMCPClient {
   constructor(endpoint, cliPath) {
@@ -44,7 +50,7 @@ export class InspectorMCPClient {
       maxBuffer: 16 * 1024 * 1024,
     })
     const raw = JSON.parse(stdout)
-    if (raw.isError) throw new Error(`MCP tool ${tool}: ${JSON.stringify(raw.content)}`)
+    if (raw.isError) throw toolError(tool, raw)
     return raw
   }
   async initialize() {
@@ -158,7 +164,7 @@ export class StreamableMCPClient {
   async callTool(name, args) {
     const result = await this.request('tools/call', { name, arguments: args })
     if (result?.isError) {
-      throw new Error(`MCP tool ${name} returned an error: ${JSON.stringify(result.content)}`)
+      throw toolError(name, result)
     }
     return { raw: result, value: extractTextContent(result) }
   }
@@ -179,7 +185,7 @@ export class StreamableMCPClient {
   }
 }
 
-export const startMCPServerThroughYakit = async ({ toolSets = ['http_fuzzer'] } = {}) => {
+export const startMCPServerThroughYakit = async ({ toolSets = ['web_fuzzer'] } = {}) => {
   const token = `web-fuzzer-mcp-e2e-${Date.now()}-${Math.random().toString(16).slice(2)}`
   const result = await browser.execute(
     (streamToken, tools) =>

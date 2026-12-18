@@ -3,12 +3,12 @@
  */
 
 import type { SequenceProps } from '@/pages/fuzzer/FuzzerSequence/FuzzerSequenceType'
-import { setRemoteProjectValue } from '@/utils/kv'
+import { currentWebFuzzerProject, type WebFuzzerProject } from './webFuzzerProject'
 import { subscribeWithSelector, persist, createJSONStorage } from 'zustand/middleware'
-import debounce from 'lodash/debounce'
+import isEqual from 'lodash/isEqual'
+import { blockWorkspaceEdit, debounceWorkspaceSave, isApplyingWorkspaceSnapshot } from './webFuzzerHandoff'
 import { yakitNotify } from '@/utils/notification'
 import { createWithEqualityFn } from 'zustand/traditional'
-import { FuzzerRemoteGV } from '@/enums/fuzzer'
 import i18n from '@/i18n/i18n'
 const tOriginal = i18n.getFixedT(null, 'store')
 
@@ -45,6 +45,9 @@ export interface FuzzerSequenceCacheDataProps {
   cacheData: SequenceProps[]
 }
 
+// disabled 只描述本轮运行时的可编辑状态。同步到项目会误报人工编辑，还会让重开的步骤保持禁用。
+const savedSteps = (steps: SequenceProps[]) => steps.map(({ disabled: _disabled, ...step }) => step)
+
 export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
   subscribeWithSelector(
     persist(
@@ -52,6 +55,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
         fuzzerSequenceList: [],
         fuzzerSequenceCacheData: [],
         addFuzzerSequenceList: (val) => {
+          if (blockWorkspaceEdit()) return
           const s = get()
           if (!s) return
           const isHave = s.fuzzerSequenceList.filter((ele) => ele.groupId === val.groupId).length > 0
@@ -62,6 +66,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           })
         },
         removeFuzzerSequenceList: (val) => {
+          if (blockWorkspaceEdit()) return
           const s = get()
           if (!s) return
           set({
@@ -71,6 +76,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           })
         },
         setFuzzerSequenceList: (values) => {
+          if (blockWorkspaceEdit()) return
           const s = get()
           if (!s) return
           set({
@@ -79,11 +85,12 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           })
         },
         setFuzzerSequenceCacheData: (values) => {
+          if (blockWorkspaceEdit()) return
           const s = get()
           if (!s) return
           set({
             ...s,
-            fuzzerSequenceCacheData: values,
+            fuzzerSequenceCacheData: values.map((group) => ({ ...group, cacheData: savedSteps(group.cacheData) })),
           })
         },
         queryFuzzerSequenceCacheDataByGroupId: (groupId) => {
@@ -92,6 +99,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           return queryCacheData ? queryCacheData.cacheData : []
         },
         addFuzzerSequenceCacheData: (groupId, values) => {
+          if (blockWorkspaceEdit()) return
           let allCacheList = get().fuzzerSequenceCacheData
           const index = allCacheList.findIndex((ele) => ele.groupId === groupId)
           if (index === -1) {
@@ -99,7 +107,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
               ...allCacheList,
               {
                 groupId,
-                cacheData: values,
+                cacheData: savedSteps(values),
               },
             ]
             set({
@@ -109,17 +117,22 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           }
         },
         updateFuzzerSequenceCacheData: (groupId, cacheList) => {
-          const allCacheList = get().fuzzerSequenceCacheData
-          const index = allCacheList.findIndex((ele) => ele.groupId === groupId)
-          if (index !== -1) {
-            allCacheList[index].cacheData = [...cacheList]
-            set({
-              ...get(),
-              fuzzerSequenceCacheData: [...allCacheList],
-            })
+          if (blockWorkspaceEdit()) return
+          const groups = get().fuzzerSequenceCacheData
+          const index = groups.findIndex((group) => group.groupId === groupId)
+          // 空视图不会持久化，刷新快照后的第一个步骤需要重新建立缓存。
+          if (index === -1) {
+            if (cacheList.length) get().addFuzzerSequenceCacheData(groupId, cacheList)
+            return
           }
+          const steps = savedSteps(cacheList)
+          if (isEqual(groups[index].cacheData, steps)) return
+          const next = [...groups]
+          next[index] = { ...groups[index], cacheData: steps }
+          set({ fuzzerSequenceCacheData: next })
         },
         removeFuzzerSequenceCacheData: (groupId) => {
+          if (blockWorkspaceEdit()) return
           const newVal = get().fuzzerSequenceCacheData || []
           const newPageList = newVal.filter((ele) => ele.groupId !== groupId)
           set({
@@ -128,12 +141,14 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           })
         },
         clearFuzzerSequence: () => {
+          if (blockWorkspaceEdit()) return
           set({
             fuzzerSequenceCacheData: [],
             fuzzerSequenceList: [],
           })
         },
         onlySaveFuzzerSequenceCacheDataIncomingGroupId: (groupId) => {
+          if (blockWorkspaceEdit()) return
           const newVal = get().fuzzerSequenceCacheData || []
           const newPageList = newVal.filter((ele) => ele.groupId === groupId)
           set({
@@ -142,6 +157,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           })
         },
         removeGroupOther: (groupId, id) => {
+          if (blockWorkspaceEdit()) return
           const newVal = get().fuzzerSequenceCacheData || []
           const index = newVal.findIndex((ele) => ele.groupId === groupId)
           if (index !== -1) {
@@ -157,6 +173,7 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
           }
         },
         removeWithinGroupDataById: (groupId, id) => {
+          if (blockWorkspaceEdit()) return
           const newVal = get().fuzzerSequenceCacheData || []
           const index = newVal.findIndex((ele) => ele.groupId === groupId)
           if (index !== -1) {
@@ -180,28 +197,57 @@ export const useFuzzerSequence = createWithEqualityFn<FuzzerSequenceProps>()(
   ),
   Object.is,
 )
+let remoteSequenceCacheDepth = 0
+
+// 恢复项目缓存时，清空旧状态和应用新状态都不能触发数据库回写。
+export const applyRemoteFuzzerSequenceCache = async <T>(apply: () => Promise<T>): Promise<T> => {
+  saveFuzzerSequenceCache.cancel()
+  currentWebFuzzerProject()?.sequence.discard()
+  remoteSequenceCacheDepth++
+  try {
+    return await apply()
+  } finally {
+    remoteSequenceCacheDepth--
+  }
+}
+
 try {
   /**
    *  @description 打开软化后这个订阅会一直存在，直到关闭软件;后续再看看优化方法
    */
-  const unFuzzerSequenceCacheData = useFuzzerSequence.subscribe(
+  useFuzzerSequence.subscribe(
     (state) => state.fuzzerSequenceCacheData,
     (selectedState, previousSelectedState) => {
-      saveFuzzerSequenceCache(selectedState)
+      const project = currentWebFuzzerProject()
+      if (project && remoteSequenceCacheDepth === 0) saveFuzzerSequenceCache(project, selectedState)
     },
-  )
-
-  const saveFuzzerSequenceCache = debounce(
-    (selectedState) => {
-      const sequenceCache = getFuzzerSequenceProcessedCacheData(selectedState)
-      // console.log("saveFuzzerSequenceCache", sequenceCache)
-      setRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache, JSON.stringify(sequenceCache)).catch((error) => {})
-    },
-    500,
-    { leading: true },
   )
 } catch (error) {
   yakitNotify('error', tOriginal('fuzzerSequence.cacheFailed', { error: String(error) }))
+}
+
+// 只接收交接期间应用的快照，避免把本地输入或视图占位项重新写回。
+export const watchSequenceSnapshot = (groupId: string, apply: (steps: SequenceProps[]) => void) =>
+  useFuzzerSequence.subscribe(
+    (state) => state.fuzzerSequenceCacheData.find((group) => group.groupId === groupId)?.cacheData,
+    (steps, previous) => {
+      if (!isApplyingWorkspaceSnapshot()) return
+      if (!isEqual(steps ?? [], previous ?? [])) apply(steps ?? [])
+    },
+  )
+
+const saveFuzzerSequenceCache = debounceWorkspaceSave(
+  (project: WebFuzzerProject, values: FuzzerSequenceCacheDataProps[]) => {
+    void project.sequence.enqueue(JSON.stringify(getFuzzerSequenceProcessedCacheData(values))).catch(() => {})
+  },
+)
+export const cancelFuzzerSequenceCache = () => {
+  saveFuzzerSequenceCache.cancel()
+  currentWebFuzzerProject()?.sequence.discard()
+}
+export const flushFuzzerSequenceCache = async () => {
+  saveFuzzerSequenceCache.flush()
+  await currentWebFuzzerProject()?.sequence.drain()
 }
 
 /**处理WF-Sequence需要缓存的数据 */

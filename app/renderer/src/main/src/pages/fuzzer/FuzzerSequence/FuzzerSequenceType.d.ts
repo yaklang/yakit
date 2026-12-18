@@ -32,6 +32,8 @@ export interface FuzzerSequenceProps {
  *  @property {boolean} disabled 序列item是否disabled状态
  */
 export interface SequenceProps extends ExtraSettingProps {
+  /** Explicitly saved blank row, distinct from the automatic empty row. */
+  draft?: boolean
   id: string
   name: string
   pageId: string

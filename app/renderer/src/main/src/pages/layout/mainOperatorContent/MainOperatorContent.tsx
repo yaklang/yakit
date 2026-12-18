@@ -115,7 +115,26 @@ import { isSubTabGroupNode } from './subTabOverview'
 import { useSubTabOverviewScroll } from './useSubTabOverviewScroll'
 import { isPageRouteActive } from '@/utils/getMainOperatorPageBodyContainer'
 import type { WebFuzzerType } from '@/pages/fuzzer/WebFuzzerPage/WebFuzzerPageType'
-import { type FuzzerSequenceCacheDataProps, useFuzzerSequence } from '@/store/fuzzerSequence'
+import { sendDuplexConn } from '@/utils/duplex/duplex'
+import {
+  type WorkspaceSnapshot,
+  type WorkspaceFrame,
+  WorkspaceProjectMismatchError,
+  blockWorkspaceEdit,
+  createWorkspaceHandoff,
+  trackWorkspaceHistory,
+  waitForWorkspaceIdle,
+  workspacePhase,
+} from '@/store/webFuzzerHandoff'
+import { type SequenceFocus, useSequenceFocus } from '@/store/webFuzzerSequenceFocus'
+import { WebFuzzerWorkspaceBoundary } from './WebFuzzerWorkspaceBoundary'
+import {
+  type FuzzerSequenceCacheDataProps,
+  cancelFuzzerSequenceCache,
+  flushFuzzerSequenceCache,
+  useFuzzerSequence,
+} from '@/store/fuzzerSequence'
+import { closeWebFuzzerProject, currentWebFuzzerProject, openWebFuzzerProject } from '@/store/webFuzzerProject'
 import emiter from '@/utils/eventBus/eventBus'
 import { shallow } from 'zustand/shallow'
 import { RemoteGV } from '@/yakitGV'
@@ -134,6 +153,8 @@ import {
   defPage,
   getFuzzerProcessedCacheData,
   saveFuzzerCache,
+  acceptFuzzerSnapshot,
+  rememberInheritedFuzzerSettings,
   applyRemoteFuzzerCache,
   saveAIAgentCache,
   usePageInfo,
@@ -203,6 +224,7 @@ import {
 import { keepSearchNameMapStore } from '@/store/keepSearchName'
 import {
   assertValidMcpWebFuzzerExecution,
+  clearMcpWebFuzzerExecutions,
   queueMcpWebFuzzerExecution,
   type McpWebFuzzerExecution,
 } from '@/utils/eventBus/events/webFuzzer'
@@ -218,6 +240,7 @@ import { debugToPrintLogs } from '@/utils/logCollection'
 import { scheduleIdleTask } from '@/utils/scheduleIdleTask'
 import {
   applyWebFuzzerTabMutation,
+  buildWebFuzzerSnapshot,
   countWebFuzzerTabs,
   filterMissingWebFuzzerNodes,
   getChangedWebFuzzerTabIds,
@@ -1706,6 +1729,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
   /** ---------- 增加tab页面 start ---------- */
   /** Global Sending Function(全局发送功能|通过发送新增功能页面)*/
   const addFuzzer = useMemoizedFn(async (res: any) => {
+    if (blockWorkspaceEdit()) return
     const {
       isHttps,
       request,
@@ -1785,6 +1809,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       }
 
       const { hotPatchCode, hotPatchOpen } = await getHotPatchCodeInfo()
+      if (blockWorkspaceEdit()) return
 
       openMenuPage(
         { route: YakitRoute.HTTPFuzzer },
@@ -2834,6 +2859,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
    * @param assignRoute //ANCHOR[id=remove-menuPage] - 删除页面后指定某个页面展示(如果指定页面未打开则执行正常流程)
    */
   const removeMenuPage = useMemoizedFn((data: OnlyPageCache, assignPage?: OnlyPageCache) => {
+    if (data.route === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
     // 获取需要关闭页面的索引
     const index = pageCache.findIndex((item) => {
       if (isRouteKeyScopedTab(data.route)) {
@@ -3156,7 +3182,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
   )
   const fuzzerInitializationRef = useRef<Promise<void> | null>(null)
   const onInitFuzzer = useMemoizedFn(async (newOpen: boolean) => {
-    if (!isWFCacheEdition()) return
+    if (!isWFCacheEdition() || workspacePhase() !== 'idle') return
     // 自动恢复和首次推送可能同时进入；共用这一次读取，避免旧恢复结果覆盖已应用的推送。
     if (fuzzerInitializationRef.current) return fuzzerInitializationRef.current
     if (!newOpen && getPageCache().some((ele) => ele.route === YakitRoute.HTTPFuzzer)) return
@@ -3197,7 +3223,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     }
   })
   const getFuzzerSequenceCache = useMemoizedFn(() => {
-    getRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache).then((res: any) => {
+    return getRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache).then((res: any) => {
       try {
         const cache = JSONParseLog(res || '[]', { page: 'MainOperatorContent', fun: 'getFuzzerSequenceCache' })
         onSetFuzzerSequenceCacheData(cache)
@@ -3232,6 +3258,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
         noSystemProxy: false,
         disableUseConnPool: false,
       }
+      if (blockWorkspaceEdit()) return
       const defaultCache = {
         proxy: cacheData.proxy,
         dnsServers: cacheData.dnsServers,
@@ -3408,9 +3435,10 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       ) {
         yakitNotify('info', t('MainOperatorContent.maxTabsReached'))
       }
+      if (!add) rememberInheritedFuzzerSettings(pageNodeInfo, newCache)
       setPagesData(YakitRoute.HTTPFuzzer, pageNodeInfo)
       // 存量脏数据自愈：去重后立刻写回项目 KV，不等 500ms 防抖。
-      if (cacheHealed || pageListHealed) saveFuzzerCache(pageNodeInfo, true)
+      if (!preserveIds && (cacheHealed || pageListHealed)) saveFuzzerCache(pageNodeInfo, true)
       // 函数式合并保留同批次恢复、尚未渲染的 AI 标签。
       setPageCache((current) => {
         const next = cloneDeep(current)
@@ -3800,8 +3828,10 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     }
   })
   const onRestoreHTTPFuzzer: (query: QueryFuzzerConfigRequest) => Promise<null> = useMemoizedFn(async (query) => {
+    if (blockWorkspaceEdit()) return null
     return new Promise(async (resolve) => {
       apiQueryFuzzerConfig(query).then(async ({ Data = [] }) => {
+        if (blockWorkspaceEdit()) return resolve(null)
         try {
           const pageList =
             Data.map((ele) => ({
@@ -3811,7 +3841,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
             await fetchFuzzerList(pageList, recoveryModel === 'new')
             // FuzzerSequence
             const resSequence = await getRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCacheHistoryList)
-            if (resSequence) {
+            if (resSequence && !blockWorkspaceEdit()) {
               const listSequence = JSONParseLog(resSequence, {
                 page: 'MainOperatorContent',
                 fun: 'onRestoreHTTPFuzzer',
@@ -4004,6 +4034,143 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     }
   })
 
+  // Apply the committed tree in one pass. Reuse page identities for existing editors.
+  const applyWorkspaceSnapshot = useMemoizedFn(
+    (snapshot: WorkspaceSnapshot, requestedPage?: string, sequenceFocus?: SequenceFocus) => {
+      const focus = sequenceFocus?.groupId ?? requestedPage
+      const route = YakitRoute.HTTPFuzzer
+      const nodes: WebFuzzerPushNode[] = safeParseFuzzerCache(snapshot.cache || '[]')
+      // 序列缓存损坏时降级为空序列，避免整份快照无法应用而把编辑器锁在恢复流程里。
+      const sequence: FuzzerSequenceCacheDataProps[] =
+        JSONParseLog(snapshot.sequence || '[]', {
+          page: 'MainOperatorContent',
+          fun: 'applyWorkspaceSnapshot',
+          throwOnError: false,
+        }) ?? []
+      if (!Array.isArray(nodes) || !Array.isArray(sequence)) throw new Error('Invalid workspace snapshot')
+      const previous = usePageInfo.getState().pages.get(route)
+      const tree = nodes.map((node) => ({
+        ...node,
+        pageParams: node.pageParams ? sanitizeFuzzerCachePageParams(node.pageParams) : undefined,
+      }))
+      const targetGroup = tree.find((node) => node.id === focus && getWebFuzzerNodeKind(node) === 'group')
+      const preferred = targetGroup
+        ? getWebFuzzerFocusPageId([targetGroup], tree as MultipleNodeInfo[], previous?.currentSelectPageId)
+        : focus
+      const result = buildWebFuzzerSnapshot(tree, previous, snapshot.profile, preferred)
+      const oldPages = new Map(previous?.pageList.map((node) => [node.pageId, node]))
+      const refresh: string[] = []
+      for (const node of result.page.pageList) {
+        const old = oldPages.get(node.pageId)
+        if (!old || !node.pageParamsInfo?.webFuzzerPageInfo) continue
+        if (!_.isEqual(old.pageParamsInfo?.webFuzzerPageInfo, node.pageParamsInfo.webFuzzerPageInfo))
+          refresh.push(node.pageId)
+      }
+      const menuName = YakitRouteToPageInfo[route]?.label || ''
+      const routeKey = routeConvertKey(route, '')
+      setPagesData(route, result.page)
+      rememberInheritedFuzzerSettings(result.page, nodes)
+      acceptFuzzerSnapshot(result.page)
+      // An open sequence view can exist before its first step is persisted.
+      // Keep those mounted views while the group survives the snapshot.
+      const sequences = useFuzzerSequence.getState()
+      const groups = new Set(result.multipleNode.filter((n) => getWebFuzzerNodeKind(n) === 'group').map((n) => n.id))
+      const surviving = sequences.fuzzerSequenceList.filter((view) => groups.has(view.groupId))
+      if (sequenceFocus && groups.has(sequenceFocus.groupId)) {
+        cancelPendingSubMenuItem()
+        if (!surviving.some((item) => item.groupId === sequenceFocus.groupId)) {
+          surviving.push({ groupId: sequenceFocus.groupId })
+        }
+        setSelectGroupId(route, sequenceFocus.groupId)
+      }
+      if (!_.isEqual(surviving, sequences.fuzzerSequenceList)) setFuzzerSequenceList(surviving)
+      if (!_.isEqual(sequence, sequences.fuzzerSequenceCacheData)) setFuzzerSequenceCacheData(sequence)
+      setPageCache((current) => {
+        const existing = current.find((item) => item.route === route)
+        const page: PageCache = {
+          route,
+          routeKey,
+          menuName,
+          verbose: routeKeyToLabel.get(routeKey) || menuName,
+          singleNode: undefined,
+          ...existing,
+          multipleNode: result.multipleNode,
+          multipleLength: countWebFuzzerTabs(result.multipleNode),
+          openFlag: false,
+          selectSubItem: false,
+        }
+        return existing ? current.map((item) => (item === existing ? page : item)) : [...current, page]
+      })
+      emiter.emit('secondMenuTabDataChange', '')
+      refresh.forEach((id) => emiter.emit('onRefreshWebFuzzerPage', id))
+      if (focus && (!isSecurityExpert || sequenceFocus)) setCurrentTabKey(routeKey)
+      const changedSelection = result.selectedPageId !== previous?.currentSelectPageId
+      if (!sequenceFocus && result.selectedPageId && (changedSelection || (focus && !targetGroup))) {
+        schedulePendingSubMenuItem(result.selectedPageId)
+      }
+    },
+  )
+
+  useEffect(() => {
+    if (!isWFCacheEdition()) return
+    const project = openWebFuzzerProject(() => getRemoteProjectValue('web-fuzzer-workspace/project'))
+    void project.identity.catch(() => {})
+    const session = createWorkspaceHandoff({
+      initialize: async (projectId) => {
+        await fuzzerInitializationRef.current
+        const current = await getRemoteProjectValue('web-fuzzer-workspace/project')
+        // 过期帧的 projectId 可能不同，判断是否切库只看引擎和已绑定的项目。
+        const bound = await project.identity
+        if (current && bound && current !== bound && currentWebFuzzerProject() === project)
+          throw new WorkspaceProjectMismatchError('Workspace project changed before flush')
+        if (current !== projectId || !(await project.confirmIdentity(current)) || currentWebFuzzerProject() !== project)
+          throw new Error('Workspace project changed before flush')
+      },
+      flush: async () => {
+        await Promise.all([saveFuzzerCache.flush(), flushFuzzerSequenceCache()])
+      },
+      discard: () => {
+        if (currentWebFuzzerProject() !== project) return
+        saveFuzzerCache.cancel()
+        cancelFuzzerSequenceCache()
+      },
+      read: async () => {
+        const [snapshot, profile] = await Promise.all([
+          getRemoteProjectValue('web-fuzzer-workspace/snapshot'),
+          getFuzzerCacheData().catch(() => undefined),
+        ])
+        return { ...JSON.parse(snapshot), profile }
+      },
+      apply: applyWorkspaceSnapshot,
+      reply: (ack) =>
+        sendDuplexConn({
+          MessageType: 'web_fuzzer_workspace/ack',
+          Timestamp: Date.now(),
+          Data: new TextEncoder().encode(JSON.stringify(ack)),
+        }),
+      report: (error, source) => {
+        if (source === 'refresh') {
+          console.warn('Web Fuzzer workspace refresh failed, retrying', error)
+          yakitNotify('warning', t('MainOperatorContent.workspaceSyncRetrying'))
+          return
+        }
+        yakitNotify('error', t('MainOperatorContent.openWFFailed', { error: String(error) }))
+      },
+    })
+    const receive = (frame: WorkspaceFrame) => {
+      void session.receive(frame)
+    }
+    emiter.on('onWebFuzzerWorkspace', receive)
+    return () => {
+      emiter.off('onWebFuzzerWorkspace', receive)
+      session.dispose()
+      closeWebFuzzerProject(project)
+      saveFuzzerCache.cancel()
+      cancelFuzzerSequenceCache()
+      clearMcpWebFuzzerExecutions()
+    }
+  }, [applyWorkspaceSnapshot])
+
   const onServerPushOpenWebFuzzerTab = useMemoizedFn(async (res?: string) => {
     try {
       const payload: WebFuzzerTabPush = JSONParseLog(res || '{}', {
@@ -4035,13 +4202,25 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
     }
   }, [])
 
-  const onServerPushExecuteWebFuzzerTab = useMemoizedFn((res?: string) => {
+  const onServerPushExecuteWebFuzzerTab = useMemoizedFn(async (res?: string) => {
     try {
       const execution = JSONParseLog(res || '{}', {
         page: 'MainOperatorContent',
         fun: 'onServerPushExecuteWebFuzzerTab',
       }) as McpWebFuzzerExecution
       assertValidMcpWebFuzzerExecution(execution)
+      const project = currentWebFuzzerProject()
+      // 等待期间可能切换项目，校验项目的 IPC 期间也可能开始下一次交接。
+      do {
+        if (workspacePhase() !== 'idle') await waitForWorkspaceIdle(execution.expiresAt)
+        if (execution.expiresAt <= Date.now() || project !== currentWebFuzzerProject()) return
+        if (execution.projectId) {
+          const current = await getRemoteProjectValue('web-fuzzer-workspace/project').catch(() => '')
+          if (current && current !== execution.projectId) return
+          if (isWFCacheEdition() && (!project || !(await project.confirmIdentity(current)))) return
+        }
+      } while (workspacePhase() !== 'idle')
+      if (execution.expiresAt <= Date.now() || project !== currentWebFuzzerProject()) return
       queueMcpWebFuzzerExecution(execution)
       // 立即切换一级/二级菜单并触发执行：queue 已覆盖挂载竞态；
       // scheduleIdleTask 默认 2s 可能晚于 expiresAt / MCP timeoutSeconds，导致命令被丢且截图停在错误页。
@@ -4085,20 +4264,29 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       Data: pageData,
     }
     setLoading(true)
-    apiSaveFuzzerConfig(params)
-      .then(async () => {
-        // FuzzerSequence
-        const resSequence = await getRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache)
-        const cacheSequence = JSONParseLog(resSequence || '[]', {
-          page: 'MainOperatorContent',
-          fun: 'onSaveHTTPFuzzer',
-        })
-        if (cacheSequence.length > 0) {
-          const historySequenceList = [cacheSequence]
-          setRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCacheHistoryList, JSON.stringify(historySequenceList))
-        }
-        yakitNotify('success', t('MainOperatorContent.save_fuzzer_history_success'))
+    const project = currentWebFuzzerProject()
+    return trackWorkspaceHistory(async () => {
+      await apiSaveFuzzerConfig(params)
+      if (project !== currentWebFuzzerProject()) return
+      // FuzzerSequence
+      const resSequence = await getRemoteProjectValue(FuzzerRemoteGV.FuzzerSequenceCache)
+      const cacheSequence = JSONParseLog(resSequence || '[]', {
+        page: 'MainOperatorContent',
+        fun: 'onSaveHTTPFuzzer',
       })
+      if (cacheSequence.length > 0) {
+        const historySequenceList = [cacheSequence]
+        const identity = await project?.identity
+        if (project !== currentWebFuzzerProject()) return
+        await setRemoteProjectValue(
+          FuzzerRemoteGV.FuzzerSequenceCacheHistoryList,
+          JSON.stringify(historySequenceList),
+          identity || undefined,
+        )
+      }
+      yakitNotify('success', t('MainOperatorContent.save_fuzzer_history_success'))
+    })
+      .catch(() => {})
       .finally(() => setTimeout(() => setLoading(false), 200))
   })
   // webfuzzer页面触发快捷键事件
@@ -4233,6 +4421,7 @@ const TabContent: React.FC<TabContentProps> = React.memo((props) => {
     }
   })
   const onSetPageCache = useMemoizedFn((subMenuList: MultipleNodeInfo[], index: number) => {
+    if (pageCache[index]?.route === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
     try {
       if (subMenuList.length > 0) {
         pageCache[index].multipleNode = [...subMenuList]
@@ -4400,6 +4589,7 @@ const PageBodyItem: React.FC<PageBodyItemProps> = React.memo((props) => {
     onSaveHistory,
   } = props
   const isActive = usePageInfo((s) => s.currentPageTabRouteKey === pageItem.routeKey)
+  const Boundary = pageItem.route === YakitRoute.HTTPFuzzer ? WebFuzzerWorkspaceBoundary : React.Fragment
   const [hasMounted, setHasMounted] = useState(isActive)
   useEffect(() => {
     if (isActive) setHasMounted(true)
@@ -4421,18 +4611,20 @@ const PageBodyItem: React.FC<PageBodyItemProps> = React.memo((props) => {
         softMode={softMode}
         isSingleNode={!!pageItem.singleNode}
       />
-      {hasMounted && (
-        <PageBodyContent
-          softMode={softMode}
-          pageCacheLength={pageCacheLength}
-          pageItem={pageItem}
-          index={index}
-          openMultipleMenuPage={openMultipleMenuPage}
-          onSetPageCache={onSetPageCache}
-          onRestoreHistory={onRestoreHistory}
-          onSaveHistory={onSaveHistory}
-        />
-      )}
+      <Boundary>
+        {hasMounted && (
+          <PageBodyContent
+            softMode={softMode}
+            pageCacheLength={pageCacheLength}
+            pageItem={pageItem}
+            index={index}
+            openMultipleMenuPage={openMultipleMenuPage}
+            onSetPageCache={onSetPageCache}
+            onRestoreHistory={onRestoreHistory}
+            onSaveHistory={onSaveHistory}
+          />
+        )}
+      </Boundary>
     </div>
   )
 })
@@ -4505,6 +4697,7 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
   })
   /**关闭所有标签页 如果有首页需要保留首页 */
   const onRemoveAllTabs = useMemoizedFn((item: PageCache, index: number) => {
+    if (blockWorkspaceEdit()) return
     const m = YakitModalConfirm({
       width: 420,
       type: 'white',
@@ -4512,6 +4705,7 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
       onOkText: (modalT) => modalT('MainOperatorContent.closeAll'),
       icon: <ExclamationCircleOutlined />,
       onOk: () => {
+        if (blockWorkspaceEdit()) return
         const fixedTabs = pageCache.filter(isFixedTab)
         if (fixedTabs.length > 0) {
           const key = fixedTabs[fixedTabs.length - 1].routeKey
@@ -4538,6 +4732,7 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
   })
   /**关闭其他标签页 如果有首页需要保留首页*/
   const onRemoveOtherTabs = useMemoizedFn((item: PageCache) => {
+    if (item.route !== YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
     const m = YakitModalConfirm({
       width: 420,
       type: 'white',
@@ -4545,6 +4740,7 @@ const TabList: React.FC<TabListProps> = React.memo((props) => {
       onOkText: (modalT) => modalT('MainOperatorContent.closeOther'),
       icon: <ExclamationCircleOutlined />,
       onOk: () => {
+        if (item.route !== YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
         if (pageCache.length <= 0) return
         const fixedTabs = pageCache.filter(isFixedTab)
         const newPage: PageCache[] = [...fixedTabs.filter((page) => page.routeKey !== item.routeKey), item]
@@ -4768,15 +4964,17 @@ const SubTabList: React.FC<SubTabListProps> = React.memo(
       })
     })
     const onAddGroup = useMemoizedFn((e, { pageId, type: addType }: { pageId: string; type: WebFuzzerType }) => {
+      if (pageRouteKey === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
       const { index } = getPageItemById(subPage, pageId)
       if (index === -1) return
       subTabsRef.current?.onNewGroup(subPage[index])
       setTimeout(() => {
-        setType(addType)
+        if (pageRouteKey !== YakitRoute.HTTPFuzzer || !blockWorkspaceEdit()) setType(addType)
       }, 200)
     })
     /**快捷关闭或者新增或切换二级tab页 */
     const onKeyDown = useMemoizedFn((e, subItem: MultipleNodeInfo) => {
+      if (pageRouteKey === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
       const keys = convertKeyEventToKeyCombination(e)
       if (!keys) return
       const triggerKeys = sortKeysCombination(keys).join('')
@@ -4825,6 +5023,7 @@ const SubTabList: React.FC<SubTabListProps> = React.memo(
     })
 
     const onRemoveSecondPageByFocusFun = useMemoizedFn((focus: string) => {
+      if (pageRouteKey === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
       if (!isPageRouteActive(pageRouteKey)) return
       if (focus === selectSubMenu.id) {
         if (pageCacheLength === 0) return
@@ -4846,6 +5045,16 @@ const SubTabList: React.FC<SubTabListProps> = React.memo(
       })
       return newData
     }, [subPage])
+    const sequenceFocus = useSequenceFocus()
+    useEffect(() => {
+      if (pageItem.route !== YakitRoute.HTTPFuzzer || !sequenceFocus) return
+      const selectedId = usePageInfo.getState().pages.get(YakitRoute.HTTPFuzzer)?.currentSelectPageId
+      const members = flatSubPage.filter((node) => node.groupId === sequenceFocus.groupId)
+      const tab = members.find((node) => node.id === selectedId) ?? members[0]
+      if (!tab) return
+      setSelectSubMenu((current) => (current.id === tab.id && current.groupId === tab.groupId ? current : { ...tab }))
+      setType('sequence')
+    }, [sequenceFocus, flatSubPage, pageItem.route])
     const onSelectSubMenuById = useMemoizedFn((resVal) => {
       try {
         const res: SwitchSubMenuItemProps = JSONParseLog(resVal, {
@@ -5084,6 +5293,10 @@ const SubTabs: React.FC<SubTabsProps> = React.memo(
       }
 
       if (selectSubMenu.id !== '0') {
+        // A workspace snapshot can close this tab before the idle callback runs.
+        // Publish the visible selection now so the next write can choose a fallback.
+        const isWebFuzzer = pageItem.route === YakitRoute.HTTPFuzzer
+        if (isWebFuzzer) setCurrentSelectPageId(pageRouteKey, selectSubMenu.id)
         cancels.push(
           scheduleIdleTask(() => {
             if (selectSubMenu.groupId === '0') {
@@ -5097,7 +5310,7 @@ const SubTabs: React.FC<SubTabsProps> = React.memo(
               }
               setSelectGroupId(pageRouteKey, selectSubMenu.groupId)
             }
-            setCurrentSelectPageId(pageRouteKey, selectSubMenu.id)
+            if (!isWebFuzzer) setCurrentSelectPageId(pageRouteKey, selectSubMenu.id)
           }),
         )
       }

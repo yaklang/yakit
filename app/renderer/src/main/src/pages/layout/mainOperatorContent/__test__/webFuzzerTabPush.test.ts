@@ -384,6 +384,41 @@ describe('getChangedWebFuzzerTabIds', () => {
 })
 
 describe('getFuzzerProcessedCacheData', () => {
+  it('round-trips advanced settings and explicit resets without persisting uploaded targets', () => {
+    const currentPage = page([tab('tab-a')], 'tab-a')
+    const info = currentPage.pageList[0].pageParamsInfo.webFuzzerPageInfo!
+    Object.assign(info.advancedConfigValue, {
+      disableHotPatch: false,
+      timeout: 5,
+      retryConfiguration: { statusCode: '500-599', keyWord: '' },
+      methodGet: [{ Key: 'q', Value: 'value' }],
+      headers: [{ Key: 'X-Test', Value: 'header' }],
+      batchTarget: new Uint8Array([1, 2]),
+    })
+    const [cached] = getFuzzerProcessedCacheData(currentPage.pageList)
+    expect(cached.pageParams).toMatchObject({ disableHotPatch: false, timeout: 5 })
+    expect(cached.pageParams).not.toHaveProperty('batchTarget')
+    const restored = applyWebFuzzerTabMutation([], undefined, [cached], [])
+    const config = restored.page.pageList[0].pageParamsInfo.webFuzzerPageInfo!.advancedConfigValue
+    for (const key of ['disableHotPatch', 'timeout', 'retryConfiguration', 'methodGet', 'headers'] as const) {
+      expect(config[key]).toEqual(info.advancedConfigValue[key])
+    }
+    info.advancedConfigValue.disableHotPatch = true
+    info.advancedConfigValue.timeout = 30
+    info.advancedConfigValue.headers = []
+    const reset = applyWebFuzzerTabMutation(
+      restored.multipleNode,
+      restored.page,
+      getFuzzerProcessedCacheData(currentPage.pageList),
+      [],
+    )
+    expect(reset.page.pageList[0].pageParamsInfo.webFuzzerPageInfo!.advancedConfigValue).toMatchObject({
+      disableHotPatch: true,
+      timeout: 30,
+      headers: [],
+    })
+  })
+
   it('dedupes duplicated pageIds before writing the live cache', () => {
     const tabA = tab('tab-a')
     const pageList = page([tabA, tab('tab-b'), tabA, tabA], 'tab-a').pageList

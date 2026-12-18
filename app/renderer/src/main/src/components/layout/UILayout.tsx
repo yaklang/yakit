@@ -138,7 +138,7 @@ import { YakitRoute } from '@/enums/yakitRoute'
 import { grpcFetchLocalPluginDetail } from '@/pages/pluginHub/utils/grpc'
 import { GlobalConfigRemoteGV } from '@/enums/globalConfig'
 import { useEngineConsoleStore } from '@/store/baseConsole'
-import { saveAIAgentCache } from '@/store/pageInfo'
+import { flushWebFuzzerBeforeProjectSwitch, saveAIAgentCache } from '@/store/pageInfo'
 const PluginHasParamsModal = lazy(() =>
   import('../pluginHasParamsDrawer/PluginHasParamsDrawer').then((m) => ({ default: m.PluginHasParamsModal })),
 )
@@ -977,6 +977,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
   const [yakitMode, setYakitMode] = useState<'soft' | ''>('')
   // 是否展示项目管理
   const [showProjectManage, setShowProjectManage] = useState<boolean>(false)
+  // Direct project switches and temporary project saves must also unmount old editors.
   const [workspaceEpoch, setWorkspaceEpoch] = useState(0)
   // 项目管理页面列表刷新
   const [projectListRefreshTrigger, setProjectListRefreshTrigger] = useState<number>(0)
@@ -1021,10 +1022,13 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
 
   const onOkEnterProjectMag = useMemoizedFn(async () => {
     // 卸载时再保存可能已切换项目数据库，先等待原项目的待写缓存落盘。
-    await saveAIAgentCache.flush()
-    yakitProject.setCurrentProject({
-      Type: getEnvTypeByProjects(),
-    })
+    try {
+      await Promise.all([saveAIAgentCache.flush(), flushWebFuzzerBeforeProjectSwitch()])
+      await yakitProject.setCurrentProject({ Type: getEnvTypeByProjects() })
+    } catch (error) {
+      failed(t('ProjectManage.switchDatabaseFailed') + ' ' + String(error))
+      return
+    }
     setYakitMode('soft')
     // 刷新项目管理列表
     if (showProjectManage) {
@@ -1037,6 +1041,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
 
   /** 项目管理的选中项目回调 */
   const softwareSettingFinish = useMemoizedFn(() => {
+    setWorkspaceEpoch((epoch) => epoch + 1)
     setYakitMode('')
     setShowProjectManage(false)
     setCurrentProject(undefined)
@@ -1077,8 +1082,8 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
         }
 
         if (action === 'auto_enter') {
-          yakitProject
-            .setCurrentProject({ Id: projectId, Type: projectType })
+          flushWebFuzzerBeforeProjectSwitch()
+            .then(() => yakitProject.setCurrentProject({ Id: projectId, Type: projectType }))
             .then(() => {
               info(t('ProjectManage.switchDatabaseSuccess'))
               softwareSettingFinish()
@@ -1157,6 +1162,7 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
           failed(t('ProjectManage.saveTemporaryProjectFailed'))
           return
         }
+        await flushWebFuzzerBeforeProjectSwitch()
         const type = getEnvTypeByProjects()
         const result = await yakitProject.saveTemporaryProjectAsProject({
           Type: type,
@@ -1713,7 +1719,13 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
           Type: getEnvTypeByProjects(),
         })
         if (res) {
-          yakitProject.setCurrentProject({ Id: +res.Id, Type: getEnvTypeByProjects() })
+          try {
+            await yakitProject.setCurrentProject({ Id: +res.Id, Type: getEnvTypeByProjects() })
+          } catch (error) {
+            setShowProjectManage(true)
+            setYakitMode('soft')
+            throw error
+          }
           setCurrentProject(res)
           setNowProjectDescription(res)
           setShowProjectManage(false)
@@ -2163,8 +2175,10 @@ const UILayout: React.FC<UILayoutProp> = (props) => {
         onOk={() => {
           if (!serverPushEnterProject) return
           setEnterProjectLoading(true)
-          yakitProject
-            .setCurrentProject({ Id: +serverPushEnterProject.id, Type: serverPushEnterProject.type })
+          flushWebFuzzerBeforeProjectSwitch()
+            .then(() =>
+              yakitProject.setCurrentProject({ Id: +serverPushEnterProject.id, Type: serverPushEnterProject.type }),
+            )
             .then(() => {
               info(t('ProjectManage.switchDatabaseSuccess'))
               setServerPushEnterProject(null)

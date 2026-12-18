@@ -49,7 +49,7 @@ YAKLANG_MAIN_DIR=/absolute/path/to/yaklang-main \
 ```
 
 The Web Fuzzer MCP suite uses the same source discovery and isolated databases.
-The current 16-tool contract and scenario matrices live in `e2e/fixtures/mcp/`.
+The current 25-tool contract and scenario matrices live in `e2e/fixtures/mcp/`.
 Point `YAKLANG_MAIN_DIR` at a backend checkout containing that API; the suite
 fails during setup if a required tool is missing.
 The runner starts MCP through Yakit, sends real Streamable HTTP requests, and
@@ -61,9 +61,65 @@ effects, execution/history/multiple responses/503/timeouts, sequence views,
 reload recovery and manual draft persistence. The old `pageId` and combined
 group-management tools are deliberately no longer used.
 
+The suite starts two Interactive servers through Yakit's gRPC entry point
+without passing a mode field. Both expose the same 25 `web_fuzzer` tool names.
+The standalone `http_fuzzer` tool leaves tabs unchanged. Workspace edits save
+tabs and groups without sending requests. Interactive tab execution activates
+the connected editor. History queries return task summaries.
+The suite checks that `initialize.instructions` contains only a discovery hint.
+It discovers each server's Markdown guide with `resources/list`, loads the guide
+with `resources/read`, and checks descriptions and revision requirements in
+`tools/list`. Both servers read the same project.
+The backend stdio tests cover Headless operation through both CLI entry points.
+The Sequence management case checks stale revisions, renaming a mounted step and
+clearing saved steps without changing group membership or sending requests.
+The saved draft case uses `edit_web_fuzzer_sequence_draft` to add and move
+unbound rows. It checks the group-wide draft count, structural status, explicit
+step selection from a standalone tab and confirms the visible selection after
+a rename, reload and removal. It also checks stale focus rejection and tries
+to click the tab header and add button while the workspace is locked, both
+with and without a standalone tab. Focus requires an interactive editor. It does not change
+the revision. Removing the last step leaves the tabs intact. The case checks
+that no requests reach the loopback target.
+A separate Electron case runs two fixed loopback steps through the Sequence UI.
+It checks the arrival order, each visible response and the workspace revision.
+The test keeps step two selected while renaming step one, checks tab focus with
+both `openFlag` values and races a
+step rename against a tab edit. It also tries real keyboard and pointer input
+while the editor is locked, including an already open rename popover.
+The engine execution case runs a two-step Sequence with a live editor attached.
+It checks both loopback requests, separate persisted task IDs, unchanged
+step focus and revision, and the edit lock with a standalone tab still open.
+MCP Sequence responses are read from task history; they are not streamed into
+the frontend response table.
+
+The interactive client passes the last observed `workspaceRevision` as `expectedRevision`
+on all 13 workspace writes, Sequence execution and explicit Sequence focus.
+Only explicit reads and successful writes advance this token. The handoff cases check that a pending Monaco edit and
+concurrent writes reject stale tokens, then retry after an explicit read.
+They also check missing tokens, transaction rollback and reload persistence.
+To exercise the acknowledgement timeout, the suite temporarily holds a real
+Finish frame in Electron's main window. It compares the locked UI with the
+committed project snapshot, tries a second write while busy, then releases
+the frame and verifies recovery. This adds one acknowledgement timeout
+to the run. The suite checks that the editor stays visible behind the outline
+and the read-only indicator stays in the bottom right. It captures both palettes
+in `workspace-locked.png` and `workspace-locked-dark.png` and records the
+rejection payloads in `acceptance.json`.
+
+During the concurrent append case, the suite delays the first Finish until
+the mask appears. A DOM observer records `maskChanges` in the same report.
+Both calls together must show the mask once and remove it once. Component
+tests cover quick writes that finish before the mask appears.
+
 ```bash
 YAKLANG_MAIN_DIR=/absolute/path/to/yaklang-main yarn test:e2e:web-fuzzer-mcp
 ```
+
+By default the suite requires the visible Electron window to have OS focus at
+startup. On a background desktop, `YAKIT_E2E_BACKGROUND=1` skips that single
+startup focus check for this suite. The main window must still be visible.
+The tests still check the focused editor, active tab, selected step and input.
 
 The command builds both Renderer bundles, runs the E2E preflight checks, starts
 the isolated Yak/Electron/MCP processes, verifies the UI, then shuts everything

@@ -228,6 +228,8 @@ describe('AI pageInfo route persistence through existing actions', () => {
   })
 
   it('saves AI and Fuzzer independently without unrelated route changes writing either cache', async () => {
+    const { openWebFuzzerProject, closeWebFuzzerProject } = await import('../webFuzzerProject')
+    const project = openWebFuzzerProject('active-project')
     const stopFuzzer = api.usePageInfo.subscribe(
       (state) => state.pages.get(YakitRoute.HTTPFuzzer),
       (page) => api.saveFuzzerCache(page!),
@@ -243,6 +245,7 @@ describe('AI pageInfo route persistence through existing actions', () => {
       expect(kv.set).not.toHaveBeenCalled()
       expect(kv.project).toHaveBeenCalledTimes(2)
       expect(kv.project.mock.lastCall![0]).toBe(FuzzerRemoteGV.FuzzerCache)
+      expect(kv.project.mock.lastCall![2]).toBe('active-project')
       expect(JSON.parse(kv.project.mock.lastCall![1])).toEqual([expect.objectContaining({ id: 'fuzzer-one' })])
 
       store.addPagesDataCache(YakitRoute.Settings, { ...node('settings'), routeKey: YakitRoute.Settings })
@@ -252,6 +255,7 @@ describe('AI pageInfo route persistence through existing actions', () => {
       expect(savedPages().map((item) => item.pageId)).toEqual(['ai-one'])
     } finally {
       stopFuzzer()
+      closeWebFuzzerProject(project)
     }
   })
 })

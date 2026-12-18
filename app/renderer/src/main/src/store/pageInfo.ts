@@ -9,12 +9,13 @@ import { isMemfit } from '@/utils/envfile'
 import debounce from 'lodash/debounce'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import cloneDeep from 'lodash/cloneDeep'
+import isEqual from 'lodash/isEqual'
 import { createWithEqualityFn } from 'zustand/traditional'
 import type { HybridScanControlAfterRequest, HybridScanModeType } from '@/models/HybridScan'
 import { defaultAdvancedConfigValue, defaultPostTemplate } from '@/defaultConstants/HTTPFuzzerPage'
 import type { HTTPResponseMatcher } from '@/pages/fuzzer/MatcherAndExtractionCard/MatcherAndExtractionCardType'
 import type { PluginSourceType } from '@/pages/pluginHub/type'
-import { FuzzerRemoteGV } from '@/enums/fuzzer'
+import { currentWebFuzzerProject, type WebFuzzerProject } from './webFuzzerProject'
 import type { SyntaxFlowScanModeType } from '@/pages/yakRunnerCodeScan/YakRunnerCodeScanType'
 import type { ConcurrencyAdvancedConfigValue } from '@/pages/fuzzer/FuzzerSequence/FuzzerPageConcurrency'
 import type { FilterLibRuleKind } from '@/pages/ruleManagement/RuleManagementType'
@@ -28,6 +29,8 @@ import type { CodecResponseProps, RightItemsProps } from '@/pages/codec/NewCodec
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
 import { omitAIAgentDraftSessionId, serializeAIAgentTabCache } from './aiAgentTabCache'
 import { dedupePageNodesByPageId } from '@/pages/layout/mainOperatorContent/cacheNodeDedupe'
+import { blockWorkspaceEdit, debounceWorkspaceSave, flushWorkspaceDrafts } from './webFuzzerHandoff'
+import { applyRemoteFuzzerSequenceCache, flushFuzzerSequenceCache } from './fuzzerSequence'
 const tOriginal = i18n.getFixedT(null, 'store')
 
 /**
@@ -469,6 +472,7 @@ export const usePageInfo = createWithEqualityFn<PageInfoStoreProps>()(
         currentPageTabRouteKey: '',
 
         setPagesData: (key, values) => {
+          if (key === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
           const newVal = new Map(get().pages).set(key, values)
           set({
             ...get(),
@@ -476,6 +480,7 @@ export const usePageInfo = createWithEqualityFn<PageInfoStoreProps>()(
           })
         },
         setPageNodeInfoByPageGroupId: (key, groupId, list) => {
+          if (key === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
           const newVal = get().pages
           const current = newVal.get(key) || cloneDeep(defPage)
           const groupList: PageNodeItemProps[] = current.pageList.filter((ele) => ele.pageGroupId !== groupId)
@@ -507,6 +512,7 @@ export const usePageInfo = createWithEqualityFn<PageInfoStoreProps>()(
           )
         },
         addPagesDataCache: (key, value) => {
+          if (key === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
           const newVal = get().pages
           const current = newVal.get(key) || cloneDeep(defPage)
           current.pageList.push(value)
@@ -519,6 +525,7 @@ export const usePageInfo = createWithEqualityFn<PageInfoStoreProps>()(
           })
         },
         updatePagesDataCacheById: (key, value) => {
+          if (key === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
           const { pages } = get()
           const current: PageProps = pages.get(key) || cloneDeep(defPage)
           const updateIndex: number = current.pageList.findIndex((ele) => ele.pageId === value.pageId)
@@ -536,6 +543,7 @@ export const usePageInfo = createWithEqualityFn<PageInfoStoreProps>()(
           }
         },
         removePagesDataCacheById: (key, id) => {
+          if (key === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
           const newVal = get().pages
           const current: PageProps = newVal.get(key) || cloneDeep(defPage)
           const newPageList = current.pageList.filter((ele) => ele.pageId !== id)
@@ -549,6 +557,7 @@ export const usePageInfo = createWithEqualityFn<PageInfoStoreProps>()(
           })
         },
         removePagesDataCacheByGroupId: (key, gId) => {
+          if (key === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
           const newVal = get().pages
           const current: PageProps = newVal.get(key) || cloneDeep(defPage)
           const newPageList = current.pageList.filter((ele) => ele.pageGroupId !== gId)
@@ -599,6 +608,7 @@ export const usePageInfo = createWithEqualityFn<PageInfoStoreProps>()(
           })
         },
         clearDataByRoute: (key) => {
+          if (key === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
           const { selectGroupId, pages } = get()
           selectGroupId.delete(key)
           pages.delete(key)
@@ -633,6 +643,7 @@ export const usePageInfo = createWithEqualityFn<PageInfoStoreProps>()(
           return current.currentSelectPageId
         },
         updateGroupExpandOrRetract: (key, isExpand) => {
+          if (key === YakitRoute.HTTPFuzzer && blockWorkspaceEdit()) return
           const newPages = get().pages
           const currentPage = newPages.get(key) || cloneDeep(defPage)
           const newPageList = currentPage.pageList.map((ele) => {
@@ -734,46 +745,102 @@ export const saveAIAgentCache = debounce(
 
 let remoteFuzzerCacheDepth = 0
 let lastFuzzerCacheValue: string | undefined
-const serializeFuzzerCache = (page?: PageProps) => JSON.stringify(getFuzzerProcessedCacheData(page?.pageList || []))
+let serializationFailure: unknown
 
-const writeFuzzerCache = debounce(
-  (selectedState: PageProps, force = false) => {
-    try {
-      const value = serializeFuzzerCache(selectedState)
-      if (!force && value === lastFuzzerCacheValue) return
-      lastFuzzerCacheValue = value
-      setRemoteProjectValue(FuzzerRemoteGV.FuzzerCache, value).catch(() => {
-        if (lastFuzzerCacheValue === value) lastFuzzerCacheValue = undefined
-      })
-    } catch (error) {
-      yakitNotify('error', tOriginal('pageInfo.webFuzzerCacheFailed', { error: String(error) }))
+// 编辑器会补齐配置。缓存中未指定的字段继续继承用户配置，显式的 false 和 [] 则表示重置。
+const profileFields = ['proxy', 'dnsServers', 'etcHosts', 'resNumlimit', 'noSystemProxy', 'disableUseConnPool'] as const
+export const rememberInheritedFuzzerSettings = (
+  page: PageProps,
+  nodes: { id: string; pageParams?: object | null }[],
+) => {
+  const project = currentWebFuzzerProject()
+  if (!project) return
+  const source = new Map(nodes.map((node) => [node.id, node.pageParams || {}]))
+  project.inheritedSettings.clear()
+  for (const node of page.pageList) {
+    const params = source.get(node.pageId)
+    const config = node.pageParamsInfo?.webFuzzerPageInfo?.advancedConfigValue
+    if (!params || !config) continue
+    const inherited = new Map<string, unknown>()
+    for (const key of profileFields) {
+      if (!Object.hasOwn(params, key)) inherited.set(key, cloneDeep(config[key]))
     }
-  },
-  500,
-  { leading: true },
-)
+    if (inherited.size) project.inheritedSettings.set(node.pageId, inherited)
+  }
+}
+
+const serializeFuzzerCache = (page?: PageProps, saving = false) => {
+  const cache = getFuzzerProcessedCacheData(page?.pageList || [])
+  const project = currentWebFuzzerProject()
+  for (const node of cache) {
+    const inherited = project?.inheritedSettings.get(node.id)
+    if (!inherited) continue
+    const params: Record<string, unknown> = node.pageParams
+    for (const [key, initial] of inherited) {
+      if (isEqual(initial, params[key])) delete params[key]
+      // 一旦保存过显式修改，之后改回初始值也要保留该字段。
+      else if (saving) inherited.delete(key)
+    }
+  }
+  return JSON.stringify(cache)
+}
+
+const writeFuzzerCache = debounceWorkspaceSave((project: WebFuzzerProject, selectedState: PageProps, force = false) => {
+  if (currentWebFuzzerProject() !== project) return
+  try {
+    const value = serializeFuzzerCache(selectedState, true)
+    serializationFailure = undefined
+    if (!force && value === lastFuzzerCacheValue) return
+    lastFuzzerCacheValue = value
+    project.tabs.enqueue(value).catch(() => {
+      if (currentWebFuzzerProject() === project && lastFuzzerCacheValue === value) lastFuzzerCacheValue = undefined
+    })
+  } catch (error) {
+    serializationFailure = error
+    yakitNotify('error', tOriginal('pageInfo.webFuzzerCacheFailed', { error: String(error) }))
+  }
+})
 
 /** 只保存内容变化；选中项等运行态变化不应重写整个工作区。force 用于修复损坏的历史缓存。 */
 export const saveFuzzerCache = Object.assign(
   (selectedState: PageProps, force = false) => {
     if (remoteFuzzerCacheDepth > 0 && !force) return
-    writeFuzzerCache(selectedState, force)
+    const project = currentWebFuzzerProject()
+    if (project) writeFuzzerCache(project, selectedState, force)
   },
   {
     cancel: () => {
       writeFuzzerCache.cancel()
+      serializationFailure = undefined
       lastFuzzerCacheValue = undefined
+      currentWebFuzzerProject()?.tabs.discard()
     },
-    flush: () => writeFuzzerCache.flush(),
+    flush: async () => {
+      writeFuzzerCache.flush()
+      if (serializationFailure) throw serializationFailure
+      await currentWebFuzzerProject()?.tabs.drain()
+    },
   },
 )
+
+export const flushWebFuzzerBeforeProjectSwitch = async () => {
+  if (!currentWebFuzzerProject()) return
+  await flushWorkspaceDrafts()
+  await Promise.all([saveFuzzerCache.flush(), flushFuzzerSequenceCache()])
+}
+
+export const acceptFuzzerSnapshot = (page: PageProps) => {
+  currentWebFuzzerProject()?.tabs.discard()
+  lastFuzzerCacheValue = serializeFuzzerCache(page)
+}
 
 /** 恢复和 MCP 推送已经持久化，只应用到 UI，取消旧快照的延迟回写；不合并并发编辑。 */
 export const applyRemoteFuzzerCache = async <T>(apply: () => Promise<T>): Promise<T> => {
   writeFuzzerCache.cancel()
+  currentWebFuzzerProject()?.tabs.discard()
   remoteFuzzerCacheDepth++
   try {
-    return await apply()
+    return await applyRemoteFuzzerSequenceCache(apply)
   } finally {
     remoteFuzzerCacheDepth--
     lastFuzzerCacheValue = serializeFuzzerCache(usePageInfo.getState().pages.get(YakitRoute.HTTPFuzzer))
@@ -797,6 +864,13 @@ export const getFuzzerProcessedCacheData = (pageList: PageNodeItemProps[]) => {
       expand: ele.expand,
       color: ele.color,
       pageParams: {
+        // Persist every editor setting, including explicit resets to defaults.
+        // batchTarget is a transient uploaded file; page/request metadata is saved below.
+        ...Object.fromEntries(
+          Object.keys(defaultAdvancedConfigValue)
+            .filter((key) => key !== 'batchTarget')
+            .map((key) => [key, advancedConfigValue[key as keyof AdvancedConfigValueProps]]),
+        ),
         actualHost: advancedConfigValue.actualHost || '',
         id: ele.pageId,
         isHttps: advancedConfigValue.isHttps,

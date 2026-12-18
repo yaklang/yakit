@@ -8,6 +8,8 @@ import { fuzzerPageScope, fuzzerRawStore, saveFuzzerRaw } from '../fuzzerRawStor
 import { FuzzerResponseSizeWarnBytes } from '@/defaultConstants/HTTPFuzzerPage'
 import { createMcpWebFuzzerExecutionSlot } from '../mcpWebFuzzerExecutionSlot'
 import { editorFoldBinaryFuzztag, fuzzerBinarySettingsVisible } from '../fuzzerBinaryFold'
+import { applyWebFuzzerPageRuntimeRefresh } from '../webFuzzerPageRefresh'
+import { createWorkspaceHandoff, registerWorkspaceEditor } from '@/store/webFuzzerHandoff'
 
 // Execute the real page control paths without loading Monaco and the Electron UI.
 // This tests IPC/state integration, not React rendering or end-to-end traffic.
@@ -1680,4 +1682,167 @@ describe('binary fold page wiring', () => {
       })
     },
   )
+})
+
+const remoteSettingSyncNode = (needle: string) =>
+  findNode(
+    (n) =>
+      ts.isExpressionStatement(n) &&
+      ts.isCallExpression(n.expression) &&
+      n.expression.expression.getText(source) === 'useUpdateEffect' &&
+      n.getText(source).includes(needle),
+  )
+const remoteSettingSyncDecl = (name: string) =>
+  findNode(
+    (n) => ts.isVariableStatement(n) && n.declarationList.declarations.some((d) => d.name.getText(source) === name),
+  )
+const remoteSettingSyncCode = ts.transpileModule(
+  [
+    remoteSettingSyncDecl('skipRemoteSettingSyncRef'),
+    remoteSettingSyncDecl('cancelFuzzerSettingInfoRef'),
+    remoteSettingSyncDecl('flushFuzzerSettingInfoRef'),
+    remoteSettingSyncDecl('refreshWebFuzzerPageFromStore'),
+    findNode(
+      (n) =>
+        ts.isVariableStatement(n) &&
+        n.declarationList.declarations.some((d) => {
+          if (!ts.isObjectBindingPattern(d.name)) return false
+          const names = d.name.elements.map((el) => el.name.getText(source))
+          return names.includes('sendFuzzerSettingInfo') && names.includes('flushFuzzerSettingInfo')
+        }),
+    ),
+    findNode(
+      (n) =>
+        ts.isExpressionStatement(n) &&
+        ts.isBinaryExpression(n.expression) &&
+        n.expression.left.getText(source) === 'flushFuzzerSettingInfoRef.current',
+    ),
+    findNode(
+      (n) =>
+        ts.isExpressionStatement(n) &&
+        ts.isBinaryExpression(n.expression) &&
+        n.expression.left.getText(source) === 'cancelFuzzerSettingInfoRef.current',
+    ),
+    remoteSettingSyncNode('skipRemoteSettingSyncRef'),
+  ]
+    .sort((a, b) => a.getStart(source) - b.getStart(source))
+    .map((n) => n.getText(source))
+    .join('\n'),
+  { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } },
+).outputText
+
+describe('remote setting refresh sync suppression', () => {
+  it('cancels the pending sync and skips the next update effect exactly once', () => {
+    const cancel = vi.fn()
+    const send = vi.fn()
+    const setAdvancedConfigValue = vi.fn()
+    let effect: (() => void) | undefined
+    const pageInfo = {
+      advancedConfigValue: { isHttps: false, concurrent: 3 },
+      browserTransformSelection: { deviceId: 'device', profileId: 'profile', profileName: 'AES' },
+      request: 'GET /snapshot HTTP/1.1\r\n\r\n',
+      hotPatchCode: '',
+    }
+    const api = new Function(
+      'useRef',
+      'useMemoizedFn',
+      'useDebounceFn',
+      'useUpdateEffect',
+      'YakitRoute',
+      'queryPagesDataById',
+      'props',
+      'applyWebFuzzerPageRuntimeRefresh',
+      'requestRef',
+      'hotPatchCodeRef',
+      'isHttpsRef',
+      'setAdvancedConfigValue',
+      'updateBrowserTransformSelection',
+      'refreshRequest',
+      'advancedConfigValue',
+      'browserTransformSelection',
+      `${remoteSettingSyncCode}\nreturn { refreshWebFuzzerPageFromStore, skipRemoteSettingSyncRef }`,
+    )(
+      (initial: unknown) => ({ current: initial }),
+      (fn: unknown) => fn,
+      () => ({ run: send, flush: vi.fn(), cancel }),
+      (fn: () => void) => {
+        effect = fn
+      },
+      { HTTPFuzzer: 'fuzzer' },
+      () => ({ pageParamsInfo: { webFuzzerPageInfo: pageInfo } }),
+      { id: 'page-1' },
+      applyWebFuzzerPageRuntimeRefresh,
+      { current: 'GET /old HTTP/1.1\r\n\r\n' },
+      { current: '' },
+      { current: false },
+      setAdvancedConfigValue,
+      vi.fn(),
+      vi.fn(),
+      {},
+      undefined,
+    )
+
+    api.refreshWebFuzzerPageFromStore()
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(api.skipRemoteSettingSyncRef.current).toBe(true)
+    expect(setAdvancedConfigValue).toHaveBeenCalledWith(expect.objectContaining({ concurrent: 3 }))
+    expect(setAdvancedConfigValue.mock.calls[0][0]).not.toBe(pageInfo.advancedConfigValue)
+
+    effect?.()
+    expect(send).not.toHaveBeenCalled()
+    expect(api.skipRemoteSettingSyncRef.current).toBe(false)
+    effect?.()
+    expect(send).toHaveBeenCalledOnce()
+  })
+})
+
+describe('workspace editor flush registration', () => {
+  it('registers the debounced settings flush for workspace prepare and unregisters on unmount', async () => {
+    const registration = findNode(
+      (n) =>
+        ts.isExpressionStatement(n) &&
+        ts.isCallExpression(n.expression) &&
+        n.expression.expression.getText(source) === 'useEffect' &&
+        n.getText(source).includes('registerWorkspaceEditor(flushFuzzerSettingInfo)'),
+    )
+    const flushFuzzerSettingInfo = vi.fn()
+    let cleanup: (() => void) | undefined
+    const code = ts.transpileModule(registration.getText(source), {
+      compilerOptions: { target: ts.ScriptTarget.ES2022 },
+    }).outputText
+    new Function('useEffect', 'registerWorkspaceEditor', 'flushFuzzerSettingInfo', code)(
+      (fn: () => unknown) => {
+        cleanup = fn() as () => void
+      },
+      registerWorkspaceEditor,
+      flushFuzzerSettingInfo,
+    )
+    const hooks = () => ({
+      initialize: async () => {},
+      flush: async () => {},
+      read: async () => ({ projectId: 'p', workspaceRevision: 'p/1', cache: '[]', sequence: '[]' }),
+      apply: vi.fn(),
+      reply: vi.fn(async () => {}),
+      report: vi.fn(),
+    })
+    const first = createWorkspaceHandoff(hooks())
+    try {
+      await first.receive({ phase: 'prepare', operationId: 'op', projectId: 'p' })
+      expect(flushFuzzerSettingInfo).toHaveBeenCalledOnce()
+      await first.receive({ phase: 'abort', operationId: 'op', projectId: 'p' })
+
+      cleanup?.()
+      cleanup = undefined
+      const second = createWorkspaceHandoff(hooks())
+      try {
+        await second.receive({ phase: 'prepare', operationId: 'op-2', projectId: 'p' })
+        expect(flushFuzzerSettingInfo).toHaveBeenCalledOnce()
+      } finally {
+        second.dispose()
+      }
+    } finally {
+      cleanup?.()
+      first.dispose()
+    }
+  })
 })

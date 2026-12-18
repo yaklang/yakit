@@ -63,6 +63,9 @@ export const verifyFreshProjectImport = async (projectFile) => {
   await $('button=清除').click()
   await $(rowSelector).waitForExist({ reverse: true })
   await importProject()
+  // Startup restores WF only if it was the last selected route. Do not
+  // depend on another spec having already visited it in this isolated profile.
+  await browser.execute(() => window.yakitBridge.cache.setRemoteKey('select-first-menu-tab-key', 'httpFuzzer'))
   const frames = []
   await Promise.all([
     (async () => {

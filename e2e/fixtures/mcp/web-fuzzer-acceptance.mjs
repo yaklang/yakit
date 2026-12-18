@@ -4,10 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { readWebFuzzerTabState } from '../../drivers/web-fuzzer.driver.mjs'
 
-export const requiredTools = [
-  'http_fuzzer',
-  'execute_web_fuzzer_tab',
-  'query_web_fuzzer_execution_result',
+export const workspaceWrites = [
   'create_web_fuzzer_tabs',
   'update_web_fuzzer_tab',
   'close_web_fuzzer_tabs',
@@ -16,11 +13,30 @@ export const requiredTools = [
   'delete_web_fuzzer_group',
   'move_web_fuzzer_tabs',
   'set_web_fuzzer_group_tabs',
+  'set_web_fuzzer_sequence',
+  'edit_web_fuzzer_sequence_draft',
+  'remove_web_fuzzer_sequence_step',
+  'rename_web_fuzzer_sequence_step',
+  'clear_web_fuzzer_sequence',
+]
+const workspaceReads = [
   'get_web_fuzzer_tab',
   'get_web_fuzzer_group',
   'list_web_fuzzer_tabs',
   'list_web_fuzzer_groups',
+  'list_web_fuzzer_sequences',
+  'get_web_fuzzer_sequence',
   'get_web_fuzzer_workspace',
+]
+export const requiredTools = [
+  ...workspaceReads,
+  ...workspaceWrites,
+  'http_fuzzer',
+  'focus_web_fuzzer_sequence',
+  'execute_web_fuzzer_tab',
+  'execute_web_fuzzer_sequence',
+  'query_web_fuzzer_execution_result',
+  'get_web_fuzzer_response',
 ]
 
 export const createWebFuzzerAcceptance = async (client) => {
@@ -42,14 +58,36 @@ export const createWebFuzzerAcceptance = async (client) => {
         2,
       ),
     )
-  q.call = async (tool, args = {}) => {
+  // Model the agent's last observation. Never fetch a fresh revision just to make a write pass.
+  q.call = async (tool, args = {}, { uiSync = 'synced', omitRevision = false } = {}) => {
+    const write = workspaceWrites.includes(tool)
+    const focus = tool === 'focus_web_fuzzer_sequence'
+    if ((write || focus || tool === 'execute_web_fuzzer_sequence') && !omitRevision) {
+      assert.ok(q.revision, 'Read the workspace before editing')
+      args = { expectedRevision: q.revision, ...args }
+    }
     const entry = { sequence: q.calls.length + 1, tool, arguments: args, startedAt: new Date().toISOString() }
     q.calls.push(entry)
     try {
       entry.result = (await q.client.callTool(tool, args)).value
+      if (focus) {
+        assert.equal(entry.result.workspaceRevision, q.revision)
+        assert.equal(entry.result.persisted, undefined)
+        assert.equal(entry.result.uiSync, uiSync)
+      }
+      if (write) {
+        assert.equal(entry.result.persisted, true, tool)
+        assert.equal(entry.result.uiSync, uiSync, `${tool} must complete the UI handoff`)
+      }
+      if (write || workspaceReads.includes(tool)) {
+        assert.equal(typeof entry.result.workspaceRevision, 'string', tool)
+        assert.ok(entry.result.workspaceRevision, tool)
+        q.revision = entry.result.workspaceRevision
+      }
       return entry.result
     } catch (error) {
       entry.error = String(error)
+      if (error.value) entry.rejection = error.value
       throw error
     }
   }
@@ -105,7 +143,7 @@ export const createWebFuzzerAcceptance = async (client) => {
   q.target = http.createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
-    q.requests.push({ method: req.method, url: req.url, body })
+    q.requests.push({ method: req.method, url: req.url, body, headers: req.headers })
     if (req.url.startsWith('/slow')) await new Promise((resolve) => setTimeout(resolve, 2500))
     res.writeHead(req.url.startsWith('/failure') ? 503 : 200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ qa: 'webfuzzer-local', method: req.method, path: req.url, body }))

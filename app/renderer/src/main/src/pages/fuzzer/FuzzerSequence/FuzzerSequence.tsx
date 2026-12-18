@@ -26,7 +26,6 @@ import { DragDropContext, Droppable, Draggable, type DropResult, type ResponderP
 import {
   useControllableValue,
   useCreation,
-  useDebounceEffect,
   useDebounceFn,
   useHover,
   useInViewport,
@@ -100,7 +99,10 @@ import {
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { WebFuzzerNewEditor } from '../WebFuzzerNewEditor/WebFuzzerNewEditor'
 import { shallow } from 'zustand/shallow'
-import { useFuzzerSequence } from '@/store/fuzzerSequence'
+import { useFuzzerSequence, watchSequenceSnapshot } from '@/store/fuzzerSequence'
+import { finishSequenceFocus, useSequenceFocus } from '@/store/webFuzzerSequenceFocus'
+import { isApplyingWorkspaceSnapshot, registerWorkspaceEditor, watchWorkspace } from '@/store/webFuzzerHandoff'
+import { useSequenceEditor } from './useSequenceEditor'
 import { type PageNodeItemProps, type WebFuzzerPageInfoProps, usePageInfo } from '@/store/pageInfo'
 import { compareAsc } from '@/pages/yakitStore/viewers/base'
 import { YakitResizeBox } from '@/components/yakitUI/YakitResizeBox/YakitResizeBox'
@@ -178,6 +180,16 @@ const reorder = (list: any[], startIndex: number, endIndex: number) => {
   return result
 }
 
+const emptySequenceStep = (groupId: string): SequenceProps => ({
+  id: `${randomString(8)}-1`,
+  name: 'Step [0]',
+  pageId: '',
+  pageGroupId: groupId,
+  pageName: '',
+  inheritCookies: true,
+  inheritVariables: true,
+})
+
 const isEmptySequence = (list: SequenceProps[]) => {
   return list.findIndex((ele) => !ele.pageId) !== -1
 }
@@ -192,15 +204,13 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     }),
     shallow,
   )
-  const { queryFuzzerSequenceCacheDataByGroupId, updateFuzzerSequenceCacheData, addFuzzerSequenceCacheData } =
-    useFuzzerSequence(
-      (state) => ({
-        queryFuzzerSequenceCacheDataByGroupId: state.queryFuzzerSequenceCacheDataByGroupId,
-        updateFuzzerSequenceCacheData: state.updateFuzzerSequenceCacheData,
-        addFuzzerSequenceCacheData: state.addFuzzerSequenceCacheData,
-      }),
-      shallow,
-    )
+  const { queryFuzzerSequenceCacheDataByGroupId, updateFuzzerSequenceCacheData } = useFuzzerSequence(
+    (state) => ({
+      queryFuzzerSequenceCacheDataByGroupId: state.queryFuzzerSequenceCacheDataByGroupId,
+      updateFuzzerSequenceCacheData: state.updateFuzzerSequenceCacheData,
+    }),
+    shallow,
+  )
 
   const { setType, groupId: propsGroupId } = props
   const { t, i18n } = useI18nNamespaces(['webFuzzer', 'yakitUi'])
@@ -271,7 +281,7 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     validate: () => new Promise(() => {}),
   })
 
-  const fuzzerSequenceRef = useRef(null)
+  const fuzzerSequenceRef = useRef<HTMLDivElement>(null)
   const [inViewport] = useInViewport(fuzzerSequenceRef)
   const inViewportRef = useRef<boolean>(inViewport === true)
   const droppedSequenceIndexMapRef = useRef<Map<string, Map<string, number>>>(new Map()) //序列丢弃:中间缓存的数据用于计算最后的丢弃数
@@ -305,8 +315,30 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
   )
 
   const setCurrentList = useMemoizedFn((list: SequenceProps[]) => {
-    isConcurrency ? setConcurrencyList(list) : setSequenceList(list)
+    if (isConcurrency) {
+      setConcurrencyList(list)
+      return
+    }
+    setSequenceList(list)
+    // 只在写入项目时防抖。交接可能紧跟在编辑之后，准备阶段必须能读到最新步骤。
+    // 常驻视图可能还保留着已移出本组的步骤，不能把它们重新写回快照。
+    const members = new Set(getPagesDataByGroupId(YakitRoute.HTTPFuzzer, propsGroupId).map((page) => page.pageId))
+    updateFuzzerSequenceCacheData(
+      propsGroupId,
+      list.filter((step) => (step.pageId ? members.has(step.pageId) : step.draft === true)),
+    )
   })
+  // 保活视图有自己的编辑状态。快照只同步本组的序列，不能切换组并发视图的选中项。
+  const applySequenceSnapshot = useMemoizedFn((steps: SequenceProps[]) => {
+    const next = steps.length ? steps : [emptySequenceStep(propsGroupId)]
+    setSequenceList(next)
+    if (!isConcurrency) {
+      const selectedId = getCurrentSequenceItem()?.id
+      setCurrentSequenceItem(next.find((step) => step.id === selectedId) ?? next[0])
+    }
+  })
+  useEffect(() => watchSequenceSnapshot(propsGroupId, applySequenceSnapshot), [propsGroupId, applySequenceSnapshot])
+
   const setCurrentOriginList = useMemoizedFn((list: SequenceProps[]) => {
     isConcurrency ? setOriginConcurrencyList(list) : setOriginSequenceList(list)
   })
@@ -456,21 +488,6 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     [isConcurrency, concurrencyLoading, sequenceLoading],
   )
 
-  useDebounceEffect(
-    () => {
-      // 只有 Sequence 模式才缓存到 redux
-      if (!isConcurrency) {
-        const effectiveSequenceList = sequenceList.filter((ele) => ele.pageId)
-        if (effectiveSequenceList.length > 0) {
-          updateFuzzerSequenceCacheData(propsGroupId, effectiveSequenceList)
-        } else {
-          addFuzzerSequenceCacheData(propsGroupId, [])
-        }
-      }
-    },
-    [sequenceList, isConcurrency],
-    { wait: 200 },
-  )
   useEffect(() => {
     const handleFetchExtracted = (
       _e: unknown,
@@ -885,7 +902,7 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     }
   })
   const getCurrentGroupSequence = useMemoizedFn(() => {
-    const pageChildrenList = getPagesDataByGroupId(YakitRoute.HTTPFuzzer, selectGroupId)
+    const pageChildrenList = getPagesDataByGroupId(YakitRoute.HTTPFuzzer, propsGroupId)
     return pageChildrenList.sort((a, b) => compareAsc(a, b, 'sortFieId')) || []
   })
   const setExtractedMap = useMemoizedFn((extractedMap: Map<string, string>) => {
@@ -1012,9 +1029,9 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
    * 组内的webFuzzer页面高级配置或者request发生变化，或者组发生变化，
    * 则更新原始序列originSequenceListRef,选中的item内容
    */
-  const onUpdateSequence = useDebounceFn(
+  const updateSequence = useDebounceFn(
     useMemoizedFn(() => {
-      if (loading || !inViewport) return
+      if (loading || !inViewport || isApplyingWorkspaceSnapshot()) return
       const pageChildrenList = getCurrentGroupSequence()
       if (pageChildrenList.length === 0) {
         if (setType) setType('config')
@@ -1039,22 +1056,26 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
       if (newList.findIndex((ele) => ele.pageId === currentSequenceItem?.pageId) === -1) {
         setCurrentSequenceItem(undefined)
       }
-      if (newList.length === 0) {
-        const newItem: SequenceProps = {
-          id: '1',
-          name: `Step [0]`,
-          pageId: '',
-          pageGroupId: '',
-          pageName: '',
-          inheritCookies: true,
-          inheritVariables: true,
-        }
-        newList.push(newItem)
-      }
+      if (newList.length === 0) newList.push(emptySequenceStep(propsGroupId))
       setCurrentList([...newList])
     }),
     { wait: 200 },
-  ).run
+  )
+  const onUpdateSequence = useMemoizedFn(() => {
+    if (isApplyingWorkspaceSnapshot()) {
+      // 只刷新可选标签，快照中的步骤由 watchSequenceSnapshot 同步。
+      onSetOriginSequence(getCurrentGroupSequence())
+      return
+    }
+    updateSequence.run()
+  })
+  useEffect(
+    () =>
+      watchWorkspace(() => {
+        if (isApplyingWorkspaceSnapshot()) updateSequence.cancel()
+      }),
+    [updateSequence.cancel],
+  )
 
   // 首次进入或切换模式时的初始化逻辑
   useEffect(() => {
@@ -1087,15 +1108,7 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     } else {
       // 序列模式：首次初始化时创建空节点
       if (sequenceList.length === 0) {
-        const item: SequenceProps = {
-          id: `${randomString(8)}-1`,
-          name: 'Step [0]',
-          pageId: '',
-          pageGroupId: pageChildrenList[0]?.pageGroupId || props.groupId,
-          pageName: '',
-          inheritCookies: true,
-          inheritVariables: true,
-        }
+        const item = emptySequenceStep(pageChildrenList[0]?.pageGroupId || props.groupId)
         setCurrentSequenceItem({ ...item })
         setSequenceList([item])
       } else {
@@ -1104,6 +1117,31 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
       }
     }
   }, [isConcurrency])
+
+  const focus = useSequenceFocus()
+  useEffect(() => {
+    if (!focus || focus.groupId !== propsGroupId || isConcurrency || !inViewport) return
+    const target = sequenceList.find((step) => step.id === focus.stepId)
+    if (!target) return
+    if (currentSequenceItem?.id !== focus.stepId) {
+      setCurrentSequenceItem(target)
+      return
+    }
+    const selector = `[data-sequence-step-id="${CSS.escape(focus.stepId)}"]`
+    // requestSequenceFocus 到期后会清空 focus，触发 cleanup 停止逐帧检查。
+    let frame = 0
+    const confirm = () => {
+      const row = fuzzerSequenceRef.current?.querySelector<HTMLElement>(selector)
+      if (!row?.getClientRects().length) {
+        frame = requestAnimationFrame(confirm)
+        return
+      }
+      row.scrollIntoView({ block: 'nearest' })
+      finishSequenceFocus(focus, true)
+    }
+    confirm()
+    return () => cancelAnimationFrame(frame)
+  }, [focus, propsGroupId, isConcurrency, inViewport, sequenceList, currentSequenceItem?.id, setCurrentSequenceItem])
 
   const getPageNodeInfoByPageIdByRoute = useMemoizedFn(() => {
     const pageChildrenList = getCurrentGroupSequence()
@@ -1148,10 +1186,9 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     const originItem = currentOriginList.find((ele) => ele.pageId === item.pageId)
     if (!originItem) return
     const newList = [...currentList]
-    newList[index] = {
-      ...item,
-    }
-    setCurrentSequenceItem({ ...item })
+    const { draft: _draft, ...selected } = item
+    newList[index] = selected
+    setCurrentSequenceItem({ ...selected })
     setCurrentList(newList)
   })
   const onUpdateItem = useMemoizedFn((item: SequenceProps, index: number) => {
@@ -1455,15 +1492,7 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
       setErrorIndex(-1)
     }
     if (currentList.length <= 1) {
-      const newItem: SequenceProps = {
-        id: '1',
-        name: `Step [0]`,
-        pageId: '',
-        pageGroupId: '',
-        pageName: '',
-        inheritCookies: true,
-        inheritVariables: true,
-      }
+      const newItem = emptySequenceStep(propsGroupId)
       setCurrentList([newItem])
       setCurrentSequenceItem({ ...newItem })
       setIsShowSetting(false)
@@ -2298,6 +2327,10 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
 
 export default FuzzerSequence
 
+// Ant Design 默认把浮层挂在 body 下，会绕过工作区的 inert 编辑锁。
+const sequencePopupContainer = (trigger: HTMLElement) =>
+  trigger.closest<HTMLElement>('[data-web-fuzzer-workspace]') ?? document.body
+
 const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
   const {
     item,
@@ -2320,6 +2353,34 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
   const [visible, setVisible] = useState<boolean>(false)
   const [editNameVisible, setEditNameVisible] = useState<boolean>(false)
   const [name, setName] = useState<string>(item.name)
+  const pendingName = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (pendingName.current === undefined) setName(item.name)
+  }, [item.name])
+  const saveName = useMemoizedFn(() => {
+    const value = pendingName.current
+    if (value === undefined) return
+    if (!value.trim() || value.length > 20) {
+      throw new Error(t(value.trim() ? 'SequenceItem.max_20_characters' : 'SequenceItem.name_cannot_be_empty'))
+    }
+    pendingName.current = undefined
+    if (value !== item.name) onUpdateItem({ ...item, name: value })
+  })
+  // 关闭弹窗时必须清掉未通过校验的草稿，否则会挡住后续快照同步的 item.name，并在下次 prepare 时再次抛错。
+  const onEditNameOpenChange = useMemoizedFn((open: boolean) => {
+    if (!open && pendingName.current !== undefined) {
+      try {
+        saveName()
+      } catch {
+        pendingName.current = undefined
+        setName(item.name)
+      }
+    }
+    setEditNameVisible(open)
+  })
+  useEffect(() => {
+    if (editNameVisible) return registerWorkspaceEditor(saveName)
+  }, [editNameVisible, saveName])
 
   const selectRef = useRef(null)
   const isHovering = useHover(selectRef)
@@ -2401,9 +2462,12 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
                 color="currentColor"
               />
               <Tooltip title={item.name}>
-                <span className="content-ellipsis">{item.name}</span>
+                <span className="content-ellipsis" data-sequence-step-id={item.id}>
+                  {item.name}
+                </span>
               </Tooltip>
               <YakitPopover
+                getPopupContainer={sequencePopupContainer}
                 classNames={{ root: styles['edit-name-popover'] }}
                 content={
                   <div
@@ -2414,25 +2478,21 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
                   >
                     <div style={{ color: 'var(--Colors-Use-Neutral-Text-1-Title)' }}>{t('SequenceItem.edit_name')}</div>
                     <YakitInput
-                      defaultValue={item.name}
+                      data-testid="web-fuzzer-sequence-name"
                       value={name}
                       showCount
                       maxLength={20}
                       onChange={(e) => {
                         const { value } = e.target
+                        pendingName.current = value
                         setName(value)
                       }}
-                      onBlur={(e) => {
-                        const { value } = e.target
-                        if (!value) {
-                          yakitNotify('error', t('SequenceItem.name_cannot_be_empty'))
-                          return
+                      onBlur={() => {
+                        try {
+                          saveName()
+                        } catch (error) {
+                          yakitNotify('error', error instanceof Error ? error.message : String(error))
                         }
-                        if (value.length > 20) {
-                          yakitNotify('error', t('SequenceItem.max_20_characters'))
-                          return
-                        }
-                        onUpdateItem({ ...item, name: value })
                       }}
                     />
                   </div>
@@ -2440,7 +2500,7 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
                 placement="top"
                 trigger={['click']}
                 open={editNameVisible}
-                onOpenChange={setEditNameVisible}
+                onOpenChange={onEditNameOpenChange}
               >
                 <YakitButton
                   icon={<PencilAltOutlined color="currentColor" />}
@@ -2526,6 +2586,7 @@ const SequenceItem: React.FC<SequenceItemProps> = React.memo((props) => {
                       if (!item.pageId) return
                       setVisible(v)
                     }}
+                    getPopupContainer={sequencePopupContainer}
                     classNames={{ root: styles['cog-popover'] }}
                   >
                     <YakitButton
@@ -2936,7 +2997,7 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
 
     const onSetRequestHttp = useMemoizedFn((i: string) => {
       requestHttpRef.current = i
-      onUpdatePageInfo(i, pageId || '')
+      onUpdatePageInfo.run(i, pageId || '')
     })
     const onUpdatePageInfo = useDebounceFn(
       (value: string, pId: string) => {
@@ -2958,7 +3019,15 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
         }
       },
       { wait: 200, leading: true },
-    ).run
+    )
+    const refreshRequest = useMemoizedFn(() => {
+      if (!pageId) return
+      const info = queryPagesDataById(YakitRoute.HTTPFuzzer, pageId)?.pageParamsInfo.webFuzzerPageInfo
+      if (!info) return
+      requestHttpRef.current = info.request
+      setRefreshTrigger(!refreshTrigger)
+    })
+    useSequenceEditor(pageId, onUpdatePageInfo, refreshRequest)
 
     const [firstFull, setFirstFull] = useState<boolean>(false)
     const [secondFull, setSecondFull] = useState<boolean>(false)
@@ -2983,6 +3052,7 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
       <>
         {+(firstNodeSize?.width || 0) < 350 ? (
           <YakitPopover
+            getPopupContainer={sequencePopupContainer}
             trigger={'click'}
             content={
               <>

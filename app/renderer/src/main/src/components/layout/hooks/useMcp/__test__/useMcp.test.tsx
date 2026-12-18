@@ -83,7 +83,7 @@ describe('useMcpStream', () => {
     expect(getRemoteValueMock).toHaveBeenCalled()
   })
 
-  it('引擎连接且缓存自启动为 true 时自动启动 MCP', async () => {
+  it('自启动 MCP 时传递缓存的地址和工具配置，不传模式', async () => {
     getRemoteValueMock.mockResolvedValue(
       JSON.stringify({
         autoStart: true,
@@ -97,7 +97,16 @@ describe('useMcpStream', () => {
     const { result } = renderHook(() => useMcpStream({ engineLink: true }))
 
     await waitFor(() => {
-      expect(yakitMcpMock.startServer).toHaveBeenCalled()
+      expect(yakitMcpMock.startServer).toHaveBeenCalledWith(
+        {
+          Host: '127.0.0.1',
+          Port: 11432,
+          EnableAll: true,
+          EnableAIToolFramework: true,
+          EnableBridgeExternalMCP: false,
+        },
+        expect.any(String),
+      )
     })
     expect(result.current[0].mcpUrl).toBe('127.0.0.1:11432')
   })

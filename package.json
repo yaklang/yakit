@@ -45,7 +45,7 @@
     "test:e2e:electron:mitm-heap-profile": "node scripts/run-electron-mitm-body-matrix.mjs --case bidirectional-64k-256k --heap-profile",
     "test:e2e:electron:mitm-renderer-trace": "node scripts/run-electron-mitm-body-matrix.mjs --case bidirectional-64k-256k --renderer-trace",
     "test:e2e:electron:mitm-renderer-trace:no-system-timing": "node scripts/run-electron-mitm-body-matrix.mjs --case bidirectional-64k-256k --renderer-trace --disable-system-timing",
-    "test:e2e:preflight": "vitest run app/main/__test__/e2eEnvironment.test.js e2e/fixtures/__test__ e2e/reporters/__test__",
+    "test:e2e:preflight": "vitest run --environment node app/main/__test__/e2eEnvironment.test.js e2e/fixtures/__test__ e2e/reporters/__test__",
     "test:e2e:electron:local": "yarn test:e2e:build && yarn test:e2e:preflight && yarn test:e2e:electron:smoke && yarn test:e2e:electron:real-engine",
     "test:e2e:fixture": "vitest run e2e/fixtures/__test__/yak-engine-fixture.test.js",
     "i18n:check": "node scripts/locale-parity.js",

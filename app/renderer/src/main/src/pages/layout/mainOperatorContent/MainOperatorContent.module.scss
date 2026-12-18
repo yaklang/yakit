@@ -740,6 +740,83 @@
   color: var(--Colors-Use-Success-Primary);
   font-weight: bold;
 }
+.workspace-mask {
+  --workspace-glow: #8160ed;
+  --workspace-badge: #6549c4;
+
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  cursor: progress;
+  box-shadow: inset 0 0 15px 1px color-mix(in srgb, var(--workspace-glow) 19%, transparent);
+
+  // Limit the gradient to the perimeter so the editor remains readable.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 2px;
+    background: linear-gradient(
+      120deg,
+      var(--workspace-glow),
+      #4ac7e9,
+      var(--workspace-glow),
+      #e396ea,
+      var(--workspace-glow)
+    );
+    background-size: 230% 100%;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+
+    @media (prefers-reduced-motion: no-preference) {
+      animation: workspace-glow 5s ease-in-out infinite alternate;
+    }
+  }
+}
+
+:global(html[data-theme='dark']) .workspace-mask {
+  --workspace-glow: #b19aff;
+  --workspace-badge: #5841af;
+}
+
+@keyframes workspace-glow {
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+.workspace-badge {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 7px 13px;
+  border-radius: 12px 0 0;
+  background: var(--workspace-badge);
+  color: #fff;
+  box-shadow: 0 -3px 15px color-mix(in srgb, var(--workspace-glow) 13%, transparent);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.workspace-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 10px;
+  margin-left: 2px;
+  border-left: 1px solid rgb(255 255 255 / 25%);
+  font-weight: 400;
+}
+
 .page-body {
   background: var(--Colors-Use-Basic-Background);
   display: flex;

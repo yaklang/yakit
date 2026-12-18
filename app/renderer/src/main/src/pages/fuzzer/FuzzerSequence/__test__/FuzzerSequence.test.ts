@@ -50,6 +50,248 @@ const sequenceStreamEffect = ts.transpileModule(
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
 ).outputText
 
+it('publishes sequence edits immediately and keeps group concurrency out of the draft', () => {
+  const update = vi.fn()
+  const bind = new Function(
+    'useMemoizedFn',
+    'isConcurrency',
+    'setConcurrencyList',
+    'setSequenceList',
+    'updateFuzzerSequenceCacheData',
+    'propsGroupId',
+    'getPagesDataByGroupId',
+    'YakitRoute',
+    `${declarations(['setCurrentList'])}\nreturn setCurrentList`,
+  )
+  const list = [{ pageId: 'a' }, { pageId: '' }, { pageId: 'moved' }, { pageId: 'a' }]
+  for (const concurrent of [false, true]) {
+    update.mockClear()
+    const setList = bind(
+      (fn: unknown) => fn,
+      concurrent,
+      vi.fn(),
+      vi.fn(),
+      update,
+      'g',
+      () => [{ pageId: 'a' }],
+      { HTTPFuzzer: 'wf' },
+    )
+    setList(list)
+    if (concurrent) expect(update).not.toHaveBeenCalled()
+    else {
+      expect(update).toHaveBeenCalledWith('g', [list[0], list[3]])
+      setList([{ pageId: '' }])
+      expect(update).toHaveBeenLastCalledWith('g', [])
+      setList([
+        { pageId: '', draft: true },
+        { pageId: 'a', draft: true },
+        { pageId: 'moved', draft: true },
+      ])
+      expect(update).toHaveBeenLastCalledWith('g', [
+        { pageId: '', draft: true },
+        { pageId: 'a', draft: true },
+      ])
+    }
+  }
+})
+
+it('clears the saved draft flag when a sequence step is bound to a page', () => {
+  const setCurrentSequenceItem = vi.fn()
+  const setCurrentList = vi.fn()
+  const setErrorIndex = vi.fn()
+  const setIsShowSetting = vi.fn()
+  const currentList = [{ id: 'step', pageId: '', draft: true }]
+  const currentOriginList = [{ pageId: 'page-a', pageParamsInfo: { webFuzzerPageInfo: { request: '' } } }]
+  const update = new Function(
+    'useMemoizedFn',
+    'currentList',
+    'currentSequenceItem',
+    'setCurrentSequenceItem',
+    'setCurrentList',
+    'setErrorIndex',
+    'setIsShowSetting',
+    'currentOriginList',
+    'errorIndex',
+    `${declarations(['onUpdateItemPage'])}\nreturn onUpdateItemPage`,
+  )(
+    (fn: unknown) => fn,
+    currentList,
+    { id: 'step', pageId: '' },
+    setCurrentSequenceItem,
+    setCurrentList,
+    setErrorIndex,
+    setIsShowSetting,
+    currentOriginList,
+    -1,
+  )
+  const item = {
+    id: 'step',
+    name: 'Step [0]',
+    pageId: 'page-a',
+    pageName: 'A',
+    pageGroupId: 'g',
+    inheritCookies: true,
+    inheritVariables: true,
+    draft: true,
+  }
+  update(item, 0)
+  expect(setIsShowSetting).toHaveBeenCalledWith(true)
+  expect(setCurrentSequenceItem).toHaveBeenCalledWith(expect.objectContaining({ id: 'step', pageId: 'page-a' }))
+  expect('draft' in setCurrentSequenceItem.mock.calls[0][0]).toBe(false)
+  expect(setCurrentList).toHaveBeenCalledTimes(1)
+  const nextList = setCurrentList.mock.calls[0][0]
+  expect(nextList[0]).toMatchObject({ id: 'step', pageId: 'page-a' })
+  expect('draft' in nextList[0]).toBe(false)
+})
+
+it.each([false, true])('applies saved step labels without disturbing group concurrency (%s)', (concurrent) => {
+  const select = vi.fn()
+  const setList = vi.fn()
+  const bind = new Function(
+    'useMemoizedFn',
+    'isConcurrency',
+    'setSequenceList',
+    'getCurrentSequenceItem',
+    'setCurrentSequenceItem',
+    'propsGroupId',
+    'randomString',
+    `${declarations(['applySequenceSnapshot', 'emptySequenceStep'])}\nreturn applySequenceSnapshot`,
+  )
+  const apply = bind(
+    (fn: unknown) => fn,
+    concurrent,
+    setList,
+    () => ({ id: 'second' }),
+    select,
+    'g',
+    () => 'empty',
+  )
+  const saved = [
+    { id: 'first', pageId: 'a' },
+    { id: 'second', pageId: 'a', name: 'Revised' },
+  ]
+  apply(saved)
+  expect(setList).toHaveBeenLastCalledWith(saved)
+  if (!concurrent) expect(select).toHaveBeenLastCalledWith(saved[1])
+  apply([])
+  expect(setList).toHaveBeenLastCalledWith([expect.objectContaining({ pageId: '', pageGroupId: 'g' })])
+  if (concurrent) expect(select).not.toHaveBeenCalled()
+  else expect(select).toHaveBeenLastCalledWith(expect.objectContaining({ pageId: '' }))
+})
+
+it('flushes a pending display name once even if blur follows the workspace handoff', () => {
+  const update = vi.fn()
+  const pending = { current: 'Review' }
+  const save = new Function(
+    'useMemoizedFn',
+    'pendingName',
+    'item',
+    'onUpdateItem',
+    't',
+    `${declarations(['saveName'])}\nreturn saveName`,
+  )(
+    (fn: unknown) => fn,
+    pending,
+    { id: 'step', name: 'Draft' },
+    update,
+    (key: string) => key,
+  )
+  save()
+  save()
+  expect(update).toHaveBeenCalledExactlyOnceWith({ id: 'step', name: 'Review' })
+  pending.current = '  '
+  expect(save).toThrow('name_cannot_be_empty')
+  expect(update).toHaveBeenCalledTimes(1)
+})
+
+it('discards an invalid pending name when the edit popover closes so snapshots and prepare stay unblocked', () => {
+  const update = vi.fn()
+  const setName = vi.fn()
+  const setEditNameVisible = vi.fn()
+  const pending = { current: '   ' }
+  const item = { id: 'step', name: 'Saved' }
+  const onChange = new Function(
+    'useMemoizedFn',
+    'pendingName',
+    'item',
+    'onUpdateItem',
+    't',
+    'setName',
+    'setEditNameVisible',
+    `${declarations(['saveName', 'onEditNameOpenChange'])}\nreturn onEditNameOpenChange`,
+  )(
+    (fn: unknown) => fn,
+    pending,
+    item,
+    update,
+    (key: string) => key,
+    setName,
+    setEditNameVisible,
+  )
+  onChange(false)
+  expect(pending.current).toBeUndefined()
+  expect(setName).toHaveBeenCalledExactlyOnceWith('Saved')
+  expect(setEditNameVisible).toHaveBeenCalledExactlyOnceWith(false)
+  expect(update).not.toHaveBeenCalled()
+
+  // 关闭后快照更新 item.name 应能同步到输入框；再次打开弹窗并 prepare 时不应再抛非法草稿。
+  const snapshotItem = { id: 'step', name: 'FromSnapshot' }
+  const save = new Function(
+    'useMemoizedFn',
+    'pendingName',
+    'item',
+    'onUpdateItem',
+    't',
+    `${declarations(['saveName'])}\nreturn saveName`,
+  )(
+    (fn: unknown) => fn,
+    pending,
+    snapshotItem,
+    update,
+    (key: string) => key,
+  )
+  const effectCode = (needle: string) =>
+    ts.transpileModule(
+      findOne(
+        (node) =>
+          ts.isExpressionStatement(node) &&
+          ts.isCallExpression(node.expression) &&
+          node.expression.expression.getText(source) === 'useEffect' &&
+          node.getText(source).includes(needle),
+      ),
+      { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
+    ).outputText
+  const registered: Array<() => void> = []
+  setName.mockClear()
+  new Function(
+    'useEffect',
+    'pendingName',
+    'setName',
+    'item',
+    'editNameVisible',
+    'registerWorkspaceEditor',
+    'saveName',
+    `${effectCode('pendingName.current === undefined')}\n${effectCode('registerWorkspaceEditor(saveName)')}`,
+  )(
+    (fn: () => unknown) => {
+      fn()
+    },
+    pending,
+    setName,
+    snapshotItem,
+    true,
+    (fn: () => void) => {
+      registered.push(fn)
+      return () => {}
+    },
+    save,
+  )
+  expect(setName).toHaveBeenCalledExactlyOnceWith('FromSnapshot')
+  expect(registered).toHaveLength(1)
+  expect(() => registered[0]()).not.toThrow()
+  expect(update).not.toHaveBeenCalled()
+})
+
 describe('browser gateway group execution boundary', () => {
   it.each([false, true])(
     'rejects an entire mixed group before state changes or IPC (concurrency=%s)',
@@ -535,6 +777,136 @@ describe('binary fold wiring', () => {
     for (const tagName of ['WebFuzzerNewEditor', 'ResponseViewer']) {
       expectProp(tagName, 'foldBinaryFuzztag', '{binaryEditorFold}')
       expectProp(tagName, 'binaryFoldThreshold', '{32}')
+    }
+  })
+})
+
+describe('sequence focus confirmation effect', () => {
+  const focusEffect = ts.transpileModule(
+    findOne(
+      (node) =>
+        ts.isExpressionStatement(node) &&
+        ts.isCallExpression(node.expression) &&
+        node.expression.expression.getText(source) === 'useEffect' &&
+        node.getText(source).includes('finishSequenceFocus(focus, true)'),
+    ),
+    { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
+  ).outputText
+
+  const run = (options: {
+    focus?: { groupId: string; stepId: string } | null
+    propsGroupId?: string
+    isConcurrency?: boolean
+    inViewport?: boolean
+    sequenceList?: Array<{ id: string; pageId: string }>
+    currentSequenceItem?: { id: string; pageId: string } | undefined
+    row?: { getClientRects: () => unknown[]; scrollIntoView: (value: unknown) => void } | null
+  }) => {
+    const setCurrentSequenceItem = vi.fn()
+    const finishSequenceFocus = vi.fn()
+    const requestFrame = vi.fn((_callback: () => void) => 42)
+    const cancelFrame = vi.fn()
+    let cleanup: (() => void) | undefined
+    const querySelector = vi.fn(() => options.row ?? null)
+    const escape = vi.fn((value: string) => `escaped:${value}`)
+    new Function(
+      'useEffect',
+      'focus',
+      'propsGroupId',
+      'isConcurrency',
+      'inViewport',
+      'sequenceList',
+      'currentSequenceItem',
+      'setCurrentSequenceItem',
+      'fuzzerSequenceRef',
+      'CSS',
+      'finishSequenceFocus',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      focusEffect,
+    )(
+      (fn: () => (() => void) | undefined) => {
+        cleanup = fn()
+      },
+      options.focus ?? null,
+      options.propsGroupId ?? 'g',
+      options.isConcurrency ?? false,
+      options.inViewport ?? true,
+      options.sequenceList ?? [],
+      options.currentSequenceItem,
+      setCurrentSequenceItem,
+      { current: { querySelector } },
+      { escape },
+      finishSequenceFocus,
+      requestFrame,
+      cancelFrame,
+    )
+    return { setCurrentSequenceItem, finishSequenceFocus, querySelector, escape, requestFrame, cancelFrame, cleanup }
+  }
+
+  it('retries layout on the next frame and cancels the pending frame on cleanup', () => {
+    const focus = { groupId: 'g', stepId: 'step' }
+    const step = { id: 'step', pageId: 'page' }
+    const row = { getClientRects: vi.fn().mockReturnValueOnce([]).mockReturnValue([{}]), scrollIntoView: vi.fn() }
+    const options = { focus, sequenceList: [step], currentSequenceItem: step }
+    const result = run({ ...options, row })
+    expect(result.finishSequenceFocus).not.toHaveBeenCalled()
+    result.requestFrame.mock.calls[0][0]()
+    expect(result.finishSequenceFocus).toHaveBeenCalledExactlyOnceWith(focus, true)
+    const hidden = run(options)
+    hidden.cleanup?.()
+    expect(hidden.cancelFrame).toHaveBeenCalledWith(42)
+  })
+
+  it('selects the target step, then scrolls and confirms the exact focus once the row is visible', () => {
+    const focus = { groupId: 'g', stepId: 'step.1' }
+    const sequenceList = [
+      { id: 'other', pageId: 'page-other' },
+      { id: 'step.1', pageId: 'page-target' },
+    ]
+
+    const invalidOptions: Array<Parameters<typeof run>[0]> = [
+      {},
+      { focus, propsGroupId: 'other' },
+      { focus, isConcurrency: true },
+      { focus, inViewport: false },
+      {
+        focus,
+        sequenceList: [{ id: 'other', pageId: 'page-other' }],
+        currentSequenceItem: { id: 'other', pageId: 'page-other' },
+      },
+    ]
+    for (const options of invalidOptions) {
+      const result = run({ sequenceList, ...options })
+      expect(result.setCurrentSequenceItem).not.toHaveBeenCalled()
+      expect(result.finishSequenceFocus).not.toHaveBeenCalled()
+    }
+
+    const selectedFirst = run({
+      focus,
+      sequenceList,
+      currentSequenceItem: { id: 'other', pageId: 'page-other' },
+    })
+    expect(selectedFirst.setCurrentSequenceItem).toHaveBeenCalledExactlyOnceWith(sequenceList[1])
+    expect(selectedFirst.querySelector).not.toHaveBeenCalled()
+    expect(selectedFirst.finishSequenceFocus).not.toHaveBeenCalled()
+
+    const scrollIntoView = vi.fn()
+    const visible = run({
+      focus,
+      sequenceList,
+      currentSequenceItem: sequenceList[1],
+      row: { getClientRects: () => [{}], scrollIntoView },
+    })
+    expect(visible.setCurrentSequenceItem).not.toHaveBeenCalled()
+    expect(visible.escape).toHaveBeenCalledExactlyOnceWith('step.1')
+    expect(visible.querySelector).toHaveBeenCalledExactlyOnceWith('[data-sequence-step-id="escaped:step.1"]')
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+    expect(visible.finishSequenceFocus).toHaveBeenCalledExactlyOnceWith(focus, true)
+
+    for (const row of [null, { getClientRects: () => [], scrollIntoView: vi.fn() }]) {
+      const hidden = run({ focus, sequenceList, currentSequenceItem: sequenceList[1], row })
+      expect(hidden.finishSequenceFocus).not.toHaveBeenCalled()
     }
   })
 })

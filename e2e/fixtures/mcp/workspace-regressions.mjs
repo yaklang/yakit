@@ -61,6 +61,57 @@ export default function (q, u) {
         await u.members('e2e-exec-group', ['e2e-exec', 'e2e-exec-other'])
         await u.leaveSequence()
       })
+  add('序列管理保留分组，拒绝过期改名并同步已打开的视图', async () => {
+    const groupId = 'e2e-exec-group'
+    const stepId = 'saved-label'
+    const count = q.requests.length
+    await u.enterSequence('e2e-exec', '序列')
+    const initial = await q.call('get_web_fuzzer_sequence', { groupId })
+    a.equal(initial.stepCount, 0)
+    // Simulate an independent editor save after the agent read the empty view.
+    await browser.execute(
+      async (groupId, stepId) => {
+        const key = 'fuzzer_sequence_cache'
+        const cache = window.yakitBridge.cache
+        const rows = JSON.parse((await cache.getRemoteProjectKey(key)) || '[]')
+        rows.push({
+          groupId,
+          cacheData: [{ id: stepId, name: 'User label', pageId: 'e2e-exec', pageGroupId: groupId, pageName: 'Draft' }],
+        })
+        await cache.setRemoteProjectKey(key, JSON.stringify(rows))
+      },
+      groupId,
+      stepId,
+    )
+    const rename = { groupId, stepId, name: 'Updated label' }
+    await q.expectError('rename_web_fuzzer_sequence_step', rename, /WORKSPACE_CHANGED/)
+    const list = await q.call('list_web_fuzzer_sequences')
+    a.equal(list.items.find((item) => item.groupId === groupId)?.stepCount, 1)
+    const saved = await q.call('get_web_fuzzer_sequence', { groupId })
+    a.deepEqual(saved.steps, [{ stepId, name: 'User label', tabId: 'e2e-exec' }])
+    a.equal(saved.changedBy, 'user')
+    const label = () =>
+      browser.execute(
+        () =>
+          [...document.querySelectorAll('[data-sequence-step-id="saved-label"]')].find(
+            (node) => node.getClientRects().length,
+          )?.textContent,
+      )
+    await q.call('rename_web_fuzzer_sequence_step', rename)
+    await u.wait(async () => (await label()) === rename.name, 'saved Sequence label')
+    const renamed = await q.call('get_web_fuzzer_sequence', { groupId })
+    a.equal(renamed.steps[0].name, rename.name)
+    a.equal(renamed.changedBy, 'mcp')
+    await q.expectError('clear_web_fuzzer_sequence', { groupId, confirm: false }, /confirm/)
+    await q.call('clear_web_fuzzer_sequence', { groupId, confirm: true })
+    await u.wait(async () => !(await label()), 'sequence cleared')
+    a.equal(await u.sequenceVisible(), true)
+    await browser.pause(650)
+    a.deepEqual((await q.call('get_web_fuzzer_sequence', { groupId })).steps, [])
+    await u.members(groupId, ['e2e-exec', 'e2e-exec-other'])
+    await u.leaveSequence()
+    a.equal(q.requests.length, count)
+  })
   const rounds = Number(process.env.YAKIT_E2E_WEB_FUZZER_ROUNDS || 3)
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 20)
     throw new Error('YAKIT_E2E_WEB_FUZZER_ROUNDS must be 1..20')

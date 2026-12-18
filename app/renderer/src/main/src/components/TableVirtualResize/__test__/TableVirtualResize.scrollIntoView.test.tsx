@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { DndProvider } from 'react-dnd'
 import { HTML5Backend } from 'react-dnd-html5-backend'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import './setupTableViewport'
 import { TableVirtualResize } from '../TableVirtualResize'
 
 type ShortcutTrigger = (focus: string[] | null) => void
@@ -54,31 +55,10 @@ const ITEM_HEIGHT = 28
 const domRect = (top: number, height: number): DOMRect =>
   ({ top, bottom: top + height, left: 0, right: 600, width: 600, height, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
 
-beforeEach(() => {
-  // Give the real virtual-list hook a visible viewport in jsdom.
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300)
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(private callback: ResizeObserverCallback) {}
-      observe(target: Element) {
-        this.callback(
-          [{ target, contentRect: { width: 600, height: 300 } } as ResizeObserverEntry],
-          this as unknown as ResizeObserver,
-        )
-      }
-      unobserve() {}
-      disconnect() {}
-    },
-  )
-})
-
 afterEach(() => {
   cleanup()
   shortcutTriggers.clear()
   vi.restoreAllMocks()
-  vi.unstubAllGlobals()
 })
 
 const renderTable = (data: { id: string }[]) =>

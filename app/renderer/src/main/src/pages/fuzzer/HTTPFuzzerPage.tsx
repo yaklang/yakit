@@ -1,3 +1,4 @@
+import { registerWorkspaceEditor } from '@/store/webFuzzerHandoff'
 import type { PreviewNetwork } from '../../utils/httpPreviewResources'
 import React, {
   type CSSProperties,
@@ -1394,12 +1395,17 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
       setSelectedHotPatchTemplateName(value?.templateName || '')
     } catch (error) {}
   })
+  // 远端快照刷新会换新 advancedConfigValue 引用；标记后跳过紧随其后的回写 effect，避免陈旧 debounce 覆盖。
+  const skipRemoteSettingSyncRef = useRef(false)
+  const cancelFuzzerSettingInfoRef = useRef<() => void>(() => {})
   /**从 page store 同步服务端更新后的 Web Fuzzer 运行态。 */
   const refreshWebFuzzerPageFromStore = useMemoizedFn(() => {
     const currentItem: PageNodeItemProps | undefined = queryPagesDataById(YakitRoute.HTTPFuzzer, props.id)
     const pageInfo = currentItem?.pageParamsInfo.webFuzzerPageInfo
     if (!pageInfo) return
 
+    cancelFuzzerSettingInfoRef.current()
+    skipRemoteSettingSyncRef.current = true
     applyWebFuzzerPageRuntimeRefresh(pageInfo, {
       requestRef,
       hotPatchCodeRef,
@@ -1804,7 +1810,7 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
     const params: SaveFuzzerConfigRequest = {
       Data: [pageData],
     }
-    apiSaveFuzzerConfig(params)
+    apiSaveFuzzerConfig(params).catch(() => {})
   })
 
   const [isPause, setIsPause] = useState<boolean>(true) // 暂停或继续请求标识
@@ -2252,7 +2258,11 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
   useEffect(() => {
     return () => flushFuzzerSettingInfoRef.current()
   }, [])
-  const { run: sendFuzzerSettingInfo, flush: flushFuzzerSettingInfo } = useDebounceFn(
+  const {
+    run: sendFuzzerSettingInfo,
+    flush: flushFuzzerSettingInfo,
+    cancel: cancelFuzzerSettingInfo,
+  } = useDebounceFn(
     () => {
       const webFuzzerPageInfo: WebFuzzerPageInfoProps = {
         pageId: props.id,
@@ -2271,7 +2281,13 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
     { wait: 500 },
   )
   flushFuzzerSettingInfoRef.current = flushFuzzerSettingInfo
+  cancelFuzzerSettingInfoRef.current = cancelFuzzerSettingInfo
+  useEffect(() => registerWorkspaceEditor(flushFuzzerSettingInfo), [flushFuzzerSettingInfo])
   useUpdateEffect(() => {
+    if (skipRemoteSettingSyncRef.current) {
+      skipRemoteSettingSyncRef.current = false
+      return
+    }
     sendFuzzerSettingInfo()
   }, [advancedConfigValue, browserTransformSelection])
 

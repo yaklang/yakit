@@ -38,19 +38,6 @@ export interface StartMcpServerOptions {
   EnableBridgeExternalMCP?: boolean
 }
 
-interface StartMcpServerRequest {
-  Host: string
-  Port: number
-  Tool?: string[]
-  DisableTool?: string[]
-  Resource?: string[]
-  DisableResource?: string[]
-  Script?: string[]
-  EnableAll: boolean
-  EnableAIToolFramework?: boolean
-  EnableBridgeExternalMCP?: boolean
-}
-
 export interface StartMcpServerResponse {
   Status: 'starting' | 'configured' | 'running' | 'heartbeat' | 'stopped' | 'error'
   Message: string

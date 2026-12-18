@@ -1,3 +1,4 @@
+import { trackWorkspaceHistory } from '@/store/webFuzzerHandoff'
 import type { APIFunc } from '@/apiUtils/type'
 import { yakitNotify } from '@/utils/notification'
 import type { Paging } from '@/utils/yakQueryHTTPFlow'
@@ -50,15 +51,18 @@ export interface DbOperateMessage {
   ExtraMessage: string
 }
 export const apiSaveFuzzerConfig: APIFunc<SaveFuzzerConfigRequest, DbOperateMessage> = (params, hiddenError) => {
-  return new Promise(async (resolve, reject) => {
-    ipcRenderer
-      .invoke('SaveFuzzerConfig', params)
-      .then(resolve)
-      .catch((e) => {
-        if (!hiddenError) yakitNotify('error', '保存fuzzer历史失败:' + e)
-        reject(e)
-      })
-  })
+  return trackWorkspaceHistory(
+    () =>
+      new Promise<DbOperateMessage>((resolve, reject) => {
+        ipcRenderer
+          .invoke('SaveFuzzerConfig', params)
+          .then(resolve)
+          .catch((e) => {
+            if (!hiddenError) yakitNotify('error', '保存fuzzer历史失败:' + e)
+            reject(e)
+          })
+      }),
+  )
 }
 
 export const apiQueryFuzzerConfig: APIFunc<QueryFuzzerConfigRequest, QueryFuzzerConfigResponse> = (
@@ -81,13 +85,16 @@ export interface DeleteFuzzerConfigRequest {
   DeleteAll: boolean
 }
 export const apiDeleteFuzzerConfig: APIFunc<DeleteFuzzerConfigRequest, DbOperateMessage> = (params, hiddenError) => {
-  return new Promise(async (resolve, reject) => {
-    ipcRenderer
-      .invoke('DeleteFuzzerConfig', params)
-      .then(resolve)
-      .catch((e) => {
-        if (!hiddenError) yakitNotify('error', '删除fuzzer历史失败:' + e)
-        reject(e)
-      })
-  })
+  return trackWorkspaceHistory(
+    () =>
+      new Promise<DbOperateMessage>((resolve, reject) => {
+        ipcRenderer
+          .invoke('DeleteFuzzerConfig', params)
+          .then(resolve)
+          .catch((e) => {
+            if (!hiddenError) yakitNotify('error', '删除fuzzer历史失败:' + e)
+            reject(e)
+          })
+      }),
+  )
 }

@@ -1,4 +1,5 @@
 import { YakitRoute } from '@/enums/yakitRoute'
+import { useSequenceEditor } from './useSequenceEditor'
 import { type PageNodeItemProps, usePageInfo } from '@/store/pageInfo'
 import { useDebounceFn, useInViewport, useMemoizedFn, useUpdateEffect } from 'ahooks'
 import React, { useEffect, useRef, useState } from 'react'
@@ -83,23 +84,25 @@ const FuzzerPageSetting: React.FC<FuzzerPageSettingProps> = React.memo((props) =
       }
     })
   }, [])
-  useUpdateEffect(() => {
-    if (!inViewport) return
+  const refreshSettings = useMemoizedFn(() => {
     const newAdvancedConfigValue = initWebFuzzerPageInfo().advancedConfigValue
     form.setFieldsValue({ ...newAdvancedConfigValue }) // form.setFieldsValue不会触发Form表单的 onValuesChange 事件
     setAdvancedConfigValue({ ...newAdvancedConfigValue })
+  })
+  useUpdateEffect(() => {
+    if (inViewport) refreshSettings()
   }, [pageId, inViewport, triggerIn])
   const onSetValue = useMemoizedFn((allFields: AdvancedConfigValueProps) => {
-    onUpdatePageInfo(allFields)
+    onUpdatePageInfo.run(pageId, allFields)
   })
   const onUpdatePageInfo = useDebounceFn(
-    (params: AdvancedConfigValueProps) => {
+    (pageId: string, params: AdvancedConfigValueProps) => {
       if (!pageId) return
       const currentItem: PageNodeItemProps | undefined = queryPagesDataById(YakitRoute.HTTPFuzzer, pageId)
       if (!currentItem) return
       if (currentItem.pageParamsInfo.webFuzzerPageInfo) {
         const newAdvancedConfigValue = {
-          ...advancedConfigValue,
+          ...currentItem.pageParamsInfo.webFuzzerPageInfo.advancedConfigValue,
           ...params,
         }
         const newCurrentItem: PageNodeItemProps = {
@@ -119,7 +122,8 @@ const FuzzerPageSetting: React.FC<FuzzerPageSettingProps> = React.memo((props) =
       }
     },
     { wait: 500, leading: true },
-  ).run
+  )
+  useSequenceEditor(pageId, onUpdatePageInfo, refreshSettings)
   /**
    * @description 切换折叠面板，缓存activeKey
    */
