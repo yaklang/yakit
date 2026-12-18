@@ -54,6 +54,8 @@
 }
 .toolbar {
   composes: toolbar from '../../ui-shared/shell.module.scss';
+}
+.form .toolbar {
   flex-direction: column;
   align-items: flex-start;
   overflow-wrap: anywhere;

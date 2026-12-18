@@ -70,9 +70,17 @@ function titleUnits(title: string) {
   return units
 }
 
+function hasShortChoices(options: Choice[]) {
+  return (
+    options.length >= 2 &&
+    options.length <= 4 &&
+    options.every(({ label }) => titleUnits(label) <= 24 && !/[\r\n]/.test(label))
+  )
+}
+
 function isCompactField(schema: RJSFSchema) {
   const short = schema.type === 'string' || schema.type === 'number' || schema.type === 'integer'
-  return short && titleUnits(schema.title || '') <= 24
+  return short && titleUnits(schema.title || '') <= 24 && !hasShortChoices(fieldChoices(schema))
 }
 
 export function groupFields(form: QuestionForm) {
@@ -277,11 +285,7 @@ function FieldControl({
     )
   }
   const options = fieldChoices(schema)
-  if (
-    options.length >= 2 &&
-    options.length <= 4 &&
-    options.every(({ label }) => label.length <= 24 && !label.includes('\n'))
-  ) {
+  if (hasShortChoices(options)) {
     return (
       <Radio.Group
         id={id}

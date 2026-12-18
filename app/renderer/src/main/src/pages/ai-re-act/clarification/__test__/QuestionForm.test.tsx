@@ -85,6 +85,25 @@ afterEach(() => {
 })
 
 describe('form field rows', () => {
+  it('reserves a full row for radio groups between compact fields', () => {
+    expect(
+      groupFields({
+        title: '参数',
+        schema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            mode: { type: 'string', enum: ['自动', '手动', '稍后决定'] },
+            count: { type: 'integer' },
+          },
+        },
+      }),
+    ).toEqual([
+      { compact: true, keys: ['name'] },
+      { compact: false, keys: ['mode'] },
+      { compact: true, keys: ['count'] },
+    ])
+  })
   it('keeps a long title on its own row and leaves short fields side by side', () => {
     expect(
       groupFields({
@@ -109,6 +128,10 @@ describe('form field rows', () => {
 describe('forms use the clarification channel', () => {
   it.each(
     [
+      ['only'],
+      ['line1\nline2', 'ok'],
+      ['line1\rline2', 'ok'],
+      ['这段中文选项超过十二个汉字', '短选项'],
       ['one', 'two', 'three', 'four', 'five'],
       ['short', 'a long choice that would crowd the form'],
     ].map((options) => ({ options })),
@@ -118,6 +141,15 @@ describe('forms use the clarification channel', () => {
     render(<QuestionCard item={data} />)
     expect(screen.getByRole('combobox')).toBeInTheDocument()
     expect(screen.queryByRole('radio')).toBeNull()
+  })
+  it('does not replay a local touch or offer a late reply on a collapsed blocking timeout', () => {
+    const data = item()
+    Object.assign(data.data.request, { state: 'expired', mode: 'blocking', touched: false })
+    data.uiState = { answers: {}, page: 0, collapsed: true, touched: true }
+    render(<QuestionCard item={data} />)
+    expect(screen.getByText('已自动跳过')).toBeInTheDocument()
+    expect(screen.queryByText(/仍可补答/)).toBeNull()
+    expect(send).not.toHaveBeenCalled()
   })
   it('closes a timed out blocking form even if the user had started answering', () => {
     const data = item()

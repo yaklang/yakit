@@ -257,6 +257,47 @@ describe('structured questions', () => {
     expect(screen.getByText('已回答')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '提交' })).toBeNull()
   })
+  it.each(['blocking', undefined] as const)('closes a touched question on expiry with mode %s', (mode) => {
+    const q = request()
+    Object.assign(q, { mode, touched: true })
+    q.questions.push({ ...q.questions[0], id: 'unanswered' })
+    const data = item(q)
+    data.uiState = {
+      answers: { scope: { questionId: 'scope', selected: ['a'], text: '未提交草稿' } },
+      page: 0,
+      touched: true,
+      collapsed: false,
+    }
+    const view = render(<QuestionCard item={data} />)
+    view.rerender(<QuestionCard item={{ ...data, data: { ...data.data, request: { ...q, state: 'expired' } } }} />)
+    expect(screen.queryByText(/仍可补答/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '展开问题' }))
+    expect(screen.getAllByText('已自动跳过')).toHaveLength(2)
+    expect(screen.queryByText(/未提交草稿|回答已提交/)).toBeNull()
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('keeps late answers available only for explicitly async questions', () => {
+    const q = request()
+    q.state = 'expired'
+    render(<QuestionCard item={item(q)} />)
+    expect(screen.getByText(/仍可补答/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '展开问题' }))
+    expect(screen.getAllByRole('radio')).toHaveLength(2)
+  })
+
+  it.each(['cancelled', 'skipped'] as const)('does not present a draft as a %s answer', (state) => {
+    const data = item({ ...request(), state })
+    data.uiState = {
+      answers: { scope: { questionId: 'scope', selected: [], text: '未提交草稿' } },
+      page: 0,
+      touched: true,
+      collapsed: false,
+    }
+    render(<QuestionCard item={data} />)
+    expect(screen.queryByText(/未提交草稿|回答已提交/)).toBeNull()
+  })
   it('restores accepted answers without a local draft', () => {
     const q = request()
     q.state = 'submitted'
