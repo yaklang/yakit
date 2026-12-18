@@ -96,7 +96,7 @@
     "saveHTTPFlow": "Save HTTP flow",
     "saveHTTPFlowTip": "If enabled, traffic other than MITM will be saved to History",
     "dbSyncStorage": "Database sync storage",
-    "dbSyncStorageTip": "Enable database sync storage",
+    "dbSyncStorageTip": "When enabled, data is written synchronously to the local database for reliable, real-time storage. Writes may block when many tasks run concurrently. When disabled, asynchronous writes keep tasks running and improve performance under high concurrency, but data may appear later and any data still waiting to be written may be lost.",
     "dumpPacketSize": "Dump packet size",
     "dumpPacketSizeTip": "Packets larger than this will be dumped to files instead of stored directly",
     "listInlinePacketSize": "List inline packet size",
