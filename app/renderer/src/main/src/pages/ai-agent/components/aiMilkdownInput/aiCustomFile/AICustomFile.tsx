@@ -14,8 +14,8 @@ import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 const { ipcRenderer } = window.require('electron')
 
 export const AICustomFile: FC<AICustomFileProps> = (props) => {
-  const { sessionId, chatDataStoreKey } = props
-  const { node, contentRef, view, getPos, setAttrs } = useNodeViewContext()
+  const { sessionId, chatDataStoreKey, onSaved } = props
+  const { node, contentRef, view, getPos } = useNodeViewContext()
   const { t } = useI18nNamespaces(['aiAgent'])
 
   const savedPreview = useRef<{ path: string; url: string }>()
@@ -31,7 +31,6 @@ export const AICustomFile: FC<AICustomFileProps> = (props) => {
       return
     }
 
-    const token = randomString(8)
     const controller = new AbortController()
     const { signal } = controller
     const save = async () => {
@@ -40,12 +39,13 @@ export const AICustomFile: FC<AICustomFileProps> = (props) => {
       const buffer = new Uint8Array(await blob.arrayBuffer())
       if (signal.aborted) return
       const suffix = blob.type.split('/')[1] || 'png'
-      const filename = `image_${Date.now()}_${token}.${suffix}`
-      const path = await ipcRenderer.invoke(
-        'save-ai-image',
-        { buffer, filename, sessionID: sessionId, chatDataStoreKey },
-        token,
-      )
+      const filename = `image_${Date.now()}_${randomString(8)}.${suffix}`
+      const path = await ipcRenderer.invoke('save-ai-image', {
+        buffer,
+        filename,
+        sessionID: sessionId,
+        chatDataStoreKey,
+      })
 
       const commit = () => {
         if (signal.aborted || view.isDestroyed) return
@@ -57,7 +57,14 @@ export const AICustomFile: FC<AICustomFileProps> = (props) => {
           return
         }
         savedPreview.current = { path, url: src }
-        setAttrs({ src: path, alt: filename })
+        // 路径写回属于粘贴操作，撤销时不能退回临时 Blob 地址。
+        view.dispatch(
+          view.state.tr
+            .setNodeAttribute(pos, 'src', path)
+            .setNodeAttribute(pos, 'alt', filename)
+            .setMeta('addToHistory', false),
+        )
+        onSaved?.()
       }
       commit()
     }
@@ -66,7 +73,7 @@ export const AICustomFile: FC<AICustomFileProps> = (props) => {
       if (!signal.aborted) yakitNotify('error', `图片上传失败: ${error}`)
     })
     return () => controller.abort()
-  }, [editable, src, chatDataStoreKey, sessionId, view, getPos, setAttrs])
+  }, [editable, src, chatDataStoreKey, sessionId, view, getPos, onSaved])
 
   const preview = savedPreview.current
   const showSrc = preview && preview.path === src ? preview.url : src

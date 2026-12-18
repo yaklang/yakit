@@ -7,7 +7,7 @@
   p {
     margin-bottom: 0;
   }
-  &:has(:global(.crepe-placeholder)) > .placeholder {
+  &:has(p:global(.crepe-placeholder)) > .placeholder {
     display: flex;
   }
   :global {

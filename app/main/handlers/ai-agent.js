@@ -724,7 +724,7 @@ module.exports = (win, getClient) => {
     if (writes) await Promise.allSettled([...writes])
     return discardAIImageDraft(getAiImageTemp(), params)
   })
-  ipcMain.handle('save-ai-image', (event, params, token) => {
+  ipcMain.handle('save-ai-image', (_event, params) => {
     const key = `${params.chatDataStoreKey}/${params.sessionID}`
     const writes = imageWrites.get(key) || new Set()
     imageWrites.set(key, writes)
@@ -736,50 +736,10 @@ module.exports = (win, getClient) => {
         fs.mkdirSync(url, { recursive: true })
       }
       const savePath = path.join(url, filename)
-      const data = Buffer.from(buffer)
-
-      const totalSize = data.length
-      // 设置分块写入大小为 256KB，图片较小时也能触发多次进度
-      const chunkSize = 50 * 1024
       const writeStream = fs.createWriteStream(savePath)
-      let offset = 0
-
-      const writeNextChunk = () => {
-        if (offset >= totalSize) {
-          writeStream.end()
-          return
-        }
-
-        const end = Math.min(offset + chunkSize, totalSize)
-        const chunk = data.slice(offset, end)
-        const canContinue = writeStream.write(chunk)
-
-        offset = end
-
-        // 计算并向前端发送当前文件的写入进度事件
-        const progress = Math.round((offset / totalSize) * 100)
-        // 通过唯一标识区分并发送进度事件，确保前端能正确关联到对应的文件写入操作
-        event.sender.send(`save-ai-image-progress-${token}`, progress)
-
-        if (canContinue) {
-          // 利用 setImmediate 避免阻塞主线程事件循环，让进度消息能顺畅返回前端
-          setImmediate(writeNextChunk)
-        } else {
-          writeStream.once('drain', writeNextChunk)
-        }
-      }
-
-      writeStream.on('finish', () => {
-        resolve(savePath)
-        event.sender.send(`save-ai-image-finish-${token}`, savePath)
-      })
-
-      writeStream.on('error', (err) => {
-        event.sender.send(`save-ai-image-err-${token}`, err)
-        reject(err)
-      })
-
-      writeNextChunk()
+      writeStream.once('finish', () => resolve(savePath))
+      writeStream.once('error', reject)
+      writeStream.end(Buffer.from(buffer))
     })
     writes.add(writing)
     return writing.finally(() => {

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AIMilkdownInputBase } from '../AIMilkdownInput'
 import type { AIMilkdownInputRef } from '../type'
 import type * as MilkdownCore from '@milkdown/kit/core'
-import { editorViewOptionsCtx } from '@milkdown/kit/core'
+import { EditorStatus, editorViewOptionsCtx } from '@milkdown/kit/core'
 import { Fragment, Schema, Slice } from '@milkdown/kit/prose/model'
 import { EditorState } from '@milkdown/kit/prose/state'
 import { EditorView, type EditorProps } from '@milkdown/kit/prose/view'
@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   handlePaste: undefined as EditorProps['handlePaste'],
   ariaPlaceholder: undefined as string | undefined,
   use: vi.fn(),
+  updated: vi.fn(),
+  action: vi.fn(),
 }))
 vi.mock('@/pages/ai-agent/useContext/useStore', () => ({
   default: function useAgentStoreMock() {
@@ -62,6 +64,8 @@ vi.mock('@milkdown/kit/core', async (importOriginal) => ({
   Editor: {
     make: () => {
       const editor = {
+        status: EditorStatus.Created,
+        action: mocks.action,
         config: (configure: (ctx: unknown) => void) => {
           configure({
             set: (
@@ -78,7 +82,7 @@ vi.mock('@milkdown/kit/core', async (importOriginal) => ({
                 mocks.events = value.handleDOMEvents
               }
             },
-            get: () => ({ markdownUpdated: vi.fn() }),
+            get: () => ({ updated: mocks.updated }),
           })
           return editor
         },
@@ -121,6 +125,8 @@ afterEach(() => {
   mocks.handlePaste = undefined
   mocks.ariaPlaceholder = undefined
   mocks.use.mockClear()
+  mocks.updated.mockClear()
+  mocks.action.mockReset()
   vi.unstubAllGlobals()
 })
 
@@ -128,6 +134,19 @@ it('为生产编辑器注册未知指令兜底', () => {
   render(<AIMilkdownInputBase chatDataStoreKey="aiChatDataStore" />)
 
   expect(mocks.use).toHaveBeenCalledWith(fallbackTextDirective)
+})
+
+it('图片保存后延迟到达的编辑通知读取最新路径，不重复通知或回退到 Blob', () => {
+  const onUpdateContent = vi.fn()
+  render(<AIMilkdownInputBase chatDataStoreKey="ai" onUpdateContent={onUpdateContent} />)
+  const notify = mocks.updated.mock.calls[0][0]
+  mocks.action.mockReturnValue('![image](/session/saved.png)')
+  notify()
+  notify({}, '![image](blob:first)')
+  expect(onUpdateContent).toHaveBeenCalledExactlyOnceWith('![image](/session/saved.png)')
+  mocks.action.mockReturnValue('')
+  notify()
+  expect(onUpdateContent).toHaveBeenLastCalledWith('')
 })
 
 it('占位提示在可编辑区外显示，删空拼音时不向段落插入不可编辑节点', () => {

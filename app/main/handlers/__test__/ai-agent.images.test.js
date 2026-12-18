@@ -36,8 +36,6 @@ beforeEach(() => {
       promises: { rm, readdir: async () => [], realpath: (target) => realpath(target) },
       createWriteStream: () => {
         const stream = new EventEmitter()
-        // 用背压暂停真实 handler 的写入，测试明确控制 finish/error 时机。
-        stream.write = vi.fn(() => false)
         stream.end = vi.fn()
         streams.push(stream)
         return stream
@@ -51,16 +49,12 @@ beforeEach(() => {
 })
 
 const save = (draft = 'draft', filename = 'image.png') =>
-  handlers.get('save-ai-image')(
-    event,
-    {
-      sessionID: draft,
-      chatDataStoreKey: 'ai',
-      filename,
-      buffer: Buffer.from('image'),
-    },
+  handlers.get('save-ai-image')(event, {
+    sessionID: draft,
+    chatDataStoreKey: 'ai',
     filename,
-  )
+    buffer: Buffer.from('image'),
+  })
 const params = { draftId: 'draft', chatDataStoreKey: 'ai' }
 const flush = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve()
@@ -84,7 +78,9 @@ it('discard waits for unfinished writes before removing the draft', async () => 
   await flush()
   expect(discard).not.toHaveBeenCalled()
   streams[0].emit('finish')
-  await writing
+  expect(streams[0].end).toHaveBeenCalledExactlyOnceWith(Buffer.from('image'))
+  await expect(writing).resolves.toBe(path.join('/test-images', 'ai', 'draft', 'image.png'))
+  expect(event.sender.send).not.toHaveBeenCalled()
   await discarding
   expect(discard).toHaveBeenCalledExactlyOnceWith('/test-images', params)
 })
@@ -96,7 +92,7 @@ it('write failure still allows cleanup and later writes', async () => {
   streams[0].emit('error', error)
   await Promise.all([writing, discarding])
   expect(discard).toHaveBeenCalledExactlyOnceWith('/test-images', params)
-  expect(event.sender.send).toHaveBeenCalledWith('save-ai-image-err-image.png', error)
+  expect(event.sender.send).not.toHaveBeenCalled()
 
   // 已失败的写入需从等待集合移除，后续重试不能被旧的 rejected Promise 阻挡。
   const retry = save()

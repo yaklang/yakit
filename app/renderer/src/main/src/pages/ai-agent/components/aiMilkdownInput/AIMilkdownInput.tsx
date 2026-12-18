@@ -4,7 +4,15 @@ import { Milkdown, MilkdownProvider, useEditor } from '@milkdown/react'
 import { ProsemirrorAdapterProvider } from '@prosemirror-adapter/react'
 import { $remark, callCommand, getMarkdown } from '@milkdown/kit/utils'
 import type { AIMilkdownInputBaseProps, AIMilkdownInputProps } from './type'
-import { defaultValueCtx, Editor, editorViewCtx, editorViewOptionsCtx, parserCtx, rootCtx } from '@milkdown/kit/core'
+import {
+  defaultValueCtx,
+  Editor,
+  EditorStatus,
+  editorViewCtx,
+  editorViewOptionsCtx,
+  parserCtx,
+  rootCtx,
+} from '@milkdown/kit/core'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { useNodeViewFactory, usePluginViewFactory } from '@prosemirror-adapter/react'
 import { $view } from '@milkdown/kit/utils'
@@ -99,6 +107,16 @@ export const AIMilkdownInputBase: React.FC<AIMilkdownInputBaseProps> = React.mem
       .filter(Boolean)
     const { get, loading } = useEditor(
       (root) => {
+        const editor = Editor.make()
+        // Milkdown 跳过不计入历史的图片回写。保存后和延迟的编辑通知都读取当前文档，避免旧 Blob 覆盖新路径。
+        let lastMarkdown: string | undefined
+        const notifyContent = () => {
+          if (!onUpdateContent || editor.status !== EditorStatus.Created) return
+          const markdown = editor.action(getMarkdown())
+          if (markdown === lastMarkdown) return
+          lastMarkdown = markdown
+          onUpdateContent(markdown)
+        }
         const createImageNodes = (files: FileList, schema: Schema) => {
           const images: File[] = []
           for (const file of files) {
@@ -136,7 +154,11 @@ export const AIMilkdownInputBase: React.FC<AIMilkdownInputBaseProps> = React.mem
           $view(imageSchema.node, () =>
             nodeViewFactory({
               component: () => (
-                <AICustomFile sessionId={sessionIdRef.current} chatDataStoreKey={chatDataStoreKeyRef.current} />
+                <AICustomFile
+                  sessionId={sessionIdRef.current}
+                  chatDataStoreKey={chatDataStoreKeyRef.current}
+                  onSaved={notifyContent}
+                />
               ),
             }),
           ),
@@ -212,7 +234,7 @@ export const AIMilkdownInputBase: React.FC<AIMilkdownInputBaseProps> = React.mem
         const customPlugin = [...aiCustomPlugin()]
 
         return (
-          Editor.make()
+          editor
             .config((ctx) => {
               ctx.set(rootCtx, root)
               // 配置为只读
@@ -261,13 +283,7 @@ export const AIMilkdownInputBase: React.FC<AIMilkdownInputBaseProps> = React.mem
               })
               ctx.set(defaultValueCtx, defaultValue || '')
 
-              const listener = ctx.get(listenerCtx)
-              listener.markdownUpdated((_ctx, nextMarkdown, prevMarkdown) => {
-                const isSave = nextMarkdown !== prevMarkdown
-                if (isSave) {
-                  onUpdateContent && onUpdateContent(nextMarkdown)
-                }
-              })
+              ctx.get(listenerCtx).updated(notifyContent)
             })
             .use(remarkDirective)
             .use(fallbackTextDirective)
