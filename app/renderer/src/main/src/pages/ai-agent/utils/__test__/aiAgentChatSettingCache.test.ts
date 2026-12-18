@@ -403,4 +403,92 @@ describe('EnableFunctionCallMode 内存缓存与确认读取', () => {
     expect(withConfirmedEnableFunctionCallMode(syncRun, { asyncReturn: 'pending' })).toBe('done')
     expect(syncRun).toHaveBeenCalledExactlyOnceWith(false)
   })
+
+  it('保存后的旧读取不能覆盖快照，重读前启动仍拿到最新值', async () => {
+    let finishOldRead!: (value: string) => void
+    let finishFreshRead!: (value: string) => void
+    const oldRead = new Promise<string>((resolve) => {
+      finishOldRead = resolve
+    })
+    const freshRead = new Promise<string>((resolve) => {
+      finishFreshRead = resolve
+    })
+    getRemoteValueMock
+      .mockReturnValueOnce(oldRead)
+      .mockResolvedValueOnce(JSON.stringify({ EnableFunctionCallMode: true }))
+      .mockReturnValueOnce(freshRead)
+    setRemoteValueMock.mockResolvedValueOnce(undefined)
+
+    const loading = loadAIAgentChatSetting()
+    await vi.waitFor(() => expect(getRemoteValueMock).toHaveBeenCalledTimes(1))
+    await persistAIAgentChatSetting({ EnableFunctionCallMode: false })
+    finishOldRead(JSON.stringify({ EnableFunctionCallMode: true }))
+    await vi.waitFor(() => expect(getRemoteValueMock).toHaveBeenCalledTimes(3))
+
+    const run = vi.fn()
+    withConfirmedEnableFunctionCallMode(run)
+    expect(run).toHaveBeenCalledExactlyOnceWith(false)
+    finishFreshRead(JSON.stringify({ EnableFunctionCallMode: false }))
+    await loading
+  })
+
+  it('冷启动读失败不确认默认值，后续启动可以重新读取', async () => {
+    getRemoteValueMock.mockRejectedValueOnce(new Error('kv-fail')).mockResolvedValueOnce('')
+    const run = vi.fn()
+    withConfirmedEnableFunctionCallMode(run)
+    await vi.waitFor(() => expect(run).toHaveBeenCalledExactlyOnceWith(undefined))
+    expect(hasConfirmedEnableFunctionCallMode()).toBe(false)
+
+    withConfirmedEnableFunctionCallMode(run)
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2))
+    expect(hasConfirmedEnableFunctionCallMode()).toBe(true)
+  })
+
+  it('异步启动回调抛错时不重复派发，并通知调用方恢复草稿', async () => {
+    getRemoteValueMock.mockResolvedValueOnce('')
+    const error = new Error('start failed')
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const run = vi
+      .fn(() => true)
+      .mockImplementationOnce(() => {
+        throw error
+      })
+    const onRejected = vi.fn()
+    try {
+      withConfirmedEnableFunctionCallMode(run, { onRejected })
+      await vi.waitFor(() => expect(run).toHaveBeenCalled())
+      expect(run).toHaveBeenCalledExactlyOnceWith(undefined)
+      expect(onRejected).toHaveBeenCalledOnce()
+      expect(log).toHaveBeenCalledWith('Failed to start AI chat', error)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('等待过久沿用省略字段的回退，迟到的读取不会再次派发', async () => {
+    vi.useFakeTimers()
+    try {
+      let finishRead!: (value: string) => void
+      getRemoteValueMock.mockReturnValueOnce(
+        new Promise<string>((resolve) => {
+          finishRead = resolve
+        }),
+      )
+      const run = vi.fn()
+      withConfirmedEnableFunctionCallMode(run)
+
+      await vi.advanceTimersByTimeAsync(7999)
+      expect(run).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(run).toHaveBeenCalledExactlyOnceWith(undefined)
+      expect(hasConfirmedEnableFunctionCallMode()).toBe(false)
+
+      finishRead(JSON.stringify({ EnableFunctionCallMode: false }))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(getLatestEnableFunctionCallMode()).toBe(false)
+      expect(run).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

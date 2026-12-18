@@ -134,17 +134,10 @@ const serializeAIAgentChatSettingBroadcast = (source: Partial<AIAgentSetting>, i
 
 const readAIAgentChatSetting = async (): Promise<Exclude<LoadAIAgentChatSettingResult, { status: 'error' }>> => {
   const res = await getRemoteValue(RemoteAIAgentGV.AIAgentChatSetting)
-  if (!res) {
-    latestEnableFunctionCallMode = undefined
-    hasConfirmedEnableFunctionCallModeSnapshot = true
-    return { status: 'empty' }
-  }
+  if (!res) return { status: 'empty' }
   const cache = JSON.parse(res) as unknown
   if (typeof cache !== 'object' || !cache) throw new Error('Invalid AI chat settings')
-  const setting = mergeAIAgentChatSettingCache(cache as AIAgentSetting)
-  latestEnableFunctionCallMode = setting.EnableFunctionCallMode
-  hasConfirmedEnableFunctionCallModeSnapshot = true
-  return { status: 'success', setting }
+  return { status: 'success', setting: mergeAIAgentChatSettingCache(cache as AIAgentSetting) }
 }
 
 // 会话只写共享项。与全局设置的写入串行，避免读到旧审核默认值后再覆盖新的全局选择。
@@ -152,15 +145,35 @@ let pendingWrite: Promise<unknown> = Promise.resolve()
 export const loadAIAgentChatSetting = async (): Promise<LoadAIAgentChatSettingResult> => {
   const writesBeforeRead = pendingWrite
   const result = await writesBeforeRead.then(readAIAgentChatSetting).catch(() => ({ status: 'error' }) as const)
-  // 读取期间又有全局配置写入，恢复草稿前以最后一次写入后的值为准。
-  return writesBeforeRead === pendingWrite ? result : loadAIAgentChatSetting()
+  // 过期读取不能发布快照；只有确认仍是当前队列的成功结果才能覆盖。
+  if (writesBeforeRead !== pendingWrite) return loadAIAgentChatSetting()
+  if (result.status !== 'error') {
+    latestEnableFunctionCallMode = result.status === 'success' ? result.setting.EnableFunctionCallMode : undefined
+    hasConfirmedEnableFunctionCallModeSnapshot = true
+  }
+  return result
+}
+
+const CALL_MODE_CONFIRM_MS = 8000
+const waitForCallMode = async (): Promise<LoadAIAgentChatSettingResult> => {
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      loadAIAgentChatSetting(),
+      new Promise<LoadAIAgentChatSettingResult>((resolve) => {
+        timeout = setTimeout(() => resolve({ status: 'error' }), CALL_MODE_CONFIRM_MS)
+      }),
+    ])
+  } finally {
+    clearTimeout(timeout)
+  }
 }
 
 /**
  * 调用模式（EnableFunctionCallMode）以确认后的全局设置快照为准：
  * - 已有确认快照且无进行中的保存时同步执行；
  * - 冷启动未加载或有保存进行中时，等待队列读取完成后再执行；
- * - 读取失败时退回最近一次已确认值（默认 undefined，跟随厂商默认）。
+ * - 读取失败或超时时退回已确认值；无快照则仍省略该字段，不确认默认值，也不清除历史模式。
  */
 export const withConfirmedEnableFunctionCallMode = <T>(
   run: (enableFunctionCallMode: boolean | undefined) => T,
@@ -169,7 +182,7 @@ export const withConfirmedEnableFunctionCallMode = <T>(
   if (hasConfirmedEnableFunctionCallMode()) {
     return run(latestEnableFunctionCallMode)
   }
-  void loadAIAgentChatSetting()
+  void waitForCallMode()
     .then((result) => {
       if (options?.shouldRun && !options.shouldRun()) return
       const mode =
@@ -178,11 +191,17 @@ export const withConfirmedEnableFunctionCallMode = <T>(
           : result.status === 'empty'
             ? undefined
             : latestEnableFunctionCallMode
-      if (run(mode) === false) options?.onRejected?.()
+      let accepted: T | false = false
+      try {
+        accepted = run(mode)
+      } catch (error) {
+        // 启动回调可能已产生副作用，不能因为异常而重新派发。
+        console.error('Failed to start AI chat', error)
+      }
+      if (accepted === false) options?.onRejected?.()
     })
-    .catch(() => {
-      if (options?.shouldRun && !options.shouldRun()) return
-      if (run(latestEnableFunctionCallMode) === false) options?.onRejected?.()
+    .catch((error: unknown) => {
+      console.error('Failed to resolve AI chat startup', error)
     })
   return options?.asyncReturn
 }
