@@ -9,6 +9,7 @@ import { FuzzerResponseSizeWarnBytes } from '@/defaultConstants/HTTPFuzzerPage'
 import { createMcpWebFuzzerExecutionSlot } from '../mcpWebFuzzerExecutionSlot'
 import { editorFoldBinaryFuzztag, fuzzerBinarySettingsVisible } from '../fuzzerBinaryFold'
 import { applyWebFuzzerPageRuntimeRefresh } from '../webFuzzerPageRefresh'
+import { createWorkspaceHandoff, registerWorkspaceEditor } from '@/store/webFuzzerHandoff'
 
 // Execute the real page control paths without loading Monaco and the Electron UI.
 // This tests IPC/state integration, not React rendering or end-to-end traffic.
@@ -1792,5 +1793,56 @@ describe('remote setting refresh sync suppression', () => {
     expect(api.skipRemoteSettingSyncRef.current).toBe(false)
     effect?.()
     expect(send).toHaveBeenCalledOnce()
+  })
+})
+
+describe('workspace editor flush registration', () => {
+  it('registers the debounced settings flush for workspace prepare and unregisters on unmount', async () => {
+    const registration = findNode(
+      (n) =>
+        ts.isExpressionStatement(n) &&
+        ts.isCallExpression(n.expression) &&
+        n.expression.expression.getText(source) === 'useEffect' &&
+        n.getText(source).includes('registerWorkspaceEditor(flushFuzzerSettingInfo)'),
+    )
+    const flushFuzzerSettingInfo = vi.fn()
+    let cleanup: (() => void) | undefined
+    const code = ts.transpileModule(registration.getText(source), {
+      compilerOptions: { target: ts.ScriptTarget.ES2022 },
+    }).outputText
+    new Function('useEffect', 'registerWorkspaceEditor', 'flushFuzzerSettingInfo', code)(
+      (fn: () => unknown) => {
+        cleanup = fn() as () => void
+      },
+      registerWorkspaceEditor,
+      flushFuzzerSettingInfo,
+    )
+    const hooks = () => ({
+      initialize: async () => {},
+      flush: async () => {},
+      read: async () => ({ projectId: 'p', workspaceRevision: 'p/1', cache: '[]', sequence: '[]' }),
+      apply: vi.fn(),
+      reply: vi.fn(async () => {}),
+      report: vi.fn(),
+    })
+    const first = createWorkspaceHandoff(hooks())
+    try {
+      await first.receive({ phase: 'prepare', operationId: 'op', projectId: 'p' })
+      expect(flushFuzzerSettingInfo).toHaveBeenCalledOnce()
+      await first.receive({ phase: 'abort', operationId: 'op', projectId: 'p' })
+
+      cleanup?.()
+      cleanup = undefined
+      const second = createWorkspaceHandoff(hooks())
+      try {
+        await second.receive({ phase: 'prepare', operationId: 'op-2', projectId: 'p' })
+        expect(flushFuzzerSettingInfo).toHaveBeenCalledOnce()
+      } finally {
+        second.dispose()
+      }
+    } finally {
+      cleanup?.()
+      first.dispose()
+    }
   })
 })

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { TextDecoder, TextEncoder } from 'node:util'
 import classNames from 'classnames'
 import ts from 'typescript'
 import debounce from 'lodash/debounce'
@@ -3145,4 +3146,385 @@ describe('MainOperatorContent add group reuses an existing page node', () => {
     })
     expect(onUpdateSorting).toHaveBeenCalledExactlyOnceWith([], 'wf')
   })
+})
+
+describe('MainOperatorContent workspace handoff effect', () => {
+  const workspaceEffect = find(
+    (node) =>
+      ts.isExpressionStatement(node) &&
+      ts.isCallExpression(node.expression) &&
+      node.expression.expression.getText(source) === 'useEffect' &&
+      node.getText(source).includes('openWebFuzzerProject'),
+  )[0].getText(source)
+
+  const setupWorkspace = (edition = true) => {
+    const project: { identity: Promise<string> } = { identity: Promise.resolve('project-1') }
+    const remoteValues: Record<string, string> = { 'web-fuzzer-workspace/project': 'project-1' }
+    const getRemoteProjectValue = vi.fn(async (key: string) => remoteValues[key] ?? '')
+    let capturedIdentity: (() => Promise<string>) | undefined
+    const openWebFuzzerProject = vi.fn((identity: (() => Promise<string>) | string) => {
+      if (typeof identity === 'function') capturedIdentity = identity
+      return project
+    })
+    let activeProject: typeof project | undefined = project
+    const currentWebFuzzerProject = vi.fn(() => activeProject)
+    const session = { receive: vi.fn(), dispose: vi.fn() }
+    const workspaceHooks: { current?: Record<string, any> } = {}
+    const createWorkspaceHandoff = vi.fn((hooks: Record<string, any>) => {
+      workspaceHooks.current = hooks
+      return session
+    })
+    const saveFuzzerCache = { flush: vi.fn(async () => {}), cancel: vi.fn() }
+    const flushFuzzerSequenceCache = vi.fn(async () => {})
+    const applyWorkspaceSnapshot = vi.fn()
+    const sendDuplexConn = vi.fn(async (_payload: unknown) => {})
+    const yakitNotify = vi.fn()
+    const t = vi.fn((key: string, data?: Record<string, unknown>) => (data ? `${key}:${JSON.stringify(data)}` : key))
+    const emiter = { on: vi.fn(), off: vi.fn() }
+    const closeWebFuzzerProject = vi.fn()
+    const cancelFuzzerSequenceCache = vi.fn()
+    const clearMcpWebFuzzerExecutions = vi.fn()
+    const consoleWarn = vi.fn()
+    const fuzzerInitializationRef = { current: null as Promise<void> | null }
+    const deps: unknown[] = []
+    const cleanups: Array<() => void> = []
+    execute(workspaceEffect, {
+      isWFCacheEdition: () => edition,
+      openWebFuzzerProject,
+      getRemoteProjectValue,
+      currentWebFuzzerProject,
+      createWorkspaceHandoff,
+      fuzzerInitializationRef,
+      saveFuzzerCache,
+      flushFuzzerSequenceCache,
+      applyWorkspaceSnapshot,
+      sendDuplexConn,
+      yakitNotify,
+      t,
+      emiter,
+      closeWebFuzzerProject,
+      cancelFuzzerSequenceCache,
+      clearMcpWebFuzzerExecutions,
+      TextEncoder,
+      console: { warn: consoleWarn },
+      useEffect: (fn: () => unknown, list?: unknown[]) => {
+        if (list) deps.push(...list)
+        const cleanup = fn()
+        if (typeof cleanup === 'function') cleanups.push(cleanup as () => void)
+      },
+    })
+    return {
+      project,
+      remoteValues,
+      session,
+      workspaceHooks,
+      getRemoteProjectValue,
+      openWebFuzzerProject,
+      createWorkspaceHandoff,
+      capturedIdentity: () => capturedIdentity,
+      currentWebFuzzerProject,
+      setActiveProject: (value: typeof project | undefined) => {
+        activeProject = value
+      },
+      saveFuzzerCache,
+      flushFuzzerSequenceCache,
+      applyWorkspaceSnapshot,
+      sendDuplexConn,
+      yakitNotify,
+      t,
+      emiter,
+      closeWebFuzzerProject,
+      cancelFuzzerSequenceCache,
+      clearMcpWebFuzzerExecutions,
+      consoleWarn,
+      fuzzerInitializationRef,
+      deps,
+      cleanups,
+    }
+  }
+
+  it('subscribes to workspace frames, replies through duplex and cleans up on unmount', async () => {
+    const ctx = setupWorkspace()
+    expect(ctx.openWebFuzzerProject).toHaveBeenCalledOnce()
+    expect(ctx.capturedIdentity()).toEqual(expect.any(Function))
+    ctx.getRemoteProjectValue.mockClear()
+    await expect(ctx.capturedIdentity()!()).resolves.toBe('project-1')
+    expect(ctx.getRemoteProjectValue).toHaveBeenCalledWith('web-fuzzer-workspace/project')
+    expect(ctx.emiter.on).toHaveBeenCalledWith('onWebFuzzerWorkspace', expect.any(Function))
+    expect(ctx.deps).toEqual([ctx.applyWorkspaceSnapshot])
+    const receive = ctx.emiter.on.mock.calls[0][1]
+    const frame = { operationId: 'op-1', projectId: 'project-1', phase: 'prepare' }
+    receive(frame)
+    expect(ctx.session.receive).toHaveBeenCalledExactlyOnceWith(frame)
+
+    const hooks = ctx.workspaceHooks.current!
+    await hooks.flush()
+    expect(ctx.saveFuzzerCache.flush).toHaveBeenCalledOnce()
+    expect(ctx.flushFuzzerSequenceCache).toHaveBeenCalledOnce()
+    const snapshot = { projectId: 'project-1', workspaceRevision: 'project-1/2', cache: '[]', sequence: '[]' }
+    ctx.remoteValues['web-fuzzer-workspace/snapshot'] = JSON.stringify(snapshot)
+    await expect(hooks.read()).resolves.toEqual(snapshot)
+
+    const ack = {
+      operationId: 'op-1',
+      projectId: 'project-1',
+      phase: 'synced',
+      workspaceRevision: 'project-1/2',
+      focusSequence: { groupId: 'group', stepId: 'step' },
+    }
+    await hooks.reply(ack)
+    expect(ctx.sendDuplexConn).toHaveBeenCalledOnce()
+    const payload = ctx.sendDuplexConn.mock.calls[0][0] as {
+      MessageType: string
+      Timestamp: number
+      Data: Uint8Array
+    }
+    expect(payload.MessageType).toBe('web_fuzzer_workspace/ack')
+    expect(payload.Timestamp).toEqual(expect.any(Number))
+    expect(JSON.parse(new TextDecoder().decode(payload.Data))).toEqual(ack)
+
+    hooks.report(new Error('offline'), 'refresh')
+    expect(ctx.yakitNotify).toHaveBeenLastCalledWith('warning', 'MainOperatorContent.workspaceSyncRetrying')
+    expect(ctx.consoleWarn).toHaveBeenCalledWith('Web Fuzzer workspace refresh failed, retrying', expect.any(Error))
+    hooks.report(new Error('boom'), 'flush')
+    expect(ctx.yakitNotify).toHaveBeenLastCalledWith(
+      'error',
+      `MainOperatorContent.openWFFailed:${JSON.stringify({ error: 'Error: boom' })}`,
+    )
+
+    ctx.cleanups.forEach((cleanup) => cleanup())
+    expect(ctx.emiter.off).toHaveBeenCalledWith('onWebFuzzerWorkspace', receive)
+    expect(ctx.session.dispose).toHaveBeenCalledOnce()
+    expect(ctx.closeWebFuzzerProject).toHaveBeenCalledWith(ctx.project)
+    expect(ctx.saveFuzzerCache.cancel).toHaveBeenCalledOnce()
+    expect(ctx.cancelFuzzerSequenceCache).toHaveBeenCalledOnce()
+    expect(ctx.clearMcpWebFuzzerExecutions).toHaveBeenCalledOnce()
+  })
+
+  it('waits for initialization and verifies the project identity before flush', async () => {
+    const ctx = setupWorkspace()
+    const hooks = ctx.workspaceHooks.current!
+    let release!: () => void
+    ctx.fuzzerInitializationRef.current = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const initialize = hooks.initialize('project-1')
+    let settled = false
+    void initialize.then(() => {
+      settled = true
+    })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    ctx.getRemoteProjectValue.mockClear()
+    release()
+    await expect(initialize).resolves.toBeUndefined()
+    expect(ctx.getRemoteProjectValue).toHaveBeenCalledWith('web-fuzzer-workspace/project')
+
+    ctx.remoteValues['web-fuzzer-workspace/project'] = 'another-project'
+    await expect(hooks.initialize('project-1')).rejects.toThrow('Workspace project changed before flush')
+    ctx.remoteValues['web-fuzzer-workspace/project'] = 'project-1'
+
+    ctx.project.identity = Promise.resolve('another-project')
+    await expect(hooks.initialize('project-1')).rejects.toThrow('Workspace project changed before flush')
+    ctx.project.identity = Promise.resolve('project-1')
+
+    ctx.setActiveProject(undefined)
+    await expect(hooks.initialize('project-1')).rejects.toThrow('Workspace project changed before flush')
+    ctx.setActiveProject(ctx.project)
+  })
+
+  it('does not register workspace listeners outside Web Fuzzer cache editions', () => {
+    const ctx = setupWorkspace(false)
+    expect(ctx.openWebFuzzerProject).not.toHaveBeenCalled()
+    expect(ctx.createWorkspaceHandoff).not.toHaveBeenCalled()
+    expect(ctx.emiter.on).not.toHaveBeenCalled()
+    expect(ctx.cleanups).toHaveLength(0)
+  })
+})
+
+describe('workspace edit lock guards on menu and submenu actions', () => {
+  it('blocks addFuzzer before and after its async setup while busy', async () => {
+    const addFuzzerSource = declaration('addFuzzer')!.initializer!.getText(source)
+    let blockCalls = 0
+    const openMenuPage = vi.fn()
+    const getFuzzerCacheData = vi.fn(async () => ({
+      proxy: [],
+      dnsServers: [],
+      etcHosts: [],
+      advancedConfigShow: null,
+      resNumlimit: 2000,
+      noSystemProxy: false,
+      disableUseConnPool: false,
+    }))
+    const getHotPatchCodeInfo = vi.fn(async () => ({ hotPatchCode: '', hotPatchOpen: false }))
+    const addFuzzer = execute(`return (${addFuzzerSource})`, {
+      useMemoizedFn: (fn: unknown) => fn,
+      blockWorkspaceEdit: () => {
+        blockCalls++
+        return blockCalls > 1
+      },
+      pageCache: [],
+      YakitRoute,
+      onInitFuzzer: vi.fn(async () => {}),
+      getFuzzerCacheData,
+      DefFuzzerTableMaxData: 2000,
+      defaultPostTemplate: 'GET / HTTP/1.1\r\n\r\n',
+      JSONParseLog: JSON.parse,
+      proxyRouteOptions: [],
+      comparePointUrl: () => '',
+      systemRef: { current: '' },
+      getHotPatchCodeInfo,
+      openMenuPage,
+      yakitNotify: vi.fn(),
+      t: (key: string) => key,
+    })
+    await expect(addFuzzer({})).resolves.toBeUndefined()
+    expect(blockCalls).toBe(2)
+    expect(getFuzzerCacheData).toHaveBeenCalledOnce()
+    expect(getHotPatchCodeInfo).toHaveBeenCalledOnce()
+    expect(openMenuPage).not.toHaveBeenCalled()
+
+    const early = execute(`return (${addFuzzerSource})`, {
+      useMemoizedFn: (fn: unknown) => fn,
+      blockWorkspaceEdit: () => true,
+    })
+    await expect(early({})).resolves.toBeUndefined()
+  })
+
+  it('blocks closing the Web Fuzzer page while busy but still closes other routes', () => {
+    const build = (busy: boolean) => {
+      const pageCache = [
+        { route: YakitRoute.HTTPFuzzer, routeKey: YakitRoute.HTTPFuzzer, menuName: 'wf' },
+        { route: 'other-route', routeKey: 'other-route', menuName: 'other' },
+      ]
+      const spies = {
+        setCurrentTabKey: vi.fn(),
+        setPageCache: vi.fn(),
+        removeSubscribeClose: vi.fn(),
+        removePagesDataCacheById: vi.fn(),
+        clearDataByRoute: vi.fn(),
+        clearFuzzerSequence: vi.fn(),
+        resetCompareData: vi.fn(),
+      }
+      const removeMenuPage = execute(`return (${declaration('removeMenuPage')!.initializer!.getText(source)})`, {
+        useMemoizedFn: (fn: unknown) => fn,
+        YakitRoute,
+        blockWorkspaceEdit: () => busy,
+        pageCache,
+        isRouteKeyScopedTab: () => false,
+        getPageCache: () => pageCache,
+        currentTabKey: YakitRoute.HTTPFuzzer,
+        routeConvertKey: (route: string) => route,
+        ...spies,
+      })
+      return { removeMenuPage, spies }
+    }
+    const blocked = build(true)
+    blocked.removeMenuPage({ route: YakitRoute.HTTPFuzzer, menuName: 'wf' })
+    expect(blocked.spies.setPageCache).not.toHaveBeenCalled()
+    expect(blocked.spies.setCurrentTabKey).not.toHaveBeenCalled()
+    expect(blocked.spies.clearFuzzerSequence).not.toHaveBeenCalled()
+    expect(blocked.spies.clearDataByRoute).not.toHaveBeenCalled()
+
+    blocked.removeMenuPage({ route: 'other-route', menuName: 'other' })
+    expect(blocked.spies.setPageCache).toHaveBeenCalledOnce()
+    expect(blocked.spies.clearDataByRoute).toHaveBeenCalledExactlyOnceWith('other-route')
+    expect(blocked.spies.clearFuzzerSequence).not.toHaveBeenCalled()
+  })
+
+  it('blocks Web Fuzzer submenu cache writes while busy but allows other routes', () => {
+    const build = (busy: boolean) => {
+      const pageCache = [
+        { route: YakitRoute.HTTPFuzzer, multipleNode: [] as { id: string }[] },
+        { route: 'other-route', multipleNode: [] as { id: string }[] },
+      ]
+      const setPageCache = vi.fn()
+      const onSetPageCache = execute(`return (${declaration('onSetPageCache')!.initializer!.getText(source)})`, {
+        useMemoizedFn: (fn: unknown) => fn,
+        YakitRoute,
+        blockWorkspaceEdit: () => busy,
+        pageCache,
+        setPageCache,
+        setCurrentTabKey: vi.fn(),
+        routeConvertKey: (route: string) => route,
+      })
+      return { onSetPageCache, setPageCache, pageCache }
+    }
+    const blocked = build(true)
+    blocked.onSetPageCache([{ id: 'tab' }], 0)
+    expect(blocked.setPageCache).not.toHaveBeenCalled()
+    expect(blocked.pageCache[0].multipleNode).toEqual([])
+
+    blocked.onSetPageCache([{ id: 'tab' }], 1)
+    expect(blocked.pageCache[1].multipleNode).toEqual([{ id: 'tab' }])
+    expect(blocked.setPageCache).toHaveBeenCalledOnce()
+  })
+})
+
+it('selects the focused group member from the handoff focus and switches to sequence mode', () => {
+  const focusEffect = find(
+    (node) =>
+      ts.isExpressionStatement(node) &&
+      ts.isCallExpression(node.expression) &&
+      node.expression.expression.getText(source) === 'useEffect' &&
+      node.getText(source).includes('sequenceFocus.groupId'),
+  )[0].getText(source)
+  const run = (options: {
+    focus?: { groupId: string; stepId: string } | null
+    route?: string
+    selectedId?: string
+    flatSubPage?: Array<{ id: string; groupId: string }>
+  }) => {
+    const setSelectSubMenu = vi.fn()
+    const setType = vi.fn()
+    execute(focusEffect, {
+      useEffect: (fn: () => void) => fn(),
+      pageItem: { route: options.route ?? YakitRoute.HTTPFuzzer },
+      YakitRoute,
+      sequenceFocus: options.focus ?? null,
+      usePageInfo: {
+        getState: () => ({
+          pages: new Map([[YakitRoute.HTTPFuzzer, { currentSelectPageId: options.selectedId }]]),
+        }),
+      },
+      flatSubPage: options.flatSubPage ?? [],
+      setSelectSubMenu,
+      setType,
+    })
+    return { setSelectSubMenu, setType }
+  }
+
+  expect(run({}).setSelectSubMenu).not.toHaveBeenCalled()
+  expect(run({ focus: { groupId: 'g', stepId: 's' }, route: 'other' }).setSelectSubMenu).not.toHaveBeenCalled()
+
+  const flatSubPage = [
+    { id: 'a', groupId: 'g' },
+    { id: 'b', groupId: 'g' },
+    { id: 'other-selected', groupId: 'other' },
+  ]
+  const selected = run({
+    focus: { groupId: 'g', stepId: 's' },
+    selectedId: 'b',
+    flatSubPage,
+  })
+  expect(selected.setType).toHaveBeenCalledExactlyOnceWith('sequence')
+  const updater = selected.setSelectSubMenu.mock.calls[0][0]
+  const same = { id: 'b', groupId: 'g' }
+  expect(updater(same)).toBe(same)
+  expect(updater({ id: 'old', groupId: '0' })).toEqual({ id: 'b', groupId: 'g' })
+
+  const fallback = run({
+    focus: { groupId: 'g', stepId: 's' },
+    selectedId: 'other-selected',
+    flatSubPage,
+  })
+  expect(fallback.setSelectSubMenu.mock.calls[0][0]({ id: 'old', groupId: '0' })).toEqual({ id: 'a', groupId: 'g' })
+
+  const missing = run({
+    focus: { groupId: 'missing', stepId: 's' },
+    selectedId: 'a',
+    flatSubPage,
+  })
+  expect(missing.setSelectSubMenu).not.toHaveBeenCalled()
+  expect(missing.setType).not.toHaveBeenCalled()
 })

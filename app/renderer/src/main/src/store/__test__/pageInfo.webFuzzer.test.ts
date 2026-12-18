@@ -335,3 +335,51 @@ it('retries resolving project identity after a transient initial failure', async
   expect(loadIdentity).toHaveBeenCalledTimes(2)
   expect(write).toHaveBeenCalledWith(FuzzerRemoteGV.FuzzerCache, expect.stringContaining('retry-draft'), 'project-ok')
 })
+
+it('blocks every HTTPFuzzer page store mutation while a workspace handoff is busy and leaves other routes writable', async () => {
+  const { createWorkspaceHandoff, workspacePhase } = await import('../webFuzzerHandoff')
+  setPage(page('a'))
+  const before = JSON.stringify(api.usePageInfo.getState().pages.get(YakitRoute.HTTPFuzzer))
+  let release!: () => void
+  const session = createWorkspaceHandoff({
+    initialize: () =>
+      new Promise<void>((resolve) => {
+        release = resolve
+      }),
+    flush: async () => {},
+    read: async () => ({ projectId: 'project', workspaceRevision: 'project/2', cache: '[]', sequence: '[]' }),
+    apply: vi.fn(),
+    reply: vi.fn(async () => {}),
+    report: vi.fn(),
+  })
+  try {
+    const ready = session.receive({ phase: 'prepare', operationId: 'one', projectId: 'project' })
+    expect(workspacePhase()).toBe('preparing')
+    const state = api.usePageInfo.getState()
+    const node = page('a').pageList[0]
+    state.setPagesData(YakitRoute.HTTPFuzzer, page('stale'))
+    state.setPageNodeInfoByPageGroupId(YakitRoute.HTTPFuzzer, '0', [node])
+    state.addPagesDataCache(YakitRoute.HTTPFuzzer, node)
+    state.updatePagesDataCacheById(YakitRoute.HTTPFuzzer, { ...node, pageName: 'changed' })
+    state.removePagesDataCacheById(YakitRoute.HTTPFuzzer, 'a')
+    state.removePagesDataCacheByGroupId(YakitRoute.HTTPFuzzer, '0')
+    state.clearDataByRoute(YakitRoute.HTTPFuzzer)
+    state.updateGroupExpandOrRetract(YakitRoute.HTTPFuzzer, true)
+    expect(JSON.stringify(api.usePageInfo.getState().pages.get(YakitRoute.HTTPFuzzer))).toBe(before)
+
+    // 锁只作用于 HTTPFuzzer，其他路由仍可正常写入。
+    const otherPage = { ...page('other'), routeKey: YakitRoute.AI_Agent }
+    state.setPagesData(YakitRoute.AI_Agent, otherPage)
+    expect(api.usePageInfo.getState().pages.get(YakitRoute.AI_Agent)).toBe(otherPage)
+
+    release()
+    await ready
+    expect(workspacePhase()).toBe('locked')
+    await session.receive({ phase: 'abort', operationId: 'one', projectId: 'project' })
+    expect(workspacePhase()).toBe('idle')
+    state.setPagesData(YakitRoute.HTTPFuzzer, page('a', 'b'))
+    expect(api.usePageInfo.getState().queryPagesDataById(YakitRoute.HTTPFuzzer, 'b')).toBeDefined()
+  } finally {
+    session.dispose()
+  }
+})

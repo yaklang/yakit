@@ -780,3 +780,110 @@ describe('binary fold wiring', () => {
     }
   })
 })
+
+describe('sequence focus confirmation effect', () => {
+  const focusEffect = ts.transpileModule(
+    findOne(
+      (node) =>
+        ts.isExpressionStatement(node) &&
+        ts.isCallExpression(node.expression) &&
+        node.expression.expression.getText(source) === 'useEffect' &&
+        node.getText(source).includes('finishSequenceFocus(focus, true)'),
+    ),
+    { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
+  ).outputText
+
+  const run = (options: {
+    focus?: { groupId: string; stepId: string } | null
+    propsGroupId?: string
+    isConcurrency?: boolean
+    inViewport?: boolean
+    sequenceList?: Array<{ id: string; pageId: string }>
+    currentSequenceItem?: { id: string; pageId: string } | undefined
+    row?: { getClientRects: () => unknown[]; scrollIntoView: (value: unknown) => void } | null
+  }) => {
+    const setCurrentSequenceItem = vi.fn()
+    const finishSequenceFocus = vi.fn()
+    const querySelector = vi.fn(() => options.row ?? null)
+    const escape = vi.fn((value: string) => `escaped:${value}`)
+    new Function(
+      'useEffect',
+      'focus',
+      'propsGroupId',
+      'isConcurrency',
+      'inViewport',
+      'sequenceList',
+      'currentSequenceItem',
+      'setCurrentSequenceItem',
+      'fuzzerSequenceRef',
+      'CSS',
+      'finishSequenceFocus',
+      focusEffect,
+    )(
+      (fn: () => void) => fn(),
+      options.focus ?? null,
+      options.propsGroupId ?? 'g',
+      options.isConcurrency ?? false,
+      options.inViewport ?? true,
+      options.sequenceList ?? [],
+      options.currentSequenceItem,
+      setCurrentSequenceItem,
+      { current: { querySelector } },
+      { escape },
+      finishSequenceFocus,
+    )
+    return { setCurrentSequenceItem, finishSequenceFocus, querySelector, escape }
+  }
+
+  it('selects the target step, then scrolls and confirms the exact focus once the row is visible', () => {
+    const focus = { groupId: 'g', stepId: 'step.1' }
+    const sequenceList = [
+      { id: 'other', pageId: 'page-other' },
+      { id: 'step.1', pageId: 'page-target' },
+    ]
+
+    const invalidOptions: Array<Parameters<typeof run>[0]> = [
+      {},
+      { focus, propsGroupId: 'other' },
+      { focus, isConcurrency: true },
+      { focus, inViewport: false },
+      {
+        focus,
+        sequenceList: [{ id: 'other', pageId: 'page-other' }],
+        currentSequenceItem: { id: 'other', pageId: 'page-other' },
+      },
+    ]
+    for (const options of invalidOptions) {
+      const result = run({ sequenceList, ...options })
+      expect(result.setCurrentSequenceItem).not.toHaveBeenCalled()
+      expect(result.finishSequenceFocus).not.toHaveBeenCalled()
+    }
+
+    const selectedFirst = run({
+      focus,
+      sequenceList,
+      currentSequenceItem: { id: 'other', pageId: 'page-other' },
+    })
+    expect(selectedFirst.setCurrentSequenceItem).toHaveBeenCalledExactlyOnceWith(sequenceList[1])
+    expect(selectedFirst.querySelector).not.toHaveBeenCalled()
+    expect(selectedFirst.finishSequenceFocus).not.toHaveBeenCalled()
+
+    const scrollIntoView = vi.fn()
+    const visible = run({
+      focus,
+      sequenceList,
+      currentSequenceItem: sequenceList[1],
+      row: { getClientRects: () => [{}], scrollIntoView },
+    })
+    expect(visible.setCurrentSequenceItem).not.toHaveBeenCalled()
+    expect(visible.escape).toHaveBeenCalledExactlyOnceWith('step.1')
+    expect(visible.querySelector).toHaveBeenCalledExactlyOnceWith('[data-sequence-step-id="escaped:step.1"]')
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+    expect(visible.finishSequenceFocus).toHaveBeenCalledExactlyOnceWith(focus, true)
+
+    for (const row of [null, { getClientRects: () => [], scrollIntoView: vi.fn() }]) {
+      const hidden = run({ focus, sequenceList, currentSequenceItem: sequenceList[1], row })
+      expect(hidden.finishSequenceFocus).not.toHaveBeenCalled()
+    }
+  })
+})
