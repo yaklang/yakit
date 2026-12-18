@@ -217,11 +217,13 @@ async function getYTrayMcpConfiguration(service, socketPath) {
 
 async function isYTrayBrowserEndpoint(endpointSha256, socketPath) {
   if (typeof endpointSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(endpointSha256)) return false
-  // The current native handoff action is available on Windows, including its WSL bridge.
-  if (!socketPath && process.platform !== 'win32' && !require('./ytrayInstaller').isWSL()) return false
+  if (!socketPath && !['win32', 'darwin'].includes(process.platform) && !require('./ytrayInstaller').isWSL())
+    return false
   try {
     const config = JSON.parse(await getYTrayMcpConfiguration('browser', socketPath))
-    const endpoint = new URL(config.mcpServers['ytray-browser'].url)
+    // The macOS browser service exports the original ytray alias.
+    const browser = config.mcpServers['ytray-browser'] ?? config.mcpServers.ytray
+    const endpoint = new URL(browser.url)
     return (
       endpoint.protocol === 'http:' &&
       endpoint.hostname === '127.0.0.1' &&

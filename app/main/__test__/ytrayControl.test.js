@@ -35,6 +35,9 @@ function loadControlInvoke(endpoint, { installer, assertTrustedAppSender = vi.fn
     module: { exports: {} },
     process: { platform: 'darwin' },
     Buffer,
+    URL,
+    setTimeout,
+    clearTimeout,
     Date,
     require(name) {
       if (name === 'net') return { createConnection: () => net.createConnection(endpoint) }
@@ -44,7 +47,7 @@ function loadControlInvoke(endpoint, { installer, assertTrustedAppSender = vi.fn
   }
   vm.runInNewContext(fs.readFileSync(new URL('../handlers/ytrayControl.js', import.meta.url), 'utf8'), mainContext)
   mainContext.module.exports.registerYTrayControlHandlers({ ipcMain, assertTrustedAppSender })
-  return vi.fn((channel) => handlers.get(channel)({}))
+  return vi.fn((channel, ...args) => handlers.get(channel)({}, ...args))
 }
 
 function loadHistoryBridge(endpoint, assertTrustedAppSender) {
@@ -175,7 +178,10 @@ describe('YTray native history bridge', () => {
 })
 
 describe('YTray native companion actions', () => {
-  it('passes through browser launch and MCP state while rejecting invalid actions', async () => {
+  it.each([
+    ['ytray-browser', 'http://127.0.0.1:51374/browser/mcp'],
+    ['ytray', 'http://127.0.0.1:51373/mcp'],
+  ])('passes through %s launch and MCP state while rejecting invalid actions', async (name, url) => {
     const id = '00000000-0000-4000-8000-000000000001'
     const calls = []
     ;({ directory, socketPath } = createControlEndpoint())
@@ -191,7 +197,7 @@ describe('YTray native companion actions', () => {
               { id: 'browser', enabled: true, ready: true },
               { id: 'other', enabled: true },
             ],
-            configuration: '{"mcpServers":{"ytray-browser":{"url":"http://127.0.0.1:51374/browser/mcp"}}}',
+            configuration: JSON.stringify({ mcpServers: { [name]: { url } } }),
           })}\n`,
         )
       })
@@ -207,7 +213,7 @@ describe('YTray native companion actions', () => {
     ])
     await expect(getYTrayMcpConfiguration('browser', socketPath)).resolves.toContain('127.0.0.1')
     const handoffId = '0123456789abcdef0123456789abcdef'
-    const endpoint = createHash('sha256').update('http://127.0.0.1:51374/browser/mcp').digest('hex')
+    const endpoint = createHash('sha256').update(url).digest('hex')
     await expect(openYTrayBrowserHandoff('bad', endpoint, socketPath)).rejects.toThrow('交接 ID')
     await expect(openYTrayBrowserHandoff(handoffId, '0'.repeat(64), socketPath)).rejects.toThrow('来自本机')
     await expect(openYTrayBrowserHandoff(handoffId, endpoint, socketPath)).resolves.toBeUndefined()
@@ -248,6 +254,21 @@ describe('YTray installation and status IPC', () => {
     })
     return calls
   }
+
+  it('checks the macOS browser alias through native IPC without trusting a remote endpoint', async () => {
+    ;({ directory, socketPath } = createControlEndpoint())
+    const url = 'http://127.0.0.1:51373/mcp'
+    const result = { ok: true, configuration: JSON.stringify({ mcpServers: { ytray: { url } } }) }
+    const calls = await serveStatus(result)
+    const invoke = loadControlInvoke(socketPath)
+    const check = (address) =>
+      invoke('IsYTrayBrowserEndpoint', { endpointSha256: createHash('sha256').update(address).digest('hex') })
+    await expect(check(url)).resolves.toBe(true)
+    const remote = 'https://example.test/mcp'
+    result.configuration = JSON.stringify({ mcpServers: { ytray: { url: remote } } })
+    await expect(check(remote)).resolves.toBe(false)
+    expect(calls).toEqual(Array(2).fill({ action: 'get_mcp_configuration', service: 'browser' }))
+  })
 
   it('reports an unsupported platform before checking the installation', async () => {
     const installer = installerMock({ supported: false })
