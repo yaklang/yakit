@@ -2483,31 +2483,3 @@
     }
   }
 }
-
-.joyride-steps-content {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  div {
-    color: var(--Colors-Use-Neutral-Text-4-Help-text);
-    font-size: 14px;
-    font-style: normal;
-    text-align: left;
-    span {
-      color: var(--Colors-Use-Error-Primary);
-      font-weight: 400;
-      line-height: 20px;
-    }
-  }
-  .joyride-steps-img-wrapper {
-    display: flex;
-    padding: 20px;
-    width: 100%;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    border-radius: 4px;
-    background: var(--Colors-Use-Neutral-Bg-Hover);
-  }
-}
