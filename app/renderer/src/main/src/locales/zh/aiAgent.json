@@ -533,7 +533,7 @@
   "AIWorkspace": {
     "empty": "暂无工作空间",
     "add": "添加",
-    "addWorkspace": "新建工作空间",
+    "addWorkspace": "新建工作区",
     "name": "名称",
     "namePlaceholder": "输入名称，或添加文件夹后自动命名",
     "nameRequired": "请输入名称",
@@ -546,6 +546,8 @@
     "create": "创建",
     "editWorkspace": "编辑工作空间",
     "unboundName": "未绑定工作区",
+    "unboundCreateHint": "拖入文件即可新建工作区，或点击",
+    "unboundDropHint": "将文件夹拖到此处新建工作区",
     "deleteWorkspace": "删除工作空间",
     "deleteConfirm": "确定删除工作空间「{{name}}」吗？该空间下的会话也会一并删除，且无法恢复。",
     "updateFailed": "更新工作空间失败：{{error}}",

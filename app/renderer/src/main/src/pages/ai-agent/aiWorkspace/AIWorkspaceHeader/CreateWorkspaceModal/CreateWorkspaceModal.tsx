@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type FC } from 'react'
+import { useMemoizedFn } from 'ahooks'
 import { Alert } from 'antd'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
@@ -21,6 +22,7 @@ export interface CreateWorkspaceModalProps {
   initialName?: string
   /** 编辑时回填名称及有序目录列表。 */
   workspace?: Pick<CreateWorkspaceValue, 'name' | 'directories'>
+  initialDroppedPaths?: string[]
   /** 已有工作空间名称。编辑时当前名称除外。 */
   names?: string[]
   onCancel: () => void
@@ -30,6 +32,7 @@ export interface CreateWorkspaceModalProps {
 const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
   workspace,
   initialName,
+  initialDroppedPaths,
   names = [],
   onCancel,
   onCreate,
@@ -57,6 +60,32 @@ const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
     .slice(0, WORKSPACE_NAME_MAX_LENGTH)
     .join('')
   const appendPaths = (incoming: string[]) => setPaths((current) => appendWorkspaceDirectories(current, incoming))
+  const addDroppedPaths = useMemoizedFn(async (incoming: string[]) => {
+    if (operationPending.current) return
+    const paths = [...new Set(incoming)]
+    if (!paths.length) return
+    operationPending.current = true
+    setReadingFolders(true)
+    setError('')
+    try {
+      const { ipcRenderer } = window.require('electron')
+      const directories = await Promise.all(
+        paths.map(async (path) => (path && (await ipcRenderer.invoke('fetch-file-is-dir-by-path', path)) ? path : '')),
+      )
+      if (!alive.current) return
+      appendPaths(directories.filter(Boolean))
+      if (directories.some((path) => !path)) setError(t('AIWorkspace.dropFoldersOnly'))
+    } catch (err) {
+      if (alive.current) setError(String(err))
+    } finally {
+      operationPending.current = false
+      if (alive.current) setReadingFolders(false)
+    }
+  })
+
+  useEffect(() => {
+    if (initialDroppedPaths?.length) void addDroppedPaths(initialDroppedPaths)
+  }, [addDroppedPaths, initialDroppedPaths])
 
   const handleOk = async () => {
     if (operationPending.current) return
@@ -116,26 +145,8 @@ const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
     // Native paths must be read while the drop event still owns the data store.
     const files = Array.from(event.dataTransfer.files)
     if (!files.length) return
-    const incoming = [...new Set(files.map((file) => (file as File & { path?: string }).path || ''))]
-    operationPending.current = true
-    setReadingFolders(true)
-    setError('')
-    try {
-      const { ipcRenderer } = window.require('electron')
-      const directories = await Promise.all(
-        incoming.map(async (path) =>
-          path && (await ipcRenderer.invoke('fetch-file-is-dir-by-path', path)) ? path : '',
-        ),
-      )
-      if (!alive.current) return
-      appendPaths(directories.filter(Boolean))
-      if (directories.some((path) => !path)) setError(t('AIWorkspace.dropFoldersOnly'))
-    } catch (err) {
-      if (alive.current) setError(String(err))
-    } finally {
-      operationPending.current = false
-      if (alive.current) setReadingFolders(false)
-    }
+    const incoming = files.map((file) => (file as File & { path?: string }).path || '')
+    void addDroppedPaths(incoming)
   }
 
   return (
