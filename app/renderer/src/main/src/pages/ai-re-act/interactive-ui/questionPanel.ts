@@ -13,7 +13,7 @@ export function isQueuedQuestion(item: AIChatQSData | undefined): item is PanelQ
   if (item?.type !== AIChatQSDataTypeEnum.UI_QUESTION) return false
   const draft = item.uiState as QuestionDraft | undefined
   const outcome = questionPanelOutcome(item)
-  return outcome === 'pending' || (outcome === 'expired' && !!draft?.touched)
+  return outcome === 'pending' || (item.data.request.mode === 'async' && outcome === 'expired' && !!draft?.touched)
 }
 
 export function syncQuestionPanel(
@@ -24,7 +24,8 @@ export function syncQuestionPanel(
   const state = store.getState()
   const outcome = questionPanelOutcome(item)
   const tokens = state.questionPanelTokens || []
-  const keep = isQueuedQuestion(item) || (activate && outcome === 'expired')
+  const reopen = activate && item.data.request.mode === 'async' && outcome === 'expired'
+  const keep = reopen || isQueuedQuestion(item)
   const next = tokens.filter((token) => token !== item.id)
   if (keep) {
     if (activate) next.unshift(item.id)

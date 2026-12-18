@@ -107,6 +107,25 @@ describe('form field rows', () => {
 })
 
 describe('forms use the clarification channel', () => {
+  it.each(
+    [
+      ['one', 'two', 'three', 'four', 'five'],
+      ['short', 'a long choice that would crowd the form'],
+    ].map((options) => ({ options })),
+  )('keeps larger or verbose enums in a select', ({ options }) => {
+    const data = item()
+    data.data.request.form!.schema.properties = { name: { type: 'string', enum: options } }
+    render(<QuestionCard item={data} />)
+    expect(screen.getByRole('combobox')).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).toBeNull()
+  })
+  it('closes a timed out blocking form even if the user had started answering', () => {
+    const data = item()
+    Object.assign(data.data.request, { state: 'expired', mode: 'blocking', touched: true })
+    render(<QuestionCard item={data} />)
+    expect(screen.queryByRole('button', { name: '提交' })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
   it('displays the registered recipient and submits values behind titled MCP choices', async () => {
     const data = item()
     data.data.request.replyTo = { kind: 'tool', serverName: 'calendar-local' }
@@ -134,8 +153,7 @@ describe('forms use the clarification channel', () => {
     expect(screen.getByText('答复将发送给 calendar-local')).toBeInTheDocument()
     expect(screen.queryByText(/forged-name/)).toBeNull()
     fireEvent.change(screen.getByLabelText(/日期/), { target: { value: '2025-02-28' } })
-    fireEvent.mouseDown(screen.getByRole('combobox'))
-    fireEvent.click(screen.getByText('下午', { selector: '.ant-select-item-option-content' }))
+    fireEvent.click(screen.getByRole('radio', { name: '下午' }))
     fireEvent.click(screen.getByRole('checkbox', { name: '响铃提醒' }))
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '提交' })))
     expect(answers()).toHaveLength(1)
@@ -249,8 +267,7 @@ describe('forms use the clarification channel', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: '数据流' }))
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3' } })
     fireEvent.click(screen.getByRole('switch', { name: '启用' }))
-    fireEvent.mouseDown(screen.getByRole('combobox'))
-    fireEvent.click(screen.getByText('2', { selector: '.ant-select-item-option-content' }))
+    fireEvent.click(screen.getByRole('radio', { name: '2' }))
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '提交' }))
     })
@@ -409,3 +426,37 @@ describe('forms use the clarification channel', () => {
     expect(screen.queryByRole('button', { name: '提交' })).toBeNull()
   })
 })
+
+it.each(['拒绝', '允许本次共享'])(
+  'uses the standard form and submits the explicit file choice %s only on confirmation',
+  async (choice) => {
+    const data = item()
+    const request = data.data.request
+    const paths = Array.from({ length: 12 }, (_, i) => 'C:\\Work\\本地测试图片-123456789-' + i + '.png')
+    request.mode = 'blocking'
+    request.replyTo = { kind: 'tool', serverName: 'local' }
+    request.form = {
+      title: '允许这个网站使用 12 个本地文件吗？',
+      schema: {
+        type: 'object',
+        description: ['https://example.test', ...paths, '仅限当前标签页'].join('\n'),
+        properties: { file_access: { type: 'string', title: '文件共享', enum: ['拒绝', '允许本次共享'] } },
+        required: ['file_access'],
+      },
+    }
+    render(<QuestionCard item={data} />)
+    const details = screen.getByText(/https:\/\/example.test/)
+    expect(details.textContent).toContain(paths[11])
+    fireEvent.keyDown(details, { key: 'Enter' })
+    expect(answers()).toHaveLength(0)
+    fireEvent.click(screen.getByRole('radio', { name: choice }))
+    expect(answers()).toHaveLength(0)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '提交' }))
+    })
+    expect(answers()).toHaveLength(1)
+    const reply = answers()[0][1]
+    expect(reply.FreeInput).toBe('')
+    expect(JSON.parse(reply.UserInteraction)).toMatchObject({ requestId: 'form', values: { file_access: choice } })
+  },
+)

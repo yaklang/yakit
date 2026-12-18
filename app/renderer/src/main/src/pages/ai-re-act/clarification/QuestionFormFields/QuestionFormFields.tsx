@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { ConfigProvider, Form } from 'antd'
+import { ConfigProvider, Form, Radio } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import zhTW from 'antd/locale/zh_TW'
 import enUS from 'antd/locale/en_US'
@@ -277,6 +277,22 @@ function FieldControl({
     )
   }
   const options = fieldChoices(schema)
+  if (
+    options.length >= 2 &&
+    options.length <= 4 &&
+    options.every(({ label }) => label.length <= 24 && !label.includes('\n'))
+  ) {
+    return (
+      <Radio.Group
+        id={id}
+        aria-label={title}
+        className={styles.choices}
+        disabled={disabled}
+        options={options}
+        {...(rest as object)}
+      />
+    )
+  }
   if (options.length) {
     return (
       <YakitSelect<string | number>

@@ -192,6 +192,21 @@ it('queues requests, preserves drafts when switching and removes completed contr
   expect(screen.queryByText('提交')).toBeNull()
   expect(screen.queryByText('跳过此题')).toBeNull()
 })
+it('removes a touched blocking question at expiry and cannot reopen it', () => {
+  const data = item('blocking-timeout')
+  data.data.request.mode = 'blocking'
+  data.uiState = { answers: {}, page: 0, collapsed: false, touched: true }
+  context.contents.set(data.id, data)
+  syncQuestionPanel(context.store, data)
+  expect(context.store.getState().questionPanelTokens).toEqual([data.id])
+  data.data.request.state = 'expired'
+  syncQuestionPanel(context.store, data)
+  expect(context.store.getState().questionPanelTokens).toEqual([])
+  syncQuestionPanel(context.store, data, true)
+  expect(context.store.getState().questionPanelTokens).toEqual([])
+  render(<QuestionSummary item={data} />)
+  expect(screen.queryByRole('button')).toBeNull()
+})
 it('does not reopen expired requests until the user chooses to answer', () => {
   const data = item('expired')
   data.data.request.state = 'expired'

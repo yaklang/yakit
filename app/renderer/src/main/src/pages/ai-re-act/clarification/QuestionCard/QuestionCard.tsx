@@ -74,7 +74,8 @@ export function QuestionCard({
   }, [item.uiState])
   const submitted = request.state === 'submitted' || draft.outcome === 'submitted'
   const outcome = submitted ? 'submitted' : draft.outcome || request.state
-  const terminal = ['submitted', 'skipped', 'cancelled'].includes(outcome)
+  const terminal =
+    ['submitted', 'skipped', 'cancelled'].includes(outcome) || (outcome === 'expired' && request.mode === 'blocking')
   const save = (next: QuestionDraft) => {
     current.current = next
     item.uiState = next
@@ -99,10 +100,10 @@ export function QuestionCard({
   }, [request.state])
   useEffect(() => {
     // A persisted local touch is retried after reconnect; it never restarts a timer.
-    if (!browserHandoff && draft.touched && !request.touched && !submitted) {
+    if (!browserHandoff && draft.touched && !request.touched && !terminal) {
       void control('touch').catch((reason) => setError(String(reason)))
     }
-  }, [request, submitted, browserHandoff])
+  }, [request, terminal, browserHandoff])
   useEffect(() => {
     if (!request.deadline || draft.touched || request.touched || outcome !== 'pending') return
     let expired = false
@@ -526,7 +527,7 @@ export function QuestionCard({
           </div>
         </>
       )}
-      {draft.collapsed && outcome === 'expired' && (
+      {draft.collapsed && outcome === 'expired' && !terminal && (
         <div className={styles.secondary}>{t('InteractiveUI.expiredHint')}</div>
       )}
     </section>
