@@ -1,0 +1,61 @@
+.popoverRoot:global(.ant-popover) :global(.ant-popover-inner) {
+  padding: 0;
+  border-radius: 12px;
+  border-color: var(--Colors-Use-Neutral-Bg-Hover);
+}
+
+.panel {
+  box-sizing: border-box;
+  width: 360px;
+  max-width: calc(100vw - 24px);
+  padding: 4px 12px 12px;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.5px;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-bottom: 4px;
+  font-weight: 600;
+  color: var(--Colors-Use-Neutral-Text-1-Title);
+
+  svg {
+    width: 16px;
+    height: 16px;
+    color: var(--Colors-Use-Neutral-Text-2-Primary);
+  }
+}
+
+.configuration {
+  padding: 11px;
+  border: 1px solid var(--Colors-Use-Neutral-Bg-Hover);
+  border-radius: 8px;
+  background: var(--Colors-Use-Neutral-Bg);
+  color: var(--Colors-Use-Neutral-Text-2-Primary);
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+
+  button {
+    padding-inline: 7px;
+    letter-spacing: inherit;
+    line-height: inherit;
+
+    &[aria-pressed='false'] {
+      font-weight: 400;
+    }
+  }
+}
+
+.divider {
+  height: 1px;
+  margin: 7px 0 8px;
+  background: var(--Colors-Use-Neutral-Bg-Hover);
+}

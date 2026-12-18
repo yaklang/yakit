@@ -19,7 +19,7 @@ const layoutStylePath = path.resolve(
 )
 
 describe('AIRightPanel layout contract', () => {
-  it('1152px 以上仅有添加按钮时预留按钮空间，出现标签时预留完整标签列', () => {
+  it('聊天区宽度超过 1152px 时，仅有添加按钮和显示标签均预留 144px', () => {
     const layoutCss = compile(layoutStylePath).css
     const chatCss = compile(chatStylePath).css
     const contentCss = compile(path.resolve(pageDir, '../../ai-agent/aiChatContent/AIChatContent.module.scss')).css
@@ -28,11 +28,9 @@ describe('AIRightPanel layout contract', () => {
     expect(contentCss).toMatch(/container: ai-chat-content-tabs\s*\/\s*inline-size/)
     expect(contentCss).not.toMatch(/container: ai-chat-content\s*\/\s*inline-size/)
     expect(chatCss).toMatch(
-      /@container ai-chat-content \(width > 1152px\)\s*\{\s*\.ai-re-act:has\(\.chat-footer \[data-ai-summary-row\]:not\(:empty\)\)\s*\{\s*--ai-summary-side-width: 32px;/,
+      /@container ai-chat-content \(width > 1152px\)\s*\{\s*\.ai-re-act:has\(\.chat-footer \[data-ai-summary-row\]:not\(:empty\)\)\s*\{\s*--ai-summary-side-width: 144px;/,
     )
-    expect(chatCss).toMatch(
-      /\.ai-re-act:has\(\.chat-footer \[data-ai-summary-row\] \[data-ai-summary-tag\]\)\s*\{\s*--ai-summary-side-width: 144px;/,
-    )
+    expect(chatCss.match(/--ai-summary-side-width:/g)).toHaveLength(1)
     expect(chatCss).toContain(
       'calc(var(--ai-summary-side-width) - max(0px, (100% - var(--ai-right-panel-chat-slot-width, 0px) - 880px) / 2))',
     )

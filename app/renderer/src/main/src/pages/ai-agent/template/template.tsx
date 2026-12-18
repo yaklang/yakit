@@ -27,6 +27,7 @@ import { AIMilkdownInput } from '../components/aiMilkdownInput/AIMilkdownInput'
 import type { EditorMilkdownProps } from '@/components/MilkdownEditor/MilkdownEditorType'
 import { callCommand, getMarkdown } from '@milkdown/kit/utils'
 import useAIChatDrop from '../aiChatWelcome/hooks/useAIChatDrop'
+import WelcomeDurationButton from '../aiChatWelcome/WelcomeDurationButton/WelcomeDurationButton'
 import {
   aiMentionCustomId,
   aiMentionCustomSchema,
@@ -69,7 +70,7 @@ import { parseResourceReferenceIds } from '../components/aiMilkdownInput/aiMilkd
 import { AI_RESOURCE_REFERENCE_SUMMARY_THRESHOLD } from '../components/aiMilkdownInput/constants'
 import useCurrentSessionId from '@/pages/ai-re-act/hooks/useCurrentSessionId'
 import { useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
-import { selectWaitingReview } from '@/pages/ai-re-act/hooks/chatStore'
+import { selectRunningStatus } from '@/pages/ai-re-act/hooks/chatStore'
 import { AIInputEventSyncTypeEnum, AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
 import type { AIInputEvent } from '@/pages/ai-re-act/hooks/grpcApi'
 import useAIAgentStore from '../useContext/useStore'
@@ -145,8 +146,9 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
     const { pendingChat } = useAIAgentStore()
     const { onSend, cancelPendingChat } = useAIAgentDispatcher()
     const store = useCurrentStore()
-    const waitingReview = useStore(store, (state) => !onSubmitWithDraft && state.execute && selectWaitingReview(state))
-    const running = useStore(
+    const runningStatus = useStore(store, (state) => (onSubmitWithDraft ? null : selectRunningStatus(state)))
+    const waitingReview = runningStatus === 'review'
+    const taskInProgress = useStore(
       store,
       (state) => !onSubmitWithDraft && state.currentChatStatus.status === AITaskStatus.inProgress,
     )
@@ -173,7 +175,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
     const [footerMoreOpen, setFooterMoreOpen] = useState(false)
     const footerLeftRef = useRef<HTMLDivElement>(null)
 
-    const [disabled, setDisabled] = useState<boolean>(!defaultValue?.trim())
+    const [hasText, setHasText] = useState(Boolean(defaultValue?.trim()))
     const [draftMaterials, setDraftMaterials] = useState<AIChatDraftMaterials>({
       resourceIds: { http: [], risk: [] },
       mentions: [],
@@ -186,6 +188,8 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
       http: props.selectedHttpFlowIds ?? [],
       risk: props.selectedRiskIds ?? [],
     }
+    const hasContent =
+      hasText || selectedMaterials.length > 0 || resourceTypes.some((type) => selectedResourceIds[type].length > 0)
 
     const { isHovering, dropRef } = useAIChatDrop({
       onFilesChange: (v) => onFilesChange(v),
@@ -510,7 +514,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
     })
 
     const onUpdateContent = useMemoizedFn((value: string) => {
-      setDisabled(!value.trim())
+      setHasText(Boolean(value.trim()))
       const editor = editorMilkdown.current
       if (editor?.status === EditorStatus.Created) updateDraftMaterials(editor)
     })
@@ -709,8 +713,14 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
         switch (item.type) {
           case AIInputFooterRightEnum.AIContextUsage:
             return <Fragment key={item.type}>{component ?? <AIContextUsage key={sessionId} />}</Fragment>
-          case AIInputFooterRightEnum.AIRunningStatus:
-            return <Fragment key={item.type}>{component ?? <AIRunningStatus key={sessionId} />}</Fragment>
+          case AIInputFooterRightEnum.AIRunningStatus: {
+            const statusButton = runningStatus ? (
+              <AIRunningStatus key={sessionId} />
+            ) : (
+              <WelcomeDurationButton key={sessionId} label={t('AIMilkdownModeSlash.duration')} />
+            )
+            return <Fragment key={item.type}>{component ?? statusButton}</Fragment>
+          }
           case AIInputFooterRightEnum.Custom:
             return 'key' in item ? <Fragment key={item.key}>{item.component}</Fragment> : null
           default:
@@ -817,31 +827,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
                       {renderFooterRightTypes()}
                       {inputFooterRight}
                     </div>
-                    <YakitButton
-                      type={running ? 'outline2' : undefined}
-                      className={styles[running ? 'queue-send-btn' : 'round-btn']}
-                      aria-label={t(running ? 'AIChatTextarea.queueSend' : 'YakitButton.send')}
-                      radius={running ? '16px' : 9999}
-                      loading={loading}
-                      disabled={
-                        waitingReview ||
-                        (disabled &&
-                          !resourceTypes.some((type) => selectedResourceIds[type].length) &&
-                          !selectedMaterials.length)
-                      }
-                      icon={
-                        <ArrowUpOutlined
-                          color={running ? 'var(--Colors-Use-Neutral-Text-3-Secondary)' : 'currentColor'}
-                        />
-                      }
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleSubmit()
-                      }}
-                    >
-                      {running && <span className={styles['queue-send-label']}>{t('AIChatTextarea.queueSend')}</span>}
-                    </YakitButton>
-                    {running && (
+                    {taskInProgress && (waitingReview || !hasContent) ? (
                       <RoundedStopButton
                         aria-label={t('YakitButton.stop')}
                         loading={stopLoading}
@@ -851,6 +837,20 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
                         }}
                         onKeyDown={(event) => event.stopPropagation()}
                         style={{ width: 24, height: 24 }}
+                      />
+                    ) : (
+                      <YakitButton
+                        type="primary"
+                        className={styles['round-btn']}
+                        aria-label={t('YakitButton.send')}
+                        radius={9999}
+                        loading={loading}
+                        disabled={waitingReview || !hasContent}
+                        icon={<ArrowUpOutlined color="currentColor" />}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleSubmit()
+                        }}
                       />
                     )}
                   </div>

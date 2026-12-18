@@ -1,0 +1,16 @@
+.button:global(.ant-btn.ant-btn-icon-only) {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin-inline-end: 4px;
+
+  &:global(.ant-popover-open) {
+    background-color: var(--Colors-Use-Neutral-Bg-Hover) !important;
+    border-color: var(--Colors-Use-Neutral-Bg-Hover) !important;
+  }
+
+  svg {
+    color: var(--Colors-Use-Neutral-Text-2-Primary) !important;
+  }
+}

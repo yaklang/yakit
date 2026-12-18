@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createChatStore } from '@/pages/ai-re-act/hooks/chatStore'
 import { DefaultPlanItemDetailsData } from '@/pages/ai-re-act/hooks/defaultConstant'
 import { AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
+import type { AIExecutionStrategy } from '@/pages/ai-re-act/hooks/grpcApi'
 import AIRunningStatus from '../AIRunningStatus/AIRunningStatus'
 import styles from '../AIRunningStatus/AIRunningStatus.module.scss'
 import emiter from '@/utils/eventBus/eventBus'
 
 let store: ReturnType<typeof createChatStore>
+let savedStrategy: AIExecutionStrategy
 const meta = { syncIDMap: new Map<string, boolean>() }
 const { onSend, setSetting, currentSessionId } = vi.hoisted(() => ({
   onSend: vi.fn(),
@@ -15,9 +17,15 @@ const { onSend, setSetting, currentSessionId } = vi.hoisted(() => ({
   currentSessionId: vi.fn(),
 }))
 vi.mock('@/pages/ai-agent/useContext/useDispatcher', () => ({ default: () => ({ onSend, setSetting }) }))
+vi.mock('@/pages/ai-agent/useContext/useStore', () => ({
+  default: () => ({
+    activeChat: { SessionID: currentSessionId() },
+    setting: { Strategy: savedStrategy },
+  }),
+}))
 vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: currentSessionId }))
 vi.mock('../AIRunningStatus/AIRunningStatus.module.scss', () => ({
-  default: { round: 'round', time: 'time', review: 'review' },
+  default: { dot: 'dot', round: 'round', time: 'time', review: 'review' },
 }))
 const serverTime = 1795413600
 const initialPolicy = {
@@ -26,6 +34,8 @@ const initialPolicy = {
   goal: {
     enabled: true,
     effective: true,
+    min_iterations: 0,
+    acceptance_criteria: '',
     time_limit: { mode: 'deadline', configured_duration_seconds: 3600, deadline_at: 1795415400 },
   },
 }
@@ -53,6 +63,7 @@ beforeEach(() => {
   onSend.mockReset().mockReturnValue(true)
   setSetting.mockClear()
   currentSessionId.mockReturnValue('running-session')
+  savedStrategy = { EnableMultiAgent: true, MaxSubAgents: 6 }
   store = createChatStore()
   store.setState({ execute: true })
   store.getState().updateCurrentChatStatus({ status: AITaskStatus.inProgress })
@@ -423,13 +434,16 @@ it('opens and closes the deadline preview once the policy snapshot arrives', asy
     </div>,
   )
   expect(screen.getByRole('status')).toHaveTextContent(/^AIRunningStatus.round 5\s*· 12m36s$/)
-  expect(screen.queryByRole('button')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /^AIRunningStatus.label 5 / }))
+  await waitFor(() => expect(screen.getByRole('group', { name: 'AIMilkdownModeSlash.duration' })).toBeVisible())
+  expect(screen.queryByText('AIRunningStatus.title')).toBeNull()
   act(() => {
     rawData.agentPolicySnapshot = initialPolicy
     store.getState().updateStateCount('agentPolicySnapshotUpdate')
   })
   const trigger = screen.getByRole('button', { name: /^AIRunningStatus.label 5 / })
   expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(onSend).not.toHaveBeenCalled()
   fireEvent.click(trigger)
   expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await waitFor(() => expect(screen.getByText(/^AIRunningStatus.workSchedule/)).toBeVisible())
@@ -511,8 +525,8 @@ it('keeps adjustments disabled across reopening until the matching sync receipt 
 })
 
 it.each(['deadline', 'never_ending', 'disabled'])(
-  'renders the round and separator separately from elapsed time when Goal is off in %s mode',
-  (mode) => {
+  'opens the duration picker when Goal is off in %s mode and preserves the elapsed time',
+  async (mode) => {
     rawData.agentPolicySnapshot = {
       ...initialPolicy,
       goal: { ...initialPolicy.goal, enabled: false, time_limit: { ...initialPolicy.goal.time_limit, mode } },
@@ -524,12 +538,50 @@ it.each(['deadline', 'never_ending', 'disabled'])(
     expect(within(status).getByText('AIRunningStatus.round 0')).toHaveClass(styles.round)
     expect(within(status).getByText('·')).toHaveClass(styles.round)
     expect(within(status).getByText(/12m36s$/)).not.toHaveClass(styles.time)
-    expect(status.querySelector('svg')).toBeNull()
-    fireEvent.click(status)
-    expect(screen.queryByRole('button')).toBeNull()
+    const trigger = within(status).getByRole('button')
+    expect(trigger.firstElementChild).toHaveClass(styles.dot)
+    fireEvent.click(trigger)
+    await waitFor(() => expect(screen.getByRole('group', { name: 'AIMilkdownModeSlash.duration' })).toBeVisible())
     expect(screen.queryByText('AIRunningStatus.title')).toBeNull()
+    fireEvent.click(trigger)
+    expect(onSend).not.toHaveBeenCalled()
+    expect(setSetting).not.toHaveBeenCalled()
   },
 )
+
+it('submits the duration once when Escape closes the picker from the trigger', () => {
+  rawData.agentPolicySnapshot = { ...initialPolicy, goal: { ...initialPolicy.goal, enabled: false } }
+  store.setState({ sessionSnapshot: snapshot })
+  render(<AIRunningStatus />)
+  const trigger = within(screen.getByRole('status')).getByRole('button')
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('button', { name: '30m' }))
+  expect(onSend).not.toHaveBeenCalled()
+
+  trigger.focus()
+  fireEvent.keyDown(trigger, { key: 'Escape', keyCode: 27 })
+
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(onSend).toHaveBeenCalledOnce()
+  expect(onSend.mock.calls[0][0].params.Params.Strategy.GoalDurationSeconds).toBe(1800)
+  expect(setSetting).toHaveBeenCalledOnce()
+})
+
+it('closes the duration picker and submits once when Escape is pressed on a preset', () => {
+  rawData.agentPolicySnapshot = undefined
+  store.setState({ sessionSnapshot: snapshot })
+  render(<AIRunningStatus />)
+  const trigger = within(screen.getByRole('status')).getByRole('button')
+  fireEvent.click(trigger)
+  const preset = screen.getByRole('button', { name: '30m' })
+  preset.focus()
+  fireEvent.click(preset)
+  expect(onSend).not.toHaveBeenCalled()
+  fireEvent.keyDown(preset, { key: 'Escape', keyCode: 27 })
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(onSend).toHaveBeenCalledOnce()
+  expect(onSend.mock.calls[0][0].params.Params.Strategy.GoalDurationSeconds).toBe(1800)
+})
 
 it('ticks the elapsed time in a non-deadline status and keeps only the round when elapsed time is unavailable', () => {
   vi.useFakeTimers()
@@ -554,7 +606,8 @@ it('ticks the elapsed time in a non-deadline status and keeps only the round whe
     expect(status).toHaveTextContent(/AIRunningStatus.round 5$/)
     act(() => store.setState({ sessionSnapshot: snapshot, sessionSnapshotReceivedAtMs: Date.now() }))
     expect(status).toHaveTextContent('12m36s')
-    expect(screen.queryByRole('button')).toBeNull()
+    fireEvent.click(within(status).getByRole('button'))
+    expect(screen.getByRole('group', { name: 'AIMilkdownModeSlash.duration' })).toBeInTheDocument()
   } finally {
     vi.useRealTimers()
   }
@@ -626,27 +679,163 @@ it('shows duration presets after the policy snapshot confirms unlimited', async 
   expect(setSetting).not.toHaveBeenCalled()
 })
 
-it.each([
-  ['disabled', 0],
-  ['deadline', initialPolicy.goal.time_limit.deadline_at],
-] as const)('keeps the %s status non-interactive when configured duration is zero', (mode, deadlineAt) => {
+it('restores the original 1h after removing the time limit without changing the saved strategy', async () => {
+  savedStrategy = { ...savedStrategy, EnableGoalMode: true, GoalDurationSeconds: 3600 }
+  store.setState({ sessionSnapshot: snapshot })
+  render(<AIRunningStatus />)
+  fireEvent.click(within(screen.getByRole('status')).getByRole('button'))
+  fireEvent.click(screen.getByRole('button', { name: 'AIRunningStatus.stopAfterRound' }))
+  expect(rawData.pendingGoalDurationSeconds).toBe(0)
+
+  act(() => {
+    rawData.agentPolicySnapshot = {
+      ...initialPolicy,
+      goal: {
+        ...initialPolicy.goal,
+        effective: false,
+        time_limit: { mode: 'disabled', configured_duration_seconds: 0, deadline_at: 0 },
+      },
+    }
+    rawData.pendingGoalDurationSeconds = undefined
+    store.getState().updateStateCount('agentPolicySnapshotUpdate')
+  })
+
+  expect(screen.getByText('AIRunningStatus.timeLimitRemoved')).toBeInTheDocument()
+  const oneHour = screen.getByRole('button', { name: '1h' })
+  await waitFor(() => expect(oneHour).toBeEnabled())
+  expect(oneHour).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(oneHour)
+  expect(onSend).toHaveBeenCalledTimes(4)
+  expect(onSend).toHaveBeenNthCalledWith(3, {
+    token: 'running-session',
+    type: '',
+    params: {
+      IsConfigHotpatch: true,
+      HotpatchType: 'GoalTime',
+      GoalTimePatch: { Action: 'AI_GOAL_TIME_ACTION_SET_DURATION', DurationSeconds: 3600 },
+    },
+  })
+  expect(onSend.mock.calls[3][0].params.SyncType).toBe('agent_policy_snapshot_sync')
+  expect(setSetting).not.toHaveBeenCalled()
+})
+
+describe.each([
+  ['iterations', 3, ''],
+  ['acceptance', 0, '完成验收条件'],
+] as const)('a %s Goal without a time limit', (_, minIterations, acceptanceCriteria) => {
+  beforeEach(() => {
+    savedStrategy = {
+      ...savedStrategy,
+      EnableGoalMode: true,
+      GoalMinIterations: minIterations,
+      GoalAcceptanceCriteria: acceptanceCriteria,
+      GoalDurationSeconds: 0,
+    }
+    rawData.agentPolicySnapshot = {
+      ...initialPolicy,
+      goal: {
+        ...initialPolicy.goal,
+        min_iterations: minIterations,
+        acceptance_criteria: acceptanceCriteria,
+        time_limit: { mode: 'disabled', configured_duration_seconds: 0, deadline_at: 0 },
+      },
+    }
+    store.setState({ sessionSnapshot: snapshot })
+  })
+
+  it('opens the duration picker and switches the complete strategy on close', () => {
+    render(<AIRunningStatus />)
+    const trigger = within(screen.getByRole('status')).getByRole('button')
+    fireEvent.click(trigger)
+    expect(screen.queryByText('AIRunningStatus.timeLimitRemoved')).toBeNull()
+    expect(screen.queryByText('AIRunningStatus.title')).toBeNull()
+    const options = within(screen.getByRole('group', { name: 'AIMilkdownModeSlash.duration' }))
+    fireEvent.click(options.getByRole('button', { name: '30m' }))
+    expect(onSend).not.toHaveBeenCalled()
+    expect(setSetting).not.toHaveBeenCalled()
+    fireEvent.mouseDown(document.body)
+    const nextStrategy = {
+      ...savedStrategy,
+      GoalMinIterations: 0,
+      GoalAcceptanceCriteria: '',
+      GoalDurationSeconds: 1800,
+    }
+    expect(onSend).toHaveBeenCalledExactlyOnceWith({
+      token: 'running-session',
+      type: '',
+      params: {
+        IsConfigHotpatch: true,
+        HotpatchType: 'ExecutionStrategy',
+        Params: { Strategy: nextStrategy },
+        GoalTimePatch: { Action: 'AI_GOAL_TIME_ACTION_SET_DEADLINE', DeadlineUnix: expect.any(Number) },
+      },
+    })
+    expect(setSetting).toHaveBeenCalledOnce()
+    expect(setSetting.mock.calls[0][0]({ Strategy: savedStrategy })).toEqual({ Strategy: nextStrategy })
+  })
+
+  it('keeps the review badge static', () => {
+    store.setState({ currentReviewDetail: { token: 'review', renderNum: 1 } })
+    render(<AIRunningStatus />)
+    const badge = screen.getByRole('status')
+    expect(badge).toHaveClass(styles.review)
+    expect(within(badge).queryByRole('button')).toBeNull()
+    fireEvent.click(badge)
+    expect(screen.queryByRole('group', { name: 'AIMilkdownModeSlash.duration' })).toBeNull()
+    expect(screen.queryByText('AIRunningStatus.timeLimitRemoved')).toBeNull()
+    expect(onSend).not.toHaveBeenCalled()
+  })
+})
+
+it('opens the duration picker for a deadline when configured duration is zero', () => {
   rawData.agentPolicySnapshot = {
     ...initialPolicy,
     goal: {
       ...initialPolicy.goal,
       enabled: true,
       effective: false,
-      time_limit: { mode, configured_duration_seconds: 0, deadline_at: deadlineAt },
+      time_limit: { ...initialPolicy.goal.time_limit, configured_duration_seconds: 0 },
     },
   }
   store.setState({ sessionSnapshot: snapshot })
   render(<AIRunningStatus />)
   const status = screen.getByRole('status')
   expect(status).toHaveTextContent(/^AIRunningStatus.state[\s\S]*12m36s$/)
-  expect(status.querySelector('svg')).toBeNull()
-  expect(screen.queryByRole('button')).toBeNull()
+  const trigger = within(status).getByRole('button')
+  fireEvent.click(trigger)
+  const options = within(screen.getByRole('group', { name: 'AIMilkdownModeSlash.duration' }))
   expect(screen.queryByText('AIRunningStatus.title')).toBeNull()
+  fireEvent.click(options.getByRole('button', { name: '30m' }))
+  fireEvent.click(options.getByRole('button', { name: 'AIRunModeSelect.customDuration' }))
+  const minutes = screen.getByLabelText('AIRunModeSelect.durationMinutes')
+  expect(minutes).toHaveDisplayValue('30')
+  fireEvent.change(minutes, { target: { value: '45' } })
+  fireEvent.keyDown(minutes, { key: 'Enter' })
+  expect(trigger).toHaveAttribute('aria-expanded', 'true')
   expect(onSend).not.toHaveBeenCalled()
+  expect(setSetting).not.toHaveBeenCalled()
+  fireEvent.mouseDown(document.body)
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(onSend).toHaveBeenCalledExactlyOnceWith({
+    token: 'running-session',
+    type: '',
+    params: {
+      IsConfigHotpatch: true,
+      HotpatchType: 'ExecutionStrategy',
+      Params: {
+        Strategy: {
+          EnableMultiAgent: true,
+          MaxSubAgents: 6,
+          EnableGoalMode: true,
+          GoalMinIterations: 0,
+          GoalAcceptanceCriteria: '',
+          GoalDurationSeconds: 2700,
+        },
+      },
+      GoalTimePatch: { Action: 'AI_GOAL_TIME_ACTION_SET_DEADLINE', DeadlineUnix: expect.any(Number) },
+    },
+  })
+  expect(setSetting).toHaveBeenCalledOnce()
 })
 
 it('shows elapsed time and the deadline preview without a round', async () => {
@@ -694,12 +883,11 @@ it('keeps the open preview and elapsed clock when a running round enters and lea
   }
 })
 
-it('shows a static review badge without a running task or Goal and hides it on disconnect or review completion', () => {
+it('hides the static review badge on disconnect or task completion even with a stale review token', () => {
   rawData.agentPolicySnapshot = undefined
-  store.getState().updateCurrentChatStatus({ status: AITaskStatus.success })
   store.setState({
     currentReviewDetail: { token: 'review', renderNum: 1 },
-    sessionSnapshot: { ...snapshot, execution: { ...execution, status: 'completed' } },
+    sessionSnapshot: snapshot,
   })
   render(<AIRunningStatus />)
   const badge = screen.getByRole('status', { name: 'SessionSpace.waitingReview 12m36s' })
@@ -710,7 +898,7 @@ it('shows a static review badge without a running task or Goal and hides it on d
   expect(screen.queryByRole('status')).toBeNull()
   act(() => store.setState({ execute: true }))
   expect(screen.getByRole('status')).toHaveAccessibleName('SessionSpace.waitingReview 12m36s')
-  act(() => store.setState({ currentReviewDetail: { token: '', renderNum: 1 } }))
+  act(() => store.getState().updateCurrentChatStatus({ status: AITaskStatus.success }))
   expect(screen.queryByRole('status')).toBeNull()
 })
 
@@ -726,7 +914,7 @@ it('removes the running status and its open preview on disconnect with a stale p
   expect(screen.queryByText('AIRunningStatus.title')).not.toBeInTheDocument()
 })
 
-it('closes the preview when Goal is disabled and hides the status when execution finishes', () => {
+it('closes the preview when Goal is disabled and hides the status when execution finishes', async () => {
   store.setState({ sessionSnapshot: { ...snapshot, current_round: 2 } })
   render(<AIRunningStatus />)
   fireEvent.click(screen.getByRole('button', { name: /^AIRunningStatus.label 2 / }))
@@ -744,7 +932,10 @@ it('closes the preview when Goal is disabled and hides the status when execution
   })
   expect(screen.getByRole('status')).toHaveTextContent(/^AIRunningStatus.round 2\s*· 12m36s$/)
   expect(screen.queryByText('AIRunningStatus.title')).toBeNull()
-  expect(screen.queryByRole('button')).toBeNull()
+  const trigger = screen.getByRole('button', { name: /^AIRunningStatus.label 2 / })
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(trigger)
+  await waitFor(() => expect(screen.getByRole('group', { name: 'AIMilkdownModeSlash.duration' })).toBeVisible())
 
   act(() => {
     rawData.agentPolicySnapshot = initialPolicy

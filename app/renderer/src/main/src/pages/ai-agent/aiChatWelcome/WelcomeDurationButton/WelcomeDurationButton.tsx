@@ -1,0 +1,50 @@
+import { useRef, useState } from 'react'
+import type { FC } from 'react'
+import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
+import WelcomeDurationPanel from './WelcomeDurationPanel/WelcomeDurationPanel'
+import durationStyles from './WelcomeDurationPanel/WelcomeDurationPanel.module.scss'
+import { ClockCogIcon } from './icon'
+import type { WelcomeDurationButtonProps } from './type'
+import styles from './WelcomeDurationButton.module.scss'
+
+const WelcomeDurationButton: FC<WelcomeDurationButtonProps> = ({ label }) => {
+  const [open, setOpen] = useState(false)
+  const submitDraft = useRef<(() => void) | null>(null)
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) submitDraft.current?.()
+    setOpen(nextOpen)
+  }
+
+  return (
+    <YakitPopover
+      trigger="click"
+      placement="topRight"
+      align={{ overflow: { shiftX: true, adjustY: true } }}
+      arrow={false}
+      open={open}
+      onOpenChange={handleOpenChange}
+      fresh
+      destroyOnHidden
+      classNames={{ root: durationStyles.popoverRoot }}
+      content={
+        <>{open && <WelcomeDurationPanel label={label} onClose={() => handleOpenChange(false)} ref={submitDraft} />}</>
+      }
+    >
+      <YakitButton
+        type="text2"
+        htmlType="button"
+        radius={9999}
+        className={styles.button}
+        aria-label={label}
+        aria-expanded={open}
+        icon={<ClockCogIcon aria-hidden />}
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+      />
+    </YakitPopover>
+  )
+}
+
+export default WelcomeDurationButton

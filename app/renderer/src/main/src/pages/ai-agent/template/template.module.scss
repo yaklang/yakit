@@ -333,29 +333,12 @@ textarea.qs-input-textarea {
       max-width: 100%;
       margin-inline-start: auto;
 
-      .queue-send-btn {
-        flex-shrink: 0;
-      }
-
       .round-btn {
         flex-shrink: 0;
         width: 24px;
         svg {
           width: 14px;
           height: 14px;
-        }
-      }
-    }
-
-    @container ai-chat-textarea (width < 864px) {
-      .footer-right {
-        .queue-send-btn:global(.ant-btn) {
-          width: 24px;
-          padding: 0;
-
-          .queue-send-label {
-            display: none;
-          }
         }
       }
     }
@@ -383,10 +366,6 @@ textarea.qs-input-textarea {
 
       .footer-right {
         --ai-footer-context-label-display: none;
-
-        .queue-send-btn:global(.ant-btn) {
-          display: none;
-        }
       }
     }
 

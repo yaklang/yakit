@@ -78,16 +78,11 @@
 
   @container ai-chat-content (width > 1152px) {
     &:has(.chat-footer [data-ai-summary-row]:not(:empty)) {
-      // 仅有添加按钮时占 24px，加上标签列两侧各 4px 的内边距。
-      --ai-summary-side-width: 32px;
+      --ai-summary-side-width: 144px;
       --ai-summary-track-inset: max(
         0px,
         calc(var(--ai-summary-side-width) - max(0px, (100% - var(--ai-right-panel-chat-slot-width, 0px) - 880px) / 2))
       );
-    }
-
-    &:has(.chat-footer [data-ai-summary-row] [data-ai-summary-tag]) {
-      --ai-summary-side-width: 144px;
     }
   }
   position: relative;
@@ -238,31 +233,39 @@
 
 // #region Footer
 .rounded-icon-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  font: inherit;
+  background-color: var(--Colors-Use-Neutral-Text-1-Title);
+  color: var(--Colors-Use-Basic-Background);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--Colors-Use-Main-Primary);
+    outline-offset: 2px;
+  }
+
+  &:hover:not([aria-disabled='true']) {
+    background-color: var(--Colors-Use-Neutral-Text-2-Primary);
+  }
+
+  &[aria-disabled='true'] {
+    cursor: not-allowed;
+  }
 }
+
 .stop-icon {
-  animation: icon-breath 1s linear infinite;
-}
-@keyframes icon-breath {
-  0% {
-    transform: scale(0.8);
-    border-color: rgba(255, 255, 255, 0);
-  }
-  25% {
-    transform: scale(0.9);
-    border-color: rgba(255, 255, 255, 0.5);
-  }
-  50% {
-    transform: scale(1.1);
-    border-color: rgba(255, 255, 255, 0.5);
-  }
-  75% {
-    transform: scale(0.9);
-    border-color: rgba(255, 255, 255, 0.5);
-  }
-  100% {
-    transform: scale(0.8);
-    border-color: rgba(255, 255, 255, 0);
-  }
+  width: 8px;
+  height: 8px;
+  border-radius: var(--Radius-System-Extra-small-2, 2px);
+  background-color: currentColor;
 }
 
 // #endregion
