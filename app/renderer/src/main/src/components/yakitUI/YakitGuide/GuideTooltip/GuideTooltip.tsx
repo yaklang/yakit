@@ -14,7 +14,7 @@ const GuideTooltip: FC<GuideTooltipProps> = ({
   skipProps,
   tooltipProps,
 }) => (
-  <div {...tooltipProps} className={styles.container}>
+  <div {...tooltipProps} className={styles.container} data-yakit-guide>
     <div className={styles.header}>
       <div className={styles.headerTitle}>{step.title}</div>
       <YakitButton type="text2" {...closeProps}>

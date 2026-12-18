@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FC } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { FC } from 'react'
 import { useMemoizedFn } from 'ahooks'
 import classNames from 'classnames'
 import {
@@ -32,8 +33,11 @@ import { YakitModalConfirm } from '@/components/yakitUI/YakitModal/YakitModalCon
 import emiter from '@/utils/eventBus/eventBus'
 import { yakitNotify } from '@/utils/notification'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
+import { LocalGVS } from '@/enums/localGlobal'
+import AIEntryGuide from '../../components/AIEntryGuide/AIEntryGuide'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
-import CreateWorkspaceModal, { type CreateWorkspaceValue } from './CreateWorkspaceModal/CreateWorkspaceModal'
+import CreateWorkspaceModal from './CreateWorkspaceModal/CreateWorkspaceModal'
+import type { CreateWorkspaceValue } from './CreateWorkspaceModal/CreateWorkspaceModal'
 import {
   applyPendingWorkspaceAlignment,
   markWorkspaceSelected,
@@ -78,6 +82,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const { openChatInNewTab, pageId } = useAIAgentStore()
+  const addButtonId = useId()
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<WorkspaceItem>()
   const [selectOpen, setSelectOpen] = useState(false)
@@ -451,11 +456,19 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({
         }}
       >
         <YakitButton
+          id={addButtonId}
           type="text2"
           icon={<PlusOutlined color="currentColor" size={16} />}
           aria-label={t('AIWorkspace.add')}
         />
       </YakitDropdownMenu>
+      <AIEntryGuide
+        targetId={addButtonId}
+        cacheKey={LocalGVS.AIWorkspaceAddGuideSeen}
+        placement="right"
+        title={t('AIWorkspace.addGuideTitle')}
+        content={t('AIWorkspace.addGuideContent')}
+      />
       <SideSettingButton />
       <CreateWorkspaceModal
         open={createOpen || !!editing || !!createRequest}

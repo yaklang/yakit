@@ -1,5 +1,6 @@
 import '../../ai-re-act/hooks/__test__/setupElectron'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
@@ -520,13 +521,22 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     expect(setRemoteValueMock).toHaveBeenCalledWith(RemoteAIAgentGV.AIAgentSideShowStatus, 'false')
   })
 
-  it('浮层按共享图钉状态处理右侧内容点击，工作区外点击保持展开', async () => {
+  it('浮层按共享图钉状态处理内容点击，工作区外和引导弹窗、遮罩点击保持展开', async () => {
     await act(async () => {
       render(
         <>
           <button>工作区外</button>
           <MemfitWorkspace>
             <button>右侧内容</button>
+            {createPortal(
+              <>
+                <div data-yakit-guide>
+                  <button>知道了</button>
+                </div>
+                <div className="react-joyride__overlay" data-testid="guide-overlay" />
+              </>,
+              document.body,
+            )}
           </MemfitWorkspace>
         </>,
       )
@@ -540,6 +550,10 @@ describe('MemfitWorkspace 侧栏拖拽宽度', () => {
     act(() => setSideHiddenMode(true))
     setRemoteValueMock.mockClear()
     fireEvent.click(screen.getByRole('button', { name: '工作区外' }))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
+    fireEvent.click(screen.getByRole('button', { name: '知道了' }))
+    expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
+    fireEvent.click(screen.getByTestId('guide-overlay'))
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
     fireEvent.contextMenu(screen.getByRole('button', { name: '右侧内容' }))
     expect(screen.getByLabelText('side-show')).toHaveTextContent('true')
