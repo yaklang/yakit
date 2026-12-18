@@ -95,9 +95,7 @@ vi.mock('../AICustomFile.module.scss', () => ({
   default: {
     'ai-custom-file': 'ai-custom-file',
     'ai-custom-file-readonly': 'ai-custom-file-readonly',
-    'ai-custom-file-update': 'ai-custom-file-update',
     'image-preview-trigger': 'image-preview-trigger',
-    progress: 'progress',
   },
 }))
 
@@ -197,19 +195,17 @@ describe('粘贴图片保存', () => {
     expect(mocks.setAttrs).toHaveBeenCalledWith({ src: '/session/saved.png', alt: filename })
   })
 
-  it('同一组件替换图片时中止旧请求并移除监听，旧保存结果晚到也不会覆盖新图片', async () => {
+  it('同一组件替换图片时中止旧请求，旧保存结果晚到也不会覆盖新图片', async () => {
     const first = Promise.withResolvers<string>()
     ipcRendererMock.invoke.mockReturnValueOnce(first.promise).mockResolvedValueOnce('/session/second.png')
     const { rerender } = renderFile()
     await waitFor(() => expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(1))
     const signal = vi.mocked(fetch).mock.calls[0][1]!.signal!
-    const token = ipcRendererMock.invoke.mock.calls[0][2]
     expect(signal.aborted).toBe(false)
 
     mocks.src = 'blob:second'
     rerender(<AICustomFile sessionId="session" chatDataStoreKey="ai" />)
     expect(signal.aborted).toBe(true)
-    expect(ipcRendererMock.removeAllListeners).toHaveBeenCalledWith(`save-ai-image-progress-${token}`)
     await waitFor(() => expect(mocks.setAttrs).toHaveBeenCalledTimes(1))
     expect(vi.mocked(fetch).mock.calls.map(([src]) => src)).toEqual(['blob:first', 'blob:second'])
     expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(2)
@@ -232,17 +228,21 @@ describe('粘贴图片保存', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   })
 
-  it('保存失败时提示错误并清除已显示的上传进度', async () => {
+  it('保存期间只展示缩略图，不显示上传进度，失败时保留图片并提示错误', async () => {
     const saving = Promise.withResolvers<string>()
     ipcRendererMock.invoke.mockReturnValueOnce(saving.promise)
     renderFile()
     await waitFor(() => expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(1))
-    const token = ipcRendererMock.invoke.mock.calls[0][2]
-    const [, onProgress] = ipcRendererMock.on.mock.calls.find(([name]) => name === `save-ai-image-progress-${token}`)!
-    act(() => onProgress({}, 42))
-    expect(screen.getByRole('progressbar')).toBeInTheDocument()
+    const thumbnail = screen.getByRole('img')
+    expect(thumbnail).toHaveAttribute('src', 'blob:first')
+    expect(ipcRendererMock.on).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^save-ai-image-progress-/),
+      expect.any(Function),
+    )
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     await act(async () => saving.reject(new Error('写入失败')))
     expect(yakitNotify).toHaveBeenCalledWith('error', '图片上传失败: Error: 写入失败')
+    expect(screen.getByRole('img')).toBe(thumbnail)
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     expect(mocks.setAttrs).not.toHaveBeenCalled()
     expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(1)

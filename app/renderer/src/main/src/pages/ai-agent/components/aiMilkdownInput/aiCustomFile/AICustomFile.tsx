@@ -8,7 +8,7 @@ import classNames from 'classnames'
 import { toAtomFileUrl } from '@/utils/atomFileUrl'
 import { yakitNotify } from '@/utils/notification'
 import { randomString } from '@/utils/randomUtil'
-import { Image, Progress } from 'antd'
+import { Image } from 'antd'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 
 const { ipcRenderer } = window.require('electron')
@@ -19,7 +19,6 @@ export const AICustomFile: FC<AICustomFileProps> = (props) => {
   const { t } = useI18nNamespaces(['aiAgent'])
 
   const savedPreview = useRef<{ path: string; url: string }>()
-  const [progress, setProgress] = useState<number>(0)
   const [previewImages, setPreviewImages] = useState<Array<{ src: string; alt: string }>>([])
   const [previewIndex, setPreviewIndex] = useState<number>()
 
@@ -40,7 +39,6 @@ export const AICustomFile: FC<AICustomFileProps> = (props) => {
       const blob = await response.blob()
       const buffer = new Uint8Array(await blob.arrayBuffer())
       if (signal.aborted) return
-      setProgress(0)
       const suffix = blob.type.split('/')[1] || 'png'
       const filename = `image_${Date.now()}_${token}.${suffix}`
       const path = await ipcRenderer.invoke(
@@ -64,20 +62,12 @@ export const AICustomFile: FC<AICustomFileProps> = (props) => {
       commit()
     }
 
-    ipcRenderer.on(`save-ai-image-progress-${token}`, (_event, value: number) => setProgress(value))
     save().catch((error) => {
-      if (!signal.aborted) {
-        setProgress(0)
-        yakitNotify('error', `图片上传失败: ${error}`)
-      }
+      if (!signal.aborted) yakitNotify('error', `图片上传失败: ${error}`)
     })
-    return () => {
-      controller.abort()
-      ipcRenderer.removeAllListeners(`save-ai-image-progress-${token}`)
-    }
+    return () => controller.abort()
   }, [editable, src, chatDataStoreKey, sessionId, view, getPos, setAttrs])
 
-  const isUpdate = progress > 0 && progress < 100
   const preview = savedPreview.current
   const showSrc = preview && preview.path === src ? preview.url : src
   const imageSrc = showSrc ? (showSrc.startsWith('blob:') ? showSrc : toAtomFileUrl(showSrc)) : ''
@@ -104,12 +94,10 @@ export const AICustomFile: FC<AICustomFileProps> = (props) => {
     <div
       className={classNames(styles['ai-custom-file'], {
         [styles['ai-custom-file-readonly']]: !editable,
-        [styles['ai-custom-file-update']]: isUpdate,
       })}
       ref={contentRef}
       contentEditable={false}
     >
-      {isUpdate && <Progress type="circle" percent={progress} className={styles['progress']} width={30} />}
       {imageSrc && (
         <button type="button" className={styles['image-preview-trigger']} aria-label={imageAlt} onClick={openPreview}>
           <img src={imageSrc} alt={imageAlt} />

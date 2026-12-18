@@ -3,7 +3,6 @@
   max-height: 44px;
   min-height: 44px;
   width: fit-content;
-  position: relative;
   min-width: 44px;
   // Chromium 在 inline-flex 图片后输入拼音时可能重新开始组合，留下首字母。
   display: inline-block;
@@ -30,20 +29,6 @@
       outline-offset: 2px;
     }
   }
-  .progress {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-  }
-}
-
-.ai-custom-file-update {
-  background-color: var(--Colors-Use-Neutral-Bg-Hover);
 }
 
 // 只读的消息渲染与工具结果卡片的缩略图保持一致的展示比例
