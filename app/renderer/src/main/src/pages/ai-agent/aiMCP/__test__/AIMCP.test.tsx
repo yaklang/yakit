@@ -17,14 +17,24 @@ import type { AddMCPServerRequest, GetAllMCPServersRequest, MCPServer, UpdateMCP
 const ytray = vi.hoisted(() => ({
   useStatus: vi.fn(() => ({ data: undefined as YTrayStatus | undefined, refresh: vi.fn(), mutate: vi.fn() })),
   getConfiguration: vi.fn(),
+  start: vi.fn(),
+  failed: vi.fn(),
 }))
 
 vi.mock('../../ytray/YTraySetup', () => ({ useYTrayStatus: ytray.useStatus }))
+vi.mock('@/utils/notification', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/notification')>()),
+  failed: ytray.failed,
+}))
 vi.mock('@/services/electronBridge', async (importOriginal) => {
   const actual = await importOriginal<typeof ElectronBridgeModule>()
   return {
     ...actual,
-    yakitManagedBrowser: { ...actual.yakitManagedBrowser, getYTrayMcpConfiguration: ytray.getConfiguration },
+    yakitManagedBrowser: {
+      ...actual.yakitManagedBrowser,
+      getYTrayMcpConfiguration: ytray.getConfiguration,
+      startYTray: ytray.start,
+    },
   }
 })
 
@@ -493,6 +503,72 @@ describe('AIMCP 服务器列表', () => {
     expect(screen.getByText(server.Name)).toBeInTheDocument()
   })
 
+  it('YTray 启动后隐藏 MCP 面板中的启动按钮', async () => {
+    vi.stubEnv('YAKIT_EDITION', 'memfit')
+    const mutate = vi.fn()
+    const refresh = vi.fn(() => {
+      ytray.useStatus.mockReturnValue({ data: { state: 'running', canInstall: true }, refresh, mutate })
+    })
+    ytray.useStatus.mockReturnValue({ data: { state: 'stopped', canInstall: true }, refresh, mutate })
+    let resolveStart!: () => void
+    ytray.start.mockReturnValue(new Promise<void>((resolve) => (resolveStart = resolve)))
+
+    render(<AIMCP />)
+    await screen.findByText(server.Name)
+    expect(screen.getByRole('status')).toHaveTextContent('YTray.localYTray')
+    expect(screen.getByRole('status')).toHaveTextContent('YTray.stopped')
+    const button = screen.getByRole('button', { name: 'YTray.start' })
+    fireEvent.click(button)
+    expect(ytray.start).toHaveBeenCalledOnce()
+    expect(button).toBeDisabled()
+    await act(async () => resolveStart())
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button', { name: 'YTray.start' })).not.toBeInTheDocument()
+    expect(screen.queryByText('YTray.stopped')).not.toBeInTheDocument()
+  })
+
+  it('启动失败时显示错误并允许重试', async () => {
+    vi.stubEnv('YAKIT_EDITION', 'memfit')
+    const refresh = vi.fn()
+    ytray.useStatus.mockReturnValue({
+      data: { state: 'stopped', canInstall: true },
+      refresh,
+      mutate: vi.fn(),
+    })
+    ytray.start.mockRejectedValueOnce(new Error('start failed'))
+    render(<AIMCP />)
+    fireEvent.click(screen.getByRole('button', { name: 'YTray.start' }))
+    await waitFor(() => expect(ytray.failed).toHaveBeenCalledExactlyOnceWith('YTray.actionFailed'))
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: 'YTray.start' })).toBeEnabled()
+  })
+
+  it.each(['missing', 'downloading', 'running', 'unsupported'] as const)(
+    'YTray 状态为 %s 时不显示启动按钮',
+    async (state) => {
+      vi.stubEnv('YAKIT_EDITION', 'memfit')
+      ytray.useStatus.mockReturnValue({
+        data: { state, canInstall: true },
+        refresh: vi.fn(),
+        mutate: vi.fn(),
+      })
+      render(<AIMCP />)
+      await screen.findByText(server.Name)
+      expect(screen.queryByRole('button', { name: 'YTray.start' })).not.toBeInTheDocument()
+    },
+  )
+
+  it('非 Memfit 环境不显示启动按钮', async () => {
+    ytray.useStatus.mockReturnValue({
+      data: { state: 'stopped', canInstall: true },
+      refresh: vi.fn(),
+      mutate: vi.fn(),
+    })
+    render(<AIMCP />)
+    await screen.findByText(server.Name)
+    expect(screen.queryByRole('button', { name: 'YTray.start' })).not.toBeInTheDocument()
+  })
+
   it('MCP 搜索不改变已接入的 YTray 状态', async () => {
     vi.stubEnv('YAKIT_EDITION', 'memfit')
     const previousMode = SystemInfo.mode
@@ -521,8 +597,7 @@ describe('AIMCP 服务器列表', () => {
 
     try {
       render(<AIMCP />)
-      const panel = await screen.findByRole('region', { name: 'YTray.localYTray' })
-      const trigger = within(panel).getByRole('button', { name: /^YTray.localYTray/ })
+      const trigger = await screen.findByRole('button', { name: /^YTray.localYTray/ })
       await userEvent.click(trigger)
       await waitFor(() => expect(screen.getByText('YTray.mcpConnected')).toBeVisible())
       await waitFor(() => expect(screen.getByRole('group', { name: 'YTray.localYTray' })).toHaveFocus())
