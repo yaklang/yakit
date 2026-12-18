@@ -149,13 +149,12 @@ const HistroryAIReActChat: FC<HistoryAIReActChatProps> = memo((props) => {
   const getAIAgentChatSetting = useMemoizedFn(async () => {
     const result = await loadAIAgentChatSetting()
     if (result.status !== 'success') return
-    const { ReviewPolicy: _ignoredPolicy, ...cacheWithoutReviewPolicy } = result.setting
     setSetting((prev) => {
-      const next = mergeRemoteAIAgentSetting
-        ? mergeRemoteAIAgentSetting(cacheWithoutReviewPolicy as AIAgentSetting, prev)
-        : { ...prev, ...cacheWithoutReviewPolicy }
+      // 回读时补齐的默认值不能覆盖当前会话的运行模式。
+      const next = mergeRemoteAIAgentSetting?.(result.setting, prev) ?? result.setting
       return {
-        ...next,
+        ...applyAIAgentChatSettingBroadcast(prev, next),
+        EnableFunctionCallMode: next.EnableFunctionCallMode,
         ReviewPolicy: prev.ReviewPolicy,
         Source: source,
       }
