@@ -1,9 +1,8 @@
-import type React from 'react'
 import { monaco } from 'react-monaco-editor'
-import { type BinaryFuzztagEntry, buildChipLabel, findPlaceholderOffsets } from '../binaryFuzztag'
 import type { YakitIModelDecoration, YakitIMonacoEditor, HighLightText } from '../YakitEditorType'
 import type { Selection } from '@/pages/yakRunner/RunnerTabs/RunnerTabsType'
 import type { TFunction } from '@/i18n/useI18nNamespaces'
+import { findBinaryFuzztags } from '../binaryFuzztag'
 
 export interface GenerateDecorationsParams {
   model: monaco.editor.ITextModel
@@ -23,11 +22,6 @@ export interface GenerateDecorationsParams {
   fixContentType: string | undefined
   originalContentType: string | undefined
   fixContentTypeHoverMessage: string | undefined
-  /** 二进制 Fuzztag 折叠 */
-  foldBinaryEnabled: boolean
-  binaryFoldEntriesRef: React.MutableRefObject<Map<string, BinaryFuzztagEntry>>
-  binaryFoldRangesRef: React.MutableRefObject<{ id: string; range: monaco.Range; ordinal: number }[]>
-  binaryModifiedOrdinalsRef: React.MutableRefObject<Set<number>>
   /** i18n */
   language: string
   /** i18n t function */
@@ -35,7 +29,7 @@ export interface GenerateDecorationsParams {
   /** 是否显示换行符可视字符 */
   showBreak?: boolean
   /** 隐私遮挡范围更新回调（原代码直接赋值 privacyMaskRangesRef.current） */
-  onPrivacyRanges?: (ranges: { id: string; range: monaco.Range }[]) => void
+  onPrivacyRanges?: (ranges: { id: string; range: monaco.Range }[], hosts: string[]) => void
 }
 
 /**
@@ -47,7 +41,6 @@ export interface GenerateDecorationsParams {
  * 3. Content-Type 修正提示
  * 4. 换行符可视字符
  * 5. 高亮文本/查找
- * 6. 二进制 Fuzztag 折叠小块
  */
 export const generateDecorations = (params: GenerateDecorationsParams): YakitIModelDecoration[] => {
   const {
@@ -64,10 +57,6 @@ export const generateDecorations = (params: GenerateDecorationsParams): YakitIMo
     fixContentType,
     originalContentType,
     fixContentTypeHoverMessage,
-    foldBinaryEnabled,
-    binaryFoldEntriesRef,
-    binaryFoldRangesRef,
-    binaryModifiedOrdinalsRef,
     language,
     t,
     showBreak,
@@ -211,7 +200,7 @@ export const generateDecorations = (params: GenerateDecorationsParams): YakitIMo
         // 这里通过返回值无法直接更新 ref，所以调用方需要在外层处理
         // 但原代码是直接赋值 privacyMaskRangesRef.current = newPrivacyRanges
         // 为了保持行为一致，我们需要一个回调
-        params.onPrivacyRanges?.(newPrivacyRanges)
+        params.onPrivacyRanges?.(newPrivacyRanges, patterns)
       } catch (e) {}
     })()
   }
@@ -220,10 +209,12 @@ export const generateDecorations = (params: GenerateDecorationsParams): YakitIMo
     ;(() => {
       // http html json
       const text = model.getValue()
+      const binaryTags = text.includes('{{') ? findBinaryFuzztags(text) : []
       let match
       const regex = /(\\u[\dabcdef]{4})+/gi
 
       while ((match = regex.exec(text)) !== null) {
+        if (binaryTags.some((tag) => match!.index >= tag.start && match!.index < tag.end)) continue
         const start = model.getPositionAt(match.index)
         const end = model.getPositionAt(match.index + match[0].length)
         const decoded = match[0]
@@ -389,56 +380,6 @@ export const generateDecorations = (params: GenerateDecorationsParams): YakitIMo
         },
       } as YakitIModelDecoration)
     })
-  })()
-
-  // 二进制 Fuzztag 折叠：为占位渲染 Binary[..]/File[..] 小块，并记录范围用于点击
-  ;(() => {
-    if (!foldBinaryEnabled) {
-      binaryFoldRangesRef.current = []
-      return
-    }
-    try {
-      const fullText = model.getValue()
-      const offsets = findPlaceholderOffsets(fullText)
-      const newRanges: { id: string; range: monaco.Range; ordinal: number }[] = []
-      offsets.forEach((off, index) => {
-        const entry = binaryFoldEntriesRef.current.get(off.id)
-        if (!entry) {
-          return
-        }
-        const ordinal = index
-        const changed = binaryModifiedOrdinalsRef.current.has(ordinal)
-        const start = model.getPositionAt(off.start)
-        const end = model.getPositionAt(off.end)
-        const range = new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column)
-        newRanges.push({ id: off.id, range, ordinal })
-        dec.push({
-          id: 'binary-fold-' + off.id + '-' + off.start,
-          ownerId: 0,
-          range,
-          options: {
-            inlineClassName: 'binary-fuzz-hidden',
-            // 关键：声明该 inlineClassName 会改变字符宽度（font-size:0），
-            // 强制 monaco 放弃等宽快速路径(FastRenderedViewLine)、改用 DOM 实测，
-            // 否则隐藏占位仍按 charWidth*列数 占据光标/选区宽度，表现为 chip 后的可选中空白
-            inlineClassNameAffectsLetterSpacing: true,
-            after: {
-              content: buildChipLabel(entry, changed),
-              inlineClassName: changed ? 'binary-fuzz-chip binary-fuzz-chip-changed' : 'binary-fuzz-chip',
-              // chip 带 padding/不同字号，宽度非等宽，同样需 DOM 实测以保证光标/选区贴合
-              inlineClassNameAffectsLetterSpacing: true,
-            },
-            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-            hoverMessage: {
-              value: entry.editable
-                ? 'Click to modify: open the helper editor to edit content of any size'
-                : 'Click to view (read-only reference)',
-            },
-          },
-        } as YakitIModelDecoration)
-      })
-      binaryFoldRangesRef.current = newRanges
-    } catch (e) {}
   })()
 
   return dec

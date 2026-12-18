@@ -507,3 +507,28 @@
     }
   }
 }
+.request-display-options {
+  display: grid;
+  gap: 8px;
+
+  > div,
+  > label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    white-space: nowrap;
+  }
+
+  > div > span:first-child,
+  > label > span:first-child {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  > div + label {
+    border-top: 1px solid var(--Colors-Use-Neutral-Border);
+    padding-top: 8px;
+  }
+}

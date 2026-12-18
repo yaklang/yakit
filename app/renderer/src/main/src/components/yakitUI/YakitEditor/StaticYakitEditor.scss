@@ -235,8 +235,269 @@
   filter: brightness(1.08);
 }
 
+// 内联短标签（源码与右侧内嵌微预览共同组成一个完整的圆角标签，对齐原型色板）
+.monaco-editor,
+[data-packet-hex] {
+  --bin-hex-fg: #1d64d8;
+  --bin-hex-bg: #eef5ff;
+  --bin-hex-bd: #bfd8ff;
+  --bin-base64-fg: #6b3fd9;
+  --bin-base64-bg: #f4f0ff;
+  --bin-base64-bd: #d8c8ff;
+  --bin-unquote-fg: #0e7c7b;
+  --bin-unquote-bg: #ecf9f8;
+  --bin-unquote-bd: #b2e5e2;
+  --bin-file-fg: #b45309;
+  --bin-file-bg: #fff7ed;
+  --bin-file-bd: #fed7aa;
+  --bin-warn: #f59e0b;
+  --bin-folded-badge-width: 52px;
+}
+
+html[data-theme='dark'] .monaco-editor,
+html[data-theme='dark'] [data-packet-hex] {
+  --bin-hex-fg: #6ca8ff;
+  --bin-hex-bg: rgba(47, 135, 255, 0.15);
+  --bin-hex-bd: rgba(108, 168, 255, 0.36);
+  --bin-base64-fg: #be9bff;
+  --bin-base64-bg: rgba(123, 81, 247, 0.16);
+  --bin-base64-bd: rgba(190, 155, 255, 0.36);
+  --bin-unquote-fg: #3ddbd9;
+  --bin-unquote-bg: rgba(24, 181, 203, 0.15);
+  --bin-unquote-bd: rgba(61, 219, 217, 0.35);
+  --bin-file-fg: #fdba74;
+  --bin-file-bg: rgba(245, 158, 11, 0.16);
+  --bin-file-bd: rgba(253, 186, 116, 0.4);
+  --bin-warn: #fbbf24;
+}
+
+.binary-fuzz-chip-source {
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.binary-fuzz-chip-file {
+  color: var(--bin-file-fg) !important;
+  background: var(--bin-file-bg);
+  border-color: var(--bin-file-bd);
+}
+
+.binary-fuzz-large-file-static,
+.binary-fuzz-large-file-static:hover {
+  cursor: default;
+  filter: none;
+}
+
+// Monaco 折行会把同一段注入文本拆成多个 span，后续片段会在胶囊后面再冒出一块。
+.monaco-editor .view-lines .binary-fuzz-large-file ~ .binary-fuzz-large-file {
+  display: none !important;
+}
+
+.binary-fuzz-pill {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: var(--binary-viewport-width);
+  height: var(--binary-line-height, 1lh);
+  line-height: calc(var(--binary-line-height, 1lh) - 4px);
+  vertical-align: top;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 5px;
+  letter-spacing: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.monaco-editor .binary-fuzz-pill:empty {
+  display: none !important;
+}
+
+.monaco-editor .binary-fuzz-search-hit {
+  box-shadow: 0 0 0 2px var(--bin-warn);
+}
+
+// Monaco 原文只占位，单行标签在上层绘制。
+.binary-fuzz-frames {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.binary-fuzz-frame {
+  position: absolute;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  width: max-content;
+  height: var(--binary-line-height);
+  overflow: hidden;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font: inherit;
+  line-height: calc(var(--binary-line-height) - 2px);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.binary-fuzz-frame-src {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: pre;
+}
+
+.binary-fuzz-frame-head,
+.binary-fuzz-frame-tail {
+  flex-shrink: 0;
+}
+
+.binary-fuzz-frame-body {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.binary-fuzz-frame > .binary-fuzz-inline-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+  --hint-height: min(18px, calc(var(--binary-line-height) - 4px));
+  height: var(--hint-height);
+  line-height: calc(var(--hint-height) - 2px);
+  padding: 0 4px;
+  border: 1px solid var(--Colors-Use-Neutral-Border);
+  border-radius: 3px;
+  color: var(--Colors-Use-Neutral-Text-2-Primary);
+  background: var(--Colors-Use-Basic-Background);
+  font-size: calc(1em - 2px);
+  font-weight: 500;
+  user-select: none;
+}
+
+.monaco-editor .view-lines .binary-fuzz-inline {
+  color: transparent !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+// 框里已经画了预览。行内再留一份会在标签后面单独冒出小框。
+.monaco-editor .view-lines .binary-fuzz-inline-hint,
+.monaco-editor .view-lines .binary-fuzz-changed-badge:not(.binary-fuzz-folded-badge) {
+  display: none !important;
+}
+
+.binary-fuzz-frame > .binary-fuzz-inline-hint:empty,
+.binary-fuzz-frame > .binary-fuzz-changed-badge[hidden] {
+  display: none;
+}
+
+.binary-fuzz-frame > .binary-fuzz-changed-badge {
+  height: calc(var(--binary-line-height) - 2px);
+  margin: 0;
+  padding-right: 3px;
+
+  &::before {
+    right: 0;
+  }
+}
+
+.binary-fuzz-inline {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  line-height: inherit;
+  cursor: pointer;
+  text-decoration: none !important;
+}
+
+@each $kind in (hex, base64, unquote) {
+  .binary-fuzz-chip-source.binary-fuzz-chip-#{$kind} {
+    color: var(--bin-#{$kind}-fg) !important;
+    background: var(--bin-#{$kind}-bg);
+    border-color: var(--bin-#{$kind}-bd);
+  }
+
+  .binary-fuzz-frame-#{$kind} {
+    background: linear-gradient(var(--bin-#{$kind}-bg), var(--bin-#{$kind}-bg)), var(--vscode-editor-background);
+    border-color: var(--bin-#{$kind}-bd);
+    color: var(--bin-#{$kind}-fg);
+  }
+
+  .binary-fuzz-folded-badge-#{$kind} {
+    background: var(--bin-#{$kind}-bg);
+    border-color: var(--bin-#{$kind}-bd);
+  }
+}
+
+.binary-fuzz-changed-badge {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  vertical-align: middle;
+  cursor: pointer;
+  position: relative;
+  z-index: 0;
+  flex-shrink: 0;
+  margin-right: 2px;
+  padding: 2px 6px 0 3px;
+  border-radius: 0 4px 4px 0;
+  color: var(--Colors-Use-Success-On-Primary) !important;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  user-select: none;
+  opacity: 1 !important;
+
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 2px 3px 2px 0;
+    border-radius: 3px;
+    background: var(--Colors-Use-Success-Primary);
+  }
+}
+
+.binary-fuzz-pill.binary-fuzz-with-badge {
+  max-width: calc(var(--binary-viewport-width) - var(--bin-folded-badge-width));
+  padding-right: 4px;
+  margin-right: 0;
+  border-right: 0;
+  border-radius: 4px 0 0 4px;
+}
+
+.binary-fuzz-changed-badge.binary-fuzz-folded-badge {
+  height: var(--binary-line-height, 1lh);
+  max-width: var(--bin-folded-badge-width);
+  vertical-align: top;
+  border-style: solid;
+  border-width: 1px 1px 1px 0;
+}
+
+.monaco-editor .binary-fuzz-pill.binary-fuzz-with-badge.binary-fuzz-search-hit {
+  clip-path: inset(-3px 0 -3px -3px);
+}
+
+.monaco-editor .binary-fuzz-folded-badge.binary-fuzz-search-hit {
+  clip-path: inset(-3px -3px -3px 0);
+}
+
 // 打开 Binary 编辑弹窗过程中禁用小块点击，避免连点叠窗
-.binary-fuzz-chip-busy .binary-fuzz-chip {
+.binary-fuzz-chip-busy .binary-fuzz-chip,
+.binary-fuzz-chip-busy .binary-fuzz-frame {
   pointer-events: none;
   cursor: wait;
   opacity: 0.75 !important;

@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import {
   buildChipLabel,
+  findBinaryFuzztags,
+  hasBinaryFuzztagPrefix,
   collapseBinaryFuzztag,
   expandBinaryFuzztag,
   expandBinaryFuzztagByModelKey,
@@ -10,7 +12,9 @@ import {
   goUnquoteToBytes,
   goUnquotePreview,
   bytesToHex,
+  type BinaryPacketSegment,
   packetTextToRawBytes,
+  originValueMatchesOriginalPackage,
   rawBytesToPacketText,
   bytesToUnquoteString,
   bytesToText,
@@ -25,6 +29,67 @@ import {
 } from '../binaryFuzztag'
 
 const HEX_DIGITS = '0123456789abcdef'
+
+describe('二进制标签前缀', () => {
+  it.each(['unquote', 'hexdec', 'hexd', 'hexdecode', 'base64dec', 'base64d', 'b64d', 'base64decode'])(
+    '识别 %s 的大小写和空白',
+    (name) => {
+      expect(hasBinaryFuzztagPrefix(`{{${name}(`)).toBe(true)
+      expect(hasBinaryFuzztagPrefix(`text {{  ${name.toUpperCase()} (data)}}`)).toBe(true)
+    },
+  )
+  it.each([undefined, '', '{{user}}', '{{int(1-10)}}', '{{file(a.bin)}}', '{{hexdExtra(00)}}'])('跳过 %s', (raw) =>
+    expect(hasBinaryFuzztagPrefix(raw)).toBe(false),
+  )
+})
+
+describe('二进制标签预览', () => {
+  it.each(['{{hexd(00010203ff)}}', '{{base64d(AAECA/8=)}}', '{{unquote("abcd\\xff")}}'])(
+    '缩略 %s 时使用真实末字节和完整长度',
+    (text) => expect(findBinaryFuzztags(text)[0].entry).toMatchObject({ byteLength: 5, lastHex: 'ff' }),
+  )
+
+  it('空 unquote 标签没有末字节，不生成 00 预览', () => {
+    expect(findBinaryFuzztags('{{unquote("")}}')[0].entry).toMatchObject({
+      byteLength: 0,
+      previewHex: '',
+      lastHex: '',
+    })
+  })
+
+  it('按出现位置区分同一行的重复标签并保留空标签', () => {
+    const source = 'a={{hexd(00)}}{{hexd(00)}};b={{hexd()}}'
+    const tags = findBinaryFuzztags(source)
+    expect(tags.map(({ start, end }) => source.slice(start, end))).toEqual([
+      '{{hexd(00)}}',
+      '{{hexd(00)}}',
+      '{{hexd()}}',
+    ])
+    expect(new Set(tags.map(({ start }) => start)).size).toBe(3)
+    expect(tags.map(({ entry }) => entry.byteLength)).toEqual([1, 1, 0])
+  })
+
+  it('HEX 标签支持 0x 前缀，参数带空格时保留源码', () => {
+    const text = '{{hexd(0x4142)}}{{hexd(41 42)}}'
+    expect(findBinaryFuzztags(text).map(({ entry }) => entry.previewHex)).toEqual(['4142'])
+    expect(new TextDecoder().decode(packetTextToRawBytes(text))).toBe('AB{{hexd(41 42)}}')
+    expect(findBinaryFuzztags('{{base64d(QQ)}}')[0].entry.previewText).toBe('A')
+  })
+
+  it('畸形、跨行和文件标签保留明文，其他标签正常识别', () => {
+    const source = '{{hexd(0)}} {{base64d(?)}} {{hexd(aa\n00)}} {{file(a)}} {{hexd(ff)}}'
+    expect(findBinaryFuzztags(source).map(({ entry }) => entry.originalTagText)).toEqual(['{{hexd(ff)}}'])
+  })
+
+  it('超过映射上限的标签保留源码，展开可逐字符还原', () => {
+    const tags = Array.from({ length: 501 }, (_, index) => `{{hexd(${index.toString(16).padStart(4, '0')})}}`)
+    const source = [...tags, tags[0]].join(' ')
+    const folded = collapseBinaryFuzztag(source, 500)
+    expect(folded.entries.size).toBe(500)
+    expect(folded.text).toContain(tags[500])
+    expect(expandBinaryFuzztag(folded.text, folded.entries)).toBe(source)
+  })
+})
 
 /** 独立参考实现：模拟 Go strconv.Quote 对原始字节的转义（用于对照 Codec StrQuote） */
 const referenceGoStrconvQuoteBytes = (bytes: Uint8Array): string => {
@@ -506,6 +571,32 @@ describe('bytesToHex', () => {
 })
 
 describe('packetTextToRawBytes', () => {
+  it.each(['\\xZZ', '\\U00110000'])('非法 unquote 转义 %s 保留原文，后续标签仍可解码', (escape) => {
+    const invalid = `{{unquote("${escape}")}}`
+    const packet = invalid + '{{hexd(41)}}'
+    expect(new TextDecoder().decode(packetTextToRawBytes(packet))).toBe(invalid + 'A')
+    expect(findBinaryFuzztags(packet).map(({ start }) => start)).toEqual([invalid.length])
+  })
+
+  it('非法 HEX 保留原文，不占用后续合法标签的范围', () => {
+    const segments: BinaryPacketSegment[] = []
+    const invalid = '{{hexd(414)}}{{hexd(ZZ)}}{{hexd(4g)}}'
+    const bytes = packetTextToRawBytes(invalid + '{{hexd(41)}}', segments)
+    expect(new TextDecoder().decode(bytes)).toBe(invalid + 'A')
+    expect(segments).toEqual([{ start: invalid.length, end: invalid.length + 1, kind: 'hex', tagName: 'hexd' }])
+  })
+
+  it('按解码后的字节记录标签范围，明文和无效 base64 不标记', () => {
+    const segments: BinaryPacketSegment[] = []
+    const packet = '中{{hexd(4142)}}!{{base64d(Qw==)}}{{unquote("D")}}{{base64d(!)}}'
+    expect(new TextDecoder().decode(packetTextToRawBytes(packet, segments))).toBe('中AB!CD{{base64d(!)}}')
+    expect(segments).toEqual([
+      { start: 3, end: 5, kind: 'hex', tagName: 'hexd' },
+      { start: 6, end: 7, kind: 'base64', tagName: 'base64d' },
+      { start: 7, end: 8, kind: 'unquote', tagName: 'unquote' },
+    ])
+  })
+
   it('解码 unquote 后得到真实二进制字节', () => {
     const packet = 'POST / HTTP/1.1\r\n\r\n{{unquote("\\x09\\xe2\\x51\\x68")}}'
     const bytes = packetTextToRawBytes(packet)
@@ -524,7 +615,32 @@ describe('packetTextToRawBytes', () => {
   })
 })
 
+describe('originValueMatchesOriginalPackage', () => {
+  it('只有有损或含不可显示控制符的当前视图才整包重写', () => {
+    const header = new TextEncoder().encode('POST / HTTP/1.1\r\n\r\n')
+    const bytes = new Uint8Array(header.length + 1)
+    bytes.set(header, 0)
+    bytes[header.length] = 0xff
+    const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+    const tagged = rawBytesToPacketText(bytes)
+    expect(originValueMatchesOriginalPackage(utf8, bytes)).toBe(true)
+    expect(originValueMatchesOriginalPackage(tagged, bytes)).toBe(true)
+    expect(originValueMatchesOriginalPackage('GET /bare HTTP/1.1\r\n\r\n', bytes)).toBe(false)
+    expect(originValueMatchesOriginalPackage('GBK body', bytes)).toBe(false)
+
+    const template = 'HTTP/1.1 200 OK\r\n\r\n<div>{{ msg }}</div>'
+    const templateBytes = new TextEncoder().encode(template)
+    expect(originValueMatchesOriginalPackage(template, templateBytes)).toBe(false)
+    expect(rawBytesToPacketText(templateBytes)).toContain('{{unquote(')
+  })
+})
+
 describe('rawBytesToPacketText', () => {
+  it('整包 HEX 写回保留开头的 UTF-8 BOM', () => {
+    const bytes = new TextEncoder().encode('\uFEFFhello')
+    expect([...packetTextToRawBytes(rawBytesToPacketText(bytes))]).toEqual([...bytes])
+  })
+
   it('可打印 HTTP 包直接还原为文本', () => {
     const text = 'POST / HTTP/1.1\r\nHost: a\r\n\r\n{"a":1}'
     expect(rawBytesToPacketText(new TextEncoder().encode(text))).toBe(text)
@@ -539,6 +655,43 @@ describe('rawBytesToPacketText', () => {
     const packet = rawBytesToPacketText(bytes)
     expect(packet.startsWith('POST / HTTP/1.1\r\n\r\n{{unquote(')).toBe(true)
     expect(Array.from(packetTextToRawBytes(packet).slice(header.length))).toEqual([0x09, 0xe2, 0x51, 0x68])
+  })
+
+  it('请求头含非法 UTF-8、控制符或字面 {{ 时按行无损写回，不产生 U+FFFD', () => {
+    const enc = new TextEncoder()
+    const concat = (...parts: Uint8Array[]) => {
+      const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
+      let offset = 0
+      for (const part of parts) {
+        out.set(part, offset)
+        offset += part.length
+      }
+      return out
+    }
+
+    const invalidUtf8Header = concat(
+      enc.encode('GET / HTTP/1.1\r\nX-Bin: '),
+      Uint8Array.of(0x80),
+      enc.encode('\r\n\r\nhello'),
+    )
+    const packet = rawBytesToPacketText(invalidUtf8Header)
+    expect(packet).not.toContain('\uFFFD')
+    expect(packet).toBe('GET / HTTP/1.1\r\n{{unquote("X-Bin: \\x80")}}\r\n\r\nhello')
+    expect(packetTextToRawBytes(packet)).toEqual(invalidUtf8Header)
+
+    const ctrlHeaderAndBinBody = concat(
+      enc.encode('POST / HTTP/1.1\r\nX-Null: a'),
+      Uint8Array.of(0x00),
+      enc.encode('b\r\n\r\n'),
+      Uint8Array.of(0xff, 0x00),
+    )
+    const packet2 = rawBytesToPacketText(ctrlHeaderAndBinBody)
+    expect(packet2).not.toContain('\uFFFD')
+    expect(packetTextToRawBytes(packet2)).toEqual(ctrlHeaderAndBinBody)
+
+    const literalTagHeader = enc.encode('GET / HTTP/1.1\r\nX-Tag: {{hexd(41)}}\r\n\r\nhello')
+    const packet3 = rawBytesToPacketText(literalTagHeader)
+    expect(Array.from(packetTextToRawBytes(packet3))).toEqual(Array.from(literalTagHeader))
   })
 
   it('bytesToUnquoteString 生成合法转义', () => {
@@ -573,6 +726,18 @@ describe('bytesToUnquoteString vs runCodec(StrQuote)', () => {
     expect(bytesToUnquoteString(bytes)).toBe(await strQuoteBytesViaCodec(bytes))
   })
 
+  it('HEX 和 Base64 在引擎不可用时仍可编辑，非法编码不会变成空字节', async () => {
+    ;(window as any).require = () => {
+      throw new Error('Engine unavailable')
+    }
+    const [{ entry: hex }, { entry: base64 }] = findBinaryFuzztags('{{hexd(0041ff)}} {{base64dec(AEH/)}}')
+    const bytes = Uint8Array.of(0, 65, 255)
+    await expect(decodeBinaryTag(hex)).resolves.toEqual(bytes)
+    await expect(decodeBinaryTag(base64)).resolves.toEqual(bytes)
+    expect(encodeBytesToTag(base64.kind, base64.tagName, bytes)).toBe(base64.originalTagText)
+    await expect(decodeBinaryTag({ ...hex, innerContent: 'invalid' })).rejects.toThrow('Invalid binary tag encoding')
+  })
+
   it('MITM Binary chip 的 HEX 修改写回单层 unquote 并保持 0x11 字节语义', async () => {
     // 对应真实操作：打开 ZIP 的 Binary chip，将第一行覆盖为 0x11，再点击提交和放行。
     // 提交给 MITMv2 的文本只能有一层 \x11；若变成 \\x11，目标服务器收到的会是
@@ -584,7 +749,7 @@ describe('bytesToUnquoteString vs runCodec(StrQuote)', () => {
     const edited = await decodeBinaryTag(entry)
     edited.fill(0x11, 0, 4)
 
-    const editedTag = await encodeBytesToTag('unquote', 'unquote', edited)
+    const editedTag = encodeBytesToTag('unquote', 'unquote', edited)
     expect(editedTag).toContain('\\x11\\x11\\x11\\x11')
     expect(editedTag).not.toContain('\\\\x11')
     expect(Array.from(packetTextToRawBytes(editedTag))).toEqual([0x11, 0x11, 0x11, 0x11, 0xa5, 0xa5, 0xa5, 0xa5])

@@ -32,10 +32,6 @@ const base = {
   disableUnicodeDecode: true,
   highLightText: [],
   highLightFind: [hit],
-  foldBinaryEnabled: false,
-  binaryFoldEntriesRef: { current: new Map() },
-  binaryFoldRangesRef: { current: [] },
-  binaryModifiedOrdinalsRef: { current: new Set<number>() },
   language: 'zh',
   t: ((key: string) => key) as never,
 }
@@ -66,5 +62,25 @@ describe('generateDecorations 高亮类名', () => {
   it('同一坐标换成引用类时，装饰使用新类名', () => {
     expect(findClass('hight-light-file-search-hit')).toBe('hight-light-file-search-hit')
     expect(findClass('hight-light-yak-runner-color')).toBe('hight-light-yak-runner-color')
+  })
+
+  it('跳过落入二进制标签范围内的 unicode-decode 装饰，保留标签外正常解码提示', () => {
+    const body = '{"a":"\\u4e2d","b":"{{unquote("\\u6587")}}"}'
+    const bodyModel = {
+      ...model,
+      getValue: () => body,
+      getValueInRange: () => body,
+      getPositionAt: (offset: number) => ({ lineNumber: 1, column: offset + 1 }),
+    }
+    const decorations = generateDecorations({
+      ...base,
+      model: bodyModel,
+      type: 'json',
+      disableUnicodeDecode: false,
+    } as never)
+    const decoded = decorations
+      .filter((item) => item.options.after?.inlineClassName === 'unicode-decode-after')
+      .map((item) => item.options.after?.content)
+    expect(decoded).toEqual(['中'])
   })
 })

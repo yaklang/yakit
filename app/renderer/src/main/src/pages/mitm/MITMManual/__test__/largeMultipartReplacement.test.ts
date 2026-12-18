@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs'
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import {
   buildLargeRequestFileTagEdit,
+  buildLargeRequestPillText,
+  largeFileNameLimit,
   buildLargeRequestResourceChipLabel,
   matchLargeRequestReplacementLine,
   parseLargeRequestReplacementMarkers,
@@ -109,6 +113,34 @@ describe('parseLargeRequestReplacementMarkers', () => {
     ])
   })
 
+  it('keeps a replaced upload as the multipart file pill instead of raw text', () => {
+    const path = 'C:\\test\\yakit-project\\temp\\fuzztag-upload-3535421123'
+    const tag = `{{file(${path})}}`
+    const packet = [
+      'POST /upload HTTP/1.1',
+      'Content-Type: multipart/form-data; boundary=boundary',
+      '',
+      '--boundary',
+      'Content-Disposition: form-data; name="filename"; filename="Captray_0.1.33_windows_amd64_setup.exe"',
+      'Content-Type: application/x-msdownload',
+      '',
+      tag,
+      '--boundary--',
+    ].join('\r\n')
+
+    expect(parseLargeRequestReplacementMarkers(packet)).toEqual([
+      {
+        kind: 'multipart',
+        partIndex: 0,
+        filename: 'Captray_0.1.33_windows_amd64_setup.exe',
+        resourcePath: path,
+        source: 'file',
+        lineNumber: 8,
+        lineLength: tag.length,
+      },
+    ])
+  })
+
   it('ignores user-authored file tags and invalid marker-like text', () => {
     const packet = [
       'POST / HTTP/1.1',
@@ -203,11 +235,19 @@ describe('buildLargeRequestResourceChipLabel', () => {
   it('keeps the legacy size display where the legacy marker contains it', () => {
     const text = '[[yakit: multipart file spilled, part=0, file=original.pdf, size=524288]]'
     const matched = matchLargeRequestReplacementLine(text)
-    expect(matched).not.toBeNull()
-    if (!matched) return
+    expect(matched?.kind).toBe('multipart')
+    if (matched?.kind !== 'multipart') return
     expect(buildLargeRequestResourceChipLabel(matched, '点击替换整个文件')).toBe(
       'File[original.pdf·512.0KB] · 点击替换整个文件',
     )
+    expect(buildLargeRequestPillText(matched, '点击替换文件')).toBe(
+      'FILE\u00a0·\u00a0original.pdf\u00a0·\u00a0512.0KB\u00a0点击替换文件',
+    )
+    expect(buildLargeRequestPillText(matched, '')).toBe('FILE\u00a0·\u00a0original.pdf\u00a0·\u00a0512.0KB')
+    expect(buildLargeRequestPillText(matched, '点击替换文件', 9)).toBe(
+      'FILE\u00a0·\u00a0orig….pdf\u00a0·\u00a0512.0KB\u00a0点击替换文件',
+    )
+    expect(largeFileNameLimit(matched, '点击替换文件', 40)).toBeLessThan(matched.filename.length)
   })
 })
 
@@ -215,5 +255,67 @@ describe('sanitizeChipInjectedText', () => {
   it('replaces spaces with NBSP and leaves other text unchanged', () => {
     expect(sanitizeChipInjectedText(' 点击替换整个文件')).toBe('\u00A0点击替换整个文件')
     expect(sanitizeChipInjectedText('[已替换: a.zip]')).toBe('[已替换:\u00A0a.zip]')
+  })
+})
+
+describe('buildLargeRequestPillText 宽字符截断', () => {
+  it('按显示列缩短 CJK 文件名，保留大小和操作文案', () => {
+    const matched = matchLargeRequestReplacementLine(
+      '[[yakit: multipart file spilled, part=0, file=original.pdf, size=524288]]',
+    )
+    if (matched?.kind !== 'multipart') throw new Error('expected multipart marker')
+    const pill = buildLargeRequestPillText({ ...matched, filename: '测试文件'.repeat(10) }, '点击替换文件', 40)
+    const [, name] = pill.split('\u00a0·\u00a0')
+    expect(pill.endsWith('\u00a0·\u00a0512.0KB\u00a0点击替换文件')).toBe(true)
+    expect(name).toContain('…')
+    expect([...name].reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 2 : 1), 0)).toBeLessThanOrEqual(40)
+  })
+})
+
+describe('MITM 手动劫持编辑器接线', () => {
+  it('仅可编辑请求传大文件替换回调，并始终传提示表', () => {
+    const source = ts.createSourceFile(
+      'MITMManual.tsx',
+      readFileSync('app/renderer/src/main/src/pages/mitm/MITMManual/MITMManual.tsx', 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    )
+    let editor: ts.JsxOpeningElement | ts.JsxSelfClosingElement | undefined
+    const visit = (node: ts.Node) => {
+      if (
+        (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+        node.tagName.getText(source) === 'NewHTTPPacketEditor'
+      ) {
+        editor = node
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+    const extra = editor?.attributes.properties.find(
+      (attribute): attribute is ts.JsxAttribute =>
+        ts.isJsxAttribute(attribute) && attribute.name.getText(source) === 'extraEditorProps',
+    )
+    const object =
+      extra?.initializer && ts.isJsxExpression(extra.initializer) ? extra.initializer.expression : undefined
+    if (!object || !ts.isObjectLiteralExpression(object)) throw new Error('extraEditorProps not found')
+    const property = (name: string) =>
+      object.properties.find(
+        (item): item is ts.PropertyAssignment => ts.isPropertyAssignment(item) && item.name.getText(source) === name,
+      )
+    const replaceExpr = property('onReplaceLargeBinaryFile')?.initializer.getText(source)
+    expect(replaceExpr).toBeTruthy()
+    const evaluate = (disabled: boolean, isResponse: boolean, IsWebsocket: boolean) =>
+      new Function('disabled', 'isResponse', 'info', 'openLargeRequestFileReplace', `return ${replaceExpr}`)(
+        disabled,
+        isResponse,
+        { IsWebsocket },
+        'replace',
+      )
+    expect(evaluate(true, false, false)).toBeUndefined()
+    expect(evaluate(false, true, false)).toBeUndefined()
+    expect(evaluate(false, false, true)).toBeUndefined()
+    expect(evaluate(false, false, false)).toBe('replace')
+    expect(property('largeBinaryFileHints')?.initializer.getText(source)).toBe('largeRequestReplacements')
   })
 })

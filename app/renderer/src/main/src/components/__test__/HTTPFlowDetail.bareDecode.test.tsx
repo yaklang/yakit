@@ -5,6 +5,7 @@ import type { HTTPFlow } from '../HTTPFlowTable/HTTPFlowTable.constants'
 
 const mocks = vi.hoisted(() => ({
   ipcInvoke: vi.fn(),
+  binaryEnabled: false,
 }))
 
 vi.hoisted(() => {
@@ -61,7 +62,7 @@ vi.mock('@/utils/kv', async (importOriginal) => {
 })
 vi.mock('@/store/binaryDisplayEnabled', () => ({
   binaryDisplayEnabledStore: { setEnabled: vi.fn() },
-  useBinaryDisplayEnabled: () => false,
+  useBinaryDisplayEnabled: () => mocks.binaryEnabled,
 }))
 vi.mock('@/store/httpFlow', () => ({
   useHttpFlowStore: () => ({ compareState: 0, setCompareLeft: vi.fn(), setCompareRight: vi.fn() }),
@@ -78,10 +79,19 @@ vi.mock('../../utils/editors', () => ({
   NewHTTPPacketEditor: ({
     editorOperationRecord,
     dataCompare,
+    foldBinaryFuzztag,
   }: {
     editorOperationRecord?: string
     dataCompare?: { rightCode?: string }
-  }) => <div data-testid={editorOperationRecord}>{dataCompare?.rightCode || ''}</div>,
+    foldBinaryFuzztag?: boolean
+  }) => (
+    <div
+      data-testid={editorOperationRecord}
+      data-fold-binary={foldBinaryFuzztag === undefined ? '' : String(foldBinaryFuzztag)}
+    >
+      {dataCompare?.rightCode || ''}
+    </div>
+  ),
   NewHTTPCard: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }))
 
@@ -116,6 +126,7 @@ describe('HTTPFlowDetail 对比用的解码状态', () => {
   afterEach(() => {
     cleanup()
     mocks.ipcInvoke.mockReset()
+    mocks.binaryEnabled = false
   })
 
   it('切到未压缩流量时清掉解码结果', async () => {
@@ -188,5 +199,24 @@ describe('HTTPFlowDetail 对比用的解码状态', () => {
       expect(screen.getByTestId('HTTP_FLOW_DETAIL_REQUEST_AND_RESPONSE').textContent).toBe('')
       expect(screen.getByTestId('HTTP_FLOW_DETAIL_REQUEST_AND_REQUEST').textContent).toBe('')
     })
+  })
+
+  it('关闭二进制展示时传 undefined，开启后才透传折叠开关', async () => {
+    mocks.ipcInvoke.mockImplementation(async (channel: string, params?: { BareType?: string }) => {
+      if (channel !== 'GetHTTPFlowBare') return {}
+      return bare(params?.BareType || '')
+    })
+    const view = renderDetail('')
+    expect(await screen.findByTestId('HTTP_FLOW_DETAIL_REQUEST_AND_REQUEST')).toHaveAttribute('data-fold-binary', '')
+    mocks.binaryEnabled = true
+    view.rerender(
+      <HTTPFlowDetailRequestAndResponse
+        id={1}
+        flow={flow('')}
+        onDecode={() => undefined}
+        execAutoDecodeCallback={() => undefined}
+      />,
+    )
+    expect(screen.getByTestId('HTTP_FLOW_DETAIL_REQUEST_AND_REQUEST')).toHaveAttribute('data-fold-binary', 'true')
   })
 })

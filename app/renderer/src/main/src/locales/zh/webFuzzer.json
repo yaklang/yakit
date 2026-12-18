@@ -380,6 +380,7 @@
   "WebFuzzerNewEditor": {
     "insertTagOrDictionary": "插入标签/字典",
     "insertEmptyByteTag": "插入空字节标签：{{hexd(00)}}",
+    "insertEmptyHexTag": "插入空 HEX 标签：{{hexd()}}",
     "insertTempDictionary": "插入临时字典",
     "insertFuzzDictionaryTag": "插入模糊测试字典标签",
     "insertHotReloadTag": "插入热加载标签",
@@ -505,6 +506,8 @@
     "fuzztag_helper": "Fuzztag 辅助",
     "insert_yak_fuzz": "插入 yak.fuzz 语法",
     "render_fuzz": "渲染 Fuzz",
+    "showFuzzTagComponent": "显示FuzzTag组件",
+    "fuzzTagComponentTip": "关闭后不展示FuzzTag交互组件，展示为{{example}}",
     "compat_mode_tip": "兼容模式支持嵌套使用时内层大括号省略 {{base64(url(www.example.com))}}，但标准模式不可省略，关闭后Fuzztag将失效。",
     "render_mode": "渲染模式",
     "disable_hot_reload": "禁用热加载",

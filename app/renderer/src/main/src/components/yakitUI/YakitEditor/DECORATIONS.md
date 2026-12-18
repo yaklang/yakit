@@ -54,25 +54,10 @@ Monaco 对"简单行"会走**等宽快速路径** `FastRenderedViewLine`
 迫使 Monaco 放弃等宽快速路径、改用 `RenderedViewLine` 的 **DOM 实测宽度**，
 于是隐藏文本实测为 0 宽、chip 宽度按真实渲染计算，光标/选区完全贴合。
 
-### 本仓库的正确范例：二进制 Fuzztag 小块
-`YakitEditor.tsx` 中二进制折叠小块（`binary-fold-*`）：
+### 二进制标签
 
-```ts
-options: {
-  inlineClassName: 'binary-fuzz-hidden',          // font-size:0 隐藏占位文本
-  inlineClassNameAffectsLetterSpacing: true,      // 关键：迫使 DOM 实测，隐藏占位实测 0 宽
-  after: {
-    content: buildChipLabel(entry),               // 注入 Binary/HexString/Base64 小块
-    inlineClassName: 'binary-fuzz-chip',
-    inlineClassNameAffectsLetterSpacing: true,    // chip 有 padding/不同字号，同样需实测
-  },
-  stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-  hoverMessage: { value: 'Click to modify ...' },
-}
-```
-
-对应 CSS：`StaticYakitEditor.scss` 中的 `.binary-fuzz-hidden`（`font-size:0`）与
-`.binary-fuzz-chip`（padding/圆角/字号）。
+折叠和内联预览都保留 Monaco 模型中的标签源码。折叠时用 `binary-fuzz-hidden` 隐藏原文，在标签前注入摘要。
+右键展开后，Monaco 直接显示完整源码。用跟踪范围记录展开位置，编辑标签时无需再保存一份原文。
 
 ---
 
@@ -81,7 +66,7 @@ options: {
 ### 3.1 `renderWhitespace: 'all'` 会把空格画成圆点
 本编辑器开启了 `renderWhitespace: 'all'`，**普通空格 U+0020 / Tab** 会被渲染成 middot 圆点，
 且空格会成为换行点。注入文本（chip 文案）里**不要用普通空格**：
-- 需要分词时用**不间断空格 U+00A0**（`buildChipLabel` 中 `Click\u00A0to\u00A0modify`）；
+- 需要分词时用**不间断空格 U+00A0**（如 `buildInlineHint` 中预览文本与编辑图标之间的 `NBSP`）；
 - 单测用 `expect(label).not.toContain(' ')` 守住这条约定（U+00A0 不等于 U+0020，断言仍成立）。
 
 ### 3.2 注入文本 vs `::after` 伪元素
@@ -100,24 +85,10 @@ options: {
 注入小块的点击要用 DOM 命中（`event.target.closest('.binary-fuzz-chip')`）判断，
 不要只靠 `e.target.position`，否则点到行尾空白也会误触发（见 `handleBinaryFoldClick`）。
 
-### 3.5 复制/导出必须还原占位（不要泄漏 #YBIN_）
-折叠把真实标签替换成 model 文本里的占位 `{{tag(#YBIN_id#)}}`。任何“读 model 文本拿去复制/导出”的
-路径都必须先把占位还原成真实内容，否则会把内部占位复制出去：
+### 3.5 复制、导出与撤销
 
-- 复制入口不止一个：除 `Ctrl+C/X`（DOM `copy`/`cut` 事件）外，右键菜单“复制”走的是
-  `setClipboardText(fetchCursorContent(editor))`，**不经过** DOM copy 事件。只在 DOM 事件里拦截会漏。
-- 统一方案：用 `binaryFuzztag.ts` 的按-model 注册表。编辑器挂载时
-  `registerBinaryFoldEntries(model, binaryFoldEntriesRef.current)`，卸载时 `unregisterBinaryFoldEntries(model)`；
-  `fetchCursorContent` 用 `expandBinaryFuzztagByModelKey(model, text)` 统一还原。新增复制/导出路径时照此处理。
-- 注册的是 ref 持有的同一个 Map 对象：`displayValue` 里 `!foldBinaryEnabled` 分支要 `.clear()` 原地清空，
-  **不要**整体替换成 `new Map()`，否则注册表里登记的还是旧引用。
-- DOM `copy/cut` 处理器：选区里只要出现 `#YBIN_` 就一定 `preventDefault()` 并写入还原后的文本，
-  不要因“expand 结果未变”而提前 `return`（否则又会把占位放出去）。
-
-### 3.6 “被修改”标记：布尔 + 按序号，不要写进内容
-小块的 `Changed` 只表示“是否被改过”（布尔），不写 `+add/~override` 等细节；按“编辑器中第 N 个二进制标签”
-（`findPlaceholderOffsets` 的文档顺序序号）记录在 `binaryModifiedOrdinalsRef`，与内容/占位 id 解耦。
-这样改动元数据不会进入内容，复制粘贴出去的永远是纯标签内容。
+复制和导出直接读取模型。修改标记通过装饰范围定位，文件显示名按 Web Fuzzer 当前资源路径查找。
+撤销后核对标签、显示名和实际路径是否一致。
 
 ---
 
@@ -129,24 +100,17 @@ options: {
 - [ ] 高频更新有没有节流（rAF）？model dispose 有没有兜底？
 - [ ] 实测：**全选/拖选**时小块前后**不应**出现可选中的幽灵空白；光标能紧贴小块前后增删。
 - [ ] 实测：选中含小块的内容，分别用 `Ctrl+C` 和**右键菜单复制**，剪贴板里都**不应**出现 `#YBIN_`。
-- [ ] 新增"读 model 文本去复制/导出"的路径？→ 必须经 `expandBinaryFuzztagByModelKey` 还原占位。
+- [ ] 长标签后仍能看到明文，方向键跨过折叠标签，展开后可以逐字编辑。
 
 ---
 
 ## 5. 相关文件
 
 - `YakitEditor.tsx`：装饰生成主逻辑（隐私打码、关键字高亮、二进制折叠小块、点击命中、按类型打开编辑器）。
-- `binaryFuzztag.ts`：折叠/展开、`buildChipLabel`、复制还原注册表
-  （`registerBinaryFoldEntries` / `unregisterBinaryFoldEntries` / `expandBinaryFuzztagByModelKey`）。小块文案策略：
-  - `unquote` → `Binary[0x..NB]`（字节预览）；
-  - `base64`/`hex` → 优先 `Base64[asdf]` / `HexString[asdf]`（解码文本预览 `previewText`），不可打印时回退字节预览；
-  - `file` → 保留真实标签文本和引擎路径，不生成 `#YBIN`，不进入字节编辑；
-  - 普通单路径 `file` 在本地引擎模式可 `Ctrl+Click` 在文件管理器中定位；
-  - 可编辑项改过追加 `|Changed`（布尔，无细节）；提示空格均使用 U+00A0 拼接。
-- 辅助输入器（点击小块打开）：
-  - `BinaryFuzztagHexModal.tsx`：Binary(unquote) 的字节级 HEX 编辑弹窗；
-  - `Base64HexFuzztagModal.tsx`：Base64/HexString 公共弹窗，可切换 **文本/HEX**，默认文本（不可打印时默认 HEX）；
-  - `BinaryFuzztagHexEditor.tsx`：被上面两者复用的 HEX 编辑体（插入/替换 + 键盘覆盖）。
+- `binaryFuzztag.ts` 负责识别和编解码。
+- `decorations/binaryFuzztagDecorations.ts` 负责折叠、内联预览、换行和光标移动。
+- `BinaryFuzztagFind.tsx` 负责查找。升级 Monaco 时要在真实编辑器验证查找、换行和撤销，这两处依赖其内部接口。
+- `BinaryFuzztagQuickEdit.tsx` 和 `BinaryFuzztagWorkspace.tsx` 分别提供快编和 HEX 工作台。
 - `StaticYakitEditor.scss`：`.binary-fuzz-hidden` / `.binary-fuzz-chip` 等样式。
 - `utils/editors.tsx`：`content-length` / `unicode-decode` / CRLF-LF 等装饰案例。
 - `__test__/binaryFuzztag.test.ts`：折叠/展开/标签/恢复等单测。

@@ -158,7 +158,7 @@ export const BinaryFuzztagHexModal: React.FC<BinaryFuzztagHexModalProps> = (prop
             return
           }
           case 'export-fuzztag': {
-            const tagText = await encodeBytesToTag(entry.kind, entry.tagName, dataRef.current)
+            const tagText = encodeBytesToTag(entry.kind, entry.tagName, dataRef.current)
             saveABSFileToOpen(`fuzztag-${entry.tagName}-${timestamp}.txt`, tagText)
             return
           }

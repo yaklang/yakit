@@ -32,49 +32,91 @@
   gap: 4px;
 }
 
-:global(.monaco-editor) .large-request-replace-chip {
-  color: var(--Colors-Use-Main-On-Primary) !important;
-  background-color: var(--Colors-Use-Main-Primary);
-  border: none;
-  padding: 1px 0;
-  margin: 0;
-  border-radius: 0;
-  font-weight: bold;
-  font-size: 12px;
-  letter-spacing: 0.2px;
-  cursor: pointer;
-  user-select: none;
-  opacity: 1 !important;
-}
-
-:global(.monaco-editor) .large-request-replace-chip:hover {
-  filter: brightness(1.08);
-}
-
-:global(.monaco-editor) .large-request-replace-chip-replaced {
-  color: var(--Colors-Use-Warning-On-Primary) !important;
-  background-color: var(--Colors-Use-Warning-Primary);
-}
-
 .large-request-replace-modal {
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  padding: 16px 24px 20px;
 }
 
-.large-request-replace-field {
-  display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-  line-height: 32px;
+.large-request-replace-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.large-request-replace-label {
+  margin-bottom: 6px;
+  font-weight: 600;
+  color: var(--Colors-Use-Neutral-Text-1-Title);
+}
+
+.large-request-replace-dragger {
+  border: 1px dashed var(--Colors-Use-Neutral-Border);
+  border-radius: 6px;
+  padding: 20px 16px;
+  background: var(--Colors-Use-Neutral-Bg);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 0.14s,
+    background 0.14s;
+
+  &:hover {
+    border-color: var(--Colors-Use-Main-Primary);
+    background: var(--Colors-Use-Main-Bg);
+  }
+
+  &[data-disabled='true'] {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+}
+
+.large-request-replace-icon {
+  margin-bottom: 4px;
+  color: var(--Colors-Use-Main-Primary);
+
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.large-request-replace-selected {
+  font-weight: 600;
+  color: var(--Colors-Use-Neutral-Text-1-Title);
+  word-break: break-all;
+}
+
+.large-request-replace-hint {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+}
+
+.large-request-replace-code {
+  font-family: monospace;
 }
 
 .large-request-replace-actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--Colors-Use-Neutral-Bg);
+  border-top: 1px solid var(--Colors-Use-Neutral-Border);
+}
+
+.large-request-replace-boundary {
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 11px;
+}
+
+.large-request-replace-buttons {
+  display: flex;
   gap: 8px;
+  margin-left: auto;
 }
 
 .mitm-v2-manual-table-status {
