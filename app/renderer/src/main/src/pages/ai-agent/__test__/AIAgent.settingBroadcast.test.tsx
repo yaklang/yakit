@@ -1899,4 +1899,17 @@ describe('AIAgent 配置广播', () => {
       DisableBuiltinSyntaxFlowRules: false,
     })
   })
+
+  it('打开历史会话回填 StartParams 时不覆盖全局 EnableFunctionCallMode', async () => {
+    const historySession = {
+      SessionID: 'history-call-mode',
+      Title: '历史会话',
+      StartParams: { EnableFunctionCallMode: true, AICallTokenLimit: 120 },
+    } as AISession
+    querySessionMock.mockResolvedValue(sessionResponse([historySession]))
+    render(<AIAgent pageId="history-call-mode-tab" initialSession={historySession} />)
+
+    await waitFor(() => expect(JSON.parse(screen.getByTestId('setting').textContent!).AICallTokenLimit).toBe(120))
+    expect(JSON.parse(screen.getByTestId('setting').textContent!)).not.toHaveProperty('EnableFunctionCallMode')
+  })
 })

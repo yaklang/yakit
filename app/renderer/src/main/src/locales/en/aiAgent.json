@@ -1335,7 +1335,12 @@
     "retryForever": "Unlimited retry",
     "retryForeverDesc": "Wait and retry model failures or invalid action output until recovery or cancellation. Buffers each response before delivery so partial output cannot reach the Agent.",
     "networkDebug": "Network request Debug",
-    "networkDebugDesc": "Writes model HTTP requests, responses and timing to aispace files only, never the traffic database. Session exports include captures. Contains credentials and business data; disable after diagnosis."
+    "networkDebugDesc": "Writes model HTTP requests, responses and timing to aispace files only, never the traffic database. Session exports include captures. Contains credentials and business data; disable after diagnosis.",
+    "agentCallMode": "Agent tool calling mode",
+    "agentCallModeDesc": "Auto follows provider defaults (Function Call for standard providers; yak-script follows its Native Tool Calling switch); Function Call forces provider native tool_calls; Native Action forces the built-in @action text protocol. Does not affect running sessions; takes effect on new sessions or reconnects.",
+    "agentCallModeAuto": "Auto (Default)",
+    "agentCallModeFunctionCall": "Function Call",
+    "agentCallModeNativeAction": "Native Action"
   },
   "AIBashGuardRules": {
     "tableTitle": "Command execution security rules",

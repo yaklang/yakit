@@ -95,4 +95,15 @@ describe('formatAIAgentSetting', () => {
   it('未设置阈值时不添加默认字段', () => {
     expect(formatAIAgentSetting(AIAgentSettingDefault)).not.toHaveProperty('RuntimeContextSizeLimit')
   })
+
+  it('EnableFunctionCallMode 未设置时省略该字段以保留厂商默认语义，显式布尔值原样透传', () => {
+    const unset = formatAIAgentSetting(AIAgentSettingDefault)
+    expect(unset).not.toHaveProperty('EnableFunctionCallMode')
+    expect(
+      formatAIAgentSetting({ ...AIAgentSettingDefault, EnableFunctionCallMode: true }).EnableFunctionCallMode,
+    ).toBe(true)
+    expect(
+      formatAIAgentSetting({ ...AIAgentSettingDefault, EnableFunctionCallMode: false }).EnableFunctionCallMode,
+    ).toBe(false)
+  })
 })

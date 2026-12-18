@@ -18,9 +18,12 @@ import { getAIModelAvailableInfo, isForcedSetAIModal } from '@/pages/ai-agent/ai
 import { useDebounceFn, useInViewport, useMemoizedFn, useRequest, useSafeState, useUpdateEffect } from 'ahooks'
 import { apiGetGlobalNetworkConfig } from '@/pages/spaceEngine/utils'
 import { defaultParams, type GlobalNetworkConfig } from './configNetwork/ConfigNetworkPage'
-import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import type { AIAgentSetting } from '@/pages/ai-agent/aiAgentType'
-import { getRemoteValue } from '@/utils/kv'
+import {
+  applyAIAgentChatSettingBroadcast,
+  loadAIAgentChatSetting,
+} from '@/pages/ai-agent/utils/aiAgentChatSettingCache'
+import emiter from '@/utils/eventBus/eventBus'
 import { AIModelForm } from '@/pages/ai-agent/aiModelList/aiModelForm/AIModelForm'
 import useListenWidth from '@/pages/pluginHub/hooks/useListenWidth'
 import type { AISource } from '@/pages/ai-re-act/hooks/grpcApi'
@@ -144,27 +147,40 @@ const HistroryAIReActChat: FC<HistoryAIReActChatProps> = memo((props) => {
 
   /** 获取缓存的全局配置数据 */
   const getAIAgentChatSetting = useMemoizedFn(async () => {
-    getRemoteValue(RemoteAIAgentGV.AIAgentChatSetting)
-      .then((res) => {
-        if (!res) return
-        try {
-          const cache = JSON.parse(res) as AIAgentSetting
-          if (typeof cache !== 'object') return
-          const { ReviewPolicy: _ignoredPolicy, ...cacheWithoutReviewPolicy } = cache
-          setSetting((prev) => {
-            const next = mergeRemoteAIAgentSetting
-              ? mergeRemoteAIAgentSetting(cacheWithoutReviewPolicy as AIAgentSetting, prev)
-              : { ...prev, ...cacheWithoutReviewPolicy }
-            return {
-              ...next,
-              ReviewPolicy: prev.ReviewPolicy,
-              Source: source,
-            }
-          })
-        } catch (error) {}
-      })
-      .catch(() => {})
+    const result = await loadAIAgentChatSetting()
+    if (result.status !== 'success') return
+    setSetting((prev) => {
+      // 回读时补齐的默认值不能覆盖当前会话的运行模式。
+      const next = mergeRemoteAIAgentSetting?.(result.setting, prev) ?? result.setting
+      return {
+        ...applyAIAgentChatSettingBroadcast(prev, next),
+        EnableFunctionCallMode: next.EnableFunctionCallMode,
+        ReviewPolicy: prev.ReviewPolicy,
+        Source: source,
+      }
+    })
   })
+
+  const onAIAgentSettingBroadcast = useMemoizedFn((payload?: string) => {
+    if (!payload) return
+    try {
+      const cache = JSON.parse(payload) as Partial<AIAgentSetting>
+      if (typeof cache !== 'object' || !cache) return
+      const { ReviewPolicy: _ignoredPolicy, ...patchWithoutReviewPolicy } = cache
+      setSetting((prev) => ({
+        ...applyAIAgentChatSettingBroadcast(prev, patchWithoutReviewPolicy),
+        ReviewPolicy: prev.ReviewPolicy,
+        Source: source,
+      }))
+    } catch (_) {}
+  })
+
+  useEffect(() => {
+    emiter.on('onAIAgentChatSettingChange', onAIAgentSettingBroadcast)
+    return () => {
+      emiter.off('onAIAgentChatSettingChange', onAIAgentSettingBroadcast)
+    }
+  }, [])
 
   useEffect(() => {
     if (!inViewport || loading || data === undefined || data) return

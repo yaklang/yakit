@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useMemoizedFn } from 'ahooks'
+import omit from 'lodash/omit'
 import type { HandleStartParams } from '@/pages/ai-agent/aiAgentChat/type'
 import type { AISession } from '@/pages/ai-agent/type/aiChat'
 import type { AIChatTextareaRefProps } from '@/pages/ai-agent/template/type'
@@ -11,6 +12,7 @@ import {
   getAIReActRequestParams,
   omitCommandRulesParams,
   withConfirmedCommandRules,
+  withConfirmedEnableFunctionCallMode,
   type GlobalCommandRulesParams,
 } from '@/pages/ai-agent/utils'
 import { syncAIAgentPageInfo } from '@/pages/ai-agent/utils/syncAIAgentPageInfo'
@@ -134,35 +136,48 @@ export function useStartAIChat({
       return true
     }
     const dispatch = (commandRules: GlobalCommandRulesParams) => {
-      // 这里只构造启动事件；Controller 在完成新会话绑定后负责发送首问。
-      const aiInputEvent: AIInputEvent = {
-        IsStart: true,
-        Params: {
-          ...request,
-          ...commandRules,
-        },
-        AttachedResourceInfo: attachedResourceInfo,
-        FocusModeLoop: value.focusMode,
-      }
-      if (startRequest) {
-        // 保留 Fuzzer、History 等入口的请求加工和绑定订阅；启动目标仍使用上面捕获的值。
-        startRequest({
-          params: aiInputEvent,
-        })
-          .then((res) => {
-            onStartChat(res)
-          })
-          .catch(() => {
-            // 沿用原有回退行为：异步链路失败时尝试使用未经业务加工的启动参数。
-            onStartChat({
+      const runWithCallMode =
+        withConfirmedEnableFunctionCallMode ?? (<T>(run: (mode: boolean | undefined) => T) => run(undefined))
+      return runWithCallMode(
+        (enableFunctionCallMode) => {
+          const baseParams = omit(request, ['EnableFunctionCallMode'])
+          // 这里只构造启动事件；Controller 在完成新会话绑定后负责发送首问。
+          const aiInputEvent: AIInputEvent = {
+            IsStart: true,
+            Params: {
+              ...baseParams,
+              ...commandRules,
+              ...(enableFunctionCallMode === undefined ? {} : { EnableFunctionCallMode: enableFunctionCallMode }),
+            },
+            AttachedResourceInfo: attachedResourceInfo,
+            FocusModeLoop: value.focusMode,
+          }
+          if (startRequest) {
+            // 保留 Fuzzer、History 等入口的请求加工和绑定订阅；启动目标仍使用上面捕获的值。
+            startRequest({
               params: aiInputEvent,
             })
+              .then((res) => {
+                onStartChat(res)
+              })
+              .catch(() => {
+                // 沿用原有回退行为：异步链路失败时尝试使用未经业务加工的启动参数。
+                onStartChat({
+                  params: aiInputEvent,
+                })
+              })
+            return true
+          }
+          return onStartChat({
+            params: aiInputEvent,
           })
-        return true
-      }
-      return onStartChat({
-        params: aiInputEvent,
-      })
+        },
+        {
+          shouldRun: () => alive.current,
+          onRejected,
+          asyncReturn: 'pending',
+        },
+      )
     }
     return (
       withConfirmedCommandRules(dispatch, {

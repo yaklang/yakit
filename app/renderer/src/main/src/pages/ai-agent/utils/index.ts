@@ -1,6 +1,8 @@
 import type { AIAgentSetting } from '../aiAgentType'
 import isNil from 'lodash/isNil'
 import { AIAgentSettingDefault, AttachedResourceKeyEnum, AttachedResourceTypeEnum } from '../defaultConstant'
+import { withConfirmedEnableFunctionCallMode } from './aiAgentChatSettingCache'
+export { withConfirmedEnableFunctionCallMode }
 import { omitLegacyAIContextLimits } from '../../ai-re-act/hooks/grpcApi'
 import type { AIAgentGrpcApi, AIInputEvent, AIStartParams, AttachedResourceInfo } from '../../ai-re-act/hooks/grpcApi'
 import type { AITaskInfoProps } from '../../ai-re-act/hooks/aiRender'
@@ -154,6 +156,11 @@ export const formatAIAgentSetting = (setting: AIAgentSetting): AIAgentSetting =>
     data.DisableToolIntervalReview =
       setting.DisableToolIntervalReview ?? AIAgentSettingDefault.DisableToolIntervalReview
     data.DisableMemoryTriage = setting.DisableMemoryTriage ?? AIAgentSettingDefault.DisableMemoryTriage
+    if (setting.EnableFunctionCallMode === undefined) {
+      delete data.EnableFunctionCallMode
+    } else {
+      data.EnableFunctionCallMode = setting.EnableFunctionCallMode
+    }
     data.SingleModelMode = setting.SingleModelMode ?? AIAgentSettingDefault.SingleModelMode
   } catch (error) {}
   return data
@@ -371,27 +378,38 @@ export const onReStart = (props: ReStartParams) => {
     withConfirmedCommandRules(
       (commandRules) => {
         if (!canStart()) return
-        const request: AIStartParams = setting ?? {
-          ...AIAgentSettingDefault,
-          ...activeChat.StartParams,
-          PreferSessionCachedConfig: true,
-          UserQuery: '',
-        }
-        // 发送初始化参数
-        const aiInputEvent: AIInputEvent = {
-          IsStart: true,
-          Params: {
-            ...omitCommandRulesParams(omitLegacyAIContextLimits(request)),
-            ...commandRules,
-            TimelineSessionID: activeChat.SessionID,
+        withConfirmedEnableFunctionCallMode(
+          (enableFunctionCallMode) => {
+            if (!canStart()) return
+            const request: AIStartParams = setting ?? {
+              ...AIAgentSettingDefault,
+              ...activeChat.StartParams,
+              PreferSessionCachedConfig: true,
+              UserQuery: '',
+            }
+            const baseParams = omit(omitCommandRulesParams(omitLegacyAIContextLimits(request)), [
+              'EnableFunctionCallMode',
+            ])
+            // 发送初始化参数
+            const aiInputEvent: AIInputEvent = {
+              IsStart: true,
+              Params: {
+                ...baseParams,
+                ...commandRules,
+                // 调用模式按全局配置状态生效：无论是否传入 setting，均以确认后的全局配置为准。
+                ...(enableFunctionCallMode === undefined ? {} : { EnableFunctionCallMode: enableFunctionCallMode }),
+                TimelineSessionID: activeChat.SessionID,
+              },
+            }
+            onStart({
+              kind: 'resume',
+              sessionId: sessionId,
+              params: aiInputEvent,
+              localSource: resolveLocalSource(activeChat),
+            })
           },
-        }
-        onStart({
-          kind: 'resume',
-          sessionId: sessionId,
-          params: aiInputEvent,
-          localSource: resolveLocalSource(activeChat),
-        })
+          { shouldRun: canStart },
+        )
       },
       { shouldRun: canStart },
     )

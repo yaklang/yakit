@@ -1335,7 +1335,12 @@
     "retryForever": "無限重試",
     "retryForeverDesc": "模型呼叫失敗或動作格式不合法時持續等待重試，可隨時停止。開啟後先收齊回應再交付，避免殘缺輸出進入 Agent。",
     "networkDebug": "網路請求 Debug",
-    "networkDebugDesc": "模型 HTTP 請求、回應及耗時只寫入 aispace 檔案，不存入流量資料庫。會話匯出日誌附帶網路記錄；包含憑據及業務資料，排查後關閉。"
+    "networkDebugDesc": "模型 HTTP 請求、回應及耗時只寫入 aispace 檔案，不存入流量資料庫。會話匯出日誌附帶網路記錄；包含憑據及業務資料，排查後關閉。",
+    "agentCallMode": "Agent 呼叫模式",
+    "agentCallModeDesc": "跟隨預設依模型廠商決定（標準廠商預設 Function Call，自訂腳本模型遵循其 Native Tool Calling 開關）；Function Call 強制使用模型原生 Tool Calling；原生 Action 強制使用內建 @action 文字協定。不影響目前執行中的會話，在新建會話或斷線重連後生效。",
+    "agentCallModeAuto": "跟隨預設",
+    "agentCallModeFunctionCall": "Function Call",
+    "agentCallModeNativeAction": "原生 Action"
   },
   "AIBashGuardRules": {
     "tableTitle": "命令執行安全規則",

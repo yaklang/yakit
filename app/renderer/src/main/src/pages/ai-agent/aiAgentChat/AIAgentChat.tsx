@@ -215,6 +215,7 @@ export const AIAgentChat: React.FC<AIAgentChatProps> = memo(({ restoreWelcomeSet
       EnablePlan: AIAgentSettingDefault.EnablePlan,
       SingleModelMode: AIAgentSettingDefault.SingleModelMode,
       DisableMemoryTriage: AIAgentSettingDefault.DisableMemoryTriage,
+      EnableFunctionCallMode: AIAgentSettingDefault.EnableFunctionCallMode,
       Strategy: AIAgentSettingDefault.Strategy,
     })
     setActiveChat?.(welcome)

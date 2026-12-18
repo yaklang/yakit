@@ -213,6 +213,14 @@ export interface AIStartParams {
    * 未设置时使用 AIGlobalConfig 中的全局默认值；总开关关闭时不生效。
    */
   DisableBuiltinSyntaxFlowRules?: boolean
+
+  /**
+   * Agent 调用模式。
+   * - true：Function Call，使用模型原生 tool_calls
+   * - false：原生 Action，使用内置 @action 文本协议
+   * - undefined：跟随厂商默认（标准厂商为 Function Call，yak-script 为原生 Action，除非开启 EnableNativeToolCalling）
+   */
+  EnableFunctionCallMode?: boolean
 }
 
 /** 执行策略，对应后端 AIExecutionStrategy */

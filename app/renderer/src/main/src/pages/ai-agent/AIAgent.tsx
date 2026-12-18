@@ -307,7 +307,9 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
             'UserQuery',
             'TimelineContentSizeLimit',
             'RuntimeContextSizeLimit',
+            'EnableFunctionCallMode',
           ]),
+          EnableFunctionCallMode: current.EnableFunctionCallMode,
           Strategy: { ...AIAgentSettingDefault.Strategy, ...params?.Strategy },
         })
       } else {

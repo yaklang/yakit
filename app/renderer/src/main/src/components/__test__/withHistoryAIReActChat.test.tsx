@@ -13,6 +13,7 @@ import type { PendingAIChat } from '@/pages/ai-re-act/hooks/ChatMultiSessionCont
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import useAIAgentStore from '@/pages/ai-agent/useContext/useStore'
 import useAIAgentDispatcher from '@/pages/ai-agent/useContext/useDispatcher'
+import { onReStart } from '@/pages/ai-agent/utils'
 
 const ipc = vi.hoisted(() => ({
   useChatIPC: vi.fn(),
@@ -226,5 +227,13 @@ describe('HistoryAIReActChatProvider', () => {
     } finally {
       consoleError.mockRestore()
     }
+  })
+
+  it('嵌入式入口切换历史会话调用 onReStart 时不透传页面初始调用模式，由全局配置统一决定', () => {
+    verifyProvider(HistoryAIReActChatProvider)
+    vi.mocked(onReStart).mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'select-history' }))
+    expect(onReStart).toHaveBeenCalledOnce()
+    expect(vi.mocked(onReStart).mock.calls[0][0]).not.toHaveProperty('enableFunctionCallMode')
   })
 })

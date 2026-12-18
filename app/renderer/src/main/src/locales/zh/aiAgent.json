@@ -1335,7 +1335,12 @@
     "retryForever": "无限重试",
     "retryForeverDesc": "模型调用失败或动作格式不合法时持续等待重试，可随时停止。开启后先收齐响应再交付，避免残缺输出进入 Agent。",
     "networkDebug": "网络请求 Debug",
-    "networkDebugDesc": "模型 HTTP 请求、响应和耗时仅写入 aispace 文件，不存入流量数据库。会话导出日志附带网络记录；包含凭据和业务数据，排查后关闭。"
+    "networkDebugDesc": "模型 HTTP 请求、响应和耗时仅写入 aispace 文件，不存入流量数据库。会话导出日志附带网络记录；包含凭据和业务数据，排查后关闭。",
+    "agentCallMode": "Agent 调用模式",
+    "agentCallModeDesc": "跟随默认按模型厂商决定（标准厂商默认 Function Call，自定义脚本模型遵循其 Native Tool Calling 开关）；Function Call 强制使用模型原生 Tool Calling；原生 Action 强制使用内置 @action 文本协议。不影响当前运行中的会话，在新建会话或断线重连后生效。",
+    "agentCallModeAuto": "跟随默认",
+    "agentCallModeFunctionCall": "Function Call",
+    "agentCallModeNativeAction": "原生 Action"
   },
   "AIBashGuardRules": {
     "tableTitle": "命令执行安全规则",
