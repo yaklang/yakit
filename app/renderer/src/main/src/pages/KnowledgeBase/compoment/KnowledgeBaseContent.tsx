@@ -1,5 +1,6 @@
 import type React from 'react'
-import { type Dispatch, type SetStateAction, forwardRef, useImperativeHandle, memo, useEffect, useRef } from 'react'
+import type { Dispatch, SetStateAction } from 'react'
+import { forwardRef, useImperativeHandle, memo, useEffect, useRef } from 'react'
 
 import { KnowledgeBaseSidebar } from './KnowledgeBaseSidebar'
 
@@ -39,8 +40,9 @@ import type { CreateKnowledgeBaseData } from '../TKnowledgeBase'
 import { HistoryAIReActChatProvider, useHistoryAIReActChat } from '@/components/historyAIReActChat'
 import type { AIAgentSetting } from '@/pages/ai-agent/aiAgentType'
 import type { AIHandleStartParams } from '@/pages/ai-re-act/aiReActChat/AIReActChatType'
-import Joyride, { ACTIONS, type CallBackProps, STATUS } from 'react-joyride'
-import { CustomJoyrideTooltip } from './CustomJoyrideTooltip/CustomJoyrideTooltip'
+import YakitGuide from '@/components/yakitUI/YakitGuide/YakitGuide'
+import { useGuideProgress } from '@/components/yakitUI/YakitGuide/hooks/useGuideProgress'
+import type { YakitGuideRef } from '@/components/yakitUI/YakitGuide/type'
 import { KnowledgeBaseGV } from '@/yakitGV'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { GuideFooter } from './GuideFooter'
@@ -50,7 +52,6 @@ import type { HoldGRPCStreamInfo } from '@/hook/useHoldGRPCStream/useHoldGRPCStr
 import { InstallPluginModal } from './InstallPluginModal/InstallPluginModal'
 import { reseultKnowledgePlugin, useCheckKnowledgePlugin } from '../hooks/useCheckKnowledgePlugin'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import { getLocalValue, setLocalValue } from '@/utils/kv'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { KnowledgeBaseFormModal } from './KnowledgeBaseFormModal'
@@ -395,14 +396,11 @@ const KnowledgeBaseContentInner = forwardRef<unknown, KnowledgeBaseContentProps>
 
     const [refreshOlineRag, setRefreshOlineRag] = useSafeState(false)
 
-    const refRef = useRef<HTMLDivElement>(null)
-    const [run, setRun] = useSafeState(false)
-    const [stepIndex, setStepIndex] = useSafeState(0)
-    const [knowledgeBaseContentViewport = false] = useInViewport(refRef)
-    const [joyrideStep, setJoyrideStep] = useSafeState({
-      step: 1,
-      visible: false,
-    })
+    const contentRef = useRef<HTMLDivElement>(null)
+    const guideRef = useRef<YakitGuideRef>(null)
+    const [contentVisible = false] = useInViewport(contentRef)
+    const pageVisible = contentVisible && inViewport
+    const intro = useGuideProgress(KnowledgeBaseGV.KnowledgeBaseJoyrideVisible, pageVisible)
 
     const [spinning, setSpinning] = useSafeState(true)
 
@@ -413,54 +411,6 @@ const KnowledgeBaseContentInner = forwardRef<unknown, KnowledgeBaseContentProps>
 
       return () => clearTimeout(timer)
     }, [])
-
-    useEffect(() => {
-      getLocalValue(KnowledgeBaseGV.KnowledgeBaseJoyrideVisible).then((res) => {
-        if (knowledgeBaseContentViewport && inViewport && !res) {
-          setJoyrideStep({ step: 1, visible: true })
-        }
-      })
-    }, [knowledgeBaseContentViewport, inViewport])
-
-    // Joyride 回调
-    const handleJoyrideCallback = (data: CallBackProps) => {
-      const { status, action, index, type } = data
-      if (type === 'step:after') {
-        setStepIndex(index + 1)
-      }
-      if (action === ACTIONS.CLOSE) {
-        setRun(false)
-        setStepIndex(0)
-        setLocalValue(KnowledgeBaseGV.KnowledgeBaseJoyrideStep, true)
-        return
-      }
-
-      if (status === STATUS.SKIPPED) {
-        setRun(true)
-        setStepIndex(0)
-      }
-      if (status === STATUS.READY || status === STATUS.FINISHED) {
-        setLocalValue(KnowledgeBaseGV.KnowledgeBaseJoyrideStep, true)
-        setRun(false)
-        setStepIndex(0)
-      }
-    }
-
-    useAsyncEffect(async () => {
-      try {
-        const visible = await getLocalValue(KnowledgeBaseGV.KnowledgeBaseJoyrideVisible)
-        const step = await getLocalValue(KnowledgeBaseGV.KnowledgeBaseJoyrideStep)
-        if (knowledgeBaseContentViewport && inViewport) {
-          if (!visible && !step) {
-            return setRun(false)
-          } else if (visible && !step) {
-            return setRun(true)
-          } else {
-            return setRun(false)
-          }
-        }
-      } catch (error) {}
-    }, [knowledgeBaseContentViewport, joyrideStep.visible, inViewport])
 
     const ResizeBoxProps = useCreation(() => {
       const p = {
@@ -474,20 +424,12 @@ const KnowledgeBaseContentInner = forwardRef<unknown, KnowledgeBaseContentProps>
       return p
     }, [showFreeChat])
     return (
-      <div className={styles['knowledge-base-body']} ref={refRef}>
-        <Joyride
+      <div className={styles['knowledge-base-body']} ref={contentRef}>
+        <YakitGuide
+          ref={guideRef}
+          cacheKey={KnowledgeBaseGV.KnowledgeBaseJoyrideStep}
           steps={joyrideSteps}
-          run={run}
-          continuous={true}
-          disableCloseOnEsc={true}
-          disableOverlayClose
-          showSkipButton={false}
-          showProgress={false}
-          disableScrolling
-          callback={handleJoyrideCallback}
-          disableScrollParentFix={true}
-          tooltipComponent={CustomJoyrideTooltip}
-          stepIndex={stepIndex}
+          inViewport={pageVisible && intro.finished}
         />
         <KnowledgeBaseSidebar
           knowledgeBases={knowledgeBases}
@@ -507,7 +449,10 @@ const KnowledgeBaseContentInner = forwardRef<unknown, KnowledgeBaseContentProps>
           loading={loading}
           refreshOlineRag={refreshOlineRag}
           setRefreshOlineRag={setRefreshOlineRag}
-          setJoyrideRun={setJoyrideStep}
+          onReplayGuide={() => {
+            intro.replay()
+            guideRef.current?.replay()
+          }}
         />
 
         <YakitResizeBox
@@ -656,18 +601,13 @@ const KnowledgeBaseContentInner = forwardRef<unknown, KnowledgeBaseContentProps>
             </div>
           </YakitModal>
         ) : null}
-        <YakitModal hiddenHeader footer={null} open={joyrideStep.visible} centered>
+        <YakitModal hiddenHeader footer={null} open={intro.visible} centered>
           <YakitSpin spinning={spinning}>
             <GuideFooter
-              step={joyrideStep.step}
-              onPrev={() => setJoyrideStep((s) => ({ ...s, step: s.step - 1 }))}
-              onNext={() => setJoyrideStep((s) => ({ ...s, step: s.step + 1 }))}
-              onFinish={() =>
-                setJoyrideStep((s) => {
-                  setLocalValue(KnowledgeBaseGV.KnowledgeBaseJoyrideVisible, true)
-                  return { ...s, visible: false }
-                })
-              }
+              step={intro.index + 1}
+              onPrev={() => intro.goTo(intro.index - 1)}
+              onNext={() => intro.goTo(intro.index + 1)}
+              onFinish={intro.finish}
               stopList={stopList}
             />
           </YakitSpin>

@@ -42,8 +42,7 @@ import { BookOpenTextOutlined, PuzzleOutlined } from '@yakit-libs/yakit-ui-icons
 import knowledgeJoyrideFirst from '@/pages/KnowledgeBase/images/knowledge-joyride-first.mp4'
 import knowledgeJoyrideLast from '@/pages/KnowledgeBase/images/knowledge-joyride-last.mp4'
 import knowledgeJoyrideThree from '@/pages/KnowledgeBase/images/knowledge-joyride-three.mp4'
-import type { Step } from 'react-joyride'
-import styles from './knowledgeBase.module.scss'
+import type { YakitGuideStep } from '@/components/yakitUI/YakitGuide/type'
 import type { RuleObject } from 'antd/lib/form'
 
 const { ipcRenderer } = window.require('electron')
@@ -937,29 +936,17 @@ const stopList = [
   },
 ]
 
-// Joyride 步骤定义
-const joyrideSteps: Step[] = [
+const joyrideSteps: YakitGuideStep[] = [
   {
     target: '.second-step',
-    disableBeacon: true,
-    spotlightPadding: 2,
     title: '知识库可用性诊断',
-    content: (
-      <div className={styles['joyride-steps-content']}>
-        <div>可以使用可用性诊断，判断当前配置的模型是否可用于生成知识库</div>
-      </div>
-    ),
+    content: '可以使用可用性诊断，判断当前配置的模型是否可用于生成知识库',
   },
   {
     target: '.third-step',
-    disableBeacon: true,
-    spotlightPadding: 2,
     title: '新建知识库',
-    content: (
-      <div className={styles['joyride-steps-content']}>
-        <div>输入知识库名后拖拽文件创建即可</div>
-      </div>
-    ),
+    content: '输入知识库名后拖拽文件创建即可',
+    locale: { last: '开始创建' },
   },
 ]
 
