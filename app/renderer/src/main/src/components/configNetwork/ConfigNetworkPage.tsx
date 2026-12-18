@@ -66,6 +66,22 @@ export interface HandleAIConfigProps {
   AppConfigs: GlobalNetworkConfig['AppConfigs']
   AiApiPriority: GlobalNetworkConfig['AiApiPriority']
 }
+import {
+  DEFAULT_SECVEC_AUTO_TAG_CONFIG,
+  normalizeSecvecAutoTagConfig,
+  type SecvecAttackTier,
+  type SecvecAutoTagConfig,
+  type SecvecAutoTagMode,
+} from './secvecAutoTagConfig'
+
+export {
+  DEFAULT_SECVEC_AUTO_TAG_CONFIG,
+  normalizeSecvecAutoTagConfig,
+  type SecvecAttackTier,
+  type SecvecAutoTagConfig,
+  type SecvecAutoTagMode,
+}
+
 export interface GlobalNetworkConfig {
   DisableSystemDNS: boolean
   CustomDNSServers: string[]
@@ -80,6 +96,7 @@ export interface GlobalNetworkConfig {
   GlobalProxy: string[]
   EnableSystemProxyFromEnv: boolean
   SkipSaveHTTPFlow: boolean
+  SecvecAutoTagConfig?: SecvecAutoTagConfig
 
   //
   AppConfigs: ThirdPartyApplicationConfig[]
@@ -193,6 +210,7 @@ export const defaultParams: GlobalNetworkConfig = {
   GlobalProxy: [],
   EnableSystemProxyFromEnv: false,
   SkipSaveHTTPFlow: false,
+  SecvecAutoTagConfig: { ...DEFAULT_SECVEC_AUTO_TAG_CONFIG },
   AppConfigs: [],
   AiApiPriority: [],
   AuthInfos: [],
@@ -224,6 +242,8 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
     proxyConfig: { Routes = [], Endpoints = [] },
   } = useProxy()
   const originGlobalConfigRef = useRef<GlobalNetworkConfig>(cloneDeep(defaultParams))
+  const secvecSaveQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const secvecSaveSeqRef = useRef(0)
   /** ---------- 是否删除私密插件逻辑 Start ---------- */
   const [isDelPrivatePlugin, setIsDelPrivatePlugin] = useState<boolean>(false)
   useEffect(() => {
@@ -276,6 +296,7 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
         ...rsp,
         DisallowDomain: rsp.DisallowDomain.filter((item) => item),
         MaxContentLength: +rsp.MaxContentLength / (1024 * 1024) || 10,
+        SecvecAutoTagConfig: normalizeSecvecAutoTagConfig(rsp.SecvecAutoTagConfig),
       }
       originGlobalConfigRef.current = { ...value }
       setParams({ ...value })
@@ -331,10 +352,40 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
     return false
   })
 
+  const onChangeSecvecAutoTagConfig = useMemoizedFn((nextCfg: SecvecAutoTagConfig) => {
+    const normalized = normalizeSecvecAutoTagConfig(nextCfg)
+    const seq = ++secvecSaveSeqRef.current
+    originGlobalConfigRef.current = {
+      ...originGlobalConfigRef.current,
+      SecvecAutoTagConfig: normalized,
+    }
+    secvecSaveQueueRef.current = secvecSaveQueueRef.current
+      .catch(() => {})
+      .then(async () => {
+        const latest = (await ipcRenderer.invoke('GetGlobalNetworkConfig', {})) as GlobalNetworkConfig
+        await ipcRenderer.invoke('SetGlobalNetworkConfig', {
+          ...latest,
+          SecvecAutoTagConfig: normalized,
+        })
+      })
+      .then(() => {
+        if (seq === secvecSaveSeqRef.current) {
+          yakitInfo(t('ConfigNetworkPage.updateConfigSuccess'))
+        }
+      })
+      .catch((err) => {
+        yakitNotify('error', err + '')
+        if (seq === secvecSaveSeqRef.current) {
+          update()
+        }
+      })
+  })
+
   const ipcSubmit = useMemoizedFn((params: GlobalNetworkConfig, isNtml?: boolean) => {
     const realParams: GlobalNetworkConfig = {
       ...params,
       MaxContentLength: +params.MaxContentLength * 1024 * 1024,
+      SecvecAutoTagConfig: normalizeSecvecAutoTagConfig(params.SecvecAutoTagConfig),
     }
     ipcRenderer
       .invoke('SetGlobalNetworkConfig', realParams)
@@ -945,6 +996,7 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
               isDelPrivatePlugin={isDelPrivatePlugin}
               setIsDelPrivatePlugin={setIsDelPrivatePlugin}
               netInterfaceList={netInterfaceList}
+              onChangeSecvecAutoTagConfig={onChangeSecvecAutoTagConfig}
               resetConfig={resetConfig}
               submit={submit}
             />
