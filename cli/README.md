@@ -170,6 +170,14 @@ yarn cli pack -s win -v yakit --with-engine
 
 CI 的 `multi-platform-build` 按 `engine` 输入映射：`true` → `on`，`false` → `off`；`verify-yakit-sign-build` 固定为 `on`。
 
+### deb CI 与客户签名
+
+在 `multi-platform-build` 中选择 `platform=deb` 并勾选 `engine`，amd64 / arm64 产物直接携带对应的 `bins/yak_linux_amd64` / `bins/yak_linux_arm64` ELF（权限 `0755`、位于 `app.asar` 外），不再携带引擎 `bins/yak.zip`。具体安装路径见该次 CI summary。未勾选 `engine` 时仍不内置引擎。
+
+裸 ELF 格式只由 deb job 的 `YAKIT_BUILTIN_ENGINE_FORMAT=elf` 启用，其他打包入口默认仍使用 ZIP。应用兼容两种格式，初始化和恢复仍将内置引擎安装到原用户工作目录 `yak-engine/yak`，启动路径与连接方式不变。
+
+CI 交付未经过客户签名的 deb 和 SHA256，客户可在自己的签名平台处理包内 ELF，再完成最终包签名。签名或重包后必须重新生成最终包的校验信息，不能继续使用 CI 原始 SHA256。文件内容中的签名会随引擎复制保留；依赖扩展属性、路径绑定或系统登记的签名需在客户系统额外验证。在线升级仍使用现有下载流程，受控环境应确保后续引擎也符合客户签名要求。
+
 ## 环境变量 `YAKIT_*`
 
 由 `cli/env.mjs` 组装，根 CLI spawn 子进程时注入。渲染端子 CLI 只读这些变量，不再维护 versionMap / `--mode`。

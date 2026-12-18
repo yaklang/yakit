@@ -13,6 +13,7 @@ const crypto = require('crypto')
 const { assertTrustedAppSender, validateOpenPath } = require('../security')
 const { getEngineSession } = require('./utils/engineSessionRuntime')
 const { restoreBuiltinEngine } = require('./utils/engineRestore')
+const { resolveBundledEngineSource, readBundledEngineVersion } = require('./utils/bundledEngine')
 
 const {
   getYakitHome,
@@ -51,15 +52,18 @@ const resolveEngineVersionForInstall = (version) => {
   return resolveEngineDownloadVersion(version)
 }
 
+const getBundledEngineSource = () => resolveBundledEngineSource({ loadExtraFilePath })
+
+const getBuildInEngineVersion = () => readBundledEngineVersion({ source: getBundledEngineSource(), loadExtraFilePath })
+
 const restoreEngine = (callback) =>
   getEngineSession().withStopped(async () => {
-    const platform = process.platform === 'win32' ? 'windows' : process.platform
-    const arch = process.arch === 'arm64' ? 'arm64' : 'amd64'
+    const source = getBundledEngineSource()
+    if (!source) throw new Error('BuildIn Engine Not Found!')
     const target = path.join(getYaklangEngineDir(), process.platform === 'win32' ? 'yak.exe' : 'yak')
     await restoreBuiltinEngine({
-      zipPath: loadExtraFilePath(path.join('bins', 'yak.zip')),
+      source,
       target,
-      entry: `bins/yak_${platform}_${arch}${process.platform === 'win32' ? '.exe' : ''}`,
       writeConfig: async () => {
         writeEngineBuildType(readBundledEngineBuildType())
         if (process.platform === 'darwin') {
@@ -896,25 +900,7 @@ module.exports = {
     })
 
     // 获取内置引擎版本
-    ipcMain.handle(
-      'GetBuildInEngineVersion',
-      /*"IsBinsExisted"*/ async (e) => {
-        const yakZipPath = loadExtraFilePath(path.join('bins', 'yak.zip'))
-        if (!fs.existsSync(yakZipPath)) {
-          console.info(
-            `[GetBuildInEngineVersion] yak.zip not found at: ${yakZipPath}, probably in dev mode, skip built-in engine extraction`,
-          )
-          return ''
-        }
-        const versionPath = path.join('bins', 'engine-version.txt')
-        let buildInVersion = fs.readFileSync(loadExtraFilePath(versionPath)).toString('utf8')
-        // 去除换行符
-        buildInVersion = (buildInVersion || '').replace(/\r?\n/g, '')
-        // 去除首尾空格
-        buildInVersion = buildInVersion.trim()
-        return buildInVersion
-      },
-    )
+    ipcMain.handle('GetBuildInEngineVersion', /*"IsBinsExisted"*/ async (e) => getBuildInEngineVersion())
 
     // asyncRestoreEngineAndPlugin wrapper
     ipcMain.handle('RestoreEngineAndPlugin', async (e) => {
@@ -1079,25 +1065,7 @@ module.exports = {
       }
     })
     // 获取内置引擎版本
-    ipcMain.handle(
-      ipcEventPre + 'GetBuildInEngineVersion',
-      /*"IsBinsExisted"*/ async (e) => {
-        const yakZipPath = loadExtraFilePath(path.join('bins', 'yak.zip'))
-        if (!fs.existsSync(yakZipPath)) {
-          console.info(
-            `[GetBuildInEngineVersion] yak.zip not found at: ${yakZipPath}, probably in dev mode, skip built-in engine extraction`,
-          )
-          return ''
-        }
-        const versionPath = path.join('bins', 'engine-version.txt')
-        let buildInVersion = fs.readFileSync(loadExtraFilePath(versionPath)).toString('utf8')
-        // 去除换行符
-        buildInVersion = (buildInVersion || '').replace(/\r?\n/g, '')
-        // 去除首尾空格
-        buildInVersion = buildInVersion.trim()
-        return buildInVersion
-      },
-    )
+    ipcMain.handle(ipcEventPre + 'GetBuildInEngineVersion', /*"IsBinsExisted"*/ async (e) => getBuildInEngineVersion())
     // asyncInitBuildInEngine wrapper
     const asyncInitBuildInEngine = (params) => {
       return new Promise((resolve, reject) => {
