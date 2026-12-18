@@ -20,6 +20,7 @@ import { createActiveChatSessionId, getAIReActRequestParams } from '@/pages/ai-a
 import { isChatSession } from '@/pages/ai-agent/utils/isChatSession'
 import useAIAgentDispatcher from '@/pages/ai-agent/useContext/useDispatcher'
 import useAINodeLabel from '../hooks/useAINodeLabel'
+import { useStore as useUserStore } from '@/store'
 import emiter from '@/utils/eventBus/eventBus'
 import { useCurrentStore } from '../hooks/useCurrentDataBySession'
 import { useStore } from 'zustand'
@@ -348,6 +349,7 @@ const AINotifyMessage: React.FC<AINotifyMessageProps> = React.memo(() => {
     }
   }, [notifyMessage?.type])
 
+  const isLogin = useUserStore((state) => state.userInfo.isLogin)
   const isQuotaExceeded = notifyMessage?.type === AINotifyType.notify429TypeQuotaExceeded && isCommunityEdition() // yakit/IRify/MEMFIT 得社区版才有这个充值按钮
 
   const onClose = () => {
@@ -368,6 +370,11 @@ const AINotifyMessage: React.FC<AINotifyMessageProps> = React.memo(() => {
         </div>
       </div>
       <div className={styles['notify-actions']}>
+        {isQuotaExceeded && isLogin && (
+          <YakitButton type="outline1" onClick={() => emiter.emit('onOpenApiKeysList', '')}>
+            {t('CeUserMenu.changeApiKey')}
+          </YakitButton>
+        )}
         {isQuotaExceeded && (
           <YakitButton type="primary" onClick={() => emiter.emit('onOpenRecharge', '')}>
             {t('CeUserMenu.recharge')}

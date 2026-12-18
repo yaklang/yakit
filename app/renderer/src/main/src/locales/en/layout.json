@@ -359,6 +359,7 @@
     "redeemFailed": "Redeem failed: {{error}}",
     "recharge": "Recharge",
     "usageStatistics": "Usage Statistics",
+    "changeApiKey": "Change API Key",
     "aiUsageTitle": "AI Usage",
     "aiUsageSubtitle": "View Token, requests and ApiKeys",
     "apiKey": "ApiKey",

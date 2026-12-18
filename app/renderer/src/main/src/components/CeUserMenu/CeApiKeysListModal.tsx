@@ -5,7 +5,7 @@ import { useMemoizedFn } from 'ahooks'
 import { YakitModal } from '../yakitUI/YakitModal/YakitModal'
 import { YakitButton } from '../yakitUI/YakitButton/YakitButton'
 import { YakitSpin } from '../yakitUI/YakitSpin/YakitSpin'
-import { ArrowUpRightOutlined, DocumentDuplicateOutlined, RefreshOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { DocumentDuplicateOutlined, RefreshOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { setClipboardText } from '@/utils/clipboard'
 import { NetWorkApi } from '@/services/fetch'
@@ -14,7 +14,6 @@ import { yakitNotify } from '@/utils/notification'
 import { RollingLoadList } from '../RollingLoadList/RollingLoadList'
 import { grpcUpdateApiKey, maskApiKey } from './ceApiKey'
 import styles from './CeApiKeysListModal.module.scss'
-import { Tooltip } from 'antd'
 
 type ApiKeyListItem = {
   apiKey: string
@@ -166,15 +165,9 @@ const CeApiKeysListModal: React.FC<CeApiKeysListModalProps> = (props) => {
           </div>
         </div>
         {!!key && (
-          <Tooltip title={t('CeUserMenu.replaceApiKey')}>
-            <YakitButton
-              type="text2"
-              size="small"
-              icon={<ArrowUpRightOutlined color="currentColor" size={16} />}
-              disabled={replacing}
-              onClick={() => handleReplace(key)}
-            />
-          </Tooltip>
+          <YakitButton type="text" size="small" disabled={replacing} onClick={() => handleReplace(key)}>
+            {t('CeUserMenu.replaceApiKey')}
+          </YakitButton>
         )}
       </div>
     )

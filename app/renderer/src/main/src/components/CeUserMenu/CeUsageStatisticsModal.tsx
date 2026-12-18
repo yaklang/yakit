@@ -17,7 +17,6 @@ import yakitImg from '@/assets/yakit.jpg'
 import { yakitNotify } from '@/utils/notification'
 import { openExternalWebsite } from '@/utils/openWebsite'
 import { WebsiteGV } from '@/enums/website'
-import CeApiKeysListModal from './CeApiKeysListModal'
 import { grpcUpdateApiKey, maskApiKey } from './ceApiKey'
 import styles from './CeUsageStatisticsModal.module.scss'
 import { getTokenLimit, getTokenPercent, getTokenUsed } from './ceTokenQuota'
@@ -36,13 +35,13 @@ export interface CeUsageStatisticsModalProps {
   userInfo: UserInfoProps
   update: () => void
   loading: boolean
+  onShowAllApiKeys: () => void
   onOpenRecharge?: () => void
 }
 
 const CeUsageStatisticsModal: React.FC<CeUsageStatisticsModalProps> = (props) => {
-  const { visible, onClose, apiKeysInfo, apiKeys, userInfo, loading, onOpenRecharge } = props
+  const { visible, onClose, apiKeysInfo, apiKeys, userInfo, loading, onOpenRecharge, onShowAllApiKeys } = props
   const { t } = useI18nNamespaces(['layout'])
-  const [apiKeysListVisible, setApiKeysListVisible] = useState(false)
   const [replacing, setReplacing] = useState(false)
 
   const platformType = UserPlatformType[userInfo.platform || '']
@@ -149,7 +148,7 @@ const CeUsageStatisticsModal: React.FC<CeUsageStatisticsModalProps> = (props) =>
                     {showAllKeys && (
                       <>
                         <span className={styles['key-row-divider']} />
-                        <div className={styles['key-row-action']} onClick={() => setApiKeysListVisible(true)}>
+                        <div className={styles['key-row-action']} onClick={onShowAllApiKeys}>
                           {t('CeUserMenu.showAllApiKeys')}
                         </div>
                       </>
@@ -346,8 +345,6 @@ const CeUsageStatisticsModal: React.FC<CeUsageStatisticsModalProps> = (props) =>
           </div>
         </YakitSpin>
       </YakitModal>
-
-      <CeApiKeysListModal visible={apiKeysListVisible} onClose={() => setApiKeysListVisible(false)} />
     </>
   )
 }

@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
+import emiter from '@/utils/eventBus/eventBus'
 import { YakitModal } from '../../yakitUI/YakitModal/YakitModal'
 import { DeviceMobileOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import robotControlStyles from '@/pages/robotControl/RobotControl.module.scss'
@@ -14,6 +15,7 @@ const SelectUpload = React.lazy(() => import('@/pages/SelectUpload'))
 const RobotControl = React.lazy(() =>
   import('@/pages/robotControl/RobotControl').then((m) => ({ default: m.RobotControl })),
 )
+const CeApiKeysListModal = React.lazy(() => import('../../CeUserMenu/CeApiKeysListModal'))
 const CeUsageStatisticsModal = React.lazy(() => import('../../CeUserMenu/CeUsageStatisticsModal'))
 const DynamicControl = React.lazy(() =>
   import('../../../pages/dynamicControl/DynamicControl').then((m) => ({
@@ -117,6 +119,18 @@ export const UserMenuModals: React.FC<UserMenuModalsProps> = React.memo((props) 
   } = props
   const { t } = useI18nNamespaces(['layout', 'yakitUi'])
 
+  const [apiKeysListVisible, setApiKeysListVisible] = useState(false)
+
+  useEffect(() => {
+    if (!userInfo.isLogin) {
+      setApiKeysListVisible(false)
+      return
+    }
+    const openApiKeysList = () => setApiKeysListVisible(true)
+    emiter.on('onOpenApiKeysList', openApiKeysList)
+    return () => emiter.off('onOpenApiKeysList', openApiKeysList)
+  }, [userInfo.isLogin])
+
   return (
     <>
       {loginShow && (
@@ -133,10 +147,17 @@ export const UserMenuModals: React.FC<UserMenuModalsProps> = React.memo((props) 
             apiKeys={apiKeys}
             userInfo={userInfo}
             onClose={onCloseUsageStatistics}
+            onShowAllApiKeys={() => setApiKeysListVisible(true)}
             update={() => onUpdateApiKey(true)}
             loading={apiKeysInfoLoading}
             onOpenRecharge={onOpenRecharge}
           />
+        </YakitSuspense>
+      )}
+
+      {apiKeysListVisible && (
+        <YakitSuspense mode="overlay">
+          <CeApiKeysListModal visible onClose={() => setApiKeysListVisible(false)} />
         </YakitSuspense>
       )}
 
