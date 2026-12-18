@@ -325,11 +325,14 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
   const grpcFolders = useStore(store, (state) => state.grpcFolders)
   const trafficCount = outputExecution?.http_flow_count ?? 0
   const riskTotal = countSessionRiskTotal(outputExecution?.risk_level_count)
+  const showTraffic = trafficCount > 0
+  const showRisks = riskTotal > 0
   const aiFileCount = countPinnedFiles(grpcFolders)
   const mainMenus = useCreation(() => {
     // 无 questionID 或非 ai-agent 来源时不展示「任务详情」入口
     const showTaskBoard = !!currentChatStatusQuestionID && getSetting().Source === AISourceEnum.aiAgent
-    const menus = MAIN_MENUS.filter((item) => {
+    const menus = panel.isSmall ? [...MAIN_MENUS, ...SMALL_OUTPUT_MENUS] : MAIN_MENUS
+    return menus.filter((item) => {
       if (item.key === 'context-detail') return panel.isSmall
       if (!showTaskBoard && item.key === 'task-board') return false
       // 宽屏已加载资源卡片可进技能面板 / 浏览器列表，菜单不再重复入口
@@ -337,13 +340,22 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
       if (item.key === 'browser') return panel.isSmall && browserOnlineCount > 0
       // 小屏时间线收进「更多」，与查看日志 / 导出日志 / 设置一起
       if (item.key === 'timeline') return !panel.isSmall
-      // 后台任务、异步任务没有数据时不占菜单位
+      // 任务、流量和漏洞没有数据时不占菜单位
       if (item.key === 'background-tasks') return backgroundTaskCount > 0
       if (item.key === 'task-list') return showTaskList
+      if (item.key === 'traffic') return showTraffic
+      if (item.key === 'risk') return showRisks
       return true
     })
-    return panel.isSmall ? [...menus, ...SMALL_OUTPUT_MENUS] : menus
-  }, [currentChatStatusQuestionID, browserOnlineCount, backgroundTaskCount, showTaskList, panel.isSmall])
+  }, [
+    currentChatStatusQuestionID,
+    browserOnlineCount,
+    backgroundTaskCount,
+    showTaskList,
+    showTraffic,
+    showRisks,
+    panel.isSmall,
+  ])
   const totals: Partial<Record<AIRightPanelMenuKey, number | undefined>> = {
     browser: browserOnlineCount,
     'background-tasks': backgroundTaskCount,
