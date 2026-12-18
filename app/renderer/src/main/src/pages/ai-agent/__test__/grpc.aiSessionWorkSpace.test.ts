@@ -7,6 +7,7 @@ import {
   grpcDeleteAIWorkSpace,
   grpcCountUnboundWorkspaceSessions,
   grpcListWorkspaceSessionIds,
+  grpcMoveAISessionWorkSpace,
   grpcQueryAISession,
   grpcQueryAIWorkSpace,
 } from '../grpc'
@@ -67,6 +68,13 @@ describe('grpcQueryAISession WorkSpaceId', () => {
 })
 
 describe('grpc AI 工作空间长整型', () => {
+  it('移动会话保留显式解绑目标 0 并将响应中的 Id 转回数字', async () => {
+    const request = { SessionID: 'session', ExpectedWorkSpaceId: 8, WorkSpaceId: 0 }
+    ipcRendererMock.invoke.mockResolvedValueOnce({ Id: '0', Name: '' })
+    await expect(grpcMoveAISessionWorkSpace(request)).resolves.toMatchObject({ Id: 0, Directories: [] })
+    expect(ipcRendererMock.invoke).toHaveBeenCalledWith('MoveAISessionWorkSpace', request)
+  })
+
   it('查询和创建把字符串 Id、Total、CreateID 还原为数字', async () => {
     ipcRendererMock.invoke.mockResolvedValueOnce({
       Total: '2',

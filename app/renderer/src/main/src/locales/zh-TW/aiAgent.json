@@ -569,6 +569,17 @@
     "selectFirst": "請先選擇工作空間"
   },
   "SessionSpace": {
+    "workspaceChanged": "對話所屬的工作區已變更，請重新選擇目標工作區。",
+    "moveUnsupported": "目前的引擎不支援移動對話，請升級引擎後重試。",
+    "searchWorkspace": "搜尋工作區名稱或目錄",
+    "noAvailableWorkspace": "目前沒有可選的工作區",
+    "noMatchingWorkspace": "沒有符合的工作區",
+    "moveToUnbound": "移至未綁定工作區",
+    "addToWorkspace": "新增至工作區",
+    "moveToWorkspace": "移動至工作區",
+    "createWorkspace": "新增工作區",
+    "movedTo": "對話已移至「{{name}}」",
+    "moveFailed": "移動對話失敗，{{error}}",
     "spaceSessions": "本空間",
     "all": "全部",
     "statusFilter": "會話狀態",

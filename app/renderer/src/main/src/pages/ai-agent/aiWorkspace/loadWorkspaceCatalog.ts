@@ -1,7 +1,7 @@
 import emiter from '@/utils/eventBus/eventBus'
 import { usePageInfo } from '@/store/pageInfo'
 import { selectSidebarTab } from '../hooks/useSidebarSession'
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { grpcQueryAISession, grpcQueryAIWorkSpace } from '@/pages/ai-agent/grpc'
 import type { AIWorkSpace } from '@/pages/ai-agent/type/aiWorkSpace'
@@ -9,10 +9,11 @@ import { getRemoteValue, setRemoteValue } from '@/utils/kv'
 import {
   alignCurrentWorkspace,
   applyPendingWorkspaceAlignment,
+  getWorkspaceSelectionRevision,
   workspaceChosenDuringRead,
 } from './alignCurrentWorkspace'
-import { getCurrentWorkspace, setCurrentWorkspace, setWorkspaceNames } from './currentWorkspace'
-import { UNBOUND_WORKSPACE } from './defaultWorkspace'
+import { getCurrentWorkspace, getWorkspaceCatalog, setCurrentWorkspace, setWorkspaceNames } from './currentWorkspace'
+import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE, UNBOUND_WORKSPACE_ID } from './defaultWorkspace'
 import type { WorkspaceItem } from './AIWorkspaceHeader/type'
 import { normalizeSessionWorkSpaceId, sessionWorkSpaceIndex } from '../sessionWorkSpaceIndex'
 
@@ -136,6 +137,43 @@ export const useEnsureWorkspaceCatalog = () => {
   }, [])
 }
 
+const queryWorkspaceSession = (sessionId: string) =>
+  grpcQueryAISession(
+    { Pagination: { Page: 1, Limit: 1, OrderBy: 'id', Order: 'asc' }, Filter: { SessionID: [sessionId] } },
+    true,
+  )
+
+/** 标签激活时先用已有归属切换目录，再核对后台可能发生的迁移。 */
+export const useActiveSessionWorkspace = (sessionId?: string) => {
+  useLayoutEffect(() => {
+    if (!sessionId) return
+    const cached = sessionWorkSpaceIndex.getState().ids[sessionId]
+    if (cached !== undefined) alignCurrentWorkspace(cached)
+    const revision = getWorkspaceSelectionRevision()
+    let cancelled = false
+    void queryWorkspaceSession(sessionId)
+      .then(async ({ Data }) => {
+        if (cancelled || revision !== getWorkspaceSelectionRevision()) return
+        const session = Data.find((item) => item.SessionID === sessionId)
+        if (!session) return
+        alignCurrentWorkspace(session.WorkSpaceId)
+        const id = resolveWorkspaceGroupKey(session.WorkSpaceId)
+        if (id !== UNBOUND_WORKSPACE_ID && !getWorkspaceCatalog().some((workspace) => workspace.id === id)) {
+          const seq = beginWorkspaceCatalogLoad()
+          const items = await queryWorkspaceItems()
+          if (cancelled || revision !== getWorkspaceSelectionRevision()) return
+          await publishWorkspaceCatalog(items, seq)
+        }
+      })
+      .catch(() => {
+        // 查询失败时保留现有目录，后续变更通知或再次激活时重试。
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [sessionId])
+}
+
 // Changes are invalidations: reload the durable binding, never infer it from old StartParams.
 const workspaceRefreshes = new Map<string, Promise<void>>()
 const pendingWorkspaceRefreshes = new Set<string>()
@@ -147,13 +185,7 @@ export const refreshSessionWorkspace = (sessionId: string): Promise<void> => {
     while (pendingWorkspaceRefreshes.delete(sessionId)) {
       const seq = beginWorkspaceCatalogLoad()
       const previousWorkspaceId = sessionWorkSpaceIndex.getState().ids[sessionId]
-      const [items, response] = await Promise.all([
-        queryWorkspaceItems(),
-        grpcQueryAISession(
-          { Pagination: { Page: 1, Limit: 1, OrderBy: 'id', Order: 'asc' }, Filter: { SessionID: [sessionId] } },
-          true,
-        ),
-      ])
+      const [items, response] = await Promise.all([queryWorkspaceItems(), queryWorkspaceSession(sessionId)])
       const session = response.Data?.find((item) => item.SessionID === sessionId)
       if (isWorkspaceCatalogLoadCurrent(seq)) {
         setWorkspaceNames(items)

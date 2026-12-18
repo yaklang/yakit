@@ -569,6 +569,17 @@
     "selectFirst": "Select a workspace first"
   },
   "SessionSpace": {
+    "workspaceChanged": "This session has moved. Select a destination again.",
+    "moveUnsupported": "Update the engine to move sessions between workspaces.",
+    "searchWorkspace": "Search by workspace name or folder",
+    "noAvailableWorkspace": "No workspaces available",
+    "noMatchingWorkspace": "No matching workspaces",
+    "moveToUnbound": "Move to unbound",
+    "addToWorkspace": "Add to workspace",
+    "moveToWorkspace": "Move to workspace",
+    "createWorkspace": "New workspace",
+    "movedTo": "Session moved to “{{name}}”",
+    "moveFailed": "Could not move the session. {{error}}",
     "spaceSessions": "Workspace",
     "all": "All",
     "statusFilter": "Session status",

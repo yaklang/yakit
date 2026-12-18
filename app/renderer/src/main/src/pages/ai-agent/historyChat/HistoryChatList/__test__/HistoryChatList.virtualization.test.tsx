@@ -7,6 +7,8 @@ import { createStore } from 'zustand/vanilla'
 import HistoryChatList from '../HistoryChatList'
 import styles from '../HistoryChatList.module.scss'
 import type { AISession } from '../../../type/aiChat'
+import { getCurrentWorkspace, setWorkspaceNames } from '../../../aiWorkspace/currentWorkspace'
+import { useSessionWorkspaceModal } from '../../../aiWorkspace/SessionSpace/useSessionMenu'
 import { AISessionDeleteCancelledError } from '../../utils'
 import { YakitRoute } from '@/enums/yakitRoute'
 import emiter from '@/utils/eventBus/eventBus'
@@ -20,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   setSessions: vi.fn(),
   removeSession: vi.fn(),
   updateTitle: vi.fn(),
+  moveWorkspace: vi.fn(),
   notify: vi.fn(),
   newChat: vi.fn(),
   updatePagesDataCacheById: vi.fn(),
@@ -49,11 +52,14 @@ vi.mock('../../../UtilModals', async (importOriginal) => {
     },
   }
 })
-vi.mock('../../../grpc', () => ({ grpcUpdateAISessionTitle: mocks.updateTitle }))
+vi.mock('../../../grpc', () => ({
+  grpcUpdateAISessionTitle: mocks.updateTitle,
+  grpcMoveAISessionWorkSpace: mocks.moveWorkspace,
+}))
 vi.mock('@/store/pageInfo', () => {
   const useMockPageInfo = <T,>(selector: (state: ReturnType<typeof pageInfo.getState>) => T) =>
     useStore(pageInfo, selector)
-  return { usePageInfo: Object.assign(useMockPageInfo, { getState: () => mocks }) }
+  return { usePageInfo: Object.assign(useMockPageInfo, { getState: () => ({ ...mocks, ...pageInfo.getState() }) }) }
 })
 vi.mock('../../HistoryChat', () => ({ onNewChat: mocks.newChat }))
 vi.mock('../../utils', () => ({
@@ -111,9 +117,25 @@ const pageInfo = createStore(() => ({
   queryPagesDataById: (route: YakitRoute, pageId: string) =>
     mocks.pages.get(route)?.pageList.find((page: { pageId: string }) => page.pageId === pageId),
 }))
+const WorkspaceHistory = ({ search, data }: { search: string; data: AISession[] }) => {
+  const { openWorkspaceDialog, workspaceModal } = useSessionWorkspaceModal()
+  return (
+    <>
+      <HistoryChatList
+        search={search}
+        sessionList={data}
+        aiSource={['ai']}
+        setSessions={mocks.setSessions}
+        embedded
+        onWorkspaceDialog={openWorkspaceDialog}
+      />
+      {workspaceModal}
+    </>
+  )
+}
 const view = (search = '', data = sessions) => (
   <VirtuosoMockContext.Provider value={{ viewportHeight: 480, itemHeight: 32 }}>
-    <HistoryChatList search={search} sessionList={data} aiSource={['ai']} setSessions={mocks.setSessions} embedded />
+    <WorkspaceHistory search={search} data={data} />
   </VirtuosoMockContext.Provider>
 )
 
@@ -153,6 +175,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  setWorkspaceNames([])
   vi.restoreAllMocks()
 })
 
@@ -169,6 +192,184 @@ const openDeleteConfirm = async (title: string) => {
 }
 
 describe('HistoryChatList viewport rendering', () => {
+  const workspaces = Array.from({ length: 128 }, (_, i) => ({
+    id: String(i + 1),
+    name: `Project ${i + 1}`,
+    directories: ['/code', `/folder-${i + 1}`],
+  }))
+
+  it('业务页内嵌历史不提供工作区移动入口', async () => {
+    render(
+      <VirtuosoMockContext.Provider value={{ viewportHeight: 480, itemHeight: 32 }}>
+        <HistoryChatList search="" sessionList={[sessions[1]]} aiSource={['ai']} embedded />
+      </VirtuosoMockContext.Provider>,
+    )
+    fireEvent.contextMenu(await screen.findByText('Session 1'))
+    expect(await screen.findByText('HistoryChatList.editTitle')).toBeInTheDocument()
+    expect(screen.queryByText('SessionSpace.addToWorkspace…')).toBeNull()
+  })
+
+  it.each([1, 6, 7])('有 %i 个可选工作区时，移动菜单始终打开搜索弹窗并排除当前工作区', async (count) => {
+    setWorkspaceNames(workspaces.slice(0, count + 1))
+    render(view('', [{ ...sessions[1], WorkSpaceId: 1 }]))
+    fireEvent.contextMenu(await screen.findByText('Session 1'))
+    fireEvent.click(await screen.findByText('SessionSpace.moveToWorkspace…'))
+    const search = await screen.findByRole('combobox', { name: 'SessionSpace.searchWorkspace' })
+    expect(screen.queryByText('Project 1')).toBeNull()
+    expect(screen.getByText('SessionSpace.moveToUnbound')).toBeInTheDocument()
+    fireEvent.change(search, { target: { value: `Project ${count + 1}` } })
+    expect(await screen.findByRole('option', { selected: true })).toHaveTextContent(`Project ${count + 1}`)
+    expect(mocks.moveWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('没有工作区时仍打开搜索弹窗，可新建但不能解绑', async () => {
+    setWorkspaceNames([])
+    render(view('', [sessions[1]]))
+    fireEvent.contextMenu(await screen.findByText('Session 1'))
+    fireEvent.click(await screen.findByText('SessionSpace.addToWorkspace…'))
+    const search = await screen.findByRole('combobox', { name: 'SessionSpace.searchWorkspace' })
+    expect(screen.getByText('SessionSpace.noAvailableWorkspace')).toBeInTheDocument()
+    expect(screen.queryByText('SessionSpace.moveToUnbound')).toBeNull()
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(mocks.moveWorkspace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('SessionSpace.createWorkspace'))
+    expect(await screen.findByRole('textbox', { name: 'AIWorkspace.name' })).toHaveValue('')
+  })
+
+  it('大量工作区可以按目录搜索，回车只在输入法选词结束后执行移动', async () => {
+    setWorkspaceNames(workspaces)
+    mocks.moveWorkspace.mockResolvedValueOnce({ Id: 128, Name: 'Project 128', Directories: [] })
+    render(view('', [sessions[1]]))
+    fireEvent.contextMenu(await screen.findByText('Session 1'))
+    fireEvent.click(await screen.findByText('SessionSpace.addToWorkspace…'))
+    const search = await screen.findByRole('combobox', { name: 'SessionSpace.searchWorkspace' })
+    expect(screen.queryByText('SessionSpace.moveToUnbound')).toBeNull()
+    expect(screen.getAllByRole('option').length).toBeLessThan(workspaces.length)
+    fireEvent.change(search, { target: { value: ' FOLDER-128 ' } })
+    expect(await screen.findByText('Project 128')).toBeInTheDocument()
+    expect(screen.getByText('/folder-128')).toBeInTheDocument()
+    fireEvent.keyDown(search, { key: 'Enter', isComposing: true })
+    expect(mocks.moveWorkspace).not.toHaveBeenCalled()
+    fireEvent.keyDown(search, { key: 'Enter' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(mocks.moveWorkspace).toHaveBeenCalledOnce()
+    expect(mocks.moveWorkspace).toHaveBeenCalledWith({
+      SessionID: 'session-1',
+      ExpectedWorkSpaceId: 0,
+      WorkSpaceId: 128,
+    })
+  })
+
+  it('搜索排除原工作区，空结果时回车不解绑，固定操作仍可用', async () => {
+    setWorkspaceNames(workspaces)
+    mocks.moveWorkspace.mockResolvedValueOnce({ Id: 0, Name: '', Directories: [] })
+    render(view('', [{ ...sessions[1], WorkSpaceId: 128 }]))
+    await screen.findByText('Session 1')
+    fireEvent.click(moreButtonFor('Session 1'))
+    fireEvent.click(await screen.findByText('SessionSpace.moveToWorkspace…'))
+    const search = await screen.findByRole('combobox', { name: 'SessionSpace.searchWorkspace' })
+    fireEvent.change(search, { target: { value: 'Project 128' } })
+    expect(await screen.findByText('SessionSpace.noMatchingWorkspace')).toBeInTheDocument()
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(mocks.moveWorkspace).not.toHaveBeenCalled()
+    expect(screen.getByText('SessionSpace.createWorkspace')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('SessionSpace.moveToUnbound'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(mocks.moveWorkspace).toHaveBeenCalledWith({
+      SessionID: 'session-1',
+      ExpectedWorkSpaceId: 128,
+      WorkSpaceId: 0,
+    })
+  })
+
+  it('目录重排不改变高亮目标，目标被删除后回车不移动其他工作区', async () => {
+    setWorkspaceNames(workspaces)
+    render(view('', [sessions[1]]))
+    fireEvent.contextMenu(await screen.findByText('Session 1'))
+    fireEvent.click(await screen.findByText('SessionSpace.addToWorkspace…'))
+    const search = await screen.findByRole('combobox', { name: 'SessionSpace.searchWorkspace' })
+    fireEvent.keyDown(search, { key: 'ArrowDown' })
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Project 2')
+    act(() => setWorkspaceNames([{ id: '129', name: 'New' }, ...workspaces]))
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Project 2')
+    act(() => setWorkspaceNames(workspaces.slice(2)))
+    expect(screen.queryByRole('option', { selected: true })).toBeNull()
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(mocks.moveWorkspace).not.toHaveBeenCalled()
+    fireEvent.keyDown(search, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('会话被其他客户端移动后关闭过期选择器，不覆盖新归属', async () => {
+    setWorkspaceNames(workspaces)
+    mocks.moveWorkspace.mockRejectedValueOnce(new Error('session workspace binding changed; reload before retrying'))
+    render(view('', [sessions[1]]))
+    fireEvent.contextMenu(await screen.findByText('Session 1'))
+    fireEvent.click(await screen.findByText('SessionSpace.addToWorkspace…'))
+    fireEvent.click(await screen.findByText('Project 1'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(mocks.notify).toHaveBeenCalledWith('error', 'SessionSpace.workspaceChanged')
+    expect(emiter.emit).toHaveBeenCalledWith('sessionData', JSON.stringify({ type: 'refresh' }))
+    expect(getCurrentWorkspace()).toBeUndefined()
+  })
+
+  it('无匹配结果时将搜索词带入新建表单，取消不改变归属', async () => {
+    setWorkspaceNames(workspaces.slice(0, 7))
+    render(view('', [sessions[1]]))
+    fireEvent.contextMenu(await screen.findByText('Session 1'))
+    fireEvent.click(await screen.findByText('SessionSpace.addToWorkspace…'))
+    const search = await screen.findByRole('combobox', { name: 'SessionSpace.searchWorkspace' })
+    fireEvent.change(search, { target: { value: '  项目文档  ' } })
+    fireEvent.click(screen.getByText('SessionSpace.createWorkspace'))
+    expect(await screen.findByRole('textbox', { name: 'AIWorkspace.name' })).toHaveValue('项目文档')
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(mocks.moveWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('右键把未绑定的历史会话加入已有工作区，不切走当前会话', async () => {
+    setWorkspaceNames([{ id: '7', name: 'Alpha' }])
+    mocks.moveWorkspace.mockResolvedValueOnce({ Id: 7, Name: 'Alpha', Directories: [] })
+    render(view('', sessions.slice(0, 2)))
+    fireEvent.contextMenu(await screen.findByText('Session 1'))
+    fireEvent.click(await screen.findByText('SessionSpace.addToWorkspace…'))
+    const target = await screen.findByText('Alpha')
+    expect(screen.queryByText('SessionSpace.moveToUnbound')).toBeNull()
+    expect(screen.getByText('SessionSpace.createWorkspace')).toBeInTheDocument()
+    fireEvent.click(target)
+    expect(mocks.moveWorkspace).toHaveBeenCalledWith({ SessionID: 'session-1', ExpectedWorkSpaceId: 0, WorkSpaceId: 7 })
+    await waitFor(() =>
+      expect(emiter.emit).toHaveBeenCalledWith(
+        'sessionData',
+        JSON.stringify({ type: 'updateSession', sessionId: 'session-1', updates: { WorkSpaceId: 7 } }),
+      ),
+    )
+    expect(mocks.setActiveChat).not.toHaveBeenCalled()
+    expect(getCurrentWorkspace()).toBeUndefined()
+  })
+
+  it('会话行消失后保留新建工作区表单，提交时仍移动打开菜单的会话', async () => {
+    const source = { ...sessions[1], WorkSpaceId: 7 }
+    const { rerender } = render(view('', [sessions[0], source]))
+    fireEvent.contextMenu(await screen.findByText('Session 1'))
+    fireEvent.click(await screen.findByText('SessionSpace.moveToWorkspace…'))
+    fireEvent.click(await screen.findByText('SessionSpace.createWorkspace'))
+    const input = await screen.findByRole('textbox', { name: 'AIWorkspace.name' })
+    fireEvent.change(input, { target: { value: 'New space' } })
+    rerender(view('', [sessions[0]]))
+    await waitFor(() => expect(screen.queryByText('Session 1')).toBeNull())
+    expect(input).toHaveValue('New space')
+    mocks.moveWorkspace.mockResolvedValueOnce({ Id: 8, Name: 'New space', Directories: [] })
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
+    expect(mocks.moveWorkspace).toHaveBeenCalledWith({
+      SessionID: 'session-1',
+      ExpectedWorkSpaceId: 7,
+      NewWorkSpace: { Name: 'New space', Directories: [] },
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(getCurrentWorkspace()).toBeUndefined()
+  })
+
   it('固定侧栏跟随当前页签高亮会话，切到非会话页时清空高亮', async () => {
     render(
       <VirtuosoMockContext.Provider value={{ viewportHeight: 480, itemHeight: 32 }}>

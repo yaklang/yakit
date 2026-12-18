@@ -34,7 +34,11 @@ import { yakitNotify } from '@/utils/notification'
 import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
 import CreateWorkspaceModal, { type CreateWorkspaceValue } from './CreateWorkspaceModal/CreateWorkspaceModal'
-import { applyPendingWorkspaceAlignment, workspaceChosenDuringRead } from '../alignCurrentWorkspace'
+import {
+  applyPendingWorkspaceAlignment,
+  markWorkspaceSelected,
+  workspaceChosenDuringRead,
+} from '../alignCurrentWorkspace'
 import { getWorkspaceCatalog, subscribeWorkspaceCatalog } from '../currentWorkspace'
 import {
   beginWorkspaceCatalogLoad,
@@ -108,6 +112,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({ name, onSelect, onCreat
   }
 
   const rememberSelection = useMemoizedFn((item?: WorkspaceItem) => {
+    markWorkspaceSelected()
     preferenceFallbackIdRef.current = undefined
     const changed = selectedIdRef.current !== item?.id
     selectedIdRef.current = item?.id

@@ -5,6 +5,14 @@ import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE, UNBOUND_WORKSPACE_ID } fro
 
 /** 目录还没加载时先记住，加载完成后再切，避免随后的默认选择把它盖掉。 */
 let pendingWorkSpaceId: number | string | null | undefined
+let workspaceSelectionRevision = 0
+
+export const getWorkspaceSelectionRevision = () => workspaceSelectionRevision
+
+export const markWorkspaceSelected = () => {
+  workspaceSelectionRevision++
+  pendingWorkSpaceId = undefined
+}
 
 /** 打开已有会话时，把文件树和 @ 面板切到该会话所属的工作空间。 */
 export const alignCurrentWorkspace = (workSpaceId: number | string | null | undefined) => {

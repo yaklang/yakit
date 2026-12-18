@@ -33,6 +33,16 @@ export interface QueryAIWorkSpaceResponse {
   Total: number
 }
 
+/** 显式传 0 表示解绑，省略目标不能解绑。 */
+export type SessionWorkspaceTarget =
+  | { WorkSpaceId: number; NewWorkSpace?: never }
+  | { NewWorkSpace: Pick<AIWorkSpace, 'Name' | 'Directories'>; WorkSpaceId?: never }
+
+export type MoveAISessionWorkSpaceRequest = {
+  SessionID: string
+  ExpectedWorkSpaceId: number
+} & SessionWorkspaceTarget
+
 /** Create / Update / Delete 的写操作结果。CreateID 仅创建时有效。 */
 export interface AIWorkSpaceOperateMessage {
   TableName: string
