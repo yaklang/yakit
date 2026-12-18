@@ -13,12 +13,11 @@ import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import useAIAgentDispatcher from '@/pages/ai-agent/useContext/useDispatcher'
 import {
   AIGoalTimeAction,
-  AITaskStatus,
   AIInputEventHotPatchTypeEnum,
   AIInputEventSyncTypeEnum,
 } from '@/pages/ai-re-act/hooks/grpcApi'
 import type { AIGoalTimePatch } from '@/pages/ai-re-act/hooks/grpcApi'
-import { selectWaitingReview } from '@/pages/ai-re-act/hooks/chatStore'
+import { selectRunningStatus } from '@/pages/ai-re-act/hooks/chatStore'
 import { useSyncLoadingState } from '@/pages/ai-re-act/hooks/useSyncLoadingState'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useCurrentRawData, useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
@@ -53,14 +52,19 @@ const formatWorkDuration = (seconds?: number, maxUnits?: number) => {
 
 const readGoalTiming = ({ agentPolicySnapshot, agentPolicySnapshotReceivedAtMs }: AIAgentChatData) => {
   if (agentPolicySnapshot?.goal.enabled !== true) return
-  const timeLimit = agentPolicySnapshot.goal.time_limit
-  if (timeLimit?.mode === 'disabled') return { panel: timeLimit.mode }
+  const goal = agentPolicySnapshot.goal
+  const timeLimit = goal.time_limit
+  if (timeLimit?.mode === 'disabled') {
+    // 按迭代次数或验收条件运行的 Goal 也会禁用时限。
+    const removed = goal.effective === false && !(goal.min_iterations > 0) && !goal.acceptance_criteria?.trim()
+    return { panel: removed ? timeLimit.mode : undefined }
+  }
   if ((timeLimit?.configured_duration_seconds ?? 0) === 0) return { panel: undefined }
   if (timeLimit?.mode !== 'deadline') {
     return { panel: timeLimit?.mode === 'never_ending' ? timeLimit.mode : undefined }
   }
   if (
-    !agentPolicySnapshot.goal.effective ||
+    !goal.effective ||
     !(timeLimit.deadline_at > 0 && agentPolicySnapshot.server_time > 0) ||
     agentPolicySnapshotReceivedAtMs === undefined
   ) {
@@ -78,20 +82,15 @@ const readGoalTiming = ({ agentPolicySnapshot, agentPolicySnapshotReceivedAtMs }
 const AIRunningStatus: FC<AIRunningStatusProps> = ({ className }) => {
   const store = useCurrentStore()
   const rawData = useCurrentRawData()
-  const execute = useStore(store, (state) => state.execute)
-  const waitingReview = useStore(store, selectWaitingReview)
-  const pendingReply = useStore(store, (state) => state.pendingReply)
-  const chatStatus = useStore(store, (state) => state.currentChatStatus.status)
+  const runningStatus = useStore(store, selectRunningStatus)
   const execution = useStore(store, (state) => state.sessionSnapshot?.execution)
   const round = useStore(store, (state) => state.sessionSnapshot?.current_round)
   const roundStartAt = useStore(store, (state) => state.sessionSnapshot?.current_round_start_at)
   const agentPolicySnapshotUpdate = useStore(store, (state) => state.agentPolicySnapshotUpdate)
   const timing = useCreation(() => readGoalTiming(rawData), [rawData, agentPolicySnapshotUpdate])
-  const running =
-    (chatStatus === AITaskStatus.inProgress || pendingReply) &&
-    (execution === undefined || execution.status === 'processing')
-  if (!execute || (!waitingReview && !running)) return null
+  if (!runningStatus) return null
 
+  const waitingReview = runningStatus === 'review'
   return (
     <RunningStatusButton
       className={classNames(className, waitingReview && styles.review)}

@@ -34,6 +34,8 @@ const initialPolicy = {
   goal: {
     enabled: true,
     effective: true,
+    min_iterations: 0,
+    acceptance_criteria: '',
     time_limit: { mode: 'deadline', configured_duration_seconds: 3600, deadline_at: 1795415400 },
   },
 }
@@ -717,6 +719,74 @@ it('restores the original 1h after removing the time limit without changing the 
   expect(setSetting).not.toHaveBeenCalled()
 })
 
+describe.each([
+  ['iterations', 3, ''],
+  ['acceptance', 0, '完成验收条件'],
+] as const)('a %s Goal without a time limit', (_, minIterations, acceptanceCriteria) => {
+  beforeEach(() => {
+    savedStrategy = {
+      ...savedStrategy,
+      EnableGoalMode: true,
+      GoalMinIterations: minIterations,
+      GoalAcceptanceCriteria: acceptanceCriteria,
+      GoalDurationSeconds: 0,
+    }
+    rawData.agentPolicySnapshot = {
+      ...initialPolicy,
+      goal: {
+        ...initialPolicy.goal,
+        min_iterations: minIterations,
+        acceptance_criteria: acceptanceCriteria,
+        time_limit: { mode: 'disabled', configured_duration_seconds: 0, deadline_at: 0 },
+      },
+    }
+    store.setState({ sessionSnapshot: snapshot })
+  })
+
+  it('opens the duration picker and switches the complete strategy on close', () => {
+    render(<AIRunningStatus />)
+    const trigger = within(screen.getByRole('status')).getByRole('button')
+    fireEvent.click(trigger)
+    expect(screen.queryByText('AIRunningStatus.timeLimitRemoved')).toBeNull()
+    expect(screen.queryByText('AIRunningStatus.title')).toBeNull()
+    const options = within(screen.getByRole('group', { name: 'AIMilkdownModeSlash.duration' }))
+    fireEvent.click(options.getByRole('button', { name: '30m' }))
+    expect(onSend).not.toHaveBeenCalled()
+    expect(setSetting).not.toHaveBeenCalled()
+    fireEvent.mouseDown(document.body)
+    const nextStrategy = {
+      ...savedStrategy,
+      GoalMinIterations: 0,
+      GoalAcceptanceCriteria: '',
+      GoalDurationSeconds: 1800,
+    }
+    expect(onSend).toHaveBeenCalledExactlyOnceWith({
+      token: 'running-session',
+      type: '',
+      params: {
+        IsConfigHotpatch: true,
+        HotpatchType: 'ExecutionStrategy',
+        Params: { Strategy: nextStrategy },
+        GoalTimePatch: { Action: 'AI_GOAL_TIME_ACTION_SET_DEADLINE', DeadlineUnix: expect.any(Number) },
+      },
+    })
+    expect(setSetting).toHaveBeenCalledOnce()
+    expect(setSetting.mock.calls[0][0]({ Strategy: savedStrategy })).toEqual({ Strategy: nextStrategy })
+  })
+
+  it('keeps the review badge static', () => {
+    store.setState({ currentReviewDetail: { token: 'review', renderNum: 1 } })
+    render(<AIRunningStatus />)
+    const badge = screen.getByRole('status')
+    expect(badge).toHaveClass(styles.review)
+    expect(within(badge).queryByRole('button')).toBeNull()
+    fireEvent.click(badge)
+    expect(screen.queryByRole('group', { name: 'AIMilkdownModeSlash.duration' })).toBeNull()
+    expect(screen.queryByText('AIRunningStatus.timeLimitRemoved')).toBeNull()
+    expect(onSend).not.toHaveBeenCalled()
+  })
+})
+
 it('opens the duration picker for a deadline when configured duration is zero', () => {
   rawData.agentPolicySnapshot = {
     ...initialPolicy,
@@ -813,12 +883,11 @@ it('keeps the open preview and elapsed clock when a running round enters and lea
   }
 })
 
-it('shows a static review badge without a running task or Goal and hides it on disconnect or review completion', () => {
+it('hides the static review badge on disconnect or task completion even with a stale review token', () => {
   rawData.agentPolicySnapshot = undefined
-  store.getState().updateCurrentChatStatus({ status: AITaskStatus.success })
   store.setState({
     currentReviewDetail: { token: 'review', renderNum: 1 },
-    sessionSnapshot: { ...snapshot, execution: { ...execution, status: 'completed' } },
+    sessionSnapshot: snapshot,
   })
   render(<AIRunningStatus />)
   const badge = screen.getByRole('status', { name: 'SessionSpace.waitingReview 12m36s' })
@@ -829,7 +898,7 @@ it('shows a static review badge without a running task or Goal and hides it on d
   expect(screen.queryByRole('status')).toBeNull()
   act(() => store.setState({ execute: true }))
   expect(screen.getByRole('status')).toHaveAccessibleName('SessionSpace.waitingReview 12m36s')
-  act(() => store.setState({ currentReviewDetail: { token: '', renderNum: 1 } }))
+  act(() => store.getState().updateCurrentChatStatus({ status: AITaskStatus.success }))
   expect(screen.queryByRole('status')).toBeNull()
 })
 

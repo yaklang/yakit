@@ -70,7 +70,7 @@ import { parseResourceReferenceIds } from '../components/aiMilkdownInput/aiMilkd
 import { AI_RESOURCE_REFERENCE_SUMMARY_THRESHOLD } from '../components/aiMilkdownInput/constants'
 import useCurrentSessionId from '@/pages/ai-re-act/hooks/useCurrentSessionId'
 import { useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
-import { selectWaitingReview } from '@/pages/ai-re-act/hooks/chatStore'
+import { selectRunningStatus } from '@/pages/ai-re-act/hooks/chatStore'
 import { AIInputEventSyncTypeEnum, AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
 import type { AIInputEvent } from '@/pages/ai-re-act/hooks/grpcApi'
 import useAIAgentStore from '../useContext/useStore'
@@ -146,8 +146,9 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
     const { pendingChat } = useAIAgentStore()
     const { onSend, cancelPendingChat } = useAIAgentDispatcher()
     const store = useCurrentStore()
-    const waitingReview = useStore(store, (state) => !onSubmitWithDraft && state.execute && selectWaitingReview(state))
-    const running = useStore(
+    const runningStatus = useStore(store, (state) => (onSubmitWithDraft ? null : selectRunningStatus(state)))
+    const waitingReview = runningStatus === 'review'
+    const taskInProgress = useStore(
       store,
       (state) => !onSubmitWithDraft && state.currentChatStatus.status === AITaskStatus.inProgress,
     )
@@ -713,7 +714,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
           case AIInputFooterRightEnum.AIContextUsage:
             return <Fragment key={item.type}>{component ?? <AIContextUsage key={sessionId} />}</Fragment>
           case AIInputFooterRightEnum.AIRunningStatus: {
-            const statusButton = running ? (
+            const statusButton = runningStatus ? (
               <AIRunningStatus key={sessionId} />
             ) : (
               <WelcomeDurationButton key={sessionId} label={t('AIMilkdownModeSlash.duration')} />
@@ -826,7 +827,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
                       {renderFooterRightTypes()}
                       {inputFooterRight}
                     </div>
-                    {running && (waitingReview || !hasContent) ? (
+                    {taskInProgress && (waitingReview || !hasContent) ? (
                       <RoundedStopButton
                         aria-label={t('YakitButton.stop')}
                         loading={stopLoading}

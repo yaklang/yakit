@@ -1,5 +1,6 @@
 import { AIChatQSDataTypeEnum } from './aiRender'
 import type { ChatStoreState } from './aiRender'
+import { AITaskStatus } from './grpcApi'
 import { createStore } from 'zustand/vanilla'
 import { immer } from 'zustand/middleware/immer'
 import { enableMapSet } from 'immer'
@@ -17,6 +18,15 @@ import { v4 as uuidv4 } from 'uuid'
 enableMapSet()
 
 export const selectWaitingReview = (state: ChatStoreState) => !!state.currentReviewDetail?.token
+
+export const selectRunningStatus = (state: ChatStoreState) => {
+  if (!state.execute) return null
+  const inProgress = state.currentChatStatus.status === AITaskStatus.inProgress
+  if (inProgress && selectWaitingReview(state)) return 'review'
+  if (!inProgress && !state.pendingReply) return null
+  const execution = state.sessionSnapshot?.execution
+  return execution === undefined || execution.status === 'processing' ? 'running' : null
+}
 
 export type CreateChatStoreOptions = {
   /** 渲染树结构变更时回调（dispatch / delete / replaceItemToken），用于 dirty debounce 落库 */
