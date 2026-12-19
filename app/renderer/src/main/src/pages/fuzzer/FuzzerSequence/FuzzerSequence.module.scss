@@ -447,7 +447,6 @@
 .resize-card-icon {
   width: 20px;
   height: 20px;
-  margin-left: 8px;
   cursor: pointer;
   border-radius: 4px;
   display: flex;
@@ -496,6 +495,9 @@
     padding: 6px 12px;
     line-height: 16px;
     border-bottom: 1px solid var(--Colors-Use-Neutral-Border);
+    > .resize-card-icon {
+      margin-left: 8px;
+    }
     .resize-card-heard-title {
       font-weight: 500;
       font-size: 12px;

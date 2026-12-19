@@ -43,6 +43,11 @@ import type {
 } from '@/components/yakitUI/YakitEditor/YakitEditorType'
 import { HTTPPacketYakitEditor } from '@/components/yakitUI/YakitEditor/extraYakitEditor'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import {
+  BeautifyButton,
+  compactToolbarWidth,
+  EditorToolbar,
+} from '@/components/yakitUI/YakitButton/EditorToolbarButton'
 import { formatPacketRender, prettifyPacketCode, prettifyPacketRender } from './prettifyPacket'
 import { capturedImageBaseURL } from './capturedImageReplay'
 import styles from './editors.module.scss'
@@ -712,7 +717,9 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
   const [popoverVisible, setPopoverVisible] = useState<boolean>(false)
   const editorCardRef = useRef<HTMLDivElement>(null)
   const editorCardSize = useSize(editorCardRef)
-  const isCompactTypeOptions = +(editorCardSize?.width || 0) < 580
+  const editorWidth = editorCardSize?.width ?? 0
+  const isCompactTypeOptions = editorWidth < 580
+  const compactToolbar = editorWidth < compactToolbarWidth
 
   const [type, setType] = useControllableValue<RenderTypeOptionVal | undefined>(props, {
     defaultValue: undefined,
@@ -1149,13 +1156,15 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
   })
 
   const renderTypeOptions = () => {
-    if (isCompactTypeOptions && !!typeOptions.length) {
+    const options = compactToolbar ? typeOptions.filter((item) => item.value !== 'beautify') : typeOptions
+    if (!options.length) return null
+    if (isCompactTypeOptions) {
       return (
         <YakitPopover
           trigger="click"
           content={
             <>
-              {typeOptions.map((item) => (
+              {options.map((item) => (
                 <div key={item.value} className={styles['type-options-popover-item']}>
                   <span>{item.label}</span>
                   <YakitSwitch
@@ -1174,7 +1183,7 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
 
     return (
       <div className={classNames(styles['type-options-checkable-tag'])}>
-        {typeOptions.map((item) => (
+        {options.map((item) => (
           <YakitCheckableTag
             key={item.value}
             checked={type === item.value}
@@ -1208,9 +1217,16 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
           props.noHeader ? (
             !props.hideHeaderVisibilityButton && (headerVisibilityToggle || undefined)
           ) : (
-            <div style={{ display: 'flex', gap: props.extraGap ?? 2, alignItems: 'center' }}>
+            <EditorToolbar compact={compactToolbar} gap={props.extraGap}>
               {props.extra}
               {!props.hideHeaderVisibilityButton && headerVisibilityToggle}
+              {isShowBeautifyRender && compactToolbar && typeOptions.some((item) => item.value === 'beautify') && (
+                <BeautifyButton
+                  type={type === 'beautify' ? 'primary' : 'outline2'}
+                  aria-pressed={type === 'beautify'}
+                  onClick={() => onTypeOptionChange('beautify', type !== 'beautify')}
+                />
+              )}
               {isShowBeautifyRender && renderTypeOptions()}
               {props.AfterBeautifyRenderBtn}
               {dataCompare && dataCompare.rightCode.length > 0 && (
@@ -1331,7 +1347,7 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
                 </>
               )}
               {props.extraEnd}
-            </div>
+            </EditorToolbar>
           )
         }
         children={

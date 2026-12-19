@@ -4,10 +4,12 @@ import type * as Hooks from 'ahooks'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NewHTTPPacketEditor, type NewHTTPPacketEditorProp } from '../editors'
+import { BeautifyButton, EditorToolbarButton } from '@/components/yakitUI/YakitButton/EditorToolbarButton'
 import { useEditorHeaderVisibility } from '@/store/editorHeaderVisibility'
 import { RemoteHistoryGV } from '@/enums/history'
 
 const mocks = vi.hoisted(() => ({
+  width: 1000,
   detect: vi.fn(),
   render: vi.fn(),
   noop: vi.fn(),
@@ -21,7 +23,7 @@ vi.mock('../prettifyPacket', () => ({
 }))
 vi.mock('ahooks', async (original) => ({
   ...(await original<typeof Hooks>()),
-  useSize: () => ({ width: 1000, height: 500 }),
+  useSize: () => ({ width: mocks.width, height: 500 }),
 }))
 vi.mock('react-monaco-editor', () => ({ default: () => null, monaco: { editor: {} } }))
 vi.mock('../monacoSpec/theme', () => ({ applyYakitMonacoTheme: vi.fn() }))
@@ -142,6 +144,7 @@ vi.mock('@ant-design/icons', () => ({
 }))
 vi.mock('@yakit-libs/yakit-ui-icons/outline', () => ({
   DotsVerticalOutlined: () => null,
+  WandOutlined: () => <svg data-testid="wand" />,
   EyeOffOutlined: () => null,
   EyeOutlined: () => null,
 }))
@@ -158,7 +161,12 @@ vi.mock('@/components/yakitUI/YakitTag/YakitCheckableTag', () => ({
 }))
 vi.mock('@/components/yakitUI/YakitSwitch/YakitSwitch', () => ({ YakitSwitch: () => null }))
 vi.mock('@/components/yakitUI/YakitButton/YakitButton', () => ({
-  YakitButton: ({ icon, size, type, ...props }) => <button {...props} />,
+  YakitButton: ({ icon, size, type, children, ...props }) => (
+    <button {...props}>
+      {icon}
+      {children}
+    </button>
+  ),
 }))
 vi.mock('@/components/yakitUI/YakitEditor/BinaryFuzztagHexEditor', () => ({
   BinaryFuzztagHexEditor: ({ dataRef, onChange }) => (
@@ -174,7 +182,12 @@ vi.mock('@/components/yakitUI/YakitEditor/BinaryFuzztagHexEditor', () => ({
   ),
 }))
 vi.mock('@/components/yakitUI/YakitPopover/YakitPopover', () => ({
-  YakitPopover: ({ children }: React.PropsWithChildren) => <>{children}</>,
+  YakitPopover: ({ children, content }: React.PropsWithChildren<{ content?: React.ReactNode }>) => (
+    <>
+      {children}
+      {content}
+    </>
+  ),
 }))
 vi.mock('@/components/yakitUI/YakitSelect/YakitSelect', () => ({ YakitSelect: () => null }))
 vi.mock('@/components/yakitUI/YakitModal/YakitModalConfirm', () => ({ showYakitModal: vi.fn() }))
@@ -224,6 +237,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   mocks.editors.length = 0
+  mocks.width = 1000
   mocks.save.mockResolvedValue(undefined)
   useEditorHeaderVisibility.setState({ hidden: { request: false, response: false } })
   mocks.detect.mockImplementation((_packet, done) => done('<p>renderable</p>'))
@@ -237,6 +251,81 @@ afterEach(async () => {
 })
 
 describe('NewHTTPPacketEditor preview interactions', () => {
+  it.each(['extra', 'AfterBeautifyRenderBtn', 'extraEnd'] as const)('switches %s actions at 600px', (slot) => {
+    const onClick = vi.fn()
+    const action = <EditorToolbarButton label="Edit tag" icon={<svg data-testid="tag" />} onClick={onClick} />
+    const editorProps = { ...props, [slot]: action }
+    mocks.width = 599
+    const view = render(<NewHTTPPacketEditor {...editorProps} />)
+    const button = () => screen.getByRole('button', { name: 'Edit tag' })
+    expect(button()).toContainElement(screen.getByTestId('tag'))
+    expect(button().textContent).toBe('')
+    fireEvent.click(button())
+    expect(onClick).toHaveBeenCalledOnce()
+
+    mocks.width = 600
+    view.rerender(<NewHTTPPacketEditor {...editorProps} title="Response" />)
+    expect(button()).toHaveTextContent('Edit tag')
+    expect(screen.queryByTestId('tag')).toBeNull()
+  })
+
+  it('respects the compact and disabled props outside an editor toolbar', () => {
+    const view = render(<BeautifyButton compact disabled />)
+    const button = () => screen.getByRole('button', { name: 'YakitButton.beautify' })
+    expect(button()).toBeDisabled()
+    expect(button()).toContainElement(screen.getByTestId('wand'))
+
+    view.rerender(<BeautifyButton compact={false} />)
+    expect(button()).toBeEnabled()
+    expect(button()).toHaveTextContent('YakitButton.beautify')
+    expect(screen.queryByTestId('wand')).toBeNull()
+  })
+
+  it('does not add a compact beautify action when disabled or unavailable', () => {
+    mocks.width = 599
+    const view = render(<NewHTTPPacketEditor {...props} isShowBeautifyRender={false} />)
+    expect(screen.queryByTestId('wand')).toBeNull()
+    view.rerender(<NewHTTPPacketEditor {...props} originValue={'x'.repeat(512 * 1024 + 1)} />)
+    expect(screen.queryByTestId('wand')).toBeNull()
+    expect(screen.getByRole('button', { name: 'HEX' })).toBeInTheDocument()
+  })
+
+  it('keeps beautify accessible when the other options collapse and preserves selection on resize', () => {
+    mocks.width = 450
+    const view = render(<NewHTTPPacketEditor {...props} />)
+    const button = () => screen.getByRole('button', { name: 'YakitButton.beautify' })
+    expect(button()).toContainElement(screen.getByTestId('wand'))
+    expect(button().textContent).toBe('')
+    fireEvent.click(button())
+    expect(button()).toHaveAttribute('aria-pressed', 'true')
+
+    mocks.width = 600
+    view.rerender(<NewHTTPPacketEditor {...props} title="Response" />)
+    expect(button()).toHaveTextContent('YakitButton.beautify')
+    expect(button()).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(button())
+    expect(button()).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('keeps a single beautify control and other modes when compact type tags render', () => {
+    mocks.width = 590
+    render(<NewHTTPPacketEditor {...props} />)
+    const beautifyButtons = screen.getAllByRole('button', { name: 'YakitButton.beautify' })
+    expect(beautifyButtons).toHaveLength(1)
+    expect(beautifyButtons[0]).toContainElement(screen.getByTestId('wand'))
+    expect(screen.getByRole('button', { name: 'HEX' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'NewHTTPPacketEditor.render' })).toBeInTheDocument()
+  })
+
+  it('omits beautify from the compact type-options popover while keeping other modes', () => {
+    mocks.width = 450
+    render(<NewHTTPPacketEditor {...props} />)
+    expect(screen.getByRole('button', { name: 'YakitButton.beautify' })).toBeInTheDocument()
+    expect(screen.getByText('HEX')).toBeInTheDocument()
+    expect(screen.getByText('NewHTTPPacketEditor.render')).toBeInTheDocument()
+    expect(screen.queryByText('YakitButton.beautify')).toBeNull()
+  })
+
   it('requires the real render control and waits for the 300 ms debounce', async () => {
     const view = render(<NewHTTPPacketEditor {...props} />)
     expect(mocks.render).not.toHaveBeenCalled()

@@ -55,6 +55,11 @@ import { type PaginationSchema, genDefaultPagination } from '../invoker/schema'
 import { YakitCheckbox } from '@/components/yakitUI/YakitCheckbox/YakitCheckbox'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { YakitButton, type YakitButtonProp } from '@/components/yakitUI/YakitButton/YakitButton'
+import {
+  BeautifyButton,
+  compactToolbarWidth,
+  EditorToolbarButton,
+} from '@/components/yakitUI/YakitButton/EditorToolbarButton'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
@@ -110,6 +115,8 @@ import { BlastingAnimationAemonstration } from './AnimationAemonstration'
 import { WebFuzzerNewEditor } from './WebFuzzerNewEditor/WebFuzzerNewEditor'
 import {
   AnnotationOutlined,
+  ClipboardListOutlined,
+  DocumentAddOutlined,
   BeakerOutlined,
   PlusOutlined,
   XOutlined,
@@ -119,7 +126,6 @@ import {
   FilterOutlined,
   SwitchHorizontalOutlined,
   CogOutlined,
-  WandOutlined,
   InformationCircleOutlined,
   ChevronDownOutlined,
   ExportOutlined,
@@ -2739,7 +2745,7 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
     return p
   }, [firstFull, secondFull])
 
-  const compact = Number(firstNodeSize?.width ?? 0) < 600
+  const compact = Number(firstNodeSize?.width ?? 0) < compactToolbarWidth
   const fuzzTagSettings = useMemo(() => {
     const content = (
       <div className={styles['request-display-options']}>
@@ -2869,23 +2875,15 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
             )}
             {fuzzTagSettings.toolbar}
             {headerVisibilityToggle}
-            <Tooltip title={t('YakitButton.beautify')} mouseLeaveDelay={0} destroyOnHidden>
-              <YakitButton
-                icon={compact ? <WandOutlined /> : undefined}
-                aria-label={t('YakitButton.beautify')}
-                size="small"
-                type="outline2"
-                onMouseUp={(event) => event.currentTarget.blur()}
-                onClick={async () => {
-                  if (!requestRef.current) return
-                  const beautifyValue = await prettifyPacketCode(requestRef.current)
-                  onSetRequest(Uint8ArrayToString(beautifyValue as Uint8Array, 'utf8'))
-                  refreshRequest()
-                }}
-              >
-                {!compact && t('YakitButton.beautify')}
-              </YakitButton>
-            </Tooltip>
+            <BeautifyButton
+              type="outline2"
+              onClick={async () => {
+                if (!requestRef.current) return
+                const beautifyValue = await prettifyPacketCode(requestRef.current)
+                onSetRequest(Uint8ArrayToString(beautifyValue as Uint8Array, 'utf8'))
+                refreshRequest()
+              }}
+            />
             <div className={styles['hot-patch-trigger']} onMouseEnter={() => setHotCodeTemplateMounted(true)}>
               <YakitButton
                 size="small"
@@ -2992,9 +2990,7 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
                 </div>
               }
             >
-              <YakitButton size={'small'} type={'primary'}>
-                {t('HTTPFuzzerPage.buildRequest')}
-              </YakitButton>
+              <EditorToolbarButton label={t('HTTPFuzzerPage.buildRequest')} icon={<DocumentAddOutlined />} />
             </YakitPopover>
           </div>
           <div className={styles['resize-card-icon']} onClick={() => setFirstFull(!firstFull)}>
@@ -4633,7 +4629,7 @@ export const SecondNodeExtra: React.FC<SecondNodeExtraProps> = React.memo((props
       />
     )
     return (
-      <div className={styles['fuzzer-secondNode-extra']}>
+      <div className={styles['fuzzer-secondNode-extra']} style={{ gap: 'inherit' }}>
         {!rsp.IsTooLargeResponse ? (
           <>
             {!showSearchIcon && searchNode}
@@ -4669,9 +4665,13 @@ export const SecondNodeExtra: React.FC<SecondNodeExtraProps> = React.memo((props
             />
             {((rsp.Payloads && rsp.Payloads.length > 0) ||
               rsp.ExtractedResults.filter((i) => i.Key !== '' || i.Value !== '').length > 0) && (
-              <YakitButton type="outline2" size={size} onClick={() => setShowExtra(true)}>
-                {t('SecondNodeExtra.viewExtractionResults')}
-              </YakitButton>
+              <EditorToolbarButton
+                label={t('SecondNodeExtra.viewExtractionResults')}
+                icon={<ClipboardListOutlined />}
+                type="outline2"
+                size={size}
+                onClick={() => setShowExtra(true)}
+              />
             )}
           </>
         ) : (

@@ -43,12 +43,13 @@ import { useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
 import { YakitResizeBox } from './yakitUI/YakitResizeBox/YakitResizeBox'
 import { BrowserHTTPGateway } from './BrowserHTTPGateway'
 import { YakitButton } from './yakitUI/YakitButton/YakitButton'
+import { EditorToolbarButton } from './yakitUI/YakitButton/EditorToolbarButton'
 import { YakitCheckableTag } from './yakitUI/YakitTag/YakitCheckableTag'
 import { CopyComponents, YakitTag } from './yakitUI/YakitTag/YakitTag'
 import { YakitDropdownMenu } from './yakitUI/YakitDropdownMenu/YakitDropdownMenu'
 import { openABSFileLocated, openExternalWebsite, openPacketNewWindow } from '@/utils/openWebsite'
 import emiter from '@/utils/eventBus/eventBus'
-import { CloseOutlined, Log2Outlined, OpenOutlined, ChevronDownOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { CloseOutlined, Log2Outlined, OpenOutlined, TagOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useHttpFlowStore } from '@/store/httpFlow'
 import { RemoteGV } from '@/yakitGV'
 import type { QueryGeneralResponse } from '@/pages/invoker/schema'
@@ -2229,14 +2230,13 @@ export const HTTPFlowDetailRequestAndResponse: React.FC<HTTPFlowDetailRequestAnd
             AfterBeautifyRenderBtn={
               <>
                 {showEditTag && (
-                  <YakitButton
-                    size="small"
+                  <EditorToolbarButton
+                    label={t('HTTPFlowDetailRequestAndResponse.editTag')}
+                    icon={<TagOutlined />}
                     onClick={() => {
                       emiter.emit('onEditTag', JSON.stringify({ id: flow.Id, historyId }))
                     }}
-                  >
-                    {t('HTTPFlowDetailRequestAndResponse.editTag')}
-                  </YakitButton>
+                  />
                 )}
                 <CodingPopover
                   key="coding"

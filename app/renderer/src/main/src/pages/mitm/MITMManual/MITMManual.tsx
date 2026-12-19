@@ -63,6 +63,7 @@ import type { EditorMenuItemType } from '@/components/yakitUI/YakitEditor/Editor
 import { openPacketNewWindow } from '@/utils/openWebsite'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { BeautifyButton } from '@/components/yakitUI/YakitButton/EditorToolbarButton'
 import { cloneDeep, isEqual } from 'lodash'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
@@ -1658,9 +1659,7 @@ const MITMV2ManualEditor: React.FC<MITMV2ManualEditorProps> = React.memo((props)
       }
       AfterBeautifyRenderBtn={
         <div className={styles['mitm-v2-manual-editor-btn']}>
-          <YakitButton type="primary" size="small" onClick={onSetBeautify}>
-            美化
-          </YakitButton>
+          <BeautifyButton onClick={onSetBeautify} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             {renderAndHexTypeOptions.map((item) => (
               <YakitCheckableTag

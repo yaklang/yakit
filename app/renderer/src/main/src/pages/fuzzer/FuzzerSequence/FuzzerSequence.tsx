@@ -14,6 +14,7 @@ import type {
 import styles from './FuzzerSequence.module.scss'
 import { useStreamConcurrency } from '@/pages/pluginHub/hooks/useStreamConcurrency'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { BeautifyButton } from '@/components/yakitUI/YakitButton/EditorToolbarButton'
 import {
   PlaySolid,
   PlusSolid,
@@ -3071,28 +3072,23 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
           </YakitPopover>
         ) : (
           <>
-            <YakitCheckableTag checked={privacy} onChange={setPrivacy}>
+            <YakitCheckableTag checked={privacy} onChange={setPrivacy} style={{ marginRight: 0 }}>
               {t('YakitButton.privacy_mode')}
             </YakitCheckableTag>
-            <YakitCheckableTag checked={hex} onChange={setHex}>
+            <YakitCheckableTag checked={hex} onChange={setHex} style={{ marginRight: 0 }}>
               HEX
             </YakitCheckableTag>
           </>
         )}
         {headerVisibilityToggle}
-        <YakitButton
-          size="small"
-          type="primary"
+        <BeautifyButton
           onClick={async () => {
             if (!requestHttpRef.current) return
             const beautifyValue = await prettifyPacketCode(requestHttpRef.current)
             onSetRequestHttp(Uint8ArrayToString(beautifyValue as Uint8Array, 'utf8'))
             setRefreshTrigger(!refreshTrigger)
           }}
-          style={{ marginRight: 8 }}
-        >
-          {t('YakitButton.beautify')}
-        </YakitButton>
+        />
         <div className={styles['hot-patch-trigger']}>
           <YakitButton
             size="small"
