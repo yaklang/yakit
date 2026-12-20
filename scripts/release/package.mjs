@@ -1,14 +1,80 @@
-import { access, chmod, constants, cp, mkdir, rename, rm, stat } from 'node:fs/promises'
+import { access, chmod, constants, cp, mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { artifactName, assertPlan, products, readJson, targetFromEnv, writeJson } from './model.mjs'
 import { archive, extract, hashFile, run } from './io.mjs'
-import { downloadEngine, injectEngine, signMacEngine, notarizeApp, verifyEngineVersion } from './engine.mjs'
+import {
+  downloadEngine,
+  injectEngine,
+  notarizeApp,
+  signMacEngine,
+  stapleNotarization,
+  submitNotarization,
+  verifyEngineVersion,
+  waitNotarization,
+  zipAppForNotarization,
+} from './engine.mjs'
 import { setVersion } from './prepare.mjs'
 
 const require = createRequire(import.meta.url)
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const BANNER = '='.repeat(80)
+const elapsedSec = (startedAt) => Math.max(0, Math.round((Date.now() - startedAt) / 1000))
+
+function beginStep(step, total, label, title) {
+  console.log(`\n${BANNER}`)
+  console.log(`>>> [STEP ${step}/${total}] [${label}] ${title}`)
+  return Date.now()
+}
+
+function endStep(step, total, startedAt, timings, key) {
+  const dur = elapsedSec(startedAt)
+  if (timings && key) timings[key] = dur
+  console.log(`[OK] [STEP ${step}/${total}] DONE (${dur}s)`)
+  return dur
+}
+
+function failStep(step, total, startedAt) {
+  console.log(`[FAIL] [STEP ${step}/${total}] (${elapsedSec(startedAt)}s)`)
+}
+
+function printStepSummary(label, timings, totalSec) {
+  const parts = Object.entries(timings).map(([key, value]) => `${key}=${value}s`)
+  parts.push(`TOTAL=${totalSec}s`)
+  console.log(`\n[SUMMARY] ${label}: ${parts.join(' | ')}`)
+}
+
+async function runEngineVerify(binaryPath) {
+  const startedAt = Date.now()
+  let stdout
+  try {
+    stdout = await run(process.execPath, ['scripts/engine-startup/verify-real-engine.cjs', path.resolve(binaryPath)], {
+      timeout: 180000,
+      capture: true,
+    })
+  } catch (error) {
+    if (error.stdout) console.error(error.stdout)
+    if (error.stderr) console.error(error.stderr)
+    throw error
+  }
+  const dur = elapsedSec(startedAt)
+  try {
+    const parsed = typeof stdout === 'string' && stdout.trim() ? JSON.parse(stdout) : null
+    const first = parsed?.results?.[0]
+    if (first) {
+      const auth = Array.isArray(first.auth) ? first.auth : []
+      const passed = auth.filter((entry) => entry.credential === 'correct' ? entry.code === 0 : entry.code !== 0).length
+      const sha = typeof first.sha256 === 'string' ? first.sha256.slice(0, 16) : 'n/a'
+      console.log(
+        `[ENGINE VERIFY OK] ${path.basename(binaryPath)} (sha256=${sha}, auth=${passed}/${auth.length} passed, ${dur}s)`,
+      )
+      return
+    }
+  } catch {}
+  console.log(`[ENGINE VERIFY OK] ${path.basename(binaryPath)} (${dur}s)`)
+}
 
 export function makeConfig(plan, target) {
   process.env.YAKIT_EDITION = target.edition
@@ -126,11 +192,11 @@ async function prepareApplication(plan, target) {
   return descriptor
 }
 
-export async function restorePackage(plan, target) {
+export async function restorePackage(plan, target, { appDir = '.release/app' } = {}) {
   const descriptor = plan.prepared?.find((item) => item.target === target.id)
   if (!descriptor || (await hashFile(`.release/${target.id}.tgz`)) !== descriptor.sha256)
     throw new Error('Prepared archive checksum mismatch')
-  await extract(`.release/${target.id}.tgz`, '.release/app')
+  await extract(`.release/${target.id}.tgz`, appDir)
 }
 
 // @electron/osx-sign runs codesign once per file. Retrying signAsync would re-sign the whole app.
@@ -147,8 +213,8 @@ export async function signMacApp(options) {
   }
 }
 
-export function finalizePackage(plan, target, { signed = true } = {}) {
-  return buildInstaller(plan, target, signed).finally(clearAsarCache)
+export function finalizePackage(plan, target, options = {}) {
+  return buildInstaller(plan, target, options).finally(clearAsarCache)
 }
 
 async function cleanupMacSigning(keychain, certFile, signingSucceeded) {
@@ -167,117 +233,303 @@ async function cleanupMacSigning(keychain, certFile, signingSucceeded) {
   }
 }
 
-async function buildInstaller(plan, target, signed) {
+export async function prepareSignedApp(
+  plan,
+  target,
+  {
+    signed = true,
+    appDir = '.release/app',
+    engineDir = '.release/engine',
+    deferNotarizeWait = false,
+    acquireUplinkLock,
+  } = {},
+) {
   assertPlan(plan)
   await setVersion(plan.version)
-  const paths = appPaths(plan, target)
-  const prepared = await readJson('.release/app/prepared.json')
+  const paths = appPaths(plan, target, appDir)
+  const preparedPath = path.join(appDir, 'prepared.json')
+  const prepared = await readJson(preparedPath)
   if (prepared.sha !== plan.sha || prepared.version !== plan.version || prepared.target !== target.id)
     throw new Error('Prepared application identity differs')
   if ((await hashFile(path.join(paths.resources, 'app.asar'))) !== prepared.asarSha256)
     throw new Error('Prepared app.asar changed')
-  await rm('.release/app/prepared.json')
-  const engine = await downloadEngine(target, process.env.ENGINE_VERSION, '.release/engine')
+  await rm(preparedPath)
+
   const macSigning = signed && target.platform === 'darwin'
+  const needsNotarize = macSigning && !target.legacy
+  const totalSteps = needsNotarize ? 6 : macSigning ? 4 : 3
+  const label = target.id
+  const overallStartedAt = Date.now()
+  const timings = {}
+
+  let stepStart = beginStep(1, totalSteps, label, 'Download & verify engine')
+  let engine
+  try {
+    engine = await downloadEngine(target, process.env.ENGINE_VERSION, engineDir)
+    await verifyEngineVersion(engine)
+    endStep(1, totalSteps, stepStart, timings, 'STEP1')
+  } catch (error) {
+    failStep(1, totalSteps, stepStart)
+    throw error
+  }
+
   const keychain = process.env.MAC_SIGN_KEYCHAIN || 'build.keychain'
   const certFile = process.env.MAC_SIGN_CERT_FILE || 'cert.p12'
-  if (macSigning) {
-    for (const name of ['APPLE_ID', 'APPLE_TEAM_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'CERT_BASE64', 'CERT_PASSWORD']) {
-      if (!process.env[name]) throw new Error(`Missing signing credential: ${name}`)
-    }
-    await run('bash', ['packageScript/script/signature.sh', 'build'])
-  }
+  stepStart = beginStep(
+    2,
+    totalSteps,
+    label,
+    macSigning ? 'Import cert & sign engine / app' : 'Inject & verify engine',
+  )
   let receipt
   let signingSucceeded = false
   try {
-    let identity
     if (macSigning) {
-      const identities = await run('security', ['find-identity', '-v', '-p', 'codesigning', keychain], {
-        capture: true,
-      })
-      identity = identities
-        .split('\n')
-        .find((line) => line.includes(process.env.APPLE_TEAM_ID))
-        ?.match(/"([^"]+)"/)?.[1]
-      if (!identity) throw new Error('No Apple signing identity matched the configured team')
-      await signMacEngine(engine, identity, keychain)
+      for (const name of ['APPLE_ID', 'APPLE_TEAM_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'CERT_BASE64', 'CERT_PASSWORD']) {
+        if (!process.env[name]) throw new Error(`Missing signing credential: ${name}`)
+      }
+      await run('bash', ['packageScript/script/signature.sh', 'build'])
     }
-    await verifyEngineVersion(engine)
-    receipt = await injectEngine(engine, paths.contents, target)
-    // Exercise the selected engine on the target's native runner before shipping it.
-    await run(process.execPath, ['scripts/engine-startup/verify-real-engine.cjs', path.resolve(engine.binary)], {
-      timeout: 180000,
-    })
-    if (macSigning) {
-      await signMacApp({
-        app: path.resolve(paths.app),
-        identity,
-        keychain,
-        platform: 'darwin',
-        arch: target.arch,
-        version: target.electronVersion,
-        gatekeeperAssess: false,
-        optionsForFile: () => ({
-          hardenedRuntime: true,
-          entitlements: path.resolve('packageScript/plist/entitlements.mac.plist'),
-        }),
-      })
-      signingSucceeded = true
+    try {
+      let identity
+      if (macSigning) {
+        const identities = await run('security', ['find-identity', '-v', '-p', 'codesigning', keychain], {
+          capture: true,
+        })
+        identity = identities
+          .split('\n')
+          .find((line) => line.includes(process.env.APPLE_TEAM_ID))
+          ?.match(/"([^"]+)"/)?.[1]
+        if (!identity) throw new Error('No Apple signing identity matched the configured team')
+        await signMacEngine(engine, identity, keychain)
+      }
+      receipt = await injectEngine(engine, paths.contents, target)
+      // Exercise the selected engine on the target's native runner before shipping it.
+      await runEngineVerify(engine.binary)
+      if (macSigning) {
+        const appSignStarted = Date.now()
+        console.log(
+          `[MAC SIGN] Signing ${path.basename(paths.app)} (arch=${target.arch}, electron=${target.electronVersion}) ...`,
+        )
+        await signMacApp({
+          app: path.resolve(paths.app),
+          identity,
+          keychain,
+          platform: 'darwin',
+          arch: target.arch,
+          version: target.electronVersion,
+          gatekeeperAssess: false,
+          optionsForFile: () => ({
+            hardenedRuntime: true,
+            entitlements: path.resolve('packageScript/plist/entitlements.mac.plist'),
+          }),
+        })
+        console.log(`[MAC SIGN] ${path.basename(paths.app)} -> Signed (${elapsedSec(appSignStarted)}s)`)
+        signingSucceeded = true
+      }
+    } finally {
+      if (macSigning) await cleanupMacSigning(keychain, certFile, signingSucceeded)
     }
-  } finally {
-    if (macSigning) await cleanupMacSigning(keychain, certFile, signingSucceeded)
+    endStep(2, totalSteps, stepStart, timings, 'STEP2')
+  } catch (error) {
+    failStep(2, totalSteps, stepStart)
+    throw error
   }
+
   const config = makeConfig(plan, target)
-  if (macSigning) {
-    if (!target.legacy) {
-      await notarizeApp(path.resolve(paths.app), {
+  const auth = macSigning
+    ? {
         appBundleId: config.appId,
         appleId: process.env.APPLE_ID,
         appleIdPassword: process.env.APPLE_APP_SPECIFIC_PASSWORD,
         teamId: process.env.APPLE_TEAM_ID,
-      })
+      }
+    : null
+
+  let submissionId = null
+  if (needsNotarize && deferNotarizeWait) {
+    const tempDir = await mkdtemp(path.join(os.tmpdir(), 'yak-notarize-'))
+    const zipPath = path.join(tempDir, `${path.basename(paths.app)}.zip`)
+    try {
+      stepStart = beginStep(3, totalSteps, label, 'Archive .app for notarization')
+      try {
+        await zipAppForNotarization(path.resolve(paths.app), zipPath)
+        endStep(3, totalSteps, stepStart, timings, 'STEP3')
+      } catch (error) {
+        failStep(3, totalSteps, stepStart)
+        throw error
+      }
+
+      stepStart = beginStep(4, totalSteps, label, 'Acquire uplink lock & submit to Apple')
+      try {
+        const result = await submitNotarization(zipPath, auth, {
+          acquireLock: acquireUplinkLock,
+          label,
+        })
+        submissionId = result.submissionId
+        endStep(4, totalSteps, stepStart, timings, 'STEP4')
+      } catch (error) {
+        failStep(4, totalSteps, stepStart)
+        throw error
+      }
+    } finally {
+      await rm(tempDir, { recursive: true, force: true })
     }
-    await run('codesign', ['--verify', '--deep', '--strict', path.resolve(paths.app)])
   }
-  const { build, Platform, Arch } = require('electron-builder')
-  const platform = { win32: Platform.WINDOWS, linux: Platform.LINUX, darwin: Platform.MAC }[target.platform]
-  const format = { win32: 'nsis', linux: 'AppImage', darwin: 'dmg' }[target.platform]
-  await build({
-    targets: platform.createTarget([format], Arch[target.arch]),
-    config,
-    prepackaged: path.resolve(paths.app),
-    publish: 'never',
-  })
-  const output = path.join('.release/output', artifactName(plan, target))
-  if ((await stat(output)).size === 0) throw new Error('Empty installer')
-  if ((await hashFile(path.join(paths.resources, 'app.asar'))) !== prepared.asarSha256)
-    throw new Error('Finalization rebuilt app.asar')
-  // Keep the EE Linux legacy self-extracting installers supported by the existing release.
-  if (target.edition === 'yakitEE' && target.platform === 'linux' && target.legacy) {
-    const folder = path.resolve('.release/run', path.basename(output, '.AppImage'))
-    await mkdir(folder, { recursive: true })
-    await cp(output, path.join(folder, path.basename(output)))
-    await cp('packageScript/script/uos-legacy-arm.sh', path.join(folder, 'uos-legacy-arm.sh'))
-    await chmod(path.join(folder, path.basename(output)), 0o755)
-    await chmod(path.join(folder, 'uos-legacy-arm.sh'), 0o755)
-    await run('makeself', [
-      '--gzip',
-      folder,
-      `${output.slice(0, -9)}.run`,
-      path.basename(folder),
-      './uos-legacy-arm.sh',
-    ])
-  }
-  await writeJson(`.release/result-${target.id}.json`, {
-    target: target.id,
-    sha: plan.sha,
-    version: plan.version,
-    engine: { ...receipt, binary: undefined },
-    installer: path.basename(output),
-    asarSha256: prepared.asarSha256,
+
+  return {
+    plan,
+    target,
     signed,
+    appDir,
+    engineDir,
+    paths,
+    prepared,
+    receipt,
+    config,
+    macSigning,
+    needsNotarize,
+    auth,
+    submissionId,
+    timings,
+    overallStartedAt,
+    totalSteps,
+  }
+}
+
+export async function finishFinalizedApp(context, { acquireUplinkLock, notarizationAlreadyAccepted = false } = {}) {
+  const { plan, target, signed, paths, prepared, receipt, config, macSigning, needsNotarize, auth, timings } = context
+  const { overallStartedAt, totalSteps } = context
+  const label = target.id
+  try {
+    if (macSigning) {
+      if (needsNotarize) {
+        if (notarizationAlreadyAccepted) {
+          const stepStart = beginStep(5, totalSteps, label, 'Staple ticket & verify signature')
+          try {
+            await stapleNotarization(path.resolve(paths.app))
+            const verifyStart = Date.now()
+            await run('codesign', ['--verify', '--deep', '--strict', path.resolve(paths.app)])
+            console.log(`[MAC VERIFY] codesign --verify --deep --strict -> Passed (${elapsedSec(verifyStart)}s)`)
+            endStep(5, totalSteps, stepStart, timings, 'STEP5')
+          } catch (error) {
+            failStep(5, totalSteps, stepStart)
+            throw error
+          }
+        } else if (context.submissionId) {
+          let stepStart = beginStep(4, totalSteps, label, 'Wait for Apple notarization')
+          try {
+            await waitNotarization(context.submissionId, auth, { label })
+            endStep(4, totalSteps, stepStart, timings, 'STEP4')
+          } catch (error) {
+            failStep(4, totalSteps, stepStart)
+            throw error
+          }
+          stepStart = beginStep(5, totalSteps, label, 'Staple ticket & verify signature')
+          try {
+            await stapleNotarization(path.resolve(paths.app))
+            const verifyStart = Date.now()
+            await run('codesign', ['--verify', '--deep', '--strict', path.resolve(paths.app)])
+            console.log(`[MAC VERIFY] codesign --verify --deep --strict -> Passed (${elapsedSec(verifyStart)}s)`)
+            endStep(5, totalSteps, stepStart, timings, 'STEP5')
+          } catch (error) {
+            failStep(5, totalSteps, stepStart)
+            throw error
+          }
+        } else {
+          const stepStart = beginStep(3, totalSteps, label, 'Notarize, staple & verify signature')
+          try {
+            await notarizeApp(path.resolve(paths.app), auth, {
+              acquireLock: acquireUplinkLock,
+              label,
+            })
+            const verifyStart = Date.now()
+            await run('codesign', ['--verify', '--deep', '--strict', path.resolve(paths.app)])
+            console.log(`[MAC VERIFY] codesign --verify --deep --strict -> Passed (${elapsedSec(verifyStart)}s)`)
+            endStep(3, totalSteps, stepStart, timings, 'STEP3_5')
+          } catch (error) {
+            failStep(3, totalSteps, stepStart)
+            throw error
+          }
+        }
+      } else {
+        const stepStart = beginStep(3, totalSteps, label, 'Verify macOS signature')
+        try {
+          const verifyStart = Date.now()
+          await run('codesign', ['--verify', '--deep', '--strict', path.resolve(paths.app)])
+          console.log(`[MAC VERIFY] codesign --verify --deep --strict -> Passed (${elapsedSec(verifyStart)}s)`)
+          endStep(3, totalSteps, stepStart, timings, 'STEP3')
+        } catch (error) {
+          failStep(3, totalSteps, stepStart)
+          throw error
+        }
+      }
+    }
+
+    const buildStep = totalSteps
+    const stepStart = beginStep(buildStep, totalSteps, label, `Build installer (${target.platform})`)
+    let output
+    try {
+      const { build, Platform, Arch } = require('electron-builder')
+      const platform = { win32: Platform.WINDOWS, linux: Platform.LINUX, darwin: Platform.MAC }[target.platform]
+      const format = { win32: 'nsis', linux: 'AppImage', darwin: 'dmg' }[target.platform]
+      await build({
+        targets: platform.createTarget([format], Arch[target.arch]),
+        config,
+        prepackaged: path.resolve(paths.app),
+        publish: 'never',
+      })
+      output = path.join('.release/output', artifactName(plan, target))
+      if ((await stat(output)).size === 0) throw new Error('Empty installer')
+      if ((await hashFile(path.join(paths.resources, 'app.asar'))) !== prepared.asarSha256)
+        throw new Error('Finalization rebuilt app.asar')
+      // Keep the EE Linux legacy self-extracting installers supported by the existing release.
+      if (target.edition === 'yakitEE' && target.platform === 'linux' && target.legacy) {
+        const folder = path.resolve('.release/run', path.basename(output, '.AppImage'))
+        await mkdir(folder, { recursive: true })
+        await cp(output, path.join(folder, path.basename(output)))
+        await cp('packageScript/script/uos-legacy-arm.sh', path.join(folder, 'uos-legacy-arm.sh'))
+        await chmod(path.join(folder, path.basename(output)), 0o755)
+        await chmod(path.join(folder, 'uos-legacy-arm.sh'), 0o755)
+        await run('makeself', [
+          '--gzip',
+          folder,
+          `${output.slice(0, -9)}.run`,
+          path.basename(folder),
+          './uos-legacy-arm.sh',
+        ])
+      }
+      await writeJson(`.release/result-${target.id}.json`, {
+        target: target.id,
+        sha: plan.sha,
+        version: plan.version,
+        engine: { ...receipt, binary: undefined },
+        installer: path.basename(output),
+        asarSha256: prepared.asarSha256,
+        signed,
+      })
+      endStep(buildStep, totalSteps, stepStart, timings, `STEP${buildStep}`)
+    } catch (error) {
+      failStep(buildStep, totalSteps, stepStart)
+      throw error
+    }
+    printStepSummary(label, timings, elapsedSec(overallStartedAt))
+    return output
+  } finally {
+    clearAsarCache()
+  }
+}
+
+async function buildInstaller(plan, target, options = {}) {
+  const { signed = true, appDir = '.release/app', engineDir = '.release/engine', acquireUplinkLock } = options
+  const context = await prepareSignedApp(plan, target, {
+    signed,
+    appDir,
+    engineDir,
+    deferNotarizeWait: false,
+    acquireUplinkLock,
   })
-  return output
+  return finishFinalizedApp(context, { acquireUplinkLock })
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
