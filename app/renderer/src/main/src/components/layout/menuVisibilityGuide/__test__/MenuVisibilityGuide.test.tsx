@@ -123,7 +123,7 @@ describe('菜单显隐引导', () => {
 
   it('执行模式引导先展示时，菜单引导等它关闭后再开始', async () => {
     renderRunModeGuide()
-    const close = await screen.findByRole('button', { name: '关闭' })
+    const close = await screen.findByRole('button', { name: 'YakitGuide.close' })
     await act(async () => {
       renderGuide()
     })

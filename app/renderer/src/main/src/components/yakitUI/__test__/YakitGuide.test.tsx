@@ -6,6 +6,7 @@ import YakitGuide from '../YakitGuide/YakitGuide'
 import type { YakitGuideRef, YakitGuideStep } from '../YakitGuide/type'
 
 vi.mock('@/utils/kv', () => ({ getLocalValue: vi.fn(), setLocalValue: vi.fn() }))
+vi.mock('@/i18n/useI18nNamespaces', () => ({ useI18nNamespaces: () => ({ t: (key: string) => key }) }))
 
 const steps: YakitGuideStep[] = [
   { target: '#first', title: '诊断', content: '检查模型' },
@@ -51,7 +52,7 @@ describe('YakitGuide', () => {
     )
     expect(await screen.findByText('检查模型')).toBeTruthy()
     expect(await screen.findAllByRole('alertdialog')).toHaveLength(1)
-    fireEvent.click(screen.getByText('完成'))
+    fireEvent.click(screen.getByText('YakitGuide.last'))
     expect(await screen.findByText('拖拽文件')).toBeTruthy()
     expect([...seen]).toEqual(['first'])
     fireEvent.click(screen.getByText('开始创建'))
@@ -85,12 +86,12 @@ describe('YakitGuide', () => {
     )
     expect(await screen.findByText('检查模型')).toBeTruthy()
     expect(screen.getByText('1/2')).toBeTruthy()
-    expect(screen.queryByText('上一步')).toBeNull()
-    fireEvent.click(screen.getByText('下一步'))
+    expect(screen.queryByText('YakitGuide.back')).toBeNull()
+    fireEvent.click(screen.getByText('YakitGuide.next'))
     expect(await screen.findByText('拖拽文件')).toBeTruthy()
     expect(screen.getByText('2/2')).toBeTruthy()
-    fireEvent.click(screen.getByText('上一步'))
-    fireEvent.click(await screen.findByText('下一步'))
+    fireEvent.click(screen.getByText('YakitGuide.back'))
+    fireEvent.click(await screen.findByText('YakitGuide.next'))
     expect(setLocalValue).not.toHaveBeenCalled()
     fireEvent.click(await screen.findByText('开始创建'))
     expect(screen.queryByRole('alertdialog')).toBeNull()
@@ -109,7 +110,7 @@ describe('YakitGuide', () => {
     await waitFor(() => expect(getLocalValue).toHaveBeenCalledWith('guide'))
     expect(screen.queryByRole('alertdialog')).toBeNull()
     act(() => ref.current?.replay())
-    fireEvent.click(await screen.findByRole('button', { name: '关闭' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'YakitGuide.close' }))
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(setLocalValue).toHaveBeenLastCalledWith('guide', true)
   })
@@ -119,7 +120,7 @@ describe('YakitGuide', () => {
     expect(getLocalValue).not.toHaveBeenCalled()
     expect(screen.queryByRole('alertdialog')).toBeNull()
     view.rerender(guide(true))
-    fireEvent.click(await screen.findByText('跳过'))
+    fireEvent.click(await screen.findByText('YakitGuide.skip'))
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(setLocalValue).toHaveBeenCalledExactlyOnceWith('guide', true)
   })
@@ -140,7 +141,7 @@ describe('YakitGuide', () => {
 
   it('切换页面时暂停引导，返回后从当前步骤继续', async () => {
     const view = render(guide(true))
-    fireEvent.click(await screen.findByText('下一步'))
+    fireEvent.click(await screen.findByText('YakitGuide.next'))
     expect(await screen.findByText('拖拽文件')).toBeTruthy()
     view.rerender(guide(false))
     expect(screen.queryByRole('alertdialog')).toBeNull()
@@ -150,5 +151,56 @@ describe('YakitGuide', () => {
     expect(screen.getByText('2/2')).toBeTruthy()
     fireEvent.click(screen.getByText('开始创建'))
     expect(setLocalValue).toHaveBeenCalledExactlyOnceWith('guide', true)
+  })
+
+  it('当前步骤目标未挂载或不可见时让出队列，不阻塞后续引导', async () => {
+    render(
+      <>
+        <button id="first" />
+        <YakitGuide cacheKey="missing" steps={[{ target: '#missing', title: '缺失', content: '缺失目标' }]} />
+        <button id="hidden" style={{ display: 'none' }} />
+        <YakitGuide cacheKey="hidden" steps={[{ target: '#hidden', title: '隐藏', content: '隐藏目标' }]} />
+        <YakitGuide cacheKey="ready" steps={[steps[0]]} />
+      </>,
+    )
+    expect(await screen.findByText('检查模型')).toBeTruthy()
+    expect(screen.queryByText('缺失目标')).toBeNull()
+    expect(screen.queryByText('隐藏目标')).toBeNull()
+    await waitFor(() => expect(screen.getAllByRole('alertdialog')).toHaveLength(1))
+  })
+
+  it('当前步骤目标稍后挂载时继续展示', async () => {
+    const lateGuide = (
+      <>
+        <YakitGuide cacheKey="late" steps={[{ target: '#late', title: '延迟', content: '延迟引导' }]} />
+      </>
+    )
+    const view = render(lateGuide)
+    await waitFor(() => expect(getLocalValue).toHaveBeenCalledWith('late'))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await act(async () => {
+      view.rerender(
+        <>
+          <button id="late" />
+          {lateGuide}
+        </>,
+      )
+    })
+    expect(await screen.findByText('延迟引导')).toBeTruthy()
+  })
+
+  it('展示中目标被隐藏时暂停并让出队列，重新显示后从当前步骤继续', async () => {
+    render(guide(true))
+    expect(await screen.findByText('检查模型')).toBeTruthy()
+    const first = document.getElementById('first')!
+    await act(async () => {
+      first.style.display = 'none'
+    })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(setLocalValue).not.toHaveBeenCalled()
+    await act(async () => {
+      first.style.display = ''
+    })
+    expect(await screen.findByText('检查模型')).toBeTruthy()
   })
 })

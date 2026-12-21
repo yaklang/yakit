@@ -103,7 +103,7 @@ describe('知识库引导流程', () => {
     finishIntro()
     expect(await screen.findByText('操作引导')).toBeTruthy()
     expect(state.cache.get(KnowledgeBaseGV.KnowledgeBaseJoyrideVisible)).toBe(true)
-    fireEvent.click(screen.getByText('完成'))
+    fireEvent.click(screen.getByText('YakitGuide.last'))
     expect(state.cache.get(KnowledgeBaseGV.KnowledgeBaseJoyrideStep)).toBe(true)
   })
 

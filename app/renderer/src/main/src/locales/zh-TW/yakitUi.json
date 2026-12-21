@@ -558,5 +558,12 @@
     "dockBottom": "向下",
     "dockLeft": "向左",
     "dockRight": "向右"
+  },
+  "YakitGuide": {
+    "back": "上一步",
+    "next": "下一步",
+    "last": "完成",
+    "close": "關閉",
+    "skip": "跳過"
   }
 }

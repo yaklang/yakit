@@ -2,6 +2,7 @@ import { useImperativeHandle } from 'react'
 import type { FC } from 'react'
 import Joyride, { ACTIONS, EVENTS } from 'react-joyride'
 import type { CallBackProps } from 'react-joyride'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import GuideTooltip from './GuideTooltip/GuideTooltip'
 import { useGuideProgress } from './hooks/useGuideProgress'
 import type { YakitGuideProps } from './type'
@@ -11,16 +12,22 @@ const spotlightPadding = 2
 const arrowOffset = 12 - spotlightPadding - 1
 
 const YakitGuide: FC<YakitGuideProps> = ({ cacheKey, steps, inViewport = true, showSkipButton = false, ref }) => {
-  const { index, visible, goTo, finish, replay } = useGuideProgress(cacheKey, inViewport && steps.length > 0)
+  const { t } = useI18nNamespaces(['yakitUi'])
+  const { index, visible, goTo, finish, replay } = useGuideProgress(cacheKey, inViewport && steps.length > 0, steps)
   useImperativeHandle(ref, () => ({ replay }))
 
-  const handleCallback = ({ action, type, index }: CallBackProps) => {
+  const handleCallback = ({ action, type, index: callbackIndex }: CallBackProps) => {
     if (type === EVENTS.TOUR_END) return finish()
+    if (type === EVENTS.TARGET_NOT_FOUND) {
+      // 目标缺失时跳过当前步骤；末步越界后由目标校验让出队列，不误记完成。
+      goTo(Math.min(callbackIndex + 1, steps.length))
+      return
+    }
     if (type !== EVENTS.STEP_AFTER) return
-    if (action === ACTIONS.CLOSE || (action === ACTIONS.NEXT && index === steps.length - 1)) {
+    if (action === ACTIONS.CLOSE || (action === ACTIONS.NEXT && callbackIndex === steps.length - 1)) {
       finish()
     } else {
-      goTo(index + (action === ACTIONS.PREV ? -1 : 1))
+      goTo(callbackIndex + (action === ACTIONS.PREV ? -1 : 1))
     }
   }
 
@@ -35,7 +42,13 @@ const YakitGuide: FC<YakitGuideProps> = ({ cacheKey, steps, inViewport = true, s
       stepIndex={index}
       callback={handleCallback}
       tooltipComponent={GuideTooltip}
-      locale={{ back: '上一步', next: '下一步', last: '完成', close: '关闭', skip: '跳过' }}
+      locale={{
+        back: t('YakitGuide.back'),
+        next: t('YakitGuide.next'),
+        last: t('YakitGuide.last'),
+        close: t('YakitGuide.close'),
+        skip: t('YakitGuide.skip'),
+      }}
       showSkipButton={showSkipButton}
       disableCloseOnEsc
       disableOverlayClose

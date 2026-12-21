@@ -558,5 +558,12 @@
     "dockBottom": "Dock bottom",
     "dockLeft": "Dock left",
     "dockRight": "Dock right"
+  },
+  "YakitGuide": {
+    "back": "Back",
+    "next": "Next",
+    "last": "Finish",
+    "close": "Close",
+    "skip": "Skip"
   }
 }
