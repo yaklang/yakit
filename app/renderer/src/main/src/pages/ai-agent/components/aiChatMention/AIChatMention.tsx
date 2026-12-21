@@ -1,3 +1,4 @@
+import { useCodingSessionRoots } from '@/pages/ai-agent/coding/useCodingSessionRoots'
 import { useContext, useRef, useState } from 'react'
 import type { FC } from 'react'
 import { useDebounce, useDebounceFn, useKeyPress, useMemoizedFn, useRequest, useUpdateLayoutEffect } from 'ahooks'
@@ -79,7 +80,7 @@ export const AIChatMention: FC<AIChatMentionProps> = ({
   )
   const currentRecentResult = !recentLoading && recentResult?.sessionId === sessionId ? recentResult : undefined
   const recent = currentRecentResult?.resources
-  const workspaceDirectories = useWorkspaceDirectories()
+  const workspaceDirectories = useWorkspaceDirectories(useCodingSessionRoots())
   // 知识库会话不归属工作空间，@ 文件列表只保留本地打开。
   const openedPaths = sidebarChat?.source === AISourceEnum.knowledgeBase ? [] : workspaceDirectories
   const { instances } = useBrowserInstances(

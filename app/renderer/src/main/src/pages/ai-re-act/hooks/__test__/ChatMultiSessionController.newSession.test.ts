@@ -884,6 +884,32 @@ describe('frontend allocated session identity', () => {
     controller.cancelPendingConnection(token)
   })
 
+  it.each([true, false])('Coding uses the submitted workspace ID with worktree=%s', async (createTree) => {
+    workspaceMocks.getCurrentWorkspace.mockReturnValue({ id: '11' })
+    const token = controller.handleStartSession({
+      kind: 'new',
+      sessionId: 'workspace-isolation-audit',
+      route: YakitRoute.AI_Agent,
+      pageId: 'page',
+      params: {
+        IsStart: true,
+        Params: {
+          Source: 'ai',
+          AgentMode: 'coding',
+          CodingWorkspaceID: '22',
+          WorkSpaceId: 11,
+          CodingCreateWorktree: createTree,
+          UserQuery: 'test',
+        },
+      },
+    }) as string
+    await tick()
+    const started = ipcRendererMock.invoke.mock.calls.find(([method]) => method === 'start-ai-re-act')![2]
+    controller.cancelPendingConnection(token)
+    expect(started.Params.CodingWorkspaceID).toBe('22')
+    expect(started.Params.WorkSpaceId).toBe(22)
+  })
+
   it('新建会话写入当前工作空间 ID，重连不覆盖已有绑定', async () => {
     workspaceMocks.getCurrentWorkspace.mockReturnValue({ id: '11' })
     const token = await start()

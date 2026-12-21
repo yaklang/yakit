@@ -59,65 +59,15 @@
     height: 18px;
   }
 }
-.badge {
-  font-size: 11px;
-  color: var(--Colors-Use-Main-Primary);
-  background: var(--Colors-Use-Main-Bg);
-  border-radius: 4px;
-  padding: 2px 6px;
-}
-.reviewPreviewTrigger {
-  margin-left: auto;
-}
 .hint {
   margin: 0;
   font-size: 12px;
   color: var(--Colors-Use-Neutral-Text-3-Secondary);
 }
-.createForm {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-}
-
 .controls {
   flex-shrink: 0;
   min-width: 0;
 }
-.muted {
-  color: var(--Colors-Use-Neutral-Text-3-Secondary);
-  font-size: 12px;
-}
-.directoryInput {
-  padding: 12px;
-  border: 1px solid var(--Colors-Use-Neutral-Border);
-  border-radius: 8px;
-}
-.directoryLabel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 24px;
-  margin-bottom: 8px;
-  font-size: 12px;
-  color: var(--Colors-Use-Neutral-Text-3-Secondary);
-}
-.addDirectories {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.createForm {
-  max-height: 65vh;
-  overflow: auto;
-}
-
 .composerBar {
   display: flex;
   align-items: center;
@@ -426,108 +376,6 @@ button.environmentRow,
   padding: 20px 10px;
   color: var(--Colors-Use-Neutral-Text-3-Secondary);
   font-size: 13px;
-}
-.createModal {
-  :global(.ant-modal-content) {
-    border-radius: 14px;
-    overflow: hidden;
-  }
-  .createTitle {
-    font-size: 18px;
-    line-height: 26px;
-    font-weight: 600;
-  }
-  .createSubmit {
-    border-radius: 6px;
-  }
-  .createForm {
-    padding: 14px 24px 8px;
-    gap: 20px;
-  }
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .fieldLabel {
-    font-size: 13px;
-    line-height: 20px;
-    font-weight: 500;
-  }
-  .hint {
-    font-size: 12px;
-    line-height: 18px;
-  }
-  .directoryInput {
-    padding: 10px 12px;
-    border-radius: 8px;
-    background: var(--Colors-Use-Neutral-Bg);
-  }
-  .directoryLabel {
-    min-height: 20px;
-    margin-bottom: 6px;
-    justify-content: flex-start;
-    gap: 6px;
-    > span {
-      flex: 1;
-    }
-    > button {
-      height: 20px;
-    }
-    > button:has(svg) {
-      order: 1;
-      width: 20px;
-      min-width: 20px;
-    }
-    svg {
-      width: 14px;
-      height: 14px;
-    }
-  }
-  .addDirectories {
-    margin-top: 0;
-  }
-  .projectNameInput {
-    :global(.ant-input-affix-wrapper) {
-      height: 36px;
-      border-radius: 6px;
-    }
-    svg {
-      width: 16px;
-      height: 16px;
-    }
-  }
-  .directoryPath {
-    overflow-wrap: anywhere;
-    color: var(--Colors-Use-Neutral-Text-2-Primary);
-    font-size: 12px;
-    line-height: 20px;
-  }
-}
-.folderDropZone {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border: 1px dashed var(--Colors-Use-Neutral-Border);
-  border-radius: 8px;
-  transition:
-    background-color 0.15s,
-    border-color 0.15s;
-}
-.folderDropActive {
-  border-color: var(--Colors-Use-Main-Primary);
-  background: var(--Colors-Use-Main-Bg);
-}
-.emptyFolders {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-height: 112px;
-  color: var(--Colors-Use-Neutral-Text-3-Secondary);
-  font-size: 12px;
 }
 .projectTrigger,
 .pickerRow,

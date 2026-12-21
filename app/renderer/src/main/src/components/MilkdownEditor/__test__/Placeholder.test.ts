@@ -67,3 +67,18 @@ it('continues rendering the text placeholder for other editors', async () => {
 
   expect(root.querySelector('p.crepe-placeholder')?.getAttribute('data-placeholder')).toBe('Enter text')
 })
+
+it('ignores a late decoration pass after the placeholder context is disposed', async () => {
+  const root = document.createElement('div')
+  editor = await Editor.make()
+    .config((ctx) => {
+      ctx.set(rootCtx, root)
+    })
+    .use(commonmark)
+    .use(placeholderConfig)
+    .use(placeholderPlugin)
+    .create()
+  const view = editor.action((ctx) => ctx.get(editorViewCtx))
+  editor.action((ctx) => ctx.remove(placeholderConfig.key))
+  expect(() => view.dispatch(view.state.tr.insertText('hello'))).not.toThrow()
+})

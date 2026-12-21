@@ -4,6 +4,7 @@ import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { usePageInfo } from '@/store/pageInfo'
 import emiter from '@/utils/eventBus/eventBus'
 import { yakitNotify } from '@/utils/notification'
+import { isCodingAgent } from '../../agentMode'
 import { grpcMoveAISessionWorkSpace } from '../../grpc'
 import { selectSidebarTab } from '../../hooks/useSidebarSession'
 import { rememberSessionWorkSpaces } from '../../sessionWorkSpaceIndex'
@@ -106,7 +107,14 @@ export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => 
 
   const data: YakitMenuItemType[] = [{ key: 'edit', label: t('HistoryChatList.editTitle') }]
   const sourceType = source?.Source ?? source?.StartParams?.Source ?? ''
-  if (source && actions.openWorkspaceDialog && isChatSession(source) && (sourceType === 'ai' || sourceType === '')) {
+  // Coding 会话的执行目录和工作树在首次启动时绑定，不能单独移动会话。
+  const canMove =
+    source &&
+    actions.openWorkspaceDialog &&
+    isChatSession(source) &&
+    !isCodingAgent(source.StartParams) &&
+    (sourceType === 'ai' || sourceType === '')
+  if (canMove) {
     const unbound = resolveWorkspaceGroupKey(source.WorkSpaceId) === UNBOUND_WORKSPACE_ID
     const label = unbound ? t('SessionSpace.addToWorkspace') : t('SessionSpace.moveToWorkspace')
     data.push({ key: 'pick', label })
@@ -119,7 +127,7 @@ export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => 
       setOpenState(false)
       if (key === 'edit') return actions.edit()
       if (key === 'delete') return actions.confirmDelete()
-      if (key === 'pick' && source) actions.openWorkspaceDialog?.(source)
+      if (key === 'pick' && canMove) actions.openWorkspaceDialog?.(source)
     },
   }
   const onContextMenu = (event: MouseEvent) => {

@@ -644,6 +644,7 @@ service Yak {
   rpc QueryProjectDetail(QueryProjectDetailRequest) returns (ProjectDescription);
   rpc GetTemporaryProject(Empty) returns (ProjectDescription); // deprecated
   rpc GetTemporaryProjectEx(GetTemporaryProjectExRequest) returns (ProjectDescription);
+  // 将临时项目另存为一个新项目（复制数据库，临时项目保持不变）
   rpc SaveTemporaryProjectAsProject(SaveTemporaryProjectAsProjectRequest) returns (ProjectDescription);
 
   // 导入导出项目，带密码，带进度
@@ -1163,21 +1164,18 @@ service Yak {
   // Query resources attached by the latest input and the distinct resources
   // attached throughout an AI session.
   rpc GetAISessionCurrentResources(GetAISessionCurrentResourcesRequest) returns (GetAISessionCurrentResourcesResponse);
-  // Model-specific compression budgets, available before a session starts.
+
   rpc GetAICodingReviewState(AICodingReviewRequest) returns (AICodingReviewStateResponse);
   rpc SaveAICodingReviewState(SaveAICodingReviewStateRequest) returns (AICodingReviewStateResponse);
   rpc SubmitAICodingReview(SubmitAICodingReviewRequest) returns (SubmitAICodingReviewResponse);
   rpc GetAICodingReview(AICodingReviewRequest) returns (AICodingReviewResponse);
-  rpc CreateAICodingWorkspace(CreateAICodingWorkspaceRequest) returns (AICodingWorkspace);
-  rpc UpdateAICodingWorkspace(UpdateAICodingWorkspaceRequest) returns (AICodingWorkspace);
-  rpc GetAICodingWorkspace(AICodingWorkspaceRequest) returns (AICodingWorkspace);
-  rpc QueryAICodingWorkspaces(Empty) returns (QueryAICodingWorkspacesResponse);
   rpc ListAICodingWorktrees(AICodingWorkspaceRequest) returns (ListAICodingWorktreesResponse);
   rpc GetAICodingWorktree(GetAICodingWorktreeRequest) returns (AICodingWorktree);
   rpc DeleteAICodingWorktree(DeleteAICodingWorktreeRequest) returns (Empty);
   rpc ListAICodingBranches(AICodingWorkspaceRequest) returns (ListAICodingBranchesResponse);
   rpc ListAICodingSessions(AICodingWorkspaceRequest) returns (ListAICodingSessionsResponse);
 
+  // Model-specific compression budgets, available before a session starts.
   rpc GetAIModelContext(GetAIModelContextRequest) returns (AIModelContextResponse);
   rpc SetAIModelContext(SetAIModelContextRequest) returns (AIModelContextResponse);
 
@@ -2448,11 +2446,11 @@ message AIStartParams {
   // false: native @action text protocol;
   // unset: follow provider default (function call for standard providers, native @action for yak-script unless EnableNativeToolCalling is true).
   optional bool EnableFunctionCallMode = 60;
-  string CodingWorkspaceID = 63;
+  string CodingWorkspaceID = 63; // Frozen AIWorkSpace.Id in the session snapshot. New sessions use WorkSpaceId.
   string CodingWorkingDirectory = 64;
   // Only primary RootPaths[0]'s repository is isolated. Secondary roots stay original.
   bool CodingCreateWorktree = 65;
-  string CodingWorktreeBaseRef = 66; // Defaults to HEAD; resolved once at first start.
+  string CodingWorktreeBaseRef = 66; // Defaults to ListAICodingBranches.DefaultRef at first start.
   string CodingWorktreeID = 67; // Reuse a managed worktree in the same workspace.
   repeated string CodingWorkspaceRoots = 69; // Server-resolved effective directories.
   repeated string CodingSourceRoots = 61; // Server-resolved original directories.
@@ -11243,25 +11241,7 @@ message MoveAISessionWorkSpaceRequest {
   }
 }
 
-// Coding workspaces are stored on the engine host, including in remote mode.
-message AICodingWorkspace {
-  string ID = 1;
-  string Name = 2;
-  string RootPath = 3;
-  bool IsGit = 4;
-  repeated string RootPaths = 5; // Ordered absolute engine-host paths; first is primary.
-}
-message CreateAICodingWorkspaceRequest {
-  string Name = 1;
-  reserved 2;
-  repeated string RootPaths = 3; // Ordered source directories; first is primary.
-}
-message UpdateAICodingWorkspaceRequest {
-  string WorkspaceID = 1;
-  string Name = 2;
-  repeated string RootPaths = 3;
-}
-message QueryAICodingWorkspacesResponse { repeated AICodingWorkspace Data = 1; }
+// Worktree and review ownership uses the decimal AIWorkSpace.Id.
 message AICodingWorkspaceRequest { string WorkspaceID = 1; }
 message AICodingWorktree {
   string Path = 1;
@@ -11324,17 +11304,18 @@ message DeleteAICodingWorktreeRequest {
 message AICodingReviewRequest {
   string SessionID = 1;
   int32 ProjectIndex = 2;
-  string Range = 3; // session, working, commit
+  string Range = 3; // auto (read only), branch, session, working, commit
   string Commit = 4;
 }
 message AICodingReviewFile {
- string Version = 7;
   string Path = 1;
   string OldPath = 2;
   string Status = 3;
   string Before = 4;
   string After = 5;
   string Notice = 6;
+  string Version = 7;
+  repeated AICodingReviewHunk Hunks = 8;
 }
 message AICodingReviewCommit { string ID = 1; string Title = 2; }
 message AICodingReviewResponse {
@@ -11351,6 +11332,7 @@ message AICodingReviewResponse {
   bool InitialDirty = 11;
   bool BaselineLate = 12;
   bool IsGit = 13;
+  string BaseRef = 14;
 }
 
 message AICodingReviewStateResponse {
@@ -11374,4 +11356,12 @@ message SubmitAICodingReviewResponse {
  string SubmissionID = 1;
  string Status = 2;
  string Message = 3;
+}
+
+// Zero-based line offsets and lengths from Git's zero-context diff.
+message AICodingReviewHunk {
+  int32 BeforeOffset = 1;
+  int32 BeforeCount = 2;
+  int32 AfterOffset = 3;
+  int32 AfterCount = 4;
 }

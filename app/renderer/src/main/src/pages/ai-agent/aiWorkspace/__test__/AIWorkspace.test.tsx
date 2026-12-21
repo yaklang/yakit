@@ -14,13 +14,6 @@ import AIWorkspace from '../AIWorkspace'
 import { useRegisterCodingSidebar } from '../../coding/sidebar'
 import AIAgentContext from '../../useContext/AIAgentContext'
 
-vi.mock('../../historyChat/HistoryChat', async () => {
-  const { default: useAIAgentStore } = await import('../../useContext/useStore')
-  return {
-    default: () => <div>project: {useAIAgentStore().setting.CodingWorkspaceID}</div>,
-  }
-})
-
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
 }))
@@ -49,12 +42,14 @@ vi.mock('../../aiChatWelcome/FileTreeDrop/FileTreeDrop', () => ({
 vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper', () => ({
   default: ({
     title,
+    path,
     onTitleSearch,
     addedFilePaths,
     onRemoveAddedFile,
     setSelected,
   }: {
     title: string
+    path?: string[]
     onTitleSearch?: () => void
     addedFilePaths?: string[]
     onRemoveAddedFile?: (path: string) => void
@@ -62,6 +57,7 @@ vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSys
   }) => (
     <div>
       {title}
+      <div data-testid="roots">{path?.join(',')}</div>
       <div data-testid="added-files">{(addedFilePaths ?? []).join(',')}</div>
       <button
         type="button"
@@ -101,7 +97,7 @@ vi.mock('../../aiChatWelcome/FileTreeList/FileTreeSearchView/FileTreeSearchView'
   ),
 }))
 vi.mock('../workspaceSelection', () => ({
-  useWorkspaceDirectories: () => [],
+  useWorkspaceDirectories: (snapshot?: string[]) => snapshot || ['/tmp'],
   addToCurrentWorkspace: vi.fn(),
   appendWorkspaceDirectories: (current: string[], incoming: string[]) => [
     ...current,
@@ -178,7 +174,13 @@ describe('AIWorkspace', () => {
         'page-b',
         {
           ...store,
-          setting: { ...store.setting, AgentMode: 'coding', CodingWorkspaceID: 'my-project' },
+          activeChat: { SessionID: 'session-2' } as AISession,
+          setting: {
+            ...store.setting,
+            AgentMode: 'coding',
+            CodingWorkspaceID: '11',
+            CodingWorkspaceRoots: ['/checkout', '/back'],
+          },
         },
         dispatcher,
       )
@@ -190,14 +192,14 @@ describe('AIWorkspace', () => {
     render(<AIWorkspace />)
     expect(screen.getByText('Session')).toBeInTheDocument()
     act(() => usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-b'))
-    expect(screen.getByText('project: my-project')).toBeInTheDocument()
-    expect(screen.queryByTestId('workspace-split')).not.toBeInTheDocument()
+    expect(screen.getByTestId('roots')).toHaveTextContent('/checkout,/back')
+    expect(screen.getByTestId('workspace-split')).toBeInTheDocument()
     act(() => usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-a'))
     expect(screen.getByTestId('workspace-split')).toBeInTheDocument()
     act(() => usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-b'))
     page.unmount()
     expect(screen.getByText('Session')).toBeInTheDocument()
-    expect(screen.queryByText('project: my-project')).not.toBeInTheDocument()
+    expect(screen.getByTestId('roots')).toHaveTextContent('/tmp')
   })
 
   it('未绑定工作区不展示文件系统，只展示会话', () => {

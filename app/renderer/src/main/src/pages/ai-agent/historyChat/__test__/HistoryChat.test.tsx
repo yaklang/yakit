@@ -1,3 +1,4 @@
+import { setCurrentWorkspace } from '../../aiWorkspace/currentWorkspace'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import HistoryChat, { onNewChat } from '../HistoryChat'
@@ -77,7 +78,7 @@ beforeEach(() => {
 })
 
 describe('HistoryChat 会话参数增量更新', () => {
-  it('仅 coding 模式显示项目分组，安全模式即使开启实验功能仍保留原历史布局', () => {
+  it('两种模式共用工作区侧栏，不在历史列表重复显示项目分组', () => {
     setExperimentalCoding(true)
     const { rerender } = render(<HistoryChat aiSource={['ai', '', 'im']} />)
     expect(screen.getByText('历史会话内容')).toBeInTheDocument()
@@ -85,13 +86,41 @@ describe('HistoryChat 会话参数增量更新', () => {
     expect(screen.queryByText('CodingAgent.recentSessions')).toBeNull()
     mocks.ctx.setting.AgentMode = 'coding'
     rerender(<HistoryChat aiSource={['ai', '', 'im']} />)
-    expect(screen.getByText('编程项目列表')).toBeInTheDocument()
-    expect(screen.getByText('CodingAgent.recentSessions')).toBeInTheDocument()
+    expect(screen.getByText('历史会话内容')).toBeInTheDocument()
+    expect(screen.queryByText('编程项目列表')).toBeNull()
     mocks.ctx.setting.AgentMode = 'security'
     rerender(<HistoryChat aiSource={['ai', '', 'im']} />)
     expect(screen.getByText('历史会话内容')).toBeInTheDocument()
     expect(screen.queryByText('编程项目列表')).toBeNull()
     expect(screen.queryByText('CodingAgent.recentSessions')).toBeNull()
+  })
+
+  it('新会话跟随已切换的工作区，不能复用上一会话的工作树或目录', () => {
+    const open = vi.fn()
+    emiter.on('openPage', open)
+    try {
+      setCurrentWorkspace({ id: '22', name: 'other', directories: ['/new', '/extra'] })
+      onNewChat(true, 'coding-tab', {
+        AgentMode: 'coding',
+        CodingWorkspaceID: '11',
+        CodingWorktreeID: 'old',
+        CodingSourceRoots: ['/old'],
+        CodingWorkspaceRoots: ['/checkout'],
+        CodingCreateWorktree: true,
+      })
+      expect(JSON.parse(open.mock.calls[0][0]).params.aiAgentPageInfo.session.StartParams).toMatchObject({
+        AgentMode: 'coding',
+        CodingWorkspaceID: '22',
+        CodingWorkingDirectory: '/new',
+        CodingSourceRoots: ['/new', '/extra'],
+        CodingWorkspaceRoots: ['/new', '/extra'],
+        CodingWorktreeID: '',
+        CodingCreateWorktree: false,
+      })
+    } finally {
+      setCurrentWorkspace(undefined)
+      emiter.off('openPage', open)
+    }
   })
 
   it('coding 新标签保留项目并回到源目录，不复用已有工作树或再次创建', () => {

@@ -1,3 +1,5 @@
+import { UNBOUND_WORKSPACE_ID } from '../aiWorkspace/defaultWorkspace'
+import { toCodingWorkspace } from './binding'
 import type { AISession } from '../type/aiChat'
 
 export interface CodingWorkspace {
@@ -5,7 +7,6 @@ export interface CodingWorkspace {
   Name: string
   RootPath: string
   RootPaths: string[]
-  IsGit: boolean
 }
 export interface CodingWorktree {
   ID: string
@@ -39,15 +40,12 @@ export interface CodingSession {
   WorkspaceRoots: string[]
 }
 const { ipcRenderer } = window.require('electron')
-export const queryCodingWorkspaces = (): Promise<{ Data: CodingWorkspace[] }> =>
-  ipcRenderer.invoke('QueryAICodingWorkspaces', {})
-export const createCodingWorkspace = (Name: string, RootPaths: string[]): Promise<CodingWorkspace> =>
-  ipcRenderer.invoke('CreateAICodingWorkspace', { Name, RootPaths })
-export const updateCodingWorkspace = (
-  WorkspaceID: string,
-  Name: string,
-  RootPaths: string[],
-): Promise<CodingWorkspace> => ipcRenderer.invoke('UpdateAICodingWorkspace', { WorkspaceID, Name, RootPaths })
+export const queryCodingWorkspaces = async () => {
+  const { queryWorkspaceItems } = await import('../aiWorkspace/loadWorkspaceCatalog')
+  const items = await queryWorkspaceItems()
+  return { Data: items.filter((item) => item.id !== UNBOUND_WORKSPACE_ID).map(toCodingWorkspace) }
+}
+
 export const listCodingWorktrees = (WorkspaceID: string): Promise<{ Data: CodingWorktree[] }> =>
   ipcRenderer.invoke('ListAICodingWorktrees', { WorkspaceID })
 export const listCodingSessions = (WorkspaceID: string): Promise<{ Data: CodingSession[] }> =>

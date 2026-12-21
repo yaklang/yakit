@@ -181,10 +181,6 @@ export const CodingProjects = ({ search = '' }: { search?: string }) => {
             setEditing(undefined)
             emiter.emit('sessionData', JSON.stringify({ type: 'refresh' }))
           }}
-          onRemove={() => {
-            setRemoving(editing)
-            setEditing(undefined)
-          }}
         />
       )}
       {removing && (

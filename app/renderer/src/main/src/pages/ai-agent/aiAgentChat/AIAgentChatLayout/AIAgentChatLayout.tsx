@@ -105,12 +105,9 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
   const panelVisible = welcome || showFreeChat
   const { activeChat, setting } = useAIAgentStore()
   const coding = isCodingAgent(setting)
+  const reviewSessionID = coding && isChatSession(activeChat) ? activeChat.SessionID : undefined
   const [reviewOpen, setReviewOpen] = useState(false)
-  const [reviewVisited, setReviewVisited] = useState(false)
-  useEffect(() => {
-    setReviewOpen(false)
-    setReviewVisited(false)
-  }, [activeChat?.SessionID, coding])
+  useEffect(() => setReviewOpen(false), [reviewSessionID])
   const { selectionScope, selectedHttpFlowIds, onSetSelectedHttpFlowIds, clearHttpFlowSelection, onHttpFlowRemove } =
     useHttpFlowSelection(inViewPort, activeChat?.SessionID)
   const { selectedRiskIds, onRiskSelectionChange, clearRiskSelection, setSelectedRiskIds } = useRiskSelection(
@@ -206,25 +203,20 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
 
   return (
     <div ref={chatWrapperRef} className={styles['chat-wrapper']}>
-      <CodingAgentControls
-        onReviewPreview={() => {
-          setReviewVisited(true)
-          setReviewOpen(true)
-        }}
-      />
-      {coding && reviewVisited && (
-        <div className={styles['review-preview']} hidden={!reviewOpen}>
+      <CodingAgentControls />
+      {reviewSessionID && reviewOpen && (
+        <div className={styles['review-preview']}>
           <React.Suspense fallback={<div>loading...</div>}>
             <CodingReviewPage
-              key={activeChat?.SessionID}
-              sessionID={isChatSession(activeChat) ? activeChat.SessionID : undefined}
+              key={reviewSessionID}
+              sessionID={reviewSessionID}
               sourceDirs={setting.CodingSourceRoots}
               onClose={() => setReviewOpen(false)}
             />
           </React.Suspense>
         </div>
       )}
-      <div className={styles['chat-body']} hidden={coding && reviewOpen}>
+      <div className={styles['chat-body']} hidden={!!reviewSessionID && reviewOpen}>
         <div className={styles['chat-content-wrapper']}>
           <YakitResizeBox
             freeze={workspaceVisible}
@@ -297,7 +289,11 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
                   style={panelFrame}
                   hidden={!panelVisible}
                 >
-                  <AIRightPanel welcome={welcome} layoutRef={panelLayoutRef} />
+                  <AIRightPanel
+                    welcome={welcome}
+                    layoutRef={panelLayoutRef}
+                    onOpenReview={reviewSessionID ? () => setReviewOpen(true) : undefined}
+                  />
                 </div>
               </div>
             }

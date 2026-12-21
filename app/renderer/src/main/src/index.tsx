@@ -23,6 +23,13 @@ import { applyYakitThemeColors } from './utils/applyYakitThemeColors'
 import { registerAppSyncHandlers } from '@/auxWindow/utils/messaging'
 import { debugToPrintLogs } from './utils/logCollection'
 
+import { observeReactDevTiming } from './utils/reactDevTiming'
+
+if (import.meta.env.DEV && typeof PerformanceObserver !== 'undefined') {
+  const disconnect = observeReactDevTiming()
+  import.meta.hot?.dispose(disconnect)
+}
+
 // 延迟加载并发流桥接，避免首屏同步拉入 AI-agent 会话机制
 import('@/pages/ai-agent/components/ConcurrentStreamCard/concurrentStream/concurrentStreamMainBridge')
   .then(({ setupConcurrentStreamMainBridge }) => setupConcurrentStreamMainBridge())

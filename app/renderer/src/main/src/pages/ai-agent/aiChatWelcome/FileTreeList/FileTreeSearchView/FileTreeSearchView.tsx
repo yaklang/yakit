@@ -1,3 +1,4 @@
+import { useCodingSessionRoots } from '@/pages/ai-agent/coding/useCodingSessionRoots'
 import { startTransition, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { useStore } from 'zustand'
@@ -91,7 +92,7 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   const { t } = useI18nNamespaces(['aiAgent'])
   const { currentTab, renderStore } = useSidebarSession()
   const grpcFolders = useStore(renderStore, (state) => state.grpcFolders)
-  const customFolder = useWorkspaceDirectories()
+  const customFolder = useWorkspaceDirectories(useCodingSessionRoots())
   const previewOpenFiles = usePreviewOpenFiles(currentTab.pageId)
   const prevActiveRef = useRef(active)
   const [scopeOpen, setScopeOpen] = useState(false)

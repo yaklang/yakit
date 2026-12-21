@@ -1,3 +1,5 @@
+import type { CurrentWorkspace } from '../aiWorkspace/currentWorkspace'
+import { UNBOUND_WORKSPACE_ID } from '../aiWorkspace/defaultWorkspace'
 import { getAgentMode } from '../agentMode'
 import type { AIStartParams } from '@/pages/ai-re-act/hooks/grpcApi'
 import type { CodingSession, CodingWorkspace, CodingWorktree } from './api'
@@ -24,6 +26,13 @@ export const emptyCodingBinding = {
   CodingSourceRoots: [] as string[],
 }
 
+export const toCodingWorkspace = (item: CurrentWorkspace): CodingWorkspace => ({
+  ID: item.id,
+  Name: item.name,
+  RootPath: item.directories[0] || '',
+  RootPaths: [...item.directories],
+})
+
 export const selectCodingWorkspace = (workspace: CodingWorkspace, worktree?: CodingWorktree) => {
   const roots = [...workspace.RootPaths]
   if (worktree) roots[0] = worktree.SourceDirectory
@@ -32,9 +41,9 @@ export const selectCodingWorkspace = (workspace: CodingWorkspace, worktree?: Cod
     AgentMode: 'coding',
     CodingWorkspaceID: workspace.ID,
     CodingWorktreeID: worktree?.ID || '',
-    CodingWorkingDirectory: worktree?.WorkingDirectory || roots[0],
+    CodingWorkingDirectory: worktree?.WorkingDirectory || roots[0] || '',
     CodingSourceRoots: roots,
-    CodingWorkspaceRoots: [worktree?.WorkingDirectory || roots[0], ...roots.slice(1)],
+    CodingWorkspaceRoots: worktree ? [worktree.WorkingDirectory, ...roots.slice(1)] : [...roots],
   }
 }
 
@@ -68,3 +77,8 @@ export const restoreCodingSession = (params?: AIStartParams) => ({
   CodingWorkspaceRoots: [...(params?.CodingWorkspaceRoots || [])],
   CodingSourceRoots: [...(params?.CodingSourceRoots || [])],
 })
+
+export const draftForWorkspace = (item: CurrentWorkspace) =>
+  item.id === UNBOUND_WORKSPACE_ID
+    ? { ...emptyCodingBinding, AgentMode: 'coding' }
+    : selectCodingWorkspace(toCodingWorkspace(item))

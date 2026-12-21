@@ -1,7 +1,17 @@
 import { ChevronDownOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { Tree } from 'antd'
 import FileTreeSystemItem from '../FileTreeSystemItem/FileTreeSystemIem'
-import { forwardRef, memo, useCallback, useImperativeHandle, useMemo, useRef, useState, useTransition } from 'react'
+import {
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from 'react'
 import type { FileNodeProps } from '@/pages/yakRunner/FileTree/FileTreeType'
 import useFileTree from '@/pages/ai-re-act/hooks/useFileTree'
 import cloneDeep from 'lodash/cloneDeep'
@@ -9,7 +19,7 @@ import classNames from 'classnames'
 import styles from './FileTreeSystemList.module.scss'
 import type { FileTreeSystemListProps, FileTreeSystemListRef } from '../type'
 import { TREE_DRAG_KEY } from '@/pages/ai-agent/aiChatWelcome/hooks/useAIChatDrop'
-import { useControllableValue, useMemoizedFn, useMount, useSize } from 'ahooks'
+import { useControllableValue, useMemoizedFn, useSize } from 'ahooks'
 import emiter from '@/utils/eventBus/eventBus'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 
@@ -97,6 +107,8 @@ const FileTreeSystemList = forwardRef<FileTreeSystemListRef, FileTreeSystemListP
   const [initialized, setInitialized] = useState(false)
   const [fileTree, { onLoadFolderChildren, onResetTree, getDetailMap }] = useFileTree({
     target: { path, isFolder },
+    // The mention picker searches its locally loaded nodes. Sidebar content search uses the engine.
+    loadOnExpand: props.searchQuery === undefined,
     onRefreshTreeData: () => {
       updateData()
     },
@@ -167,7 +179,7 @@ const FileTreeSystemList = forwardRef<FileTreeSystemListRef, FileTreeSystemListP
     onResetTree()
   }
 
-  const processExpand = async (expandKey: string) => {
+  const processExpand = useMemoizedFn(async (expandKey: string) => {
     if (!expandKey) return
     try {
       const relevantPaths = await ipcRenderer.invoke('get-relevant-paths', {
@@ -186,14 +198,14 @@ const FileTreeSystemList = forwardRef<FileTreeSystemListRef, FileTreeSystemListP
       const expandMap = getDetailMap?.(expandKey)
       !isOpen && setSelected(expandMap)
     } catch {}
-  }
+  })
 
-  useMount(() => {
+  useEffect(() => {
     emiter.on('fileSystemDefaultExpand', processExpand)
     return () => {
       emiter.off('fileSystemDefaultExpand', processExpand)
     }
-  })
+  }, [processExpand])
 
   const treeHeight = fillHeight && size?.height ? size.height : undefined
 

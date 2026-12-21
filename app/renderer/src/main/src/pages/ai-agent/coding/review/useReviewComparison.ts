@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
 import { getReviewComparison } from './api'
-import type { ReviewRequest, ReviewComparison } from './api'
-export function useReviewComparison(request: ReviewRequest | undefined) {
+import type { ComparisonRequest, ReviewComparison } from './api'
+export function useReviewComparison(request: ComparisonRequest) {
   const key = JSON.stringify(request)
   const [generation, setGeneration] = useState(0)
   const [state, setState] = useState<{ data?: ReviewComparison; loading: boolean; error?: string; key?: string }>({
     loading: false,
   })
   useEffect(() => {
-    if (!key) return
     let current = true
     setState((previous) => ({
       data: previous.key === key ? previous.data : undefined,
@@ -18,10 +17,16 @@ export function useReviewComparison(request: ReviewRequest | undefined) {
     }))
     getReviewComparison(JSON.parse(key))
       .then((data) => {
-        if (current) setState({ data, key, loading: false })
+        if (!current) return
+        setState((previous) => {
+          const cached = previous.key === key ? previous.data : undefined
+          // Unchanged snapshots share their parsed line tables across refreshes.
+          const same = cached && data.Version && cached.Version === data.Version
+          return { data: same ? { ...data, Files: cached.Files } : data, key, loading: false }
+        })
       })
       .catch((error) => {
-        if (current) setState((previous) => ({ ...previous, loading: false, error: String(error) }))
+        if (current) setState({ key, loading: false, error: String(error) })
       })
     return () => {
       current = false
@@ -30,7 +35,7 @@ export function useReviewComparison(request: ReviewRequest | undefined) {
   return {
     ...state,
     data: state.key === key ? state.data : undefined,
-    loading: !!key && (state.key !== key || state.loading),
+    loading: state.key !== key || state.loading,
     refresh: () => setGeneration((value) => value + 1),
   }
 }

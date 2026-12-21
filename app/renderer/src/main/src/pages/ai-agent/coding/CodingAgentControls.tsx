@@ -25,7 +25,9 @@ import { openAIAgentChatTab } from '../historyChat/HistoryChat'
 import { setExperimentalCoding, useExperimentalCoding } from './experimentalCodingStore'
 import { listCodingSessions, queryCodingWorkspaces } from './api'
 import type { CodingWorkspace } from './api'
-import { codingSessionBinding, emptyCodingBinding, selectCodingWorkspace } from './binding'
+import { alignCurrentWorkspace } from '../aiWorkspace/alignCurrentWorkspace'
+import { getCurrentWorkspace, subscribeWorkspaceCatalog } from '../aiWorkspace/currentWorkspace'
+import { draftForWorkspace, codingSessionBinding, emptyCodingBinding, selectCodingWorkspace } from './binding'
 import { openCodingWorktrees } from './navigation'
 import { CodingWorkspaceCreate } from './CodingWorkspaceCreate'
 import { CodingEnvironmentPopover } from './CodingEnvironmentPopover'
@@ -46,7 +48,7 @@ export const ExperimentalCodingSetting = () => {
   )
 }
 
-export const CodingAgentControls = ({ onReviewPreview }: { onReviewPreview?: () => void } = {}) => {
+export const CodingAgentControls = () => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const enabled = useExperimentalCoding()
   const { setting, activeChat, pendingChat } = useAIAgentStore()
@@ -101,9 +103,10 @@ export const CodingAgentControls = ({ onReviewPreview }: { onReviewPreview?: () 
             onClick: ({ key }) => {
               setMenuOpen(false)
               if ((key === 'coding' && !enabled) || (key === 'coding') === coding) return
+              const workspace = getCurrentWorkspace()
               const nextSetting = {
                 ...setting,
-                ...emptyCodingBinding,
+                ...(key === 'coding' && workspace ? draftForWorkspace(workspace) : emptyCodingBinding),
                 AgentMode: key === 'coding' ? 'coding' : 'security',
               }
               if (locked) {
@@ -120,11 +123,6 @@ export const CodingAgentControls = ({ onReviewPreview }: { onReviewPreview?: () 
             {coding ? 'Coding Agent' : t('CodingAgent.security')} <ChevronDownOutlined />
           </YakitButton>
         </YakitDropdownMenu>
-        {(isChatSession(activeChat) || import.meta.env.DEV) && coding && onReviewPreview && (
-          <YakitButton type="outline2" className={styles.reviewPreviewTrigger} onClick={onReviewPreview}>
-            {t(isChatSession(activeChat) ? 'CodingReview.title' : 'CodingReview.previewEntry')}
-          </YakitButton>
-        )}
       </div>
     </div>
   )
@@ -159,8 +157,10 @@ export const CodingSessionControls = ({
         : setting.CodingSourceRoots || []
   useEffect(() => {
     const refreshProjects = () => setRefresh((value) => value + 1)
+    const unsubscribe = subscribeWorkspaceCatalog(refreshProjects)
     emiter.on('sessionData', refreshProjects)
     return () => {
+      unsubscribe()
       emiter.off('sessionData', refreshProjects)
     }
   }, [])
@@ -174,6 +174,7 @@ export const CodingSessionControls = ({
   }, [workspace, onWorkspaceChange])
   const selectWorkspace = (item: CodingWorkspace) => {
     if (locked || !enabled) return
+    alignCurrentWorkspace(item.ID)
     setSetting((old) => ({ ...old, ...selectCodingWorkspace(item) }))
     setPickerOpen(false)
   }
@@ -326,6 +327,7 @@ export const CodingSessionControls = ({
                     type="button"
                     className={styles.pickerRow}
                     onClick={() => {
+                      alignCurrentWorkspace(0)
                       setSetting((old) => ({ ...old, ...emptyCodingBinding, AgentMode: 'coding' }))
                       setPickerOpen(false)
                     }}

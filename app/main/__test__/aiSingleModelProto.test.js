@@ -135,9 +135,11 @@ describe('model vision gRPC contract', () => {
       WorkSpaceId: 57,
       DisableBuiltinSyntaxFlowRules: 58,
       DisableCommandSecurityRules: 59,
+      CodingWorkspaceRoots: 69,
+      CodingSourceRoots: 61,
+      AgentMode: 62,
       CodingWorkspaceID: 63,
       CodingWorkingDirectory: 64,
-      AgentMode: 62,
       CodingCreateWorktree: 65,
       CodingWorktreeBaseRef: 66,
       CodingWorktreeID: 67,
@@ -211,7 +213,7 @@ describe('experimental coding gRPC contract', () => {
       ImageInput: { Mode: 'native' },
       ModelContextKey: 'coding-model',
       DisableContextAutoAdjust: false,
-      CodingWorkspaceID: 'workspace-one',
+      CodingWorkspaceID: '42',
       CodingWorkingDirectory: '/source/tree',
       CodingCreateWorktree: true,
       CodingWorktreeBaseRef: 'main',
@@ -220,8 +222,9 @@ describe('experimental coding gRPC contract', () => {
       CodingSourceRoots: ['/front', '/back'],
     }
     const start = ypb.Yak.service.StartAIReAct
-    expect(start.requestDeserialize(start.requestSerialize({ IsStart: true, Params: binding })).Params).toMatchObject(
-      binding,
+    const params = { ...binding, WorkSpaceId: '42', EnableFunctionCallMode: false }
+    expect(start.requestDeserialize(start.requestSerialize({ IsStart: true, Params: params })).Params).toMatchObject(
+      params,
     )
     const history = ypb.Yak.service.QueryAISession
     const result = history.responseDeserialize(
@@ -242,12 +245,13 @@ describe('experimental coding gRPC contract', () => {
     expect(method.responseDeserialize(method.responseSerialize(payload))).toEqual(payload)
   })
   it('exposes workspace and worktree RPC payloads', () => {
-    const method = ypb.Yak.service.CreateAICodingWorkspace
+    expect(ypb.Yak.service.CreateAICodingWorkspace).toBeUndefined()
+    const method = ypb.Yak.service.CreateAIWorkSpace
     expect(
-      method.requestDeserialize(method.requestSerialize({ Name: 'Project', RootPaths: ['/front', '/back'] })),
+      method.requestDeserialize(method.requestSerialize({ Name: 'Project', Directories: ['/front', '/back'] })),
     ).toMatchObject({
       Name: 'Project',
-      RootPaths: ['/front', '/back'],
+      Directories: ['/front', '/back'],
     })
     const list = ypb.Yak.service.ListAICodingWorktrees
     expect(
@@ -285,6 +289,25 @@ describe('experimental coding gRPC contract', () => {
 })
 
 describe('coding review comparison contract', () => {
+  it('passes the resolved branch and zero-based Git hunk offsets through Electron', () => {
+    const method = ypb.Yak.service.GetAICodingReview
+    const request = { SessionID: 'session', ProjectIndex: 0, Range: 'auto' }
+    expect(method.requestDeserialize(method.requestSerialize(request))).toMatchObject(request)
+    const response = {
+      Range: 'branch',
+      BaseRef: 'refs/remotes/origin/main',
+      Base: 'merge-base',
+      Head: 'pr-tip',
+      Files: [
+        {
+          Path: 'a.ts',
+          Hunks: [{ BeforeOffset: 0, BeforeCount: 0, AfterOffset: 0, AfterCount: 2 }],
+        },
+      ],
+    }
+    expect(method.responseDeserialize(method.responseSerialize(response))).toMatchObject(response)
+  })
+
   it('preserves snapshot identity, ranges and before/after file content', () => {
     const method = ypb.Yak.service.GetAICodingReview
     const request = { SessionID: 'session', ProjectIndex: 1, Range: 'commit', Commit: 'abc' }

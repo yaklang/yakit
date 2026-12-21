@@ -1,5 +1,5 @@
 import type { ReviewFile } from './model'
-export type ReviewRange = 'session' | 'working' | 'commit'
+export type ReviewRange = 'branch' | 'session' | 'working' | 'commit'
 export interface ReviewRequest {
   SessionID: string
   ProjectIndex: number
@@ -12,6 +12,7 @@ export interface ReviewComparison {
   ProjectDirs: string[]
   ProjectIndex: number
   Base: string
+  BaseRef?: string
   Head: string
   Version: string
   Range: ReviewRange
@@ -23,6 +24,7 @@ export interface ReviewComparison {
     After: string
     Notice: string
     Version: string
+    Hunks?: ReviewFile['hunks']
   }[]
   Commits: { ID: string; Title: string }[]
   InitialDirty: boolean
@@ -30,7 +32,8 @@ export interface ReviewComparison {
   IsGit: boolean
 }
 const { ipcRenderer } = window.require('electron')
-export const getReviewComparison = (request: ReviewRequest): Promise<ReviewComparison> =>
+export type ComparisonRequest = Omit<ReviewRequest, 'Range'> & { Range: ReviewRange | 'auto' }
+export const getReviewComparison = (request: ComparisonRequest): Promise<ReviewComparison> =>
   ipcRenderer.invoke('GetAICodingReview', request)
 export const comparisonFiles = (comparison: ReviewComparison): ReviewFile[] =>
   (comparison.Files ?? []).map((file) => ({
@@ -41,6 +44,7 @@ export const comparisonFiles = (comparison: ReviewComparison): ReviewFile[] =>
     after: file.After,
     notice: file.Notice,
     version: file.Version,
+    hunks: file.Hunks,
   }))
 
 export const getReviewState = (Review: ReviewRequest): Promise<import('./draftStore').StoredDraft> =>

@@ -38,3 +38,20 @@ describe('comparison loading', () => {
     expect(result.current.error).toBeUndefined()
   })
 })
+
+it('retains the file table only for the same source and comparison version', async () => {
+  const files = [{ Path: 'a', Before: 'a', After: 'b' }]
+  getReviewComparison
+    .mockResolvedValueOnce({ Version: 'v1', Files: files })
+    .mockResolvedValueOnce({ Version: 'v1', Files: [...files], Head: 'new' })
+    .mockResolvedValueOnce({ Version: 'v2', Files: [] })
+  const { result } = renderHook(() => useReviewComparison({ SessionID: 's', ProjectIndex: 0, Range: 'session' }))
+  await waitFor(() => expect(result.current.data?.Files).toBe(files))
+  act(() => result.current.refresh())
+  expect(result.current.data?.Files).toBe(files)
+  await waitFor(() => expect(result.current.data?.Head).toBe('new'))
+  expect(result.current.data?.Files).toBe(files)
+  act(() => result.current.refresh())
+  await waitFor(() => expect(result.current.data?.Version).toBe('v2'))
+  expect(result.current.data?.Files).toEqual([])
+})

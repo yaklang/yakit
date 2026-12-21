@@ -47,3 +47,9 @@
     overflow: hidden;
   }
 }
+
+.coding-shortcuts {
+  width: 300px;
+  max-height: min(60vh, 480px);
+  overflow-y: auto;
+}

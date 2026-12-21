@@ -20,6 +20,7 @@ export interface CreateWorkspaceValue {
 export interface CreateWorkspaceModalProps {
   open: boolean
   initialName?: string
+  requireDirectory?: boolean
   /** 编辑时回填名称及有序目录列表。 */
   workspace?: Pick<CreateWorkspaceValue, 'name' | 'directories'>
   initialDroppedPaths?: string[]
@@ -34,6 +35,7 @@ const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
   initialName,
   initialDroppedPaths,
   names = [],
+  requireDirectory = false,
   onCancel,
   onCreate,
 }) => {
@@ -89,6 +91,7 @@ const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
 
   const handleOk = async () => {
     if (operationPending.current) return
+    if (requireDirectory && !paths.length) return
     const effectiveName = name.trim() || defaultName
     if (!effectiveName) {
       setError(t('AIWorkspace.nameRequired'))
@@ -167,7 +170,7 @@ const WorkspaceEditor: FC<Omit<CreateWorkspaceModalProps, 'open'>> = ({
       okText={t(workspace ? 'YakitButton.save' : 'AIWorkspace.create')}
       cancelText={t('YakitButton.cancel')}
       confirmLoading={saving}
-      okButtonProps={{ disabled: busy, className: styles.submit }}
+      okButtonProps={{ disabled: busy || (requireDirectory && !paths.length), className: styles.submit }}
       cancelButtonProps={{ type: 'text2', disabled: saving }}
       onOk={handleOk}
       onCancel={() => {

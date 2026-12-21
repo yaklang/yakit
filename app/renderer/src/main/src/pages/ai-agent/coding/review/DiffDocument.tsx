@@ -8,10 +8,15 @@ import { reviewRows, reviewSplitRows } from './model'
 import type { ReviewFile, ReviewSide } from './model'
 import { fileStamp } from './reviewState'
 import type { DiffUnit } from './sections'
-import { diffSections, hasLine, unitsFor } from './sections'
+import { DiffScroll } from './DiffScroll'
+import { diffSections, expandGap, hasLine, unitsFor } from './sections'
 import styles from './CodingReviewPreview.module.scss'
 
+const syncPreference = 'coding-review.sync-horizontal'
+
 interface Props {
+  expanded: Set<number>
+  onExpand: (lines: Set<number>) => void
   file: ReviewFile
   layout: string
   focus?: { side: ReviewSide; line: number }
@@ -24,6 +29,8 @@ interface Props {
   onAdd: (side: ReviewSide, line: number) => void
 }
 export function DiffDocument({
+  expanded,
+  onExpand,
   file,
   layout,
   focus,
@@ -36,9 +43,13 @@ export function DiffDocument({
   renderAnnotations,
 }: Props) {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const [expanded, setExpanded] = useState(new Set<number>())
+  const container = useRef<HTMLDivElement>(null)
   const [wrap, setWrap] = useState(true)
-  const [horizontal, setHorizontal] = useState(0)
+  const [sync, setSync] = useState(() => localStorage.getItem(syncPreference) === 'true')
+  const split = layout === 'split'
+  const topIndex = useRef(0)
+  // Virtuoso's visible range includes overscan and may not move between adjacent changes.
+  const navigationIndex = useRef<number | undefined>(undefined)
   const list = useRef<VirtuosoHandle>(null)
   const units = useMemo(
     () => (layout === 'split' ? reviewSplitRows(reviewRows(file)) : unitsFor(reviewRows(file))),
@@ -48,25 +59,56 @@ export function DiffDocument({
     () => diffSections(units, expanded, focus, annotationLines),
     [units, expanded, focus, annotationLines],
   )
-  useEffect(() => setExpanded(new Set()), [file, layout])
+  const changes = useMemo(() => {
+    const starts: number[] = []
+    let inChange = false
+    sections.forEach((entry, index) => {
+      const changed =
+        entry.kind === 'line' && (entry.unit.before?.kind === 'removed' || entry.unit.after?.kind === 'added')
+      if (changed && !inChange) starts.push(index)
+      inChange = changed
+    })
+    return starts
+  }, [sections])
+  const navigate = (direction: 'previous' | 'next') => {
+    if (!changes.length) return
+    const cursor = navigationIndex.current ?? topIndex.current
+    const index =
+      direction === 'next'
+        ? (changes.find((i) => i > cursor) ?? changes[0])
+        : (changes
+            .slice()
+            .reverse()
+            .find((i) => i < cursor) ?? changes[changes.length - 1])
+    navigationIndex.current = index
+    list.current?.scrollToIndex({ index, align: 'start' })
+  }
   useEffect(() => {
-    if (!focus) return
+    navigationIndex.current = undefined
+  }, [units, expanded])
+  useEffect(() => {
+    if (!focus) {
+      list.current?.scrollToIndex({ index: 0 })
+      return
+    }
     const index = sections.findIndex((x) => x.kind === 'line' && hasLine(x.unit, focus.side, focus.line))
+    navigationIndex.current = index
     if (index >= 0) list.current?.scrollToIndex({ index, align: 'center' })
-  }, [sections, focus])
-  const width = useMemo(
-    () =>
-      Math.min(
-        100000,
-        units.reduce((max, u) => Math.max(max, u.before?.text.length ?? 0, u.after?.text.length ?? 0), 1) * 7.3 + 30,
-      ),
-    [units],
-  )
+    // Expanding a gap or editing a comment should not move the viewport.
+  }, [file, layout, focus?.side, focus?.line])
+  const widths = useMemo(() => {
+    const result = { before: 0, after: 0 }
+    if (wrap) return result
+    for (const row of reviewRows(file)) {
+      const width = Math.ceil(row.text.replace(/\t/g, '    ').replace(/[^\x00-\x7f]/g, '  ').length * 7.3) + 16
+      if (row.before !== undefined) result.before = Math.max(result.before, width)
+      if (row.after !== undefined) result.after = Math.max(result.after, width)
+    }
+    return result
+  }, [file, wrap])
   const code = (text: string, side: ReviewSide, line: number) => (
-    <div className={classNames(styles.codeClip, { [styles.noWrap]: !wrap })}>
-      <div style={!wrap ? { transform: `translateX(-${horizontal}px)`, width: `${width}px` } : undefined}>
-        {renderCode(text, side, line)}
-      </div>
+    <div className={classNames(styles.codeClip, { [styles.noWrap]: !wrap })} data-diff-side={split ? side : 'after'}>
+      <div>{renderCode(text, side, line)}</div>
     </div>
   )
   const add = (side: ReviewSide, line: number) => (
@@ -80,18 +122,52 @@ export function DiffDocument({
     </button>
   )
   return (
-    <>
+    <div
+      ref={container}
+      className={styles.diffDocument}
+      tabIndex={0}
+      onWheel={(event) => {
+        if (event.deltaY) navigationIndex.current = undefined
+      }}
+      onKeyDown={(event) => {
+        if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+        event.preventDefault()
+        navigate(event.key === 'ArrowUp' ? 'previous' : 'next')
+      }}
+    >
       <div className={styles.documentToolbar}>
-        <Checkbox
-          checked={wrap}
-          onChange={(e) => {
-            setWrap(e.target.checked)
-            setHorizontal(0)
-          }}
+        <button
+          type="button"
+          disabled={!changes.length}
+          title={t('CodingReview.previousChange')}
+          onClick={() => navigate('previous')}
         >
+          ↑
+        </button>
+        <button
+          type="button"
+          disabled={!changes.length}
+          title={t('CodingReview.nextChange')}
+          onClick={() => navigate('next')}
+        >
+          ↓
+        </button>
+        <Checkbox checked={wrap} onChange={(e) => setWrap(e.target.checked)}>
           {t('CodingReview.wrap')}
         </Checkbox>
-        <button type="button" onClick={() => setExpanded(new Set())}>
+        {split && (
+          <Checkbox
+            disabled={wrap}
+            checked={sync}
+            onChange={(event) => {
+              setSync(event.target.checked)
+              localStorage.setItem(syncPreference, String(event.target.checked))
+            }}
+          >
+            {t('CodingReview.syncScroll')}
+          </Checkbox>
+        )}
+        <button type="button" disabled={!expanded.size} onClick={() => onExpand(new Set())}>
           {t('CodingReview.collapseContext')}
         </button>
         {file.before.endsWith('\n') !== file.after.endsWith('\n') && <span>{t('CodingReview.eofChanged')}</span>}
@@ -100,25 +176,42 @@ export function DiffDocument({
         ref={list}
         style={{ flex: 1, minHeight: 100 }}
         data={sections}
+        rangeChanged={({ startIndex }) => {
+          topIndex.current = startIndex
+        }}
         increaseViewportBy={200}
         computeItemKey={(_, section) => section.key}
         itemContent={(_, section) => {
-          if (section.kind === 'gap')
+          if (section.kind === 'gap') {
+            const expand = (direction: 'up' | 'down' | 'all') =>
+              onExpand(expandGap(units, section, direction, expanded))
+            const count = section.to - section.from
             return (
-              <button
-                className={styles.contextGap}
-                type="button"
-                onClick={() =>
-                  setExpanded((previous) => {
-                    const next = new Set(previous)
-                    for (let i = section.from; i < Math.min(section.to, section.from + 20); i++) next.add(i)
-                    return next
-                  })
-                }
-              >
-                {t('CodingReview.expandContext', { count: section.to - section.from })}
-              </button>
+              <div className={styles.contextGap}>
+                {section.from > 0 && (
+                  <button
+                    type="button"
+                    title={t('CodingReview.expandDown', { count: Math.min(count, 5) })}
+                    onClick={() => expand('down')}
+                  >
+                    ↓
+                  </button>
+                )}
+                {section.to < units.length && (
+                  <button
+                    type="button"
+                    title={t('CodingReview.expandUp', { count: Math.min(count, 5) })}
+                    onClick={() => expand('up')}
+                  >
+                    ↑
+                  </button>
+                )}
+                <button type="button" onClick={() => expand('all')}>
+                  {t('CodingReview.expandContext', { count })}
+                </button>
+              </div>
             )
+          }
           if (section.kind === 'hunk') {
             const key = `${file.path}:${fileStamp(file)}:${section.key}`
             return (
@@ -167,11 +260,7 @@ export function DiffDocument({
           )
         }}
       />
-      {!wrap && (
-        <div className={styles.horizontalScroll} onScroll={(e) => setHorizontal(e.currentTarget.scrollLeft)}>
-          <div style={{ width: `calc(${width}px + ${layout === 'split' ? '50%' : '0%'} + 100px)`, height: 1 }} />
-        </div>
-      )}
-    </>
+      {!wrap && <DiffScroll key={file.path} container={container} widths={widths} split={split} sync={sync} />}
+    </div>
   )
 }

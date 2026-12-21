@@ -505,14 +505,14 @@ describe('coding startup gate', () => {
     expect(mocks.onStart).not.toHaveBeenCalled()
   })
   it('sends the selected binding and resumes existing coding sessions after opt-out', () => {
-    const binding = { AgentMode: 'coding', CodingWorkspaceID: 'workspace-one', CodingWorkingDirectory: '/source/tree' }
-    Object.assign(mocks.setting, binding, { WorkSpaceId: 11 })
+    const binding = { AgentMode: 'coding', CodingWorkspaceID: '22', CodingWorkingDirectory: '/source/tree' }
+    Object.assign(mocks.setting, binding, { WorkSpaceId: 11, CodingSourceRoots: ['/source'] })
     const { result } = renderHook(() => useStartAIChat())
     act(() => setExperimentalCoding(true))
     act(() => {
       result.current({ qs: 'implement', target: { kind: 'new', sessionId: 'coding-new' } })
     })
-    expect(mocks.onStart.mock.calls[0][0].params.Params).not.toHaveProperty('WorkSpaceId')
+    expect(mocks.onStart.mock.calls[0][0].params.Params).toHaveProperty('WorkSpaceId', 22)
     expect(mocks.onStart.mock.calls[0][0].params.Params).toMatchObject({ ...binding, CodingWorkingDirectory: '' })
     act(() => setExperimentalCoding(false))
     act(() => {
@@ -526,7 +526,7 @@ it('passes the worktree creation intent only on first startup and leaves effecti
   setExperimentalCoding(true)
   Object.assign(mocks.setting, {
     AgentMode: 'coding',
-    CodingWorkspaceID: 'workspace-one',
+    CodingWorkspaceID: '22',
     CodingCreateWorktree: true,
     CodingWorktreeBaseRef: 'release',
     CodingWorkingDirectory: '/stale',

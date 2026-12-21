@@ -4,6 +4,7 @@ import { AIAgentSettingDefault, createWelcomeChat } from '../defaultConstant'
 import { openAIAgentChatTab } from '../historyChat/HistoryChat'
 import { applyAIAgentChatSettingSessionDefaults, loadAIAgentChatSetting } from '../utils/aiAgentChatSettingCache'
 import cloneDeep from 'lodash/cloneDeep'
+import { alignCurrentWorkspace } from '../aiWorkspace/alignCurrentWorkspace'
 import { selectCodingWorkspace } from './binding'
 import { isExperimentalCodingEnabled } from './experimentalCodingStore'
 import type { CodingWorkspace, CodingWorktree } from './api'
@@ -26,5 +27,6 @@ export const openCodingProject = async (workspace: CodingWorkspace, worktree?: C
       ...selectCodingWorkspace(workspace, worktree),
     },
   }
+  alignCurrentWorkspace(workspace.ID)
   openAIAgentChatTab(draft)
 }

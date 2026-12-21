@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type FC } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type FC } from 'react'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { useStore } from 'zustand'
 import { XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -10,10 +10,10 @@ import emiter from '@/utils/eventBus/eventBus'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import { useSidebarSession } from '../hooks/useSidebarSession'
-import { AI_AGENT_HISTORY_AI_SOURCES } from '@/pages/ai-re-act/hooks/useGetChatDataStoreKey'
+import { draftForWorkspace } from '../coding/binding'
+import { isChatSession } from '../utils/isChatSession'
 import { useCodingSidebar } from '../coding/sidebar'
 import AIAgentContext from '../useContext/AIAgentContext'
-import HistoryChat from '../historyChat/HistoryChat'
 import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
 import FileTreeSystemListWrapper from '../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper'
 import FileTreeDrop from '../aiChatWelcome/FileTreeDrop/FileTreeDrop'
@@ -44,7 +44,27 @@ const AIWorkspace: FC = () => {
   const codingTab = useCodingSidebar(pageId)
   const currentWorkspace = useCurrentWorkspace()
   const isUnboundWorkspace = (currentWorkspace?.id ?? UNBOUND_WORKSPACE_ID) === UNBOUND_WORKSPACE_ID
-  const workspaceDirectories = useWorkspaceDirectories()
+  const coding = codingTab?.store
+  const locked = isChatSession(coding?.activeChat) || !!coding?.pendingChat
+  const snapshot =
+    locked && coding?.setting.CodingWorkspaceID === currentWorkspace?.id
+      ? coding?.setting.CodingWorkspaceRoots
+      : undefined
+  const workspaceDirectories = useWorkspaceDirectories(snapshot)
+
+  // Only the visible, unsent draft follows the sidebar. Changing projects clears one-shot Git options.
+  useEffect(() => {
+    if (!codingTab || locked || !currentWorkspace) return
+    const { setting } = codingTab.store
+    const draft = draftForWorkspace(currentWorkspace)
+    if (
+      (setting.CodingWorkspaceID || '') === draft.CodingWorkspaceID &&
+      (setting.CodingWorktreeID ||
+        JSON.stringify(setting.CodingSourceRoots || []) === JSON.stringify(draft.CodingSourceRoots))
+    )
+      return
+    codingTab.dispatcher.setSetting((old) => ({ ...old, ...draft }))
+  }, [codingTab, locked, currentWorkspace])
   const draftMaterialsUpdate = useStore(renderStore, (state) => state.draftMaterialsUpdate)
   const addedFilePaths = useCreation(() => {
     if (!sessionStore || !sessionId) return []
@@ -77,15 +97,7 @@ const AIWorkspace: FC = () => {
     if (paths.length) openCreate(paths)
   })
 
-  if (codingTab) {
-    return (
-      <AIAgentContext.Provider value={codingTab}>
-        <HistoryChat aiSource={AI_AGENT_HISTORY_AI_SOURCES} openChatInNewTab />
-      </AIAgentContext.Provider>
-    )
-  }
-
-  return (
+  const pane = (
     <AIAgentSideBox
       {...(isSearchView
         ? {
@@ -173,7 +185,8 @@ const AIWorkspace: FC = () => {
                           onOpenFolder={() => addToCurrentWorkspace(true)}
                           onTitleSearch={() => openSearch(FileTreeSearchScope.All)}
                           onRootSearch={(path) => openSearch(FileTreeSearchScope.UserFolder, path)}
-                          onRemoveRoot={removeFromCurrentWorkspace}
+                          showTitleActions={!snapshot}
+                          onRemoveRoot={snapshot ? undefined : removeFromCurrentWorkspace}
                           removeRootLabel={t('AIWorkspace.removeFromWorkspace')}
                           selected={selected}
                           setSelected={onSelect}
@@ -203,6 +216,12 @@ const AIWorkspace: FC = () => {
         }
       />
     </AIAgentSideBox>
+  )
+  if (!codingTab) return pane
+  return (
+    <AIAgentContext.Provider value={{ ...codingTab, store: { ...codingTab.store, openChatInNewTab: true } }}>
+      {pane}
+    </AIAgentContext.Provider>
   )
 }
 

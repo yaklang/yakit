@@ -11,6 +11,7 @@ import { syncAIAgentPageInfo } from '../../utils/syncAIAgentPageInfo'
 import { mergeAISessionUpdate } from '../../historyChat/mergeAISessionUpdate'
 import { yakitNotify } from '@/utils/notification'
 import { getMainOperatorPageBodyContainerOrBody } from '@/utils/getMainOperatorPageBodyContainer'
+import { isCodingAgent } from '../../agentMode'
 import { onNewChat, openAIAgentChatTab } from '../../historyChat/HistoryChat'
 import HistoryChatList from '../../historyChat/HistoryChatList/HistoryChatList'
 import useSessionList from '../../historyChat/HistoryChatList/hook/useSessionList'
@@ -48,7 +49,7 @@ import { Flex } from 'antd'
 
 const SessionSpace: FC = () => {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const { openChatInNewTab, pageId } = useAIAgentStore()
+  const { openChatInNewTab, pageId, setting } = useAIAgentStore()
   // 工作区侧栏在聊天页 Provider 外，context 默认没有 openChatInNewTab，必须新开 Tab
   const shouldOpenChatInNewTab = openChatInNewTab ?? true
   const { setActiveChat, setSetting } = useAIAgentDispatcher()
@@ -188,7 +189,10 @@ const SessionSpace: FC = () => {
     return idleSessions.filter((item) => getSessionDisplayTitle(item).toLowerCase().includes(lower))
   }, [idleSessions, statusFilter, searchDebounce])
   const listEmpty = visibleActiveSessions.length === 0 && visibleIdleSessions.length === 0
-  const handleNewChat = useMemoizedFn(() => onNewChat(shouldOpenChatInNewTab, pageId))
+  const handleNewChat = useMemoizedFn(() => {
+    if (isCodingAgent(setting)) onNewChat(true, pageId, setting)
+    else onNewChat(shouldOpenChatInNewTab, pageId)
+  })
   const handleEditActiveName = useMemoizedFn(async (result: boolean, info?: AISession) => {
     if (result && info) {
       try {

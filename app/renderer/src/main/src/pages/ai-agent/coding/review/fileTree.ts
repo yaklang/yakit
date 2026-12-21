@@ -24,6 +24,13 @@ export function reviewTree(files: ReviewFile[]): ReviewTreeNode[] {
   const sort = (nodes: ReviewTreeNode[]): ReviewTreeNode[] =>
     nodes
       .sort((a, b) => Number(!!a.file) - Number(!!b.file) || a.name.localeCompare(b.name))
-      .map((node) => ({ ...node, children: sort(node.children) }))
+      .map((node) => {
+        // Keep full paths for selection while compacting chains such as common/ai/aid.
+        while (node.children.length === 1 && !node.children[0].file) {
+          const child = node.children[0]
+          node = { ...child, name: node.name + '/' + child.name }
+        }
+        return { ...node, children: sort(node.children) }
+      })
   return sort(root.children)
 }

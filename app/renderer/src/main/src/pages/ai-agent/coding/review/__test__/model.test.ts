@@ -11,6 +11,26 @@ const file: ReviewFile = {
 const labels = { line: '代码', file: '文件', overall: '整体', before: '旧版', after: '新版' }
 
 describe('review locations and next-turn feedback', () => {
+  it('retains the Git patch coordinates for repeated lines, empty sides and a changed final newline', () => {
+    const rows = reviewRows({
+      path: 'repeated.txt',
+      before: 'repeat\nrepeat\nend\n',
+      after: 'repeat\ninsert\nend',
+      hunks: [
+        { BeforeOffset: 0, BeforeCount: 1, AfterOffset: 0, AfterCount: 0 },
+        { BeforeOffset: 2, BeforeCount: 0, AfterOffset: 1, AfterCount: 1 },
+        { BeforeOffset: 2, BeforeCount: 1, AfterOffset: 2, AfterCount: 1 },
+      ],
+    })
+    expect(rows).toEqual([
+      { kind: 'removed', text: 'repeat', before: 1 },
+      { kind: 'context', text: 'repeat', before: 2, after: 1 },
+      { kind: 'added', text: 'insert', after: 2 },
+      { kind: 'removed', text: 'end', before: 3 },
+      { kind: 'added', text: 'end', after: 3 },
+    ])
+  })
+
   it('keeps original line coordinates and aligns unchanged lines after an unequal replacement', () => {
     const rows = reviewRows(file)
     expect(rows.find((row) => row.kind === 'removed')).toMatchObject({ before: 2, after: undefined, text: 'old' })
@@ -58,4 +78,14 @@ describe('review locations and next-turn feedback', () => {
       { before: { kind: 'removed', before: 1, after: undefined, text: 'hello' }, after: undefined },
     ])
   })
+})
+
+it('does not insert a phantom empty row after adding the first line to a new file', () => {
+  const rows = reviewRows({
+    path: 'new.go',
+    before: '',
+    after: 'package main\n',
+    hunks: [{ BeforeOffset: 0, BeforeCount: 0, AfterOffset: 0, AfterCount: 1 }],
+  })
+  expect(rows).toEqual([{ kind: 'added', text: 'package main', after: 1 }])
 })

@@ -41,6 +41,7 @@ const mocks = vi.hoisted(() => ({
   workspaceSessionIds: { 'session-a': 1, 'session-b': 2 } as Record<string, number>,
   activeCounts: {} as Record<string, number>,
   openChatInNewTab: false as boolean | undefined,
+  setting: { AgentMode: 'security' },
 }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
@@ -105,7 +106,7 @@ vi.mock('@/pages/ai-agent/grpc', () => ({
   grpcWorkspaceHasRunningSession: (workSpaceId: number) => mocks.workspaceHasRunningSession(workSpaceId),
 }))
 vi.mock('../../../useContext/useStore', () => ({
-  default: () => ({ openChatInNewTab: mocks.openChatInNewTab, pageId: 'page-1' }),
+  default: () => ({ openChatInNewTab: mocks.openChatInNewTab, pageId: 'page-1', setting: mocks.setting }),
 }))
 
 beforeAll(() => {
@@ -132,6 +133,7 @@ beforeEach(() => {
   guideState.visible = false
   guideState.cache.clear()
   resetWorkspaceCatalogLoadState()
+  mocks.setting = { AgentMode: 'security' }
   mocks.openChatInNewTab = false
   mocks.activeCounts = {}
   mocks.workspaceHasRunningSession.mockResolvedValue(false)
@@ -581,6 +583,15 @@ describe('AIWorkspaceHeader', () => {
     expect(screen.queryByRole('button', { name: 'AIWorkspace.setPrimary' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
     await waitFor(() => expect(mocks.createAIWorkSpace).toHaveBeenCalledWith({ Name: '移除目录测试', Directories: [] }))
+  })
+
+  it('编程模式使用同一工作区菜单，新标签保留模式且允许打开工作树快捷入口', async () => {
+    mocks.setting = { AgentMode: 'coding' }
+    render(<AIWorkspaceHeader />)
+    expect(screen.getByRole('button', { name: 'CodingAgent.projects' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'HistoryChat.newChat' }))
+    expect(mocks.onNewChat).toHaveBeenCalledWith(true, 'page-1', mocks.setting)
   })
 
   it('工作区在 Provider 外时新建会话打开新 Tab', async () => {

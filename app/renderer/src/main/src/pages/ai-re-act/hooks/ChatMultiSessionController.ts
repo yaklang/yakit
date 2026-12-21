@@ -1494,7 +1494,12 @@ export class ChatMultiSessionController {
     const requestedWorkspace = Object.prototype.hasOwnProperty.call(startSessionParams, 'WorkSpaceId')
     const requestedWorkSpaceId = Number(startSessionParams.WorkSpaceId)
     const currentWorkSpaceId = Number(getCurrentWorkspace()?.id)
-    const workSpaceId = requestedWorkspace ? requestedWorkSpaceId : currentWorkSpaceId
+    const workSpaceId =
+      startSessionParams.AgentMode === 'coding'
+        ? Number(startSessionParams.CodingWorkspaceID || startSessionParams.WorkSpaceId)
+        : requestedWorkspace
+          ? requestedWorkSpaceId
+          : currentWorkSpaceId
     const bindWorkspace =
       kind === 'new' &&
       isAIAgentWorkspaceSource(startSessionParams.Source) &&

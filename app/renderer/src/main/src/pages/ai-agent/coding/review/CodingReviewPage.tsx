@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   createReviewSubmission,
   deliverReview,
@@ -12,11 +12,9 @@ import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import CodingReviewPanel from './CodingReviewPanel'
 import { comparisonFiles, submitReview } from './api'
-import type { ReviewRange } from './api'
-import type { ReviewFile } from './model'
+import type { ComparisonRequest, ReviewRequest } from './api'
 import { useReviewComparison } from './useReviewComparison'
 import { useReviewDraft } from './useReviewDraft'
-import type { ReviewRequest } from './api'
 import styles from './CodingReviewPreview.module.scss'
 
 export default function CodingReviewPage({
@@ -24,23 +22,20 @@ export default function CodingReviewPage({
   sourceDirs,
   onClose,
 }: {
-  sessionID?: string
+  sessionID: string
   sourceDirs?: string[]
   onClose: () => void
 }) {
   const { t } = useI18nNamespaces(['aiAgent'])
   const [project, setProject] = useState(0)
-  const [range, setRange] = useState<ReviewRange>('session')
+  const [range, setRange] = useState<ComparisonRequest['Range']>('auto')
   const [commit, setCommit] = useState('')
-  const [fixtures, setFixtures] = useState<ReviewFile[]>([])
-  const { data, loading, error, refresh } = useReviewComparison(
-    sessionID ? { SessionID: sessionID, ProjectIndex: project, Range: range, Commit: commit } : undefined,
-  )
-  useEffect(() => {
-    if (!sessionID && import.meta.env.DEV)
-      import('./previewData').then((module) => setFixtures(module.reviewPreviewFiles))
-  }, [sessionID])
-  const files = useMemo(() => (data ? comparisonFiles(data) : fixtures), [data, fixtures])
+  const request = { SessionID: sessionID, ProjectIndex: project, Range: range, Commit: commit }
+  const { data, loading, error, refresh } = useReviewComparison(request)
+  const files = useMemo(() => (data ? comparisonFiles(data) : []), [data?.Files])
+  const effectiveRange = data?.Range || range
+  const committed = effectiveRange === 'branch' || effectiveRange === 'commit'
+  const baseRef = data?.BaseRef?.replace(/^refs\/(heads|remotes)\//, '')
   const toolbar = (
     <div className={styles.comparisonControls}>
       <YakitSelect
@@ -54,16 +49,16 @@ export default function CodingReviewPage({
         }))}
         onChange={(index) => {
           setProject(index)
-          setRange('session')
+          setRange('auto')
           setCommit('')
         }}
       />
       <YakitSelect
         aria-label={t('CodingReview.comparisonRange')}
-        value={range === 'commit' ? commit : range}
+        value={effectiveRange === 'commit' ? commit : effectiveRange}
         wrapperStyle={{ width: 230 }}
         onChange={(value) => {
-          if (value === 'session' || value === 'working') {
+          if (value === 'session' || value === 'working' || value === 'branch') {
             setRange(value)
             setCommit('')
           } else {
@@ -72,6 +67,7 @@ export default function CodingReviewPage({
           }
         }}
         options={[
+          ...(data?.IsGit && data.Head ? [{ value: 'branch', label: t('CodingReview.rangeBranch') }] : []),
           { value: 'session', label: t('CodingReview.rangeSession') },
           ...(data?.IsGit
             ? [
@@ -84,70 +80,68 @@ export default function CodingReviewPage({
       <YakitButton type="outline2" loading={loading} onClick={refresh}>
         {t('CodingReview.refresh')}
       </YakitButton>
-      {data && (
-        <span title={`${data.Base} → ${data.Head}`}>
-          {data.Base.slice(0, 8)} → {range === 'commit' ? data.Head.slice(0, 8) : t('CodingReview.currentFiles')}
+      {data?.Base && (
+        <span className={styles.revisions} title={`${baseRef || ''} ${data.Base} → ${data.Head}`}>
+          {baseRef && baseRef !== data.Base && `${baseRef} · `}
+          {data.Base.slice(0, 8)} → {committed ? data.Head.slice(0, 8) : t('CodingReview.currentFiles')}
         </span>
       )}
     </div>
   )
   return (
     <div className={styles.connectedReview}>
-      {error && (
+      {error ? (
         <div role="alert" className={styles.reviewError}>
           {error}
           <YakitButton onClick={refresh}>{t('CodingReview.retry')}</YakitButton>
+          {range !== 'auto' && (
+            <YakitButton
+              onClick={() => {
+                setRange('auto')
+                setCommit('')
+              }}
+            >
+              {t('CodingReview.resetRange')}
+            </YakitButton>
+          )}
+          <YakitButton onClick={onClose}>{t('CodingReview.close')}</YakitButton>
         </div>
-      )}
-      {data?.BaselineLate && (
-        <div role="status" className={styles.reviewNotice}>
-          {t('CodingReview.lateBaseline')}
-        </div>
-      )}
-      {data?.InitialDirty && range === 'session' && (
-        <div role="status" className={styles.reviewNotice}>
-          {t('CodingReview.initialDirty')}
-        </div>
-      )}
-      {loading && !data ? (
+      ) : !data ? (
         <div className={styles.empty}>
           <Spin />
           <span>{t('CodingReview.loading')}</span>
+          <YakitButton onClick={onClose}>{t('CodingReview.close')}</YakitButton>
         </div>
       ) : (
-        <ReviewContent
-          key={`${sessionID}:${project}:${range}:${commit}`}
-          request={
-            sessionID ? { SessionID: sessionID, ProjectIndex: project, Range: range, Commit: commit } : undefined
-          }
-          loading={loading}
-          files={files}
-          onClose={onClose}
-          previewOnly={!sessionID}
-          toolbar={toolbar}
-          comparisonVersion={data?.Version}
-        />
+        <>
+          {data.Range === 'session' && data.BaselineLate && (
+            <div role="status" className={styles.reviewNotice}>
+              {t('CodingReview.lateBaseline')}
+            </div>
+          )}
+          {data.Range === 'session' && data.InitialDirty && (
+            <div role="status" className={styles.reviewNotice}>
+              {t('CodingReview.initialDirty')}
+            </div>
+          )}
+          <SavedReviewContent
+            key={`${sessionID}:${project}:${data.Range}:${commit}`}
+            request={{ ...request, Range: data.Range }}
+            files={files}
+            onClose={onClose}
+            toolbar={toolbar}
+            comparisonVersion={data.Version}
+          />
+        </>
       )}
     </div>
   )
 }
 
-function ReviewContent({
-  request,
-  loading,
-  ...props
-}: import('./CodingReviewPanel').CodingReviewPanelProps & { request?: ReviewRequest; loading: boolean }) {
-  return request ? (
-    <SavedReviewContent request={request} loading={loading} {...props} />
-  ) : (
-    <CodingReviewPanel {...props} />
-  )
-}
 function SavedReviewContent({
   request,
-  loading,
   ...props
-}: import('./CodingReviewPanel').CodingReviewPanelProps & { request: ReviewRequest; loading: boolean }) {
+}: import('./CodingReviewPanel').CodingReviewPanelProps & { request: ReviewRequest }) {
   const { t } = useI18nNamespaces(['aiAgent'])
   const { draft, status, error, loaded, store } = useReviewDraft(request)
   const receiptKey = `coding-review-submission:${JSON.stringify(request)}`
@@ -194,7 +188,7 @@ function SavedReviewContent({
       setSending(false)
     }
   }
-  if (status === 'loading' || loading)
+  if (status === 'loading')
     return (
       <div className={styles.empty}>
         <Spin />

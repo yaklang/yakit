@@ -41,8 +41,11 @@ vi.mock('../api', () => ({
   listCodingWorktrees: mocks.list,
   listCodingSessions: mocks.sessions,
   queryCodingSessionDetails: mocks.details,
-  createCodingWorkspace: mocks.create,
-  updateCodingWorkspace: mocks.update,
+}))
+vi.mock('../../aiWorkspace/loadWorkspaceCatalog', () => ({ refreshWorkspaceCatalog: vi.fn() }))
+vi.mock('../../grpc', () => ({
+  grpcCreateAIWorkSpace: mocks.create,
+  grpcUpdateAIWorkSpace: mocks.update,
 }))
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string, args?: any) => (args?.index ? `${key} ${args.index}` : key) }),
@@ -105,8 +108,8 @@ vi.mock('@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu', () => ({
   ),
 }))
 
-const one = { ID: 'one', Name: 'Project One', RootPath: '/front', RootPaths: ['/front', '/back'], IsGit: true }
-const two = { ID: 'two', Name: 'Project Two', RootPath: '/two', RootPaths: ['/two'], IsGit: true }
+const one = { ID: 'one', Name: 'Project One', RootPath: '/front', RootPaths: ['/front', '/back'] }
+const two = { ID: 'two', Name: 'Project Two', RootPath: '/two', RootPaths: ['/two'] }
 beforeEach(() => {
   vi.clearAllMocks()
   ipcRendererMock.invoke.mockReset().mockResolvedValue(undefined)
@@ -142,18 +145,22 @@ describe('session environment', () => {
     SystemInfo.mode = mode
     mocks.setting = { AgentMode: 'coding' }
     mocks.chooseFolders.mockResolvedValue({ filePaths: ['/frontend', '/backend'] })
-    mocks.create.mockResolvedValue(one)
+    mocks.create.mockResolvedValue({ CreateID: 42 })
     render(<CodingSessionControls />)
     expect(screen.getByText('CodingAgent.thisComputer')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.selectWorkspace' }))
     fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.createWorkspace' }))
-    fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.chooseFolder' }))
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectFolder' }))
     await screen.findByText('/frontend')
     expect(screen.getByText('/backend')).toBeInTheDocument()
-    expect(mocks.chooseFolders).toHaveBeenCalledWith({ properties: ['openDirectory', 'multiSelections'] })
-    fireEvent.change(screen.getByLabelText('CodingAgent.name'), { target: { value: 'Local project' } })
+    expect(mocks.chooseFolders).toHaveBeenCalledWith(
+      expect.objectContaining({ properties: ['openDirectory', 'multiSelections'] }),
+    )
+    fireEvent.change(screen.getByLabelText('AIWorkspace.name'), { target: { value: 'Local project' } })
     fireEvent.click(screen.getByText('Save workspace'))
-    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith('Local project', ['/frontend', '/backend']))
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith({ Name: 'Local project', Directories: ['/frontend', '/backend'] }),
+    )
   })
   it('keeps canceled folder selection empty and lets the last folder be removed', async () => {
     setExperimentalCoding(true)
@@ -164,15 +171,15 @@ describe('session environment', () => {
     render(<CodingSessionControls />)
     fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.selectWorkspace' }))
     fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.createWorkspace' }))
-    fireEvent.change(screen.getByLabelText('CodingAgent.name'), { target: { value: 'Local project' } })
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.chooseFolder' })))
+    fireEvent.change(screen.getByLabelText('AIWorkspace.name'), { target: { value: 'Local project' } })
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectFolder' })))
     expect(screen.getByText('Save workspace')).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.chooseFolder' }))
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectFolder' }))
     await screen.findByText('/frontend')
     expect(screen.getByText('Save workspace')).not.toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.removeDirectory 1' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'YakitButton.delete' })[0])
     expect(screen.queryByText('/frontend')).toBeNull()
-    expect(screen.getByRole('button', { name: 'CodingAgent.chooseFolder' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AIWorkspace.selectFolder' })).toBeInTheDocument()
     expect(screen.getByText('Save workspace')).toBeDisabled()
     expect(mocks.create).not.toHaveBeenCalled()
   })
@@ -205,19 +212,19 @@ describe('session environment', () => {
   it('creates a project from the picker and selects it for the draft', async () => {
     setExperimentalCoding(true)
     mocks.setting = { AgentMode: 'coding' }
-    mocks.create.mockResolvedValue(one)
+    mocks.create.mockResolvedValue({ CreateID: 42 })
     mocks.chooseFolders.mockResolvedValue({ filePaths: ['/front'] })
     render(<CodingSessionControls />)
     fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.selectWorkspace' }))
     fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.createWorkspace' }))
-    fireEvent.change(screen.getByLabelText('CodingAgent.name'), { target: { value: 'Project One' } })
-    fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.chooseFolder' }))
+    fireEvent.change(screen.getByLabelText('AIWorkspace.name'), { target: { value: 'Project One' } })
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectFolder' }))
     await screen.findByText('/front')
     fireEvent.click(screen.getByText('Save workspace'))
     await waitFor(() => expect(mocks.setSetting).toHaveBeenCalled())
-    expect(mocks.create).toHaveBeenCalledWith('Project One', ['/front'])
-    expect(mocks.setSetting.mock.calls.at(-1)![0]({})).toMatchObject({ CodingWorkspaceID: 'one' })
-    expect(screen.queryByLabelText('CodingAgent.name')).toBeNull()
+    expect(mocks.create).toHaveBeenCalledWith({ Name: 'Project One', Directories: ['/front'] })
+    expect(mocks.setSetting.mock.calls.at(-1)![0]({})).toMatchObject({ CodingWorkspaceID: '42' })
+    expect(screen.queryByLabelText('AIWorkspace.name')).toBeNull()
     expect(mocks.list).not.toHaveBeenCalled()
   })
   it('allows a draft with a reserved session ID to choose its mode, project and new worktree', async () => {
@@ -366,7 +373,7 @@ describe('session environment', () => {
   })
   it('disables isolation for a non-Git primary even if a secondary root is Git', async () => {
     setExperimentalCoding(true)
-    mocks.query.mockResolvedValue({ Data: [{ ...one, IsGit: false }] })
+    mocks.branches.mockRejectedValueOnce(new Error('primary directory is not a Git repository'))
     mocks.setting = { AgentMode: 'coding', CodingWorkspaceID: 'one' }
     render(
       <>
@@ -487,32 +494,32 @@ describe('project creation', () => {
     [`/work/${'项目'.repeat(60)}`, '项目'.repeat(50), ''],
   ])('defaults an empty name to the selected folder %s', async (path, expected, input) => {
     mocks.chooseFolders.mockResolvedValue({ filePaths: [path] })
-    mocks.create.mockResolvedValue(one)
+    mocks.create.mockResolvedValue({ CreateID: 42 })
     render(<CodingWorkspaceCreate onClose={() => {}} onCreated={() => {}} />)
-    fireEvent.change(screen.getByLabelText('CodingAgent.name'), { target: { value: input } })
+    fireEvent.change(screen.getByLabelText('AIWorkspace.name'), { target: { value: input } })
     expect(screen.getByText('Save workspace')).toBeDisabled()
-    fireEvent.click(screen.getByText('CodingAgent.chooseFolder'))
+    fireEvent.click(screen.getByText('AIWorkspace.selectFolder'))
     await screen.findByText(path)
-    expect(screen.getByLabelText('CodingAgent.name')).toHaveAttribute('placeholder', expected)
+    expect(screen.getByLabelText('AIWorkspace.name')).toHaveAttribute('placeholder', expected)
     expect(screen.getByText('Save workspace')).not.toBeDisabled()
     fireEvent.click(screen.getByText('Save workspace'))
-    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expected, [path]))
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith({ Name: expected, Directories: [path] }))
   })
 
   it('updates the default name when the primary dropped folder changes', async () => {
     ipcRendererMock.invoke.mockResolvedValue(true)
-    mocks.create.mockResolvedValue(one)
+    mocks.create.mockResolvedValue({ CreateID: 42 })
     render(<CodingWorkspaceCreate onClose={() => {}} onCreated={() => {}} />)
-    fireEvent.drop(screen.getByRole('group', { name: 'CodingAgent.sourceFolder' }), dropData('/frontend', '/backend'))
+    fireEvent.drop(screen.getByRole('group', { name: 'AIWorkspace.sourceFolders' }), dropData('/frontend', '/backend'))
     await screen.findByText('/frontend')
-    const input = screen.getByLabelText('CodingAgent.name')
+    const input = screen.getByLabelText('AIWorkspace.name')
     expect(input).toHaveAttribute('placeholder', 'frontend')
-    fireEvent.click(screen.getByText('CodingAgent.makePrimary'))
+    fireEvent.click(screen.getByText('AIWorkspace.setPrimary'))
     expect(input).toHaveAttribute('placeholder', 'backend')
-    fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.removeDirectory 1' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'YakitButton.delete' })[0])
     expect(input).toHaveAttribute('placeholder', 'frontend')
     fireEvent.click(screen.getByText('Save workspace'))
-    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith('frontend', ['/frontend']))
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith({ Name: 'frontend', Directories: ['/frontend'] }))
   })
 
   it('accepts dropped folders in order, deduplicates additions and rejects ordinary files', async () => {
@@ -520,55 +527,58 @@ describe('project creation', () => {
       expect(channel).toBe('fetch-file-is-dir-by-path')
       return ['/front.end', '/backend', '/docs'].includes(path)
     })
-    mocks.create.mockResolvedValue(one)
+    mocks.create.mockResolvedValue({ CreateID: 42 })
     const parentDrop = vi.fn()
     render(
       <div onDrop={parentDrop}>
         <CodingWorkspaceCreate onClose={() => {}} onCreated={() => {}} />
       </div>,
     )
-    fireEvent.change(screen.getByLabelText('CodingAgent.name'), { target: { value: 'Dropped project' } })
-    const zone = screen.getByRole('group', { name: 'CodingAgent.sourceFolder' })
+    fireEvent.change(screen.getByLabelText('AIWorkspace.name'), { target: { value: 'Dropped project' } })
+    const zone = screen.getByRole('group', { name: 'AIWorkspace.sourceFolders' })
     expect(fireEvent.drop(zone, dropData('/front.end', '/backend', '/front.end', '/LICENSE'))).toBe(false)
     await screen.findByText('/front.end')
     expect(screen.getByText('/backend')).toBeInTheDocument()
     expect(screen.queryByText('/LICENSE')).not.toBeInTheDocument()
-    expect(screen.getByText('CodingAgent.dropFoldersOnly')).toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.dropFoldersOnly')).toBeInTheDocument()
     expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(3)
     expect(parentDrop).not.toHaveBeenCalled()
 
     fireEvent.drop(zone, dropData('/backend', '/docs'))
     await screen.findByText('/docs')
     expect(screen.getAllByText('/backend')).toHaveLength(1)
-    expect(screen.queryByText('CodingAgent.dropFoldersOnly')).not.toBeInTheDocument()
+    expect(screen.queryByText('AIWorkspace.dropFoldersOnly')).not.toBeInTheDocument()
     fireEvent.click(screen.getByText('Save workspace'))
     await waitFor(() =>
-      expect(mocks.create).toHaveBeenCalledWith('Dropped project', ['/front.end', '/backend', '/docs']),
+      expect(mocks.create).toHaveBeenCalledWith({
+        Name: 'Dropped project',
+        Directories: ['/front.end', '/backend', '/docs'],
+      }),
     )
   })
 
   it('keeps the drop highlight across child elements and clears it when leaving', () => {
     render(<CodingWorkspaceCreate onClose={() => {}} onCreated={() => {}} />)
-    const zone = screen.getByRole('group', { name: 'CodingAgent.sourceFolder' })
-    const button = screen.getByText('CodingAgent.chooseFolder')
+    const zone = screen.getByRole('group', { name: 'AIWorkspace.sourceFolders' })
+    const button = screen.getByText('AIWorkspace.selectFolder')
     fireEvent.dragEnter(zone, dropData('/frontend'))
-    expect(screen.getByText('CodingAgent.dropFolders')).toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.dropFolders')).toBeInTheDocument()
     fireEvent.dragEnter(button, dropData('/frontend'))
     fireEvent.dragLeave(button)
-    expect(screen.getByText('CodingAgent.dropFolders')).toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.dropFolders')).toBeInTheDocument()
     fireEvent.dragLeave(zone)
-    expect(screen.getByText('CodingAgent.localFolderTip')).toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.localFolderTip')).toBeInTheDocument()
     fireEvent.dragEnter(zone, { dataTransfer: { types: ['text/plain'], files: [] } })
-    expect(screen.queryByText('CodingAgent.dropFolders')).not.toBeInTheDocument()
+    expect(screen.queryByText('AIWorkspace.dropFolders')).not.toBeInTheDocument()
   })
 
   it('rejects files without a native path and ignores text drops', async () => {
     render(<CodingWorkspaceCreate onClose={() => {}} onCreated={() => {}} />)
-    const zone = screen.getByRole('group', { name: 'CodingAgent.sourceFolder' })
+    const zone = screen.getByRole('group', { name: 'AIWorkspace.sourceFolders' })
     fireEvent.drop(zone, { dataTransfer: { types: ['text/plain'], files: [] } })
-    expect(screen.queryByText('CodingAgent.dropFoldersOnly')).not.toBeInTheDocument()
+    expect(screen.queryByText('AIWorkspace.dropFoldersOnly')).not.toBeInTheDocument()
     fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files: [new File([], 'folder')] } })
-    await screen.findByText('CodingAgent.dropFoldersOnly')
+    await screen.findByText('AIWorkspace.dropFoldersOnly')
     expect(ipcRendererMock.invoke).not.toHaveBeenCalled()
     expect(screen.getByText('Save workspace')).toBeDisabled()
   })
@@ -582,38 +592,42 @@ describe('project creation', () => {
         }),
     )
     mocks.chooseFolders.mockResolvedValue({ filePaths: ['/existing'] })
-    mocks.create.mockResolvedValue(one)
+    mocks.create.mockResolvedValue({ CreateID: 42 })
     render(<CodingWorkspaceCreate onClose={() => {}} onCreated={() => {}} />)
-    fireEvent.change(screen.getByLabelText('CodingAgent.name'), { target: { value: 'Pending project' } })
-    fireEvent.click(screen.getByText('CodingAgent.chooseFolder'))
+    fireEvent.change(screen.getByLabelText('AIWorkspace.name'), { target: { value: 'Pending project' } })
+    fireEvent.click(screen.getByText('AIWorkspace.selectFolder'))
     await screen.findByText('/existing')
-    const zone = screen.getByRole('group', { name: 'CodingAgent.sourceFolder' })
+    const zone = screen.getByRole('group', { name: 'AIWorkspace.sourceFolders' })
     fireEvent.drop(zone, dropData('/new'))
     expect(zone).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByText('Save workspace')).toBeDisabled()
-    expect(screen.getByText('CodingAgent.addDirectory')).toBeDisabled()
+    expect(screen.getByText('AIWorkspace.selectFolder')).toBeDisabled()
     fireEvent.drop(zone, dropData('/ignored'))
     expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(1)
     await act(async () => finishCheck(true))
     expect(screen.getByText('Save workspace')).not.toBeDisabled()
     fireEvent.click(screen.getByText('Save workspace'))
-    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith('Pending project', ['/existing', '/new']))
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith({ Name: 'Pending project', Directories: ['/existing', '/new'] }),
+    )
   })
 
   it('creates an ordered multi-directory workspace with the selected primary first', async () => {
-    mocks.create.mockResolvedValue({ ...one, ID: 'created' })
+    mocks.create.mockResolvedValue({ CreateID: 42 })
     mocks.chooseFolders
       .mockResolvedValueOnce({ filePaths: ['/frontend'] })
       .mockResolvedValueOnce({ filePaths: ['/frontend', '/backend'] })
     render(<CodingWorkspaceCreate onClose={() => {}} onCreated={() => {}} />)
-    fireEvent.change(screen.getByLabelText('CodingAgent.name'), { target: { value: 'Full stack' } })
-    fireEvent.click(screen.getByText('CodingAgent.chooseFolder'))
+    fireEvent.change(screen.getByLabelText('AIWorkspace.name'), { target: { value: 'Full stack' } })
+    fireEvent.click(screen.getByText('AIWorkspace.selectFolder'))
     await screen.findByText('/frontend')
-    fireEvent.click(screen.getByText('CodingAgent.addDirectory'))
+    fireEvent.click(screen.getByText('AIWorkspace.selectFolder'))
     await screen.findByText('/backend')
-    fireEvent.click(screen.getByText('CodingAgent.makePrimary'))
+    fireEvent.click(screen.getByText('AIWorkspace.setPrimary'))
     fireEvent.click(screen.getByText('Save workspace'))
-    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith('Full stack', ['/backend', '/frontend']))
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith({ Name: 'Full stack', Directories: ['/backend', '/frontend'] }),
+    )
   })
 })
 
@@ -623,17 +637,21 @@ describe('project editing', () => {
     mocks.update.mockResolvedValue(saved)
     mocks.chooseFolders.mockResolvedValue({ filePaths: ['/docs'] })
     const onSaved = vi.fn()
-    render(<CodingWorkspaceCreate workspace={one} onClose={() => {}} onCreated={onSaved} />)
-    expect(screen.getByLabelText('CodingAgent.name')).toHaveValue('Project One')
+    render(<CodingWorkspaceCreate workspace={{ ...one, ID: '42' }} onClose={() => {}} onCreated={onSaved} />)
+    expect(screen.getByLabelText('AIWorkspace.name')).toHaveValue('Project One')
     expect(screen.getByText('/front')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('CodingAgent.name'), { target: { value: 'Renamed' } })
-    fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.makePrimary' }))
-    fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.removeDirectory 2' }))
-    fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.addDirectory' }))
+    fireEvent.change(screen.getByLabelText('AIWorkspace.name'), { target: { value: 'Renamed' } })
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.setPrimary' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'YakitButton.delete' })[1])
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectFolder' }))
     await screen.findByText('/docs')
     fireEvent.click(screen.getByText('Save workspace'))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('one', 'Renamed', ['/back', '/docs']))
-    expect(onSaved).toHaveBeenCalledWith(saved)
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith({ Id: 42, Name: 'Renamed', Directories: ['/back', '/docs'] }),
+    )
+    expect(onSaved).toHaveBeenCalledWith(
+      expect.objectContaining({ ID: '42', Name: 'Renamed', RootPaths: saved.RootPaths }),
+    )
     expect(mocks.create).not.toHaveBeenCalled()
     expect(one.RootPaths).toEqual(['/front', '/back'])
   })
@@ -641,8 +659,8 @@ describe('project editing', () => {
   it('discards unsaved edits on cancel and keeps errors available for retry', async () => {
     const onClose = vi.fn()
     const onSaved = vi.fn()
-    render(<CodingWorkspaceCreate workspace={one} onClose={onClose} onCreated={onSaved} />)
-    fireEvent.change(screen.getByLabelText('CodingAgent.name'), { target: { value: 'Retry name' } })
+    render(<CodingWorkspaceCreate workspace={{ ...one, ID: '42' }} onClose={onClose} onCreated={onSaved} />)
+    fireEvent.change(screen.getByLabelText('AIWorkspace.name'), { target: { value: 'Retry name' } })
     fireEvent.click(screen.getByText('Cancel workspace'))
     expect(onClose).toHaveBeenCalledOnce()
     expect(mocks.update).not.toHaveBeenCalled()
@@ -650,9 +668,9 @@ describe('project editing', () => {
     fireEvent.click(screen.getByText('Save workspace'))
     await screen.findByText('Error: Engine unavailable')
     expect(onSaved).not.toHaveBeenCalled()
-    expect(screen.getByLabelText('CodingAgent.name')).toHaveValue('Retry name')
+    expect(screen.getByLabelText('AIWorkspace.name')).toHaveValue('Retry name')
     fireEvent.click(screen.getByText('Save workspace'))
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(one))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ ID: '42', Name: 'Retry name' })))
   })
 })
 

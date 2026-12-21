@@ -65,8 +65,13 @@ export function useStartAIChat({
         yakitNotify('info', t('CodingAgent.disabled'))
         return false
       }
-      if (!formattedSetting.CodingWorkspaceID) {
+      const workspaceId = Number(formattedSetting.CodingWorkspaceID)
+      if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0) {
         yakitNotify('info', t('CodingAgent.selectRequired'))
+        return false
+      }
+      if (!formattedSetting.CodingSourceRoots?.length) {
+        yakitNotify('info', t('CodingAgent.folderRequired'))
         return false
       }
     }
@@ -86,7 +91,7 @@ export function useStartAIChat({
       request.Attach = false
       if (isCodingAgent(request)) {
         // The engine resolves directories at startup. Draft paths are display-only.
-        delete request.WorkSpaceId
+        request.WorkSpaceId = Number(request.CodingWorkspaceID)
         request.CodingWorkingDirectory = ''
         request.CodingWorkspaceRoots = []
         request.CodingSourceRoots = []

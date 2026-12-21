@@ -36,8 +36,8 @@ import { syncAIAgentPageInfo } from '../utils/syncAIAgentPageInfo'
 import { isChatSession } from '../utils/isChatSession'
 import { alignCurrentWorkspace } from '../aiWorkspace/alignCurrentWorkspace'
 import { mergeAISessionUpdate } from './mergeAISessionUpdate'
-import { CodingProjects } from '../coding/CodingProjects'
-import { newCodingSessionDraft } from '../coding/binding'
+import { getCurrentWorkspace } from '../aiWorkspace/currentWorkspace'
+import { draftForWorkspace, newCodingSessionDraft } from '../coding/binding'
 import type { AIAgentSetting } from '../aiAgentType'
 
 const HISTORY_SOURCE_FILTER_OPTIONS: {
@@ -64,7 +64,7 @@ interface SessionDataPayload {
 
 /** 向对话框组件进行事件触发的通信；AI Agent 一级页新开 Tab */
 export const openAIAgentChatTab = (session?: AISession) => {
-  if (isChatSession(session) && !isCodingAgent(session.StartParams)) alignCurrentWorkspace(session.WorkSpaceId)
+  if (isChatSession(session)) alignCurrentWorkspace(session.WorkSpaceId)
   emiter.emit(
     'openPage',
     JSON.stringify({
@@ -95,9 +95,13 @@ export const takePendingOpenForge = () => {
 
 export const onNewChat = (openNewTab?: boolean, pageId?: string, setting?: AIAgentSetting) => {
   if (openNewTab) {
+    const workspace = getCurrentWorkspace()
     openAIAgentChatTab(
       setting && isCodingAgent(setting)
-        ? { ...createWelcomeChat(), StartParams: { ...setting, ...newCodingSessionDraft(setting) } }
+        ? {
+            ...createWelcomeChat(),
+            StartParams: { ...setting, ...(workspace ? draftForWorkspace(workspace) : newCodingSessionDraft(setting)) },
+          }
         : undefined,
     )
     return
@@ -139,7 +143,6 @@ const HistoryChat = memo(({ aiSource, embedded, openChatInNewTab, title, classNa
   const [{ sessions }, dispatcher] = useSessionList(historyQuerySources, historyQueryPlatform)
   const { openChatInNewTab: pageOpensChatInNewTab, activeChat, pageId, setting } = useAIAgentStore()
   const shouldOpenChatInNewTab = openChatInNewTab ?? pageOpensChatInNewTab
-  const showProjects = !embedded && isGlobalAIAgentHistory && historySourceFilter === 'local' && isCodingAgent(setting)
 
   const getPopupContainer = useMemoizedFn(() => getMainOperatorPageBodyContainer() || document.body)
   const popupContainer = embedded ? getPopupContainer : undefined
@@ -375,8 +378,6 @@ const HistoryChat = memo(({ aiSource, embedded, openChatInNewTab, title, classNa
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
-      {showProjects && <CodingProjects search={searchDebounce} />}
-      {showProjects && <div className={styles['recent-title']}>{t('CodingAgent.recentSessions')}</div>}
       <div className={styles['content']}>
         <YakitSpin spinning={clearLoading}>
           <HistoryChatList

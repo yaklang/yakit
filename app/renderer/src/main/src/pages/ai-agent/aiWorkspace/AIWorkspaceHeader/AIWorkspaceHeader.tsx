@@ -4,6 +4,7 @@ import { useMemoizedFn } from 'ahooks'
 import classNames from 'classnames'
 import {
   ChevronDownOutlined,
+  GitMergeOutlined,
   CodepenOutlined,
   FolderAddOutlined,
   MessageCirclePlusOutlined,
@@ -13,6 +14,8 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { isCodingAgent } from '../../agentMode'
+import { CodingProjects } from '../../coding/CodingProjects'
 import { onNewChat } from '../../historyChat/HistoryChat'
 import { closeDeletedSessionTabs } from '../../historyChat/utils'
 import { handleClearAIImage } from '../../components/aiMilkdownInput/aiCustomFile/hooks/useDeleteAIImageByNode'
@@ -81,7 +84,7 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({
   onCreateWorkspace,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
-  const { openChatInNewTab, pageId } = useAIAgentStore()
+  const { openChatInNewTab, pageId, setting } = useAIAgentStore()
   const addButtonId = useId()
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<WorkspaceItem>()
@@ -382,7 +385,8 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({
         setCreateOpen(true)
         break
       case 'session':
-        onNewChat(openChatInNewTab ?? true, pageId)
+        if (isCodingAgent(setting)) onNewChat(true, pageId, setting)
+        else onNewChat(openChatInNewTab ?? true, pageId)
         break
       case 'folder':
         addToCurrentWorkspace(true)
@@ -469,9 +473,30 @@ const AIWorkspaceHeader: FC<AIWorkspaceHeaderProps> = ({
         title={t('AIWorkspace.addGuideTitle')}
         content={t('AIWorkspace.addGuideContent')}
       />
+      {isCodingAgent(setting) && (
+        <YakitPopover
+          trigger="click"
+          placement="bottomLeft"
+          arrow={false}
+          destroyOnHidden
+          content={
+            <div className={styles['coding-shortcuts']}>
+              <CodingProjects />
+            </div>
+          }
+        >
+          <YakitButton
+            type="text2"
+            icon={<GitMergeOutlined size={16} />}
+            title={t('CodingAgent.projects')}
+            aria-label={t('CodingAgent.projects')}
+          />
+        </YakitPopover>
+      )}
       <SideSettingButton />
       <CreateWorkspaceModal
         open={createOpen || !!editing || !!createRequest}
+        requireDirectory={isCodingAgent(setting)}
         workspace={editing}
         initialDroppedPaths={editing ? undefined : createRequest?.paths}
         names={workspaces.map((item) => item.name)}

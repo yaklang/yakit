@@ -44,17 +44,22 @@ export const CodingEnvironmentPopover = ({
   const [refresh, setRefresh] = useState(0)
 
   useEffect(() => {
-    if (!open || locked || !workspace?.IsGit) return
+    if (!open || locked) return
+    setBranches(undefined)
+    setError('')
+    setLoading(false)
+    if (!workspace?.RootPaths.length) return
     let disposed = false
     setLoading(true)
-    setError('')
-    setBranches(undefined)
     listCodingBranches(workspace.ID)
       .then((result) => {
         if (!disposed) setBranches(result)
       })
       .catch((err) => {
-        if (!disposed) setError(String(err))
+        if (!disposed)
+          setError(
+            String(err).includes('primary directory is not a Git repository') ? t('CodingAgent.noGit') : String(err),
+          )
       })
       .finally(() => {
         if (!disposed) setLoading(false)
@@ -62,7 +67,7 @@ export const CodingEnvironmentPopover = ({
     return () => {
       disposed = true
     }
-  }, [open, locked, workspace?.ID, workspace?.IsGit, refresh])
+  }, [open, locked, workspace?.ID, workspace?.RootPath, refresh])
 
   const selectedRef = setting.CodingWorktreeBaseRef || branches?.DefaultRef || 'HEAD'
   const selectedName =
@@ -186,7 +191,7 @@ export const CodingEnvironmentPopover = ({
                     <YakitSwitch
                       aria-label={t('CodingAgent.newWorktree')}
                       checked={!!setting.CodingCreateWorktree}
-                      disabled={!enabled || !workspace?.IsGit || loading || !branches?.CurrentCommit}
+                      disabled={!enabled || !workspace?.RootPaths.length || loading || !branches?.CurrentCommit}
                       onChange={(value) =>
                         setSetting((old) => ({
                           ...old,
@@ -232,7 +237,9 @@ export const CodingEnvironmentPopover = ({
                       }
                     />
                   )}
-                  {workspace && !workspace.IsGit && <p className={styles.hint}>{t('CodingAgent.noGit')}</p>}
+                  {workspace && !workspace.RootPaths.length && (
+                    <p className={styles.hint}>{t('CodingAgent.folderRequired')}</p>
+                  )}
                   {branches && !branches.CurrentCommit && <p className={styles.hint}>{t('CodingAgent.noCommit')}</p>}
                   {!workspace && <p className={styles.hint}>{t('CodingAgent.selectWorkspace')}</p>}
                   {setting.CodingWorktreeID && (

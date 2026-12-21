@@ -38,8 +38,10 @@ describe('useSessionMenu', () => {
     [{ ...session, Source: 'flow' }, true],
     [{ ...session, Source: undefined, StartParams: { Source: 'webFuzzer' } }, true],
     [{ ...session, isDraftSession: true }, true],
+    [{ ...session, WorkSpaceId: 1, StartParams: { AgentMode: 'coding' } }, true],
+    [{ ...session, WorkSpaceId: 1, StartParams: { AgentMode: 'coding', CodingWorktreeID: 'tree' } }, true],
     [session, false],
-  ])('不支持的来源、草稿或无工作区上下文时隐藏移动入口', (item, withWorkspace) => {
+  ])('不支持的来源、Coding 会话、草稿或无工作区上下文时隐藏移动入口', (item, withWorkspace) => {
     const { result } = renderHook(() =>
       useSessionMenu(item as AISession, {
         ...actions,
