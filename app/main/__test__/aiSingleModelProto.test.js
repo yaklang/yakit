@@ -203,8 +203,12 @@ describe('experimental coding gRPC contract', () => {
     })
     const remove = ypb.Yak.service.DeleteAICodingWorktree
     const wire = Buffer.from('0a0177120174', 'hex')
-    expect(remove.requestDeserialize(wire)).toEqual({ WorkspaceID: 'w', WorktreeID: 't' })
+    expect(remove.requestDeserialize(wire)).toEqual({ WorkspaceID: 'w', WorktreeID: 't', DiscardChanges: false })
     expect(remove.requestSerialize({ WorkspaceID: 'w', WorktreeID: 't' })).toEqual(wire)
+    expect(lookup.responseDeserialize(Buffer.from('a201056469727479', 'hex')).ChangeState).toBe('dirty')
+    expect(remove.requestSerialize({ WorkspaceID: 'w', WorktreeID: 't', DiscardChanges: true })).toEqual(
+      Buffer.from('0a01771201741801', 'hex'),
+    )
   })
 
   it('round-trips mode and workspace binding in starts and history', () => {

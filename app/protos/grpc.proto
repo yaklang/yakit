@@ -11263,6 +11263,7 @@ message AICodingWorktree {
   string State = 17; // creating, ready, failed, deleting; query may report unavailable.
   string LastError = 18;
   repeated string SessionIDs = 19;
+  string ChangeState = 20; // GetAICodingWorktree only: clean, dirty, or empty if not inspected.
 }
 message ListAICodingWorktreesResponse { repeated AICodingWorktree Data = 1; }
 message GetAICodingWorktreeRequest {
@@ -11299,6 +11300,7 @@ message ListAICodingBranchesResponse {
 message DeleteAICodingWorktreeRequest {
   string WorkspaceID = 1;
   string WorktreeID = 2;
+  bool DiscardChanges = 3; // Explicitly confirmed disposal of local changes. Never overrides a Git lock.
 }
 
 message AICodingReviewRequest {

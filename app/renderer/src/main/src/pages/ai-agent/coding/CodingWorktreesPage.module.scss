@@ -94,7 +94,7 @@
 .columnHead,
 .treeRow {
   display: grid;
-  grid-template-columns: minmax(240px, 1.2fr) minmax(180px, 1fr) 76px;
+  grid-template-columns: minmax(240px, 1.2fr) minmax(180px, 1fr) 100px;
   gap: 24px;
   padding: 10px 16px;
 }
@@ -205,6 +205,11 @@
   font-size: 11px;
   overflow-wrap: anywhere;
 }
+.deletePath {
+  overflow-wrap: anywhere;
+  user-select: text;
+  font-weight: 500;
+}
 .actions {
   display: flex;
   justify-content: flex-end;
@@ -247,7 +252,7 @@
   .columnHead,
   .treeRow {
     gap: 12px;
-    grid-template-columns: minmax(180px, 1fr) minmax(140px, 1fr) 64px;
+    grid-template-columns: minmax(180px, 1fr) minmax(140px, 1fr) 92px;
   }
   .sourcePath {
     display: none;

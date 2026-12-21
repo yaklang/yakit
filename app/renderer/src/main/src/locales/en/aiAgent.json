@@ -126,7 +126,16 @@
     "sessionDeleted": "Chat deleted",
     "noRelatedSessions": "No linked chats",
     "openDirectory": "Open worktree folder",
-    "newSessionInWorktree": "New chat in this worktree"
+    "newSessionInWorktree": "New chat in this worktree",
+    "deleteWorktree": "Delete worktree",
+    "discardAndDelete": "Discard changes and delete",
+    "worktreeChanged": "The worktree is unavailable or linked to a chat. The list has been refreshed.",
+    "worktreeClean": "No local changes found.",
+    "worktreeDirty": "There are uncommitted changes, untracked files, or ignored files.",
+    "worktreeUnknown": "Deletion is disabled because local changes could not be checked.",
+    "worktreeLocked": "Git has locked this worktree. Unlock it before deleting it.",
+    "worktreeUnlocked": "Git has not locked this worktree.",
+    "deleteWorktreeWarning": "This permanently deletes the directory above and all its files. This cannot be undone."
   },
   "AiAgengt": {
     "intelligentModels": "Primary Model",

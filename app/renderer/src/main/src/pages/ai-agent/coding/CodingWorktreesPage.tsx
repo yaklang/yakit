@@ -6,16 +6,19 @@ import {
   MessageCirclePlusOutlined,
   RefreshOutlined,
   SearchOutlined,
+  TrashOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
+import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { getMainOperatorPageBodyContainerOrBody } from '@/utils/getMainOperatorPageBodyContainer'
 import { yakitNotify } from '@/utils/notification'
 import { openAIAgentChatTab } from '../historyChat/HistoryChat'
 import { useCodingCatalog } from './useCodingCatalog'
 import { useExperimentalCoding } from './experimentalCodingStore'
-import { openCodingDirectory } from './api'
+import { deleteCodingWorktree, getCodingWorktree, openCodingDirectory, type CodingWorktree } from './api'
 import { openCodingProject } from './navigation'
 import styles from './CodingWorktreesPage.module.scss'
 
@@ -27,6 +30,12 @@ const CodingWorktreesPage = () => {
   const enabled = useExperimentalCoding()
   const [search, setSearch] = useState('')
   const [projectId, setProjectId] = useState<string>()
+  const [checking, setChecking] = useState<string>()
+  const [pendingDelete, setPendingDelete] = useState<CodingWorktree>()
+  const [deleting, setDeleting] = useState(false)
+  const dirty = pendingDelete?.ChangeState === 'dirty'
+  const clean = pendingDelete?.ChangeState === 'clean'
+  const canDelete = (dirty || clean) && !pendingDelete?.Locked
   const count = projects.reduce((total, p) => total + p.trees.length, 0)
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -51,6 +60,35 @@ const CodingWorktreesPage = () => {
       await openCodingDirectory(path)
     } catch (err) {
       yakitNotify('error', String(err))
+    }
+  }
+  const prepareDelete = async (tree: CodingWorktree) => {
+    setChecking(tree.ID)
+    try {
+      const current = await getCodingWorktree(tree)
+      if (current.State !== 'ready' || current.SessionIDs?.length || current.Prunable || current.Bare) {
+        yakitNotify('warning', t('CodingAgent.worktreeChanged'))
+        void refresh()
+        return
+      }
+      setPendingDelete(current)
+    } catch (err) {
+      yakitNotify('error', String(err))
+    } finally {
+      setChecking(undefined)
+    }
+  }
+  const confirmDelete = async () => {
+    if (!pendingDelete || !canDelete || deleting) return
+    setDeleting(true)
+    try {
+      await deleteCodingWorktree(pendingDelete)
+    } catch (err) {
+      yakitNotify('error', String(err))
+    } finally {
+      setDeleting(false)
+      setPendingDelete(undefined)
+      void refresh()
     }
   }
 
@@ -117,6 +155,8 @@ const CodingWorktreesPage = () => {
               {trees.map((tree) => {
                 const related = sessions.filter((session) => session.WorktreeID === tree.ID)
                 const available = tree.State === 'ready' && !tree.Prunable && !tree.Bare
+                const unbound =
+                  !tree.SessionIDs?.length && related.every((session) => Number(session.SessionDeletedAt) > 0)
                 return (
                   <article className={styles.treeRow} key={tree.ID}>
                     <div className={styles.treeInfo}>
@@ -186,6 +226,18 @@ const CodingWorktreesPage = () => {
                           onClick={() => openCodingProject(workspace, tree)}
                         />
                       </Tooltip>
+                      {available && unbound && (
+                        <Tooltip title={t('CodingAgent.deleteWorktree')}>
+                          <YakitButton
+                            type="text2"
+                            aria-label={t('CodingAgent.deleteWorktree')}
+                            loading={checking === tree.ID}
+                            disabled={loading || !!error || !!checking}
+                            icon={<TrashOutlined />}
+                            onClick={() => prepareDelete(tree)}
+                          />
+                        </Tooltip>
+                      )}
                     </div>
                   </article>
                 )
@@ -194,6 +246,27 @@ const CodingWorktreesPage = () => {
           ))}
         </Spin>
       </div>
+      {pendingDelete && (
+        <YakitModal
+          open
+          type="white"
+          width={480}
+          title={t('CodingAgent.deleteWorktree')}
+          okText={t(dirty ? 'CodingAgent.discardAndDelete' : 'CodingAgent.deleteWorktree')}
+          okButtonProps={{ danger: true, disabled: !canDelete }}
+          confirmLoading={deleting}
+          onCancel={() => !deleting && setPendingDelete(undefined)}
+          onOk={confirmDelete}
+          getContainer={getMainOperatorPageBodyContainerOrBody()}
+        >
+          <p className={styles.deletePath}>{pendingDelete.Path}</p>
+          {dirty && <p>{t('CodingAgent.worktreeDirty')}</p>}
+          {clean && <p>{t('CodingAgent.worktreeClean')}</p>}
+          {!dirty && !clean && <p>{t('CodingAgent.worktreeUnknown')}</p>}
+          <p>{t(pendingDelete.Locked ? 'CodingAgent.worktreeLocked' : 'CodingAgent.worktreeUnlocked')}</p>
+          {canDelete && <Alert type="warning" showIcon message={t('CodingAgent.deleteWorktreeWarning')} />}
+        </YakitModal>
+      )}
     </div>
   )
 }

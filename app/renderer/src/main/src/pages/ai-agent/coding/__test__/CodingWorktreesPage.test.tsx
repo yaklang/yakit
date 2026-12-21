@@ -1,6 +1,6 @@
-import '@/pages/ai-re-act/hooks/__test__/setupElectron'
+import { ipcRendererMock } from '@/pages/ai-re-act/hooks/__test__/setupElectron'
 import React from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CodingWorktreesPage from '../CodingWorktreesPage'
 import { CodingProjects } from '../CodingProjects'
@@ -18,7 +18,8 @@ const mocks = vi.hoisted(() => ({
   openWorktrees: vi.fn(),
   notify: vi.fn(),
 }))
-vi.mock('../api', () => ({
+vi.mock(import('../api'), async (importOriginal) => ({
+  ...(await importOriginal()),
   queryCodingWorkspaces: mocks.query,
   listCodingWorktrees: mocks.trees,
   listCodingSessions: mocks.sessions,
@@ -104,6 +105,78 @@ describe('worktree management page', () => {
     expect(mocks.openDirectory).toHaveBeenCalledWith('/trees/yakit')
     fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.newSessionInWorktree' }))
     expect(mocks.openProject).toHaveBeenCalledWith(workspace, tree)
+    expect(screen.queryByRole('button', { name: 'CodingAgent.deleteWorktree' })).toBeNull()
+  })
+  it.each(['clean', 'dirty'])('inspects a %s checkout and only removes it after confirmation', async (ChangeState) => {
+    mocks.sessions.mockResolvedValue({ Data: [] })
+    ipcRendererMock.invoke
+      .mockResolvedValueOnce({ ...tree, ChangeState })
+      .mockResolvedValueOnce({ ...tree, ChangeState })
+    render(<CodingWorktreesPage />)
+    const remove = await screen.findByRole('button', { name: 'CodingAgent.deleteWorktree' })
+    fireEvent.click(remove)
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(ipcRendererMock.invoke).toHaveBeenCalledWith('GetAICodingWorktree', {
+      WorkspaceID: 'project',
+      WorktreeID: 'tree',
+    })
+    expect(dialog.getByText(tree.Path)).toBeInTheDocument()
+    expect(dialog.getByText('CodingAgent.worktreeUnlocked')).toBeInTheDocument()
+    const dirty = ChangeState === 'dirty'
+    expect(dialog.getByText(dirty ? 'CodingAgent.worktreeDirty' : 'CodingAgent.worktreeClean')).toBeInTheDocument()
+    fireEvent.click(dialog.getByRole('button', { name: 'YakitButton.cancel' }))
+    expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(1)
+    fireEvent.click(remove)
+    const second = within(await screen.findByRole('dialog'))
+    mocks.trees.mockResolvedValue({ Data: [] })
+    fireEvent.click(
+      second.getByRole('button', { name: dirty ? 'CodingAgent.discardAndDelete' : 'CodingAgent.deleteWorktree' }),
+    )
+    expect(ipcRendererMock.invoke).toHaveBeenCalledWith('DeleteAICodingWorktree', {
+      WorkspaceID: 'project',
+      WorktreeID: 'tree',
+      DiscardChanges: dirty,
+    })
+    expect(await screen.findByText('CodingAgent.emptyWorktrees')).toBeInTheDocument()
+  })
+  it.each([
+    [{ Locked: true, ChangeState: 'dirty' }, 'CodingAgent.worktreeLocked', 'CodingAgent.discardAndDelete'],
+    [{}, 'CodingAgent.worktreeUnknown', 'CodingAgent.deleteWorktree'],
+  ] as const)('blocks deletion when inspection returns %j', async (result, reason, action) => {
+    mocks.sessions.mockResolvedValue({ Data: [] })
+    ipcRendererMock.invoke.mockResolvedValueOnce({ ...tree, ...result })
+    render(<CodingWorktreesPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'CodingAgent.deleteWorktree' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText(reason)).toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: action })).toBeDisabled()
+    expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(1)
+  })
+  it('stops if a new chat attached after the list was loaded', async () => {
+    mocks.sessions.mockResolvedValue({ Data: [] })
+    ipcRendererMock.invoke.mockResolvedValueOnce({ ...tree, ChangeState: 'clean', SessionIDs: ['active'] })
+    render(<CodingWorktreesPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'CodingAgent.deleteWorktree' }))
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('warning', 'CodingAgent.worktreeChanged'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(1)
+  })
+  it('keeps the worktree and asks for a new inspection after a rejected delete', async () => {
+    mocks.sessions.mockResolvedValue({ Data: [] })
+    ipcRendererMock.invoke
+      .mockResolvedValueOnce({ ...tree, ChangeState: 'clean' })
+      .mockRejectedValueOnce(new Error('worktree has local changes'))
+      .mockResolvedValueOnce({ ...tree, ChangeState: 'dirty' })
+    render(<CodingWorktreesPage />)
+    const remove = await screen.findByRole('button', { name: 'CodingAgent.deleteWorktree' })
+    fireEvent.click(remove)
+    const dialog = within(await screen.findByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'CodingAgent.deleteWorktree' }))
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('error', 'Error: worktree has local changes'))
+    await waitFor(() => expect(remove).not.toBeDisabled())
+    fireEvent.click(remove)
+    expect(await screen.findByText('CodingAgent.worktreeDirty')).toBeInTheDocument()
+    expect(ipcRendererMock.invoke).toHaveBeenCalledTimes(3)
   })
   it('retains explicitly deleted chats without mislabeling missing chats from another database', async () => {
     render(<CodingWorktreesPage />)

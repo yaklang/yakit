@@ -26,6 +26,7 @@ export interface CodingWorktree {
   Branch: string
   Detached: boolean
   Locked: boolean
+  ChangeState?: 'clean' | 'dirty' | ''
   Prunable: boolean
   Bare: boolean
 }
@@ -48,6 +49,14 @@ export const queryCodingWorkspaces = async () => {
 
 export const listCodingWorktrees = (WorkspaceID: string): Promise<{ Data: CodingWorktree[] }> =>
   ipcRenderer.invoke('ListAICodingWorktrees', { WorkspaceID })
+export const getCodingWorktree = (tree: CodingWorktree): Promise<CodingWorktree> =>
+  ipcRenderer.invoke('GetAICodingWorktree', { WorkspaceID: tree.WorkspaceID, WorktreeID: tree.ID })
+export const deleteCodingWorktree = (tree: CodingWorktree): Promise<void> =>
+  ipcRenderer.invoke('DeleteAICodingWorktree', {
+    WorkspaceID: tree.WorkspaceID,
+    WorktreeID: tree.ID,
+    DiscardChanges: tree.ChangeState === 'dirty',
+  })
 export const listCodingSessions = (WorkspaceID: string): Promise<{ Data: CodingSession[] }> =>
   ipcRenderer.invoke('ListAICodingSessions', { WorkspaceID })
 export const queryCodingSessionDetails = (sessionIDs: string[]): Promise<{ Data: AISession[] }> =>

@@ -126,7 +126,16 @@
     "sessionDeleted": "会话已删除",
     "noRelatedSessions": "暂无关联会话",
     "openDirectory": "打开工作树目录",
-    "newSessionInWorktree": "在此工作树中新建会话"
+    "newSessionInWorktree": "在此工作树中新建会话",
+    "deleteWorktree": "删除工作树",
+    "discardAndDelete": "丢弃更改并删除",
+    "worktreeChanged": "工作树不可用或已关联会话，列表已刷新。",
+    "worktreeClean": "未发现本地改动。",
+    "worktreeDirty": "存在未提交的改动、未跟踪或被忽略的文件。",
+    "worktreeUnknown": "无法确认本地改动，已禁止删除。",
+    "worktreeLocked": "Git 已锁定此工作树，请先解锁再删除。",
+    "worktreeUnlocked": "Git 未锁定此工作树。",
+    "deleteWorktreeWarning": "将永久删除上述目录及其中的所有文件，无法撤销。"
   },
   "AiAgengt": {
     "intelligentModels": "主模型",
