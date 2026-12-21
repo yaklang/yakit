@@ -10,7 +10,7 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import CodingReviewPanel from './CodingReviewPanel'
+import CodingReviewPanel, { type CodingReviewPanelProps } from './CodingReviewPanel'
 import { comparisonFiles, submitReview } from './api'
 import type { ComparisonRequest, ReviewRequest } from './api'
 import { useReviewComparison } from './useReviewComparison'
@@ -138,10 +138,7 @@ export default function CodingReviewPage({
   )
 }
 
-function SavedReviewContent({
-  request,
-  ...props
-}: import('./CodingReviewPanel').CodingReviewPanelProps & { request: ReviewRequest }) {
+function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { request: ReviewRequest }) {
   const { t } = useI18nNamespaces(['aiAgent'])
   const { draft, status, error, loaded, store } = useReviewDraft(request)
   const receiptKey = `coding-review-submission:${JSON.stringify(request)}`

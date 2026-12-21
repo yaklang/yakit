@@ -1,3 +1,5 @@
+import type { StoredDraft } from './draftStore'
+import type { ReviewDraft } from './reviewState'
 import type { ReviewFile } from './model'
 export type ReviewRange = 'branch' | 'session' | 'working' | 'commit'
 export interface ReviewRequest {
@@ -47,13 +49,13 @@ export const comparisonFiles = (comparison: ReviewComparison): ReviewFile[] =>
     hunks: file.Hunks,
   }))
 
-export const getReviewState = (Review: ReviewRequest): Promise<import('./draftStore').StoredDraft> =>
+export const getReviewState = (Review: ReviewRequest): Promise<StoredDraft> =>
   ipcRenderer.invoke('GetAICodingReviewState', Review)
 export const saveReviewState = (
   Review: ReviewRequest,
   ExpectedRevision: number,
-  draft: import('./reviewState').ReviewDraft,
-): Promise<import('./draftStore').StoredDraft> =>
+  draft: ReviewDraft,
+): Promise<StoredDraft> =>
   ipcRenderer.invoke('SaveAICodingReviewState', { Review, ExpectedRevision, StateJSON: JSON.stringify(draft) })
 
 export interface ReviewSubmissionRequest {
