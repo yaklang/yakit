@@ -1,4 +1,5 @@
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { BeautifyButton, compactToolbarWidth } from '@/components/yakitUI/YakitButton/EditorToolbarButton'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { CopyComponents, YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { NewHTTPPacketEditor } from '@/utils/editors'
@@ -97,9 +98,10 @@ export const MITMManualHeardExtra: React.FC<MITMManualHeardExtraProps> = React.m
           </YakitSelect>
         </div>
         <div className={styles['manual-select']}>
-          <YakitButton type="primary" size="small" onClick={() => onSetBeautifyTrigger(!beautifyTriggerRefresh)}>
-            美化
-          </YakitButton>
+          <BeautifyButton
+            compact={width < compactToolbarWidth}
+            onClick={() => onSetBeautifyTrigger(!beautifyTriggerRefresh)}
+          />
         </div>
         <div className={styles['manual-select']}>
           <span className={styles['manual-select-label']}>劫持响应:</span>

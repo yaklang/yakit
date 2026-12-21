@@ -80,14 +80,17 @@ vi.mock('../../utils/editors', () => ({
     editorOperationRecord,
     dataCompare,
     foldBinaryFuzztag,
+    compactPacketToolbar,
   }: {
     editorOperationRecord?: string
     dataCompare?: { rightCode?: string }
     foldBinaryFuzztag?: boolean
+    compactPacketToolbar?: boolean
   }) => (
     <div
       data-testid={editorOperationRecord}
       data-fold-binary={foldBinaryFuzztag === undefined ? '' : String(foldBinaryFuzztag)}
+      data-compact-packet-toolbar={String(!!compactPacketToolbar)}
     >
       {dataCompare?.rightCode || ''}
     </div>
@@ -127,6 +130,32 @@ describe('HTTPFlowDetail 对比用的解码状态', () => {
     cleanup()
     mocks.ipcInvoke.mockReset()
     mocks.binaryEnabled = false
+  })
+
+  it('uses the compact packet toolbar for History and opted-in analysis details', () => {
+    const renderPacket = (pageType?: 'History' | 'MITM', compactPacketToolbar?: boolean) => (
+      <HTTPFlowDetailRequestAndResponse
+        id={1}
+        flow={flow('')}
+        pageType={pageType}
+        compactPacketToolbar={compactPacketToolbar}
+        onDecode={() => undefined}
+        execAutoDecodeCallback={() => undefined}
+      />
+    )
+    const view = render(renderPacket('History'))
+    const expectToolbars = (enabled: boolean) => {
+      for (const side of ['REQUEST', 'RESPONSE']) {
+        const editor = screen.getByTestId(`HTTP_FLOW_DETAIL_REQUEST_AND_${side}`)
+        expect(editor).toHaveAttribute('data-compact-packet-toolbar', String(enabled))
+      }
+    }
+
+    expectToolbars(true)
+    view.rerender(renderPacket(undefined, true))
+    expectToolbars(true)
+    view.rerender(renderPacket('MITM'))
+    expectToolbars(false)
   })
 
   it('切到未压缩流量时清掉解码结果', async () => {

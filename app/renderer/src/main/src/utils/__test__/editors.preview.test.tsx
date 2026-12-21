@@ -4,10 +4,12 @@ import type * as Hooks from 'ahooks'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NewHTTPPacketEditor, type NewHTTPPacketEditorProp } from '../editors'
+import { BeautifyButton } from '@/components/yakitUI/YakitButton/EditorToolbarButton'
 import { useEditorHeaderVisibility } from '@/store/editorHeaderVisibility'
 import { RemoteHistoryGV } from '@/enums/history'
 
 const mocks = vi.hoisted(() => ({
+  width: 1000,
   detect: vi.fn(),
   render: vi.fn(),
   noop: vi.fn(),
@@ -21,7 +23,7 @@ vi.mock('../prettifyPacket', () => ({
 }))
 vi.mock('ahooks', async (original) => ({
   ...(await original<typeof Hooks>()),
-  useSize: () => ({ width: 1000, height: 500 }),
+  useSize: () => ({ width: mocks.width, height: 500 }),
 }))
 vi.mock('react-monaco-editor', () => ({ default: () => null, monaco: { editor: {} } }))
 vi.mock('../monacoSpec/theme', () => ({ applyYakitMonacoTheme: vi.fn() }))
@@ -53,6 +55,7 @@ vi.mock('@/components/yakitUI/YakitEditor/extraYakitEditor', () => ({
       })
       const model = {
         value,
+        getValue: () => model.value,
         getLineCount: () => model.value.split('\n').length,
         getLineContent: (n: number) => model.value.split('\n')[n - 1],
       }
@@ -141,7 +144,8 @@ vi.mock('@ant-design/icons', () => ({
   ThunderboltFilled: () => null,
 }))
 vi.mock('@yakit-libs/yakit-ui-icons/outline', () => ({
-  DotsVerticalOutlined: () => null,
+  DotsVerticalOutlined: () => <svg data-testid="more" />,
+  WandOutlined: () => <svg data-testid="wand" />,
   EyeOffOutlined: () => null,
   EyeOutlined: () => null,
 }))
@@ -156,9 +160,18 @@ vi.mock('@/components/yakitUI/YakitTag/YakitCheckableTag', () => ({
     </button>
   ),
 }))
-vi.mock('@/components/yakitUI/YakitSwitch/YakitSwitch', () => ({ YakitSwitch: () => null }))
+vi.mock('@/components/yakitUI/YakitSwitch/YakitSwitch', () => ({
+  YakitSwitch: ({ checked, onChange, ...props }) => (
+    <input type="checkbox" role="switch" checked={checked} onChange={() => onChange(!checked)} {...props} />
+  ),
+}))
 vi.mock('@/components/yakitUI/YakitButton/YakitButton', () => ({
-  YakitButton: ({ icon, size, type, ...props }) => <button {...props} />,
+  YakitButton: ({ icon, size, type, children, ...props }) => (
+    <button {...props}>
+      {icon}
+      {children}
+    </button>
+  ),
 }))
 vi.mock('@/components/yakitUI/YakitEditor/BinaryFuzztagHexEditor', () => ({
   BinaryFuzztagHexEditor: ({ dataRef, onChange }) => (
@@ -174,7 +187,12 @@ vi.mock('@/components/yakitUI/YakitEditor/BinaryFuzztagHexEditor', () => ({
   ),
 }))
 vi.mock('@/components/yakitUI/YakitPopover/YakitPopover', () => ({
-  YakitPopover: ({ children }: React.PropsWithChildren) => <>{children}</>,
+  YakitPopover: ({ children, content }: React.PropsWithChildren<{ content?: React.ReactNode }>) => (
+    <>
+      {children}
+      {content}
+    </>
+  ),
 }))
 vi.mock('@/components/yakitUI/YakitSelect/YakitSelect', () => ({ YakitSelect: () => null }))
 vi.mock('@/components/yakitUI/YakitModal/YakitModalConfirm', () => ({ showYakitModal: vi.fn() }))
@@ -224,6 +242,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   mocks.editors.length = 0
+  mocks.width = 1000
   mocks.save.mockResolvedValue(undefined)
   useEditorHeaderVisibility.setState({ hidden: { request: false, response: false } })
   mocks.detect.mockImplementation((_packet, done) => done('<p>renderable</p>'))
@@ -237,6 +256,187 @@ afterEach(async () => {
 })
 
 describe('NewHTTPPacketEditor preview interactions', () => {
+  it.each(['extra', 'AfterBeautifyRenderBtn', 'extraEnd'] as const)('switches %s actions at 600px', (slot) => {
+    const onClick = vi.fn()
+    const action = <BeautifyButton onClick={onClick} />
+    const editorProps = { ...props, isShowBeautifyRender: false, [slot]: action }
+    mocks.width = 599
+    const view = render(<NewHTTPPacketEditor {...editorProps} />)
+    const button = () => screen.getByRole('button', { name: 'YakitButton.beautify' })
+    expect(button()).toContainElement(screen.getByTestId('wand'))
+    expect(button().textContent).toBe('')
+    fireEvent.click(button())
+    expect(onClick).toHaveBeenCalledOnce()
+
+    mocks.width = 600
+    view.rerender(<NewHTTPPacketEditor {...editorProps} title="Response" />)
+    expect(button()).toHaveTextContent('YakitButton.beautify')
+    expect(screen.queryByTestId('wand')).toBeNull()
+  })
+
+  it('respects the compact and disabled props outside an editor toolbar', () => {
+    const view = render(<BeautifyButton compact disabled />)
+    const button = () => screen.getByRole('button', { name: 'YakitButton.beautify' })
+    expect(button()).toBeDisabled()
+    expect(button()).toContainElement(screen.getByTestId('wand'))
+
+    view.rerender(<BeautifyButton compact={false} />)
+    expect(button()).toBeEnabled()
+    expect(button()).toHaveTextContent('YakitButton.beautify')
+    expect(screen.queryByTestId('wand')).toBeNull()
+  })
+
+  it('does not add a compact beautify action when disabled or unavailable', () => {
+    mocks.width = 599
+    const view = render(<NewHTTPPacketEditor {...props} isShowBeautifyRender={false} />)
+    expect(screen.queryByTestId('wand')).toBeNull()
+    view.rerender(<NewHTTPPacketEditor {...props} originValue={'x'.repeat(512 * 1024 + 1)} />)
+    expect(screen.queryByTestId('wand')).toBeNull()
+    expect(screen.getByRole('button', { name: 'HEX' })).toBeInTheDocument()
+  })
+
+  it('keeps beautify accessible when the other options collapse and preserves selection on resize', () => {
+    mocks.width = 450
+    const view = render(<NewHTTPPacketEditor {...props} />)
+    const button = () => screen.getByRole('button', { name: 'YakitButton.beautify' })
+    expect(button()).toContainElement(screen.getByTestId('wand'))
+    expect(button().textContent).toBe('')
+    fireEvent.click(button())
+    expect(button()).toHaveAttribute('aria-pressed', 'true')
+
+    mocks.width = 600
+    view.rerender(<NewHTTPPacketEditor {...props} title="Response" />)
+    expect(button()).toHaveTextContent('YakitButton.beautify')
+    expect(button()).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(button())
+    expect(button()).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('keeps a single beautify control and other modes when compact type tags render', () => {
+    mocks.width = 590
+    render(<NewHTTPPacketEditor {...props} />)
+    const beautifyButtons = screen.getAllByRole('button', { name: 'YakitButton.beautify' })
+    expect(beautifyButtons).toHaveLength(1)
+    expect(beautifyButtons[0]).toContainElement(screen.getByTestId('wand'))
+    expect(screen.getByRole('button', { name: 'HEX' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'NewHTTPPacketEditor.render' })).toBeInTheDocument()
+  })
+
+  it('puts the collapsed menu first in compact request toolbars', () => {
+    mocks.width = 520
+    const extra = <button>Browser</button>
+    const view = render(<NewHTTPPacketEditor {...props} extra={extra} showHeaderVisibilityToggle />)
+    const more = () => screen.getByTestId('more')
+    expect(more().parentElement?.firstElementChild).toBe(more())
+
+    view.rerender(<NewHTTPPacketEditor {...props} isResponse={false} extra={extra} showHeaderVisibilityToggle />)
+    const browser = screen.getByRole('button', { name: 'Browser' })
+    const headerToggle = screen.getByRole('button', { name: 'NewHTTPPacketEditor.hideRequestHeaders' })
+    const beautify = screen.getByTestId('wand')
+    expect(more().parentElement?.firstElementChild).toBe(more())
+    expect(more().compareDocumentPosition(browser) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(more().compareDocumentPosition(headerToggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(more().compareDocumentPosition(beautify) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  const headerCases = [
+    ['request', false, 'NewHTTPPacketEditor.hideRequestHeaders'],
+    ['response', true, 'NewHTTPPacketEditor.hideResponseHeaders'],
+  ] as const
+
+  it.each(headerCases)(
+    'moves the History %s header toggle into the compact type menu',
+    (_role, isResponse, headerLabel) => {
+      mocks.width = 399
+      render(
+        <NewHTTPPacketEditor
+          {...props}
+          isResponse={isResponse}
+          extra={<button>Browser</button>}
+          showHeaderVisibilityToggle
+          compactPacketToolbar
+        />,
+      )
+
+      const headerToggle = screen.getByRole('switch', { name: headerLabel })
+      const browser = screen.getByRole('button', { name: 'Browser' })
+      const more = screen.getByTestId('more')
+      expect(headerToggle).not.toBeChecked()
+      expect(more.compareDocumentPosition(headerToggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(headerToggle.compareDocumentPosition(browser) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      fireEvent.click(headerToggle)
+      expect(headerToggle).toBeChecked()
+    },
+  )
+
+  it.each(headerCases)(
+    'keeps History %s beautify state across the 400px boundary',
+    (_role, isResponse, headerLabel) => {
+      mocks.width = 400
+      const editorProps = { ...props, isResponse, compactPacketToolbar: true, showHeaderVisibilityToggle: true }
+      const view = render(<NewHTTPPacketEditor {...editorProps} />)
+
+      expect(screen.queryByTestId('more')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'YakitButton.beautify' }))
+      expect(screen.getByRole('button', { name: 'YakitButton.beautify' })).toHaveAttribute('aria-pressed', 'true')
+
+      mocks.width = 399
+      view.rerender(<NewHTTPPacketEditor {...editorProps} title="Compact editor" />)
+      expect(screen.getByTestId('more')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'YakitButton.beautify' })).toBeNull()
+      const beautify = screen.getByRole('switch', { name: 'YakitButton.beautify' })
+      expect(beautify).toBeChecked()
+      fireEvent.click(beautify)
+      expect(beautify).not.toBeChecked()
+
+      mocks.width = 400
+      view.rerender(<NewHTTPPacketEditor {...editorProps} title="Editor" />)
+      expect(screen.queryByTestId('more')).toBeNull()
+      expect(screen.getByRole('button', { name: 'YakitButton.beautify' })).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.getByRole('button', { name: headerLabel })).toBeInTheDocument()
+    },
+  )
+
+  it('keeps the History request header toggle in the toolbar when the menu is unavailable', () => {
+    mocks.width = 399
+    render(<NewHTTPPacketEditor originValue="" isResponse={false} showHeaderVisibilityToggle compactPacketToolbar />)
+
+    expect(screen.queryByTestId('more')).toBeNull()
+    expect(screen.getByRole('button', { name: 'NewHTTPPacketEditor.hideRequestHeaders' })).toBeInTheDocument()
+  })
+
+  it.each(headerCases)(
+    'moves Web Fuzzer %s header toggle into the existing compact menu',
+    (_role, isResponse, headerLabel) => {
+      mocks.width = 580
+      const editorProps = { ...props, isResponse, showHeaderVisibilityToggle: true, headerVisibilityInMore: true }
+      const view = render(<NewHTTPPacketEditor {...editorProps} />)
+      expect(screen.queryByTestId('more')).toBeNull()
+      expect(screen.getByRole('button', { name: headerLabel })).toBeInTheDocument()
+
+      mocks.width = 579
+      view.rerender(<NewHTTPPacketEditor {...editorProps} title="Compact" />)
+      const headerToggle = screen.getByRole('switch', { name: headerLabel })
+      expect(screen.getByTestId('more')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: headerLabel })).toBeNull()
+      expect(headerToggle).not.toBeChecked()
+      fireEvent.click(headerToggle)
+      expect(headerToggle).toBeChecked()
+
+      view.rerender(<NewHTTPPacketEditor {...editorProps} title="HEX" noShowHex={false} />)
+      expect(headerToggle).toBeDisabled()
+    },
+  )
+
+  it('omits beautify from the compact type-options popover while keeping other modes', () => {
+    mocks.width = 450
+    render(<NewHTTPPacketEditor {...props} />)
+    expect(screen.getByRole('button', { name: 'YakitButton.beautify' })).toBeInTheDocument()
+    expect(screen.getByText('HEX')).toBeInTheDocument()
+    expect(screen.getByText('NewHTTPPacketEditor.render')).toBeInTheDocument()
+    expect(screen.queryByText('YakitButton.beautify')).toBeNull()
+  })
+
   it('requires the real render control and waits for the 300 ms debounce', async () => {
     const view = render(<NewHTTPPacketEditor {...props} />)
     expect(mocks.render).not.toHaveBeenCalled()
@@ -443,6 +643,27 @@ describe('NewHTTPPacketEditor header visibility controls', () => {
       'false',
     )
     expect(mocks.save).not.toHaveBeenCalled()
+  })
+
+  it('keeps the selected sequence step hidden on controlled replacement until a real edit', () => {
+    const change = vi.fn()
+    const step = (originValue: string, refreshTrigger: number, hidden: boolean) => (
+      <NewHTTPPacketEditor
+        originValue={originValue}
+        refreshTrigger={refreshTrigger}
+        showHeaderVisibilityToggle
+        preserveHeadersOnRefresh
+        requestHeadersHidden={hidden}
+        onRequestHeadersHiddenChange={change}
+      />
+    )
+    const view = render(step(request, 0, false))
+    const next = 'GET /next HTTP/1.1\nHost: example.com\nAccept: */*\n\nbody'
+    view.rerender(step(next, 1, true))
+    expect(change).not.toHaveBeenCalled()
+    expect(mocks.editors.at(-1)?.hiddenAreas.mock.lastCall?.[0]).toMatchObject([{ startLineNumber: 3 }])
+    fireEvent.change(screen.getByRole('textbox', { name: 'packet input' }), { target: { value: next + ' edit' } })
+    expect(change).toHaveBeenCalledExactlyOnceWith(false)
   })
 
   it('a controlled document replacement also turns off hiding, while initial loading does not', () => {

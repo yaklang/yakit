@@ -14,6 +14,7 @@ import type {
 import styles from './FuzzerSequence.module.scss'
 import { useStreamConcurrency } from '@/pages/pluginHub/hooks/useStreamConcurrency'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { BeautifyButton } from '@/components/yakitUI/YakitButton/EditorToolbarButton'
 import {
   PlaySolid,
   PlusSolid,
@@ -102,7 +103,7 @@ import { shallow } from 'zustand/shallow'
 import { useFuzzerSequence, watchSequenceSnapshot } from '@/store/fuzzerSequence'
 import { finishSequenceFocus, useSequenceFocus } from '@/store/webFuzzerSequenceFocus'
 import { isApplyingWorkspaceSnapshot, registerWorkspaceEditor, watchWorkspace } from '@/store/webFuzzerHandoff'
-import { useSequenceEditor } from './useSequenceEditor'
+import { useSequenceEditor, useSequenceRequestHeaders } from './useSequenceEditor'
 import { type PageNodeItemProps, type WebFuzzerPageInfoProps, usePageInfo } from '@/store/pageInfo'
 import { compareAsc } from '@/pages/yakitStore/viewers/base'
 import { YakitResizeBox } from '@/components/yakitUI/YakitResizeBox/YakitResizeBox'
@@ -549,19 +550,8 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
         hotPatchCodeWithParamGetterRef.current = `${remoteData}`
       }
     })
-    setTimeout(() => {
-      if (currentSequenceItem) {
-        const currentSequenceRequest = getCurrentSequenceRequest(currentSequenceItem.pageId)
-        if (currentSequenceRequest?.pageParamsInfo.webFuzzerPageInfo) {
-          setCurrentSelectRequest({
-            ...currentSequenceRequest.pageParamsInfo.webFuzzerPageInfo,
-          })
-
-          const hotPatchCode = currentSequenceRequest?.pageParamsInfo.webFuzzerPageInfo.hotPatchCode
-          setHotPatchCodeRef(hotPatchCode)
-        }
-      }
-    }, 200)
+    const timer = setTimeout(loadSelectedRequest, 200)
+    return () => clearTimeout(timer)
   }, [inViewport])
 
   const successCountRef = useRef<Map<string, number>>(new Map())
@@ -621,15 +611,7 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
 
   useEffect(() => {
     if (currentSequenceItem) {
-      const currentSequenceRequest = getCurrentSequenceRequest(currentSequenceItem.pageId)
-      if (currentSequenceRequest?.pageParamsInfo.webFuzzerPageInfo) {
-        setCurrentSelectRequest({
-          ...currentSequenceRequest.pageParamsInfo.webFuzzerPageInfo,
-        })
-
-        const hotPatchCode = currentSequenceRequest?.pageParamsInfo.webFuzzerPageInfo.hotPatchCode
-        setHotPatchCodeRef(hotPatchCode)
-      }
+      loadSelectedRequest()
 
       const currentResponse = responseMap.get(currentSequenceItem.id)
       if (currentResponse) {
@@ -900,6 +882,14 @@ const FuzzerSequence: React.FC<FuzzerSequenceProps> = React.memo((props) => {
     if (currentItem) {
       return currentItem
     }
+  })
+  const loadSelectedRequest = useMemoizedFn(() => {
+    const pageId = getCurrentSequenceItem()?.pageId
+    if (!pageId) return
+    const info = getCurrentSequenceRequest(pageId)?.pageParamsInfo.webFuzzerPageInfo
+    if (!info) return
+    setCurrentSelectRequest({ ...info, pageId })
+    setHotPatchCodeRef(info.hotPatchCode)
   })
   const getCurrentGroupSequence = useMemoizedFn(() => {
     const pageChildrenList = getPagesDataByGroupId(YakitRoute.HTTPFuzzer, propsGroupId)
@@ -2904,7 +2894,7 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
     const {
       queryPagesDataById,
       updatePagesDataCacheById,
-      requestHeadersHidden,
+      requestHeadersHidden: cachedHidden,
       responseHeadersHidden,
       previewRequestHeadersHidden,
       previewResponseHeadersHidden,
@@ -2921,7 +2911,7 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
         previewResponseHeadersHidden: info?.previewResponseHeadersHidden ?? false,
       }
     }, shallow)
-    // 头部隐藏状态跟随序列页签，直接读写底层页面缓存，避免切换页签时沿用上一个页签的状态。
+    const [requestHeadersHidden, setRequestHeadersHidden] = useSequenceRequestHeaders(pageId, inViewport, cachedHidden)
     const writeHeaderHidden = useMemoizedFn((role: 'request' | 'response', hidden: boolean, preview: boolean) => {
       if (!pageId) return
       const field = preview
@@ -2933,9 +2923,10 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
           : 'responseHeadersHidden'
       patchPageHeaderVisibility(pageId, field, hidden, queryPagesDataById, updatePagesDataCacheById)
     })
-    const setHeaderHidden = useMemoizedFn((role: 'request' | 'response', hidden: boolean) =>
-      writeHeaderHidden(role, hidden, false),
-    )
+    const setHeaderHidden = useMemoizedFn((role: 'request' | 'response', hidden: boolean) => {
+      if (role === 'request') setRequestHeadersHidden(hidden)
+      writeHeaderHidden(role, hidden, false)
+    })
     const setPreviewHeaderHidden = useMemoizedFn((role: 'request' | 'response', hidden: boolean) =>
       writeHeaderHidden(role, hidden, true),
     )
@@ -3025,6 +3016,7 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
       const info = queryPagesDataById(YakitRoute.HTTPFuzzer, pageId)?.pageParamsInfo.webFuzzerPageInfo
       if (!info) return
       requestHttpRef.current = info.request
+      setRequestHeadersHidden(undefined)
       setRefreshTrigger(!refreshTrigger)
     })
     useSequenceEditor(pageId, onUpdatePageInfo, refreshRequest)
@@ -3071,28 +3063,24 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
           </YakitPopover>
         ) : (
           <>
-            <YakitCheckableTag checked={privacy} onChange={setPrivacy}>
+            <YakitCheckableTag checked={privacy} onChange={setPrivacy} style={{ marginRight: 0 }}>
               {t('YakitButton.privacy_mode')}
             </YakitCheckableTag>
-            <YakitCheckableTag checked={hex} onChange={setHex}>
+            <YakitCheckableTag checked={hex} onChange={setHex} style={{ marginRight: 0 }}>
               HEX
             </YakitCheckableTag>
           </>
         )}
         {headerVisibilityToggle}
-        <YakitButton
-          size="small"
-          type="primary"
+        <BeautifyButton
+          type="outline2"
           onClick={async () => {
             if (!requestHttpRef.current) return
             const beautifyValue = await prettifyPacketCode(requestHttpRef.current)
             onSetRequestHttp(Uint8ArrayToString(beautifyValue as Uint8Array, 'utf8'))
             setRefreshTrigger(!refreshTrigger)
           }}
-          style={{ marginRight: 8 }}
-        >
-          {t('YakitButton.beautify')}
-        </YakitButton>
+        />
         <div className={styles['hot-patch-trigger']}>
           <YakitButton
             size="small"
@@ -3123,7 +3111,7 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
             }
           />
         </div>
-        <div className={styles['resize-card-icon']} onClick={() => setFirstFull(!firstFull)}>
+        <div className={styles['resize-card-icon']} style={{ marginLeft: 0 }} onClick={() => setFirstFull(!firstFull)}>
           {firstFull ? <ArrowsRetractIcon /> : <ArrowsExpandIcon />}
         </div>
       </>
@@ -3238,6 +3226,7 @@ const SequenceResponse: React.FC<SequenceResponseProps> = React.memo(
                 ref={webFuzzerNewEditorRef}
                 refreshTrigger={refreshTrigger}
                 request={requestHttpRef.current}
+                preserveHeadersOnRefresh
                 requestHeadersHidden={requestHeadersHidden}
                 onRequestHeadersHiddenChange={(hidden) => setHeaderHidden('request', hidden)}
                 setRequest={(i) => onSetRequestHttp(i)}

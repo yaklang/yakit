@@ -1275,6 +1275,7 @@ export const HTTPFuzzerPageTable: React.FC<HTTPFuzzerPageTableProps> = React.mem
                 url={currentSelectItem?.Url}
                 isResponse={currentSelectShowType === 'response'}
                 showHeaderVisibilityToggle={props.showHeaderVisibilityToggle}
+                headerVisibilityInMore
                 requestHeadersHidden={props.requestHeadersHidden}
                 onRequestHeadersHiddenChange={props.onRequestHeadersHiddenChange}
                 responseHeadersHidden={props.responseHeadersHidden}

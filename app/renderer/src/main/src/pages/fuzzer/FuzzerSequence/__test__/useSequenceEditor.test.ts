@@ -3,13 +3,33 @@ import { useDebounceFn } from 'ahooks'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import emiter from '@/utils/eventBus/eventBus'
 import { createWorkspaceHandoff, flushWorkspaceDrafts } from '@/store/webFuzzerHandoff'
-import { useSequenceEditor } from '../useSequenceEditor'
+import { useSequenceEditor, useSequenceRequestHeaders } from '../useSequenceEditor'
 
 beforeEach(() => {
   vi.useFakeTimers()
 })
 afterEach(() => {
   vi.useRealTimers()
+})
+
+it('保留序列请求头的手动选择，切换步骤或重新进入时读取对应页签的缓存', () => {
+  const initialProps = { pageId: 'a', visible: true, cached: false }
+  const { result, rerender } = renderHook(
+    ({ pageId, visible, cached }) => useSequenceRequestHeaders(pageId, visible, cached),
+    { initialProps },
+  )
+  act(() => result.current[1](true))
+  rerender({ ...initialProps, cached: true })
+  rerender(initialProps)
+  expect(result.current[0]).toBe(true)
+  rerender({ ...initialProps, pageId: 'b' })
+  expect(result.current[0]).toBe(false)
+  rerender({ ...initialProps, cached: true })
+  act(() => result.current[1](false))
+  expect(result.current[0]).toBe(false)
+  rerender({ ...initialProps, visible: false })
+  rerender({ ...initialProps, cached: true })
+  expect(result.current[0]).toBe(true)
 })
 
 it.each([200, 500])(

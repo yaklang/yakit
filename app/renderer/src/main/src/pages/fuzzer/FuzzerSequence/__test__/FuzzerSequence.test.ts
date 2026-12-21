@@ -95,6 +95,22 @@ it('publishes sequence edits immediately and keeps group concurrency out of the 
   }
 })
 
+it.each(['', 'old-page'])('序列请求头开关使用步骤绑定的页签，忽略请求快照中的 %s', (snapshotId) => {
+  const pageId = 'bound-page'
+  const info = { pageId: snapshotId, request: 'GET / HTTP/1.1\r\nAccept: */*\r\n\r\n' }
+  const scope = {
+    useMemoizedFn: (fn: unknown) => fn,
+    getCurrentSequenceItem: () => ({ pageId }),
+    getCurrentSequenceRequest: (id: string) =>
+      id === pageId ? { pageParamsInfo: { webFuzzerPageInfo: info } } : undefined,
+    setCurrentSelectRequest: vi.fn(),
+    setHotPatchCodeRef: vi.fn(),
+  }
+  const load = new Function(...Object.keys(scope), `${declarations(['loadSelectedRequest'])}\nloadSelectedRequest()`)
+  load(...Object.values(scope))
+  expect(scope.setCurrentSelectRequest).toHaveBeenCalledWith({ ...info, pageId })
+})
+
 it('clears the saved draft flag when a sequence step is bound to a page', () => {
   const setCurrentSequenceItem = vi.fn()
   const setCurrentList = vi.fn()

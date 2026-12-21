@@ -17,6 +17,7 @@ function createEditor(packet: string) {
   }
   const emit = (key: keyof typeof listeners) => listeners[key].forEach((listener) => listener())
   const model = {
+    getValue: () => value,
     getLineCount: () => value.split('\n').length,
     getLineContent: (line: number) => value.split('\n')[line - 1],
   }
@@ -89,6 +90,8 @@ describe('useHiddenHTTPHeaders', () => {
     const instance = createEditor('GET / HTTP/1.1\nAccept: */*\n\nbody')
     const onDocumentChange = vi.fn()
     renderHook(() => useHiddenHTTPHeaders(instance.editor, true, false, undefined, onDocumentChange))
+    expect(onDocumentChange).not.toHaveBeenCalled()
+    act(() => instance.change(instance.getValue()))
     expect(onDocumentChange).not.toHaveBeenCalled()
     expect(instance.hiddenAreas.mock.lastCall?.[0]).toHaveLength(1)
     instance.hiddenAreas.mockClear()

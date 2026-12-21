@@ -30,6 +30,7 @@ import {
 } from '@yakit-libs/yakit-ui-icons/outline'
 
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { BeautifyButton } from '@/components/yakitUI/YakitButton/EditorToolbarButton'
 import { YakitEditor } from '@/components/yakitUI/YakitEditor/YakitEditor'
 import { AddHotCodeTemplate, HotCodeTemplate, type HotPatchTempItem } from '../fuzzer/hotPatchShared'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
@@ -801,6 +802,7 @@ const AnalysisMain: React.FC<AnalysisMainProps> = React.memo((props) => {
                 id={clickHttpFlow.Id}
                 selectedFlow={clickHttpFlow}
                 sendToWebFuzzer={true}
+                compactPacketToolbar
                 showEditTag={false}
                 showJumpTree={false}
               />
@@ -1003,16 +1005,7 @@ const AnalysisMain: React.FC<AnalysisMainProps> = React.memo((props) => {
                                     />
                                   </div>
                                 }
-                                extra={
-                                  <YakitButton
-                                    size="small"
-                                    onClick={() => {
-                                      beautifyCode('req', rawRequest)
-                                    }}
-                                  >
-                                    {t('YakitButton.beautify')}
-                                  </YakitButton>
-                                }
+                                extra={<BeautifyButton onClick={() => beautifyCode('req', rawRequest)} />}
                                 noMinimap={true}
                                 onChange={setRawRequest}
                                 refreshTrigger={refreshTriggerReqEditor}
@@ -1045,16 +1038,7 @@ const AnalysisMain: React.FC<AnalysisMainProps> = React.memo((props) => {
                                     />
                                   </div>
                                 }
-                                extra={
-                                  <YakitButton
-                                    size="small"
-                                    onClick={() => {
-                                      beautifyCode('res', rawResponse)
-                                    }}
-                                  >
-                                    {t('YakitButton.beautify')}
-                                  </YakitButton>
-                                }
+                                extra={<BeautifyButton onClick={() => beautifyCode('res', rawResponse)} />}
                                 isResponse={true}
                                 noMinimap={true}
                                 onChange={setRawResponse}
