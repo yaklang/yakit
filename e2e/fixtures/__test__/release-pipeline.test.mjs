@@ -27,7 +27,13 @@ import {
   signWithTimestampRetry,
   validateStapledTicket,
 } from '../../../scripts/release/engine.mjs'
-import { finalizePackage, makeConfig, preparePackage, signMacApp } from '../../../scripts/release/package.mjs'
+import {
+  finalizePackage,
+  finishFinalizedApp,
+  makeConfig,
+  preparePackage,
+  signMacApp,
+} from '../../../scripts/release/package.mjs'
 import { createReleasePlan, setVersion } from '../../../scripts/release/prepare.mjs'
 import {
   assertReleaseBinding,
@@ -855,4 +861,80 @@ it('fails a rejected notarization without attempting to staple an unaccepted app
   const execute = vi.fn()
   await expect(notarizeApp('/Yakit.app', {}, { submit, execute })).rejects.toBe(rejected)
   expect(execute).not.toHaveBeenCalled()
+})
+
+describe('platform-specific installer compression', () => {
+  it('uses maximum for macOS DMG, normal for Windows, and gzip for Linux static AppImage', () => {
+    const candidate = plan('yakit')
+    const mac = candidate.targets.find((t) => t.platform === 'darwin' && !t.legacy)
+    const win = candidate.targets.find((t) => t.platform === 'win32' && !t.legacy)
+    const linux = candidate.targets.find((t) => t.platform === 'linux' && !t.legacy)
+
+    expect(makeConfig(candidate, mac).mac.compression).toBe('maximum')
+    const winConfig = makeConfig(candidate, win)
+    expect(winConfig.compression).toBe('normal')
+    expect(winConfig.win.compression).toBe('normal')
+    expect(winConfig.win.signExecutable).toBe(false)
+    expect(winConfig.win.signAndEditExecutable).not.toBe(false)
+    const linuxConfig = makeConfig(candidate, linux)
+    expect(linuxConfig.linux.compression).toBe('normal')
+    expect(linuxConfig.appImage.compression).toBe('gzip')
+  })
+
+  it('scopes ELECTRON_BUILDER_COMPRESSION_LEVEL=5 strictly to win32 builds and cleans up afterwards', async () => {
+    const previousCwd = process.cwd()
+    const root = await directory()
+    process.chdir(root)
+    try {
+      const candidate = plan('yakit')
+      const win = candidate.targets.find((t) => t.platform === 'win32' && !t.legacy)
+      const mac = candidate.targets.find((t) => t.platform === 'darwin' && !t.legacy)
+      const observedLevels = {}
+
+      const buildSpy = vi.spyOn(require('electron-builder'), 'build').mockImplementation(async ({ config }) => {
+        const key = config.win?.artifactName ? 'win32' : 'darwin'
+        observedLevels[key] = process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL
+        await mkdir('.release/output', { recursive: true })
+        const name = config.win?.artifactName || config.mac?.artifactName
+        await writeFile(path.join('.release/output', name), 'bytes')
+      })
+
+      const setupTarget = async (target, bundleDir) => {
+        const appDir = `.release/app-${target.id}`
+        const resources = path.join(appDir, bundleDir)
+        await mkdir(resources, { recursive: true })
+        await writeFile(path.join(resources, 'app.asar'), 'asar-content')
+        return {
+          plan: candidate,
+          target,
+          config: makeConfig(candidate, target),
+          paths: { app: appDir, resources },
+          prepared: { asarSha256: sha256('asar-content') },
+          receipt: { version: '1.4.9-beta13', sha256: 'd'.repeat(64) },
+          appDir,
+          engineDir: `.release/engine-${target.id}`,
+          label: target.id,
+          totalSteps: 3,
+          timings: [],
+          overallStartedAt: Date.now(),
+          signed: false,
+        }
+      }
+
+      delete process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL
+      const winCtx = await setupTarget(win, 'resources')
+      await finishFinalizedApp(winCtx)
+      expect(observedLevels.win32).toBe('5')
+      expect(process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL).toBeUndefined()
+
+      const macCtx = await setupTarget(mac, 'Yakit.app/Contents/Resources')
+      await finishFinalizedApp(macCtx)
+      expect(observedLevels.darwin).toBeUndefined()
+      expect(process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL).toBeUndefined()
+
+      buildSpy.mockRestore()
+    } finally {
+      process.chdir(previousCwd)
+    }
+  })
 })

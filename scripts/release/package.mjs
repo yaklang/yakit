@@ -111,6 +111,11 @@ export function makeConfig(plan, target) {
     config.mac.identity = null
     config.mac.notarize = false
   }
+  if (target.platform === 'win32') {
+    // Windows installers are signed once externally via AzureSignTool; skip electron-builder's
+    // internal signtool pass while keeping rcedit icon and metadata editing enabled.
+    config.win.signExecutable = false
+  }
   return config
 }
 
@@ -473,12 +478,20 @@ export async function finishFinalizedApp(context, { acquireUplinkLock, notarizat
       const { build, Platform, Arch } = require('electron-builder')
       const platform = { win32: Platform.WINDOWS, linux: Platform.LINUX, darwin: Platform.MAC }[target.platform]
       const format = { win32: 'nsis', linux: 'AppImage', darwin: 'dmg' }[target.platform]
-      await build({
-        targets: platform.createTarget([format], Arch[target.arch]),
-        config,
-        prepackaged: path.resolve(paths.app),
-        publish: 'never',
-      })
+      // Scope 7-Zip normal level (-mx=5) strictly to win32 so macOS DMG stays UDBZ maximum.
+      const prevCompressionLevel = process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL
+      const overrideWinCompression = target.platform === 'win32' && prevCompressionLevel == null
+      if (overrideWinCompression) process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL = '5'
+      try {
+        await build({
+          targets: platform.createTarget([format], Arch[target.arch]),
+          config,
+          prepackaged: path.resolve(paths.app),
+          publish: 'never',
+        })
+      } finally {
+        if (overrideWinCompression) delete process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL
+      }
       output = path.join('.release/output', artifactName(plan, target))
       if ((await stat(output)).size === 0) throw new Error('Empty installer')
       if ((await hashFile(path.join(paths.resources, 'app.asar'))) !== prepared.asarSha256)

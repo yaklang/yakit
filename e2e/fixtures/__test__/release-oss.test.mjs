@@ -1,0 +1,402 @@
+// @vitest-environment node
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import {
+  DEFAULT_OSS_BUCKET,
+  DEFAULT_OSS_ENDPOINT,
+  computeMultipartEtag,
+  ossAuthorization,
+  resolveOssBucket,
+  resolveOssEndpoint,
+  uploadOss,
+  verifyMultipartOssEtag,
+} from '../../../scripts/release/oss.mjs'
+
+const originalCwd = process.cwd()
+const tempDirs = []
+
+async function makeWorkspace() {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'yakit-oss-test-'))
+  tempDirs.push(dir)
+  process.chdir(dir)
+  return dir
+}
+
+function md5Buf(data) {
+  return createHash('md5').update(data).digest()
+}
+
+function parseHeaders(raw) {
+  const map = {}
+  for (const line of raw.split(/\r?\n/)) {
+    const idx = line.indexOf(':')
+    if (idx > 0) map[line.slice(0, idx).trim().toLowerCase()] = line.slice(idx + 1).trim()
+  }
+  return map
+}
+
+async function readCurlRequestMeta(args) {
+  const url = args[args.length - 1]
+  const dumpIdx = args.indexOf('--dump-header')
+  const outIdx = args.indexOf('--output')
+  const headerArgIdx = args.findIndex((a, i) => a === '--header' && args[i + 1]?.startsWith('@'))
+  const uploadIdx = args.indexOf('--upload-file')
+  const dataIdx = args.indexOf('--data-binary')
+  const headersRaw = headerArgIdx >= 0 ? await readFile(args[headerArgIdx + 1].slice(1), 'utf8') : ''
+  const payload = uploadIdx >= 0 ? await readFile(args[uploadIdx + 1]) : null
+  const body = dataIdx >= 0 ? await readFile(args[dataIdx + 1].slice(1), 'utf8') : ''
+  return {
+    url,
+    dumpFile: dumpIdx >= 0 ? args[dumpIdx + 1] : null,
+    outFile: outIdx >= 0 ? args[outIdx + 1] : null,
+    headers: parseHeaders(headersRaw),
+    payload,
+    body,
+    isHead: args.includes('--head'),
+    method: args.includes('--head')
+      ? 'HEAD'
+      : args.indexOf('-X') >= 0
+        ? args[args.indexOf('-X') + 1]
+        : uploadIdx >= 0
+          ? 'PUT'
+          : 'GET',
+  }
+}
+
+afterEach(async () => {
+  process.chdir(originalCwd)
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+describe('OSS endpoint, bucket, and authorization helpers', () => {
+  it('resolves defaults and strips scheme/trailing slashes from custom OSS_ENDPOINT', () => {
+    expect(resolveOssBucket({})).toBe(DEFAULT_OSS_BUCKET)
+    expect(resolveOssEndpoint({})).toBe(DEFAULT_OSS_ENDPOINT)
+    expect(resolveOssBucket({ OSS_BUCKET: ' custom-bucket ' })).toBe('custom-bucket')
+    expect(resolveOssEndpoint({ OSS_ENDPOINT: 'https://oss-cn-beijing.aliyuncs.com///' })).toBe(
+      'oss-cn-beijing.aliyuncs.com',
+    )
+  })
+
+  it('signs subresource and empty DELETE content-type accurately', () => {
+    const authInit = ossAuthorization({
+      keyId: 'k',
+      keySecret: 's',
+      object: 'yak/1.4.9/Yakit.dmg',
+      md5: '',
+      date: 'Tue, 03 Nov 2026 00:00:00 GMT',
+      method: 'POST',
+      contentType: 'application/octet-stream',
+      subresource: 'uploads',
+    })
+    expect(authInit).toMatch(/^OSS k:[A-Za-z0-9+/=]+$/)
+
+    const authPart = ossAuthorization({
+      keyId: 'k',
+      keySecret: 's',
+      object: 'yak/1.4.9/Yakit.dmg',
+      md5: '1B2M2Y8AsgTpgAmY7PhCfg==',
+      date: 'Tue, 03 Nov 2026 00:00:00 GMT',
+      method: 'PUT',
+      subresource: 'partNumber=1&uploadId=ABC',
+    })
+    expect(authPart).not.toBe(
+      ossAuthorization({
+        keyId: 'k',
+        keySecret: 's',
+        object: 'yak/1.4.9/Yakit.dmg',
+        md5: '1B2M2Y8AsgTpgAmY7PhCfg==',
+        date: 'Tue, 03 Nov 2026 00:00:00 GMT',
+        method: 'PUT',
+      }),
+    )
+
+    const authDelete = ossAuthorization({
+      keyId: 'k',
+      keySecret: 's',
+      object: 'yak/1.4.9/Yakit.dmg',
+      md5: '',
+      date: 'Tue, 03 Nov 2026 00:00:00 GMT',
+      method: 'DELETE',
+      contentType: '',
+      subresource: 'uploadId=ABC',
+    })
+    expect(authDelete).toMatch(/^OSS k:[A-Za-z0-9+/=]+$/)
+  })
+
+  it('validates multipart ETag and Content-Length', () => {
+    const p1 = md5Buf(Buffer.from('part-one'))
+    const p2 = md5Buf(Buffer.from('part-two'))
+    const expected = computeMultipartEtag([p1, p2])
+    expect(expected).toMatch(/^[a-f0-9]{32}-2$/)
+    expect(verifyMultipartOssEtag(`HTTP/1.1 200 OK\r\nETag: "${expected.toUpperCase()}"\r\nContent-Length: 16\r\n`, [p1, p2], 16)).toBe(expected)
+    expect(() => verifyMultipartOssEtag(`ETag: "${expected}"\r\nContent-Length: 99\r\n`, [p1, p2], 16)).toThrow('size differs')
+    expect(() => verifyMultipartOssEtag('ETag: "deadbeef"\r\n', [p1, p2], 16)).toThrow('checksum differs')
+  })
+})
+
+describe('uploadOss single PUT and Multipart Upload', () => {
+  it('uses custom OSS_ENDPOINT and refreshes Date/Authorization after low-speed curl 28 retry', async () => {
+    const dir = await makeWorkspace()
+    const file = path.join(dir, 'small.txt')
+    const data = Buffer.from('hello-oss-small-file')
+    await writeFile(file, data)
+    const expectedEtag = md5Buf(data).toString('hex')
+
+    let tick = Date.parse('2026-12-21T06:00:00.000Z')
+    const seenPut = []
+    const logs = []
+    let putCount = 0
+
+    const execute = vi.fn(async (_cmd, args) => {
+      const req = await readCurlRequestMeta(args)
+      if (req.method === 'PUT') {
+        seenPut.push({ url: req.url, headers: req.headers, args })
+        putCount += 1
+        if (putCount === 1) {
+          throw Object.assign(new Error('Operation too slow'), { code: 28 })
+        }
+        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${expectedEtag}"\r\n\r\n`)
+        await writeFile(req.outFile, '')
+        return '200'
+      }
+      if (req.method === 'HEAD') {
+        expect(req.url).toBe('https://yaklang.oss-cn-beijing.aliyuncs.com/yak/1.4.9/small.txt')
+        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${expectedEtag}"\r\n\r\n`)
+        await writeFile(req.outFile, '')
+        return '200'
+      }
+      throw new Error(`Unexpected request: ${req.method} ${req.url}`)
+    })
+
+    const etag = await uploadOss(file, 'yak/1.4.9/small.txt', {
+      env: {
+        OSS_KEY_ID: 'ak',
+        OSS_KEY_SECRET: 'sk',
+        OSS_ENDPOINT: 'https://oss-cn-beijing.aliyuncs.com/',
+      },
+      execute,
+      wait: vi.fn().mockResolvedValue(),
+      log: (m) => logs.push(m),
+      now: () => {
+        const d = new Date(tick)
+        tick += 10 * 60 * 1000
+        return d
+      },
+      partSizeBytes: 1024,
+    })
+
+    expect(etag).toBe(expectedEtag)
+    expect(seenPut).toHaveLength(2)
+    expect(seenPut[0].url).toBe('https://yaklang.oss-cn-beijing.aliyuncs.com/yak/1.4.9/small.txt')
+    expect(seenPut[0].args).toContain('--speed-limit')
+    expect(seenPut[0].args).toContain('--speed-time')
+    expect(seenPut[0].headers.date).not.toBe(seenPut[1].headers.date)
+    expect(seenPut[0].headers.authorization).not.toBe(seenPut[1].headers.authorization)
+    expect(logs.some((m) => m.includes('[OSS UPLOAD RETRY]') && m.includes('low-speed circuit breaker'))).toBe(true)
+  })
+
+  it('uploads large files via 3-part Multipart Upload with per-part MD5, progress logs, and final HEAD check', async () => {
+    const dir = await makeWorkspace()
+    const file = path.join(dir, 'Yakit-1.4.9.dmg')
+    const partSize = 100
+    const p1 = Buffer.alloc(partSize, 0x41)
+    const p2 = Buffer.alloc(partSize, 0x42)
+    const p3 = Buffer.alloc(40, 0x43)
+    const full = Buffer.concat([p1, p2, p3])
+    await writeFile(file, full)
+
+    const partBufs = [md5Buf(p1), md5Buf(p2), md5Buf(p3)]
+    const finalEtag = computeMultipartEtag(partBufs)
+    const calls = []
+    const logs = []
+    let clock = Date.parse('2026-12-21T06:00:00.000Z')
+
+    const execute = vi.fn(async (_cmd, args) => {
+      const req = await readCurlRequestMeta(args)
+      calls.push({ method: req.method, url: req.url, headers: req.headers, body: req.body })
+
+      if (req.method === 'POST' && req.url.endsWith('?uploads')) {
+        await writeFile(req.dumpFile, 'HTTP/1.1 200 OK\r\n\r\n')
+        await writeFile(req.outFile, '<InitiateMultipartUploadResult><UploadId>UP123</UploadId></InitiateMultipartUploadResult>')
+        return '200'
+      }
+      if (req.method === 'PUT') {
+        const match = req.url.match(/partNumber=(\d+)&uploadId=UP123/)
+        expect(match).not.toBeNull()
+        const idx = Number(match[1]) - 1
+        expect(req.headers['content-md5']).toBe(partBufs[idx].toString('base64'))
+        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${partBufs[idx].toString('hex')}"\r\n\r\n`)
+        await writeFile(req.outFile, '')
+        return '200'
+      }
+      if (req.method === 'POST' && req.url.includes('?uploadId=UP123')) {
+        for (let i = 0; i < 3; i++) {
+          expect(req.body).toContain(`<PartNumber>${i + 1}</PartNumber>`)
+          expect(req.body).toContain(`<ETag>"${partBufs[i].toString('hex')}"</ETag>`)
+        }
+        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${finalEtag}"\r\n\r\n`)
+        await writeFile(req.outFile, '<CompleteMultipartUploadResult/>')
+        return '200'
+      }
+      if (req.method === 'HEAD') {
+        await writeFile(
+          req.dumpFile,
+          `HTTP/1.1 200 OK\r\nETag: "${finalEtag}"\r\nContent-Length: ${full.length}\r\n\r\n`,
+        )
+        await writeFile(req.outFile, '')
+        return '200'
+      }
+      throw new Error(`Unexpected call: ${req.method} ${req.url}`)
+    })
+
+    const etag = await uploadOss(file, 'yak/1.4.9/Yakit-1.4.9.dmg', {
+      env: { OSS_KEY_ID: 'ak', OSS_KEY_SECRET: 'sk' },
+      partSizeBytes: partSize,
+      execute,
+      wait: vi.fn().mockResolvedValue(),
+      log: (m) => logs.push(m),
+      now: () => {
+        const d = new Date(clock)
+        clock += 1000
+        return d
+      },
+    })
+
+    expect(etag).toBe(finalEtag)
+    expect(calls.map((c) => c.method)).toEqual(['POST', 'PUT', 'PUT', 'PUT', 'POST', 'HEAD'])
+    expect(logs.some((m) => m.includes('[OSS UPLOAD] Multipart Yakit-1.4.9.dmg') && m.includes('part 1/3'))).toBe(true)
+    expect(logs.some((m) => m.includes('[OSS UPLOAD] Multipart Yakit-1.4.9.dmg') && m.includes('part 3/3 (100%'))).toBe(true)
+    expect(logs.some((m) => m.includes('complete') && m.includes(`etag=${finalEtag}`))).toBe(true)
+  })
+
+  it('retries only failed part with fresh Date on curl 28 and 403 RequestTimeTooSkewed without re-uploading other parts', async () => {
+    const dir = await makeWorkspace()
+    const file = path.join(dir, 'retry.dmg')
+    const partSize = 64
+    const p1 = Buffer.alloc(partSize, 1)
+    const p2 = Buffer.alloc(partSize, 2)
+    const p3 = Buffer.alloc(16, 3)
+    const full = Buffer.concat([p1, p2, p3])
+    await writeFile(file, full)
+
+    const partBufs = [md5Buf(p1), md5Buf(p2), md5Buf(p3)]
+    const finalEtag = computeMultipartEtag(partBufs)
+    const partAttempts = { 1: 0, 2: 0, 3: 0 }
+    const part2Dates = []
+    const logs = []
+    let clock = Date.parse('2026-12-21T07:00:00.000Z')
+
+    const execute = vi.fn(async (_cmd, args) => {
+      const req = await readCurlRequestMeta(args)
+      if (req.method === 'POST' && req.url.endsWith('?uploads')) {
+        await writeFile(req.dumpFile, 'HTTP/1.1 200 OK\r\n\r\n')
+        await writeFile(req.outFile, '<InitiateMultipartUploadResult><UploadId>UPR</UploadId></InitiateMultipartUploadResult>')
+        return '200'
+      }
+      if (req.method === 'PUT') {
+        const pn = Number(req.url.match(/partNumber=(\d+)/)[1])
+        partAttempts[pn] += 1
+        if (pn === 2) {
+          part2Dates.push(req.headers.date)
+          if (partAttempts[2] === 1) {
+            throw Object.assign(new Error('Speed too low'), { code: 28 })
+          }
+          if (partAttempts[2] === 2) {
+            await writeFile(req.dumpFile, 'HTTP/1.1 403 Forbidden\r\n\r\n')
+            await writeFile(
+              req.outFile,
+              '<Error><Code>RequestTimeTooSkewed</Code><Message>Time skew exceeded</Message></Error>',
+            )
+            return '403'
+          }
+        }
+        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${partBufs[pn - 1].toString('hex')}"\r\n\r\n`)
+        await writeFile(req.outFile, '')
+        return '200'
+      }
+      if (req.method === 'POST' && req.url.includes('?uploadId=UPR')) {
+        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${finalEtag}"\r\n\r\n`)
+        await writeFile(req.outFile, '<CompleteMultipartUploadResult/>')
+        return '200'
+      }
+      if (req.method === 'HEAD') {
+        await writeFile(
+          req.dumpFile,
+          `HTTP/1.1 200 OK\r\nETag: "${finalEtag}"\r\nContent-Length: ${full.length}\r\n\r\n`,
+        )
+        await writeFile(req.outFile, '')
+        return '200'
+      }
+      throw new Error(`Unexpected: ${req.method} ${req.url}`)
+    })
+
+    const etag = await uploadOss(file, 'yak/1.4.9/retry.dmg', {
+      env: { OSS_KEY_ID: 'ak', OSS_KEY_SECRET: 'sk' },
+      partSizeBytes: partSize,
+      execute,
+      wait: vi.fn().mockResolvedValue(),
+      log: (m) => logs.push(m),
+      now: () => {
+        const d = new Date(clock)
+        clock += 20 * 60 * 1000
+        return d
+      },
+    })
+
+    expect(etag).toBe(finalEtag)
+    expect(partAttempts).toEqual({ 1: 1, 2: 3, 3: 1 })
+    expect(new Set(part2Dates).size).toBe(3)
+    expect(logs.some((m) => m.includes('low-speed circuit breaker'))).toBe(true)
+    expect(logs.some((m) => m.includes('RequestTimeTooSkewed'))).toBe(true)
+  })
+
+  it('aborts multipart upload on non-retryable 403 AccessDenied without burning retries', async () => {
+    const dir = await makeWorkspace()
+    const file = path.join(dir, 'denied.dmg')
+    await writeFile(file, Buffer.alloc(120, 9))
+
+    const methods = []
+    let putCalls = 0
+    const execute = vi.fn(async (_cmd, args) => {
+      const req = await readCurlRequestMeta(args)
+      methods.push(req.method)
+      if (req.method === 'POST' && req.url.endsWith('?uploads')) {
+        await writeFile(req.dumpFile, 'HTTP/1.1 200 OK\r\n\r\n')
+        await writeFile(req.outFile, '<InitiateMultipartUploadResult><UploadId>UPDEL</UploadId></InitiateMultipartUploadResult>')
+        return '200'
+      }
+      if (req.method === 'PUT') {
+        putCalls += 1
+        await writeFile(req.dumpFile, 'HTTP/1.1 403 Forbidden\r\n\r\n')
+        await writeFile(req.outFile, '<Error><Code>AccessDenied</Code><Message>Denied</Message></Error>')
+        return '403'
+      }
+      if (req.method === 'DELETE') {
+        expect(req.url).toContain('?uploadId=UPDEL')
+        expect(req.headers['content-type']).toBeUndefined()
+        await writeFile(req.dumpFile, 'HTTP/1.1 204 No Content\r\n\r\n')
+        await writeFile(req.outFile, '')
+        return '204'
+      }
+      throw new Error(`Unexpected: ${req.method} ${req.url}`)
+    })
+
+    await expect(
+      uploadOss(file, 'yak/1.4.9/denied.dmg', {
+        env: { OSS_KEY_ID: 'ak', OSS_KEY_SECRET: 'sk' },
+        partSizeBytes: 50,
+        maxAttempts: 5,
+        execute,
+        wait: vi.fn().mockResolvedValue(),
+        log: () => {},
+      }),
+    ).rejects.toThrow('AccessDenied')
+
+    expect(putCalls).toBe(1)
+    expect(methods).toEqual(['POST', 'PUT', 'DELETE'])
+  })
+})

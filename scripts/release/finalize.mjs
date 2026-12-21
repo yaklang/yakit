@@ -332,7 +332,7 @@ export function assertResults(plan, results, env = process.env) {
       env.RELEASE_TEST_OSS === 'true' &&
       (JSON.stringify(result.testObjects?.map((item) => item.object)) !==
         JSON.stringify(names.map((name) => testOssObject(plan, target, name, env))) ||
-        result.testObjects.some((item) => !/^[a-f0-9]{32}$/.test(item.etag)))
+        result.testObjects.some((item) => !/^[a-f0-9]{32}(?:-[1-9]\d*)?$/.test(item.etag)))
     )
       throw new Error(`OSS verification receipt missing: ${target.id}`)
   }
