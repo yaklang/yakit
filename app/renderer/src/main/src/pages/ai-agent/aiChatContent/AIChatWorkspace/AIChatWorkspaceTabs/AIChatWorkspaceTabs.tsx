@@ -14,7 +14,7 @@ import {
   BugOutlined,
   FlowOutlined,
   NewspaperOutlined,
-  PresentationChartLineOutlined,
+  ScrollTextOutlined,
   XOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import { FileDefault, KeyToIcon } from '@/pages/yakRunner/FileTree/icon'
@@ -47,7 +47,7 @@ export interface AIChatWorkspaceTabsProps {
 
 const TabIcons: Record<AITabsEnumType, React.ReactNode> = {
   [AITabsEnum.File_Preview]: null,
-  [AITabsEnum.Task_Detail]: <PresentationChartLineOutlined color="currentColor" />,
+  [AITabsEnum.Task_Detail]: <ScrollTextOutlined color="currentColor" />,
   [AITabsEnum.HTTP]: <FlowOutlined color="currentColor" />,
   [AITabsEnum.Risk]: <BugOutlined color="currentColor" />,
   [AITabsEnum.Operation_Log]: <NewspaperOutlined color="currentColor" />,
