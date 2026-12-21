@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import ts from 'typescript'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as YakitPopoverModule from '../../../components/yakitUI/YakitPopover/YakitPopover'
 import { consumeMcpWebFuzzerExecution, queueMcpWebFuzzerExecution } from '../../../utils/eventBus/events/webFuzzer'
@@ -185,6 +187,67 @@ it('collapses request options below 400px and disables header hiding only while 
   expect(headers).toBeEnabled()
   fireEvent.click(headers)
   expect(headers).not.toBeChecked()
+})
+
+it('wires the collapsed request menu into firstNodeExtra only below 400px', () => {
+  const source = ts.createSourceFile(
+    'HTTPFuzzerPage.tsx',
+    readFileSync('app/renderer/src/main/src/pages/fuzzer/HTTPFuzzerPage.tsx', 'utf8'),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  )
+  const collect = (root: ts.Node, predicate: (node: ts.Node) => boolean) => {
+    const nodes: ts.Node[] = []
+    const visit = (node: ts.Node) => {
+      if (predicate(node)) nodes.push(node)
+      ts.forEachChild(node, visit)
+    }
+    visit(root)
+    return nodes
+  }
+  const findVariable = (name: string) => {
+    const found = collect(
+      source,
+      (node) =>
+        ts.isVariableStatement(node) &&
+        node.declarationList.declarations.some((declaration) => declaration.name.getText(source) === name),
+    )
+    expect(found).toHaveLength(1)
+    return found[0]
+  }
+  expect(findVariable('requestWidth').getText(source)).toContain('firstNodeSize?.width')
+  expect(findVariable('collapseRequestOptions').getText(source)).toContain('collapseFuzzerRequestOptions(requestWidth)')
+  const firstNodeExtra = findVariable('firstNodeExtra')
+  const branches = (condition: string) =>
+    collect(
+      firstNodeExtra,
+      (node) =>
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+        node.left.getText(source) === condition,
+    )
+  const collapsed = branches('collapseRequestOptions')
+  expect(collapsed).toHaveLength(1)
+  const collapsedText = collapsed[0].getText(source)
+  expect(collapsedText).toContain('<FuzzerRequestMore')
+  for (const attr of [
+    'hex={hex}',
+    'privacy={privacy}',
+    'requestHeadersHidden={requestHeadersHidden}',
+    'setHex={setHex}',
+    'setPrivacy={setPrivacy}',
+    'setRequestHeadersHidden={setRequestHeadersHidden}',
+  ]) {
+    expect(collapsedText).toContain(attr)
+  }
+
+  const inline = branches('!collapseRequestOptions')
+  expect(inline).toHaveLength(2)
+  const inlineText = inline.map((node) => node.getText(source)).join('\n')
+  expect(inlineText).toContain('checked={hex}')
+  expect(inlineText).toContain('checked={privacy}')
+  expect(inlineText).toContain('headerVisibilityToggle')
 })
 
 describe('FuzzerRequestToolbar while loading history', () => {

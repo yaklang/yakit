@@ -76,6 +76,13 @@ describe('Web Fuzzer 请求编辑器', () => {
     )
   })
 
+  it('forwards preserveHeadersOnRefresh to the packet editor', () => {
+    const view = render(<WebFuzzerNewEditor {...props} preserveHeadersOnRefresh />)
+    expect(packetProps).toHaveBeenLastCalledWith(expect.objectContaining({ preserveHeadersOnRefresh: true }))
+    view.rerender(<WebFuzzerNewEditor {...props} preserveHeadersOnRefresh={false} />)
+    expect(packetProps).toHaveBeenLastCalledWith(expect.objectContaining({ preserveHeadersOnRefresh: false }))
+  })
+
   it('passes the request header control to the toolbar and disables it in HEX', () => {
     const onRequestHeadersHiddenChange = vi.fn()
     const view = render(
