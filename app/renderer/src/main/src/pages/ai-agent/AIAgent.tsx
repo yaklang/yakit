@@ -1,4 +1,5 @@
-import { getAgentMode } from './agentMode'
+import { getAgentMode, isCodingAgent } from './agentMode'
+import { restoreCodingSession } from './coding/binding'
 import { useRegisterCodingSidebar } from './coding/sidebar'
 import type React from 'react'
 import type { Dispatch, SetStateAction } from 'react'
@@ -96,7 +97,12 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
   // #region ai-agent页面全局缓存
   // ai-agent-chat 全局配置
   const [setting, setSetting, getSetting] = useGetSetState<AIAgentSetting>(
-    initialSetting ?? cloneDeep(AIAgentSettingDefault),
+    initialSetting ?? {
+      ...cloneDeep(AIAgentSettingDefault),
+      ...(isChatSession(activeChat) &&
+        isCodingAgent(activeChat.StartParams) &&
+        restoreCodingSession(activeChat.StartParams)),
+    },
   )
   // 仅记录本页刚创建并绑定的会话，不使用缓存中可能残留的 isCreate 标记。
   const locallyCreatedSessionIdRef = useRef<string>()
@@ -323,12 +329,10 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
         })
       } else {
         const review = restoreReviewSettings(initialSetting, current, { ...AIAgentSettingDefault, ...params })
-        if (
-          current.ReviewPolicy !== review.ReviewPolicy ||
-          current.AIReviewRiskControlScore !== review.AIReviewRiskControlScore
-        ) {
-          initializeSetting({ ...current, ...review })
-        }
+        // 已建会话的模式与工作树由引擎决定，加载期间收到的共享设置不能覆盖它们。
+        const binding = isCodingAgent(params) || isCodingAgent(current) ? restoreCodingSession(params) : {}
+        const restored = { ...current, ...review, ...binding }
+        if (!isEqual(current, restored)) initializeSetting(restored)
       }
       updateActiveChat((chat) => {
         if (chat.SessionID !== sessionId) return chat

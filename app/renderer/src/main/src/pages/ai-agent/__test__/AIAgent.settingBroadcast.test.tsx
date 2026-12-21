@@ -1000,6 +1000,31 @@ describe('AIAgent 配置广播', () => {
     expect(session.StartParams?.Strategy?.MaxSubAgents).toBe(4)
   })
 
+  it.each([true, false])('历史会话在设置广播后仍使用原工作树，标签缓存有启动参数：%s', async (cached) => {
+    const pending = deferred<QueryAISessionResponse>()
+    const binding = {
+      AgentMode: 'coding',
+      CodingWorkspaceID: 'project',
+      CodingWorktreeID: 'tree',
+      CodingWorkingDirectory: '/tree',
+      CodingWorkspaceRoots: ['/tree', '/web'],
+      CodingSourceRoots: ['/api', '/web'],
+    }
+    const session = { SessionID: 'slow-coding', StartParams: cached ? binding : undefined } as AISession
+    querySessionMock.mockReturnValueOnce(pending.promise)
+    render(<AIAgent pageId="test" initialSession={session} />)
+    if (cached) expect(JSON.parse(screen.getByTestId('setting').textContent!)).toMatchObject(binding)
+
+    act(() => emiter.emit('onAIAgentChatSettingChange', JSON.stringify({ AICallTokenLimit: 700 })))
+    await act(async () =>
+      pending.resolve(
+        sessionResponse([{ ...session, StartParams: { ...binding, AICallTokenLimit: 300 } } as AISession]),
+      ),
+    )
+    expect(JSON.parse(screen.getByTestId('setting').textContent!)).toMatchObject({ ...binding, AICallTokenLimit: 700 })
+    expect(setRemoteValueMock).not.toHaveBeenCalled()
+  })
+
   it('历史加载期间收到共享配置，仍恢复该会话自己的审核参数', async () => {
     const pending = deferred<QueryAISessionResponse>()
     const session = { SessionID: 'slow-review', Title: '历史' } as AISession

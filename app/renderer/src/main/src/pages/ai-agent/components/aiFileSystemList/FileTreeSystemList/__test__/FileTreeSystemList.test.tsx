@@ -85,6 +85,15 @@ const FileTree = ({ searchQuery }: { searchQuery?: string }) => {
 /** 经函数读取，避免 `current = null` 后控制流收窄导致 `?.height` 变成 never */
 const getDirectoryTreeHeight = (): number | undefined => directoryTreeProps.current?.height
 
+const findClickableFolder = (name: string) =>
+  waitFor(() => {
+    const title = screen.getByText(name)
+    expect(title.closest('.ant-tree-treenode-motion')).toBeNull()
+    expect(title).toBeVisible()
+    expect(getComputedStyle(title).pointerEvents).not.toBe('none')
+    return title
+  })
+
 const resetDirectoryTreeCapture = () => {
   directoryTreeProps.current = null
 }
@@ -111,10 +120,8 @@ describe('我打开的文件：文件夹展开', () => {
       return [{ path: 'opened/nested/file.txt', name: 'file.txt', parent: path, isFolder: false }]
     })
     render(<FileTree />)
-    const root = await screen.findByText('opened')
-    await user.click(root)
-    await waitFor(() => expect(screen.getByText('nested').closest('.ant-tree-treenode-motion')).toBeNull())
-    await user.click(screen.getByText('nested'))
+    await user.click(await findClickableFolder('opened'))
+    await user.click(await findClickableFolder('nested'))
     await waitFor(() =>
       expect(screen.getByText('nested').closest('[role="treeitem"]')).toHaveAttribute('aria-expanded', 'true'),
     )
@@ -139,7 +146,7 @@ describe('我打开的文件：文件夹展开', () => {
       path: 'opened',
       selectable: false,
     })
-    await user.click(screen.getByText('opened'))
+    await user.click(await findClickableFolder('opened'))
     await waitFor(() => expect(screen.getByText('a.txt')).toBeVisible())
     const children = directoryTreeProps.current?.treeData?.[0]?.children ?? []
     expect(children.find((c) => c.path === 'opened/nested')).toMatchObject({ selectable: false })
@@ -158,11 +165,10 @@ describe('我打开的文件：文件夹展开', () => {
     })
     const user = userEvent.setup()
     const { rerender } = render(<FileTree />)
-    await user.click(await screen.findByText('opened'))
-    await waitFor(() => expect(screen.getByText('nested').closest('.ant-tree-treenode-motion')).toBeNull())
-    await user.click(screen.getByText('nested'))
+    await user.click(await findClickableFolder('opened'))
+    await user.click(await findClickableFolder('nested'))
     expect(await screen.findByText('hello.md')).toBeVisible()
-    await user.click(screen.getByText('nested'))
+    await user.click(await findClickableFolder('nested'))
     await waitFor(() => expect(screen.queryByText('hello.md')).not.toBeInTheDocument())
     fetchTree.mockClear()
 
@@ -175,7 +181,7 @@ describe('我打开的文件：文件夹展开', () => {
 
     rerender(<FileTree />)
     await waitFor(() => expect(screen.queryByText('Query_flows.yak')).not.toBeInTheDocument())
-    await user.click(screen.getByText('nested'))
+    await user.click(await findClickableFolder('nested'))
     expect(await screen.findByText('hello.md')).toBeVisible()
   })
 })
