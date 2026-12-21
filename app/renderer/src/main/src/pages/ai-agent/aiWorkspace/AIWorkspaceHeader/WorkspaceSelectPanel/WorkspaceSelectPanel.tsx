@@ -78,7 +78,13 @@ const WorkspaceSelectPanel: FC<WorkspaceSelectPanelProps> = ({
                 </div>
                 <div className={styles['item-subtitle']}>{subtitle}</div>
               </div>
-              {selected && <CheckOutlined className={styles['item-check']} size={16} color="currentColor" />}
+              {selected && (
+                <CheckOutlined
+                  className={classNames(styles['item-check'], { [styles['item-check-no-subtitle']]: !subtitle })}
+                  size={16}
+                  color="currentColor"
+                />
+              )}
               {item.id !== UNBOUND_WORKSPACE_ID && (
                 <div className={styles['item-actions']} onClick={(event) => event.stopPropagation()}>
                   <YakitButton
