@@ -214,7 +214,7 @@ export const AIChatWorkspaceTabs: React.FC<AIChatWorkspaceTabsProps> = React.mem
                             {tab.type === AITabsEnum.File_Preview ? getFileTabIcon(tab.file) : TabIcons[tab.type]}
                           </span>
                           <span className={classNames(styles['workspace-tab-label'], 'content-ellipsis')}>
-                            {tab.label}
+                            {tab.type === AITabsEnum.Task_Detail ? t('AIRightPanel.taskBoard') : tab.label}
                           </span>
                           {!isActive && <div className={styles['workspace-tab-fade']} aria-hidden="true" />}
                         </div>
