@@ -1,5 +1,6 @@
 import type React from 'react'
 import type * as OutlineIcons from '@yakit-libs/yakit-ui-icons/outline'
+import { PresentationChartLineOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { createContext, useContext, useEffect } from 'react'
 import { render, screen, fireEvent, waitFor, act, cleanup, within } from '@testing-library/react'
 import { VirtuosoMockContext } from 'react-virtuoso'
@@ -543,7 +544,9 @@ describe('AIRightPanel', () => {
     render(<AIRightPanel small />)
     const button = await screen.findByRole('button', { name: '查看详情' })
     expect(button.parentElement?.nextElementSibling).toBe(screen.getByLabelText('工作空间'))
-    expect(button.querySelector('svg')).not.toBeNull()
+    const iconPaths = (root: HTMLElement | null) =>
+      Array.from(root?.querySelectorAll('svg path') ?? [], (path) => path.getAttribute('d'))
+    expect(iconPaths(button)).toEqual(iconPaths(render(<PresentationChartLineOutlined size={16} />).container))
     expect(button.textContent).toBe('')
     fireEvent.mouseEnter(button)
     await waitFor(() => expect(screen.getByRole('tooltip', { name: '数据详情' })).toBeVisible())
