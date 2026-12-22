@@ -14,6 +14,7 @@ import { Form, Result, Space, Tooltip, Divider, Descriptions } from 'antd'
 import {
   type IMonacoEditor,
   NewHTTPPacketEditor,
+  HeaderVisibilitySwitch,
   HTTP_PACKET_EDITOR_Response_Info,
   type RenderTypeOptionVal,
 } from '../../utils/editors'
@@ -119,6 +120,7 @@ import {
   FilterOutlined,
   SwitchHorizontalOutlined,
   CogOutlined,
+  DotsVerticalOutlined,
   WandOutlined,
   InformationCircleOutlined,
   ChevronDownOutlined,
@@ -1031,6 +1033,53 @@ const toolbarIcon = {
   strokeLinejoin: 'round',
   strokeLinecap: 'round',
 } as const
+
+export const FuzzerRequestMore = (props: {
+  hex: boolean
+  privacy: boolean
+  requestHeadersHidden: boolean
+  setHex: (value: boolean) => void
+  setPrivacy: (value: boolean) => void
+  setRequestHeadersHidden: (value: boolean) => void
+}) => {
+  const { hex, privacy, requestHeadersHidden, setHex, setPrivacy, setRequestHeadersHidden } = props
+  const { t } = useI18nNamespaces(['yakitUi'])
+  return (
+    <YakitPopover
+      trigger="click"
+      content={
+        <div className={styles['request-display-options']}>
+          <label>
+            HEX
+            <YakitSwitch checked={hex} onChange={setHex} />
+          </label>
+          <label>
+            {t('YakitButton.privacy_mode')}
+            <YakitSwitch checked={privacy} onChange={setPrivacy} />
+          </label>
+          <label>
+            <HeaderVisibilitySwitch
+              role="request"
+              hidden={requestHeadersHidden}
+              disabled={hex}
+              onToggle={() => setRequestHeadersHidden(!requestHeadersHidden)}
+            />
+          </label>
+        </div>
+      }
+    >
+      <YakitButton
+        size="small"
+        type="text"
+        aria-label={t('YakitButton.more')}
+        style={{ color: 'var(--Colors-Use-Neutral-Text-1-Title)' }}
+        icon={<DotsVerticalOutlined />}
+      />
+    </YakitPopover>
+  )
+}
+
+export const collapseFuzzerRequestOptions = (width: number) => width < 400
 
 const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
   const { queryPagesDataById, updatePagesDataCacheById } = usePageInfo(
@@ -2739,7 +2788,9 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
     return p
   }, [firstFull, secondFull])
 
-  const compact = Number(firstNodeSize?.width ?? 0) < 600
+  const requestWidth = Number(firstNodeSize?.width ?? 0)
+  const compact = requestWidth < 600
+  const collapseRequestOptions = collapseFuzzerRequestOptions(requestWidth)
   const fuzzTagSettings = useMemo(() => {
     const content = (
       <div className={styles['request-display-options']}>
@@ -2813,6 +2864,7 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
   ])
 
   const firstNodeExtra = useMemo(() => {
+    const privacyLabel = t('YakitButton.privacy_mode')
     return (headerVisibilityToggle?: React.ReactNode) => {
       const preDisabled = !isbuttonIsSendReqStatus || currentPage === 0 || currentPage === 1
       const nextDisabled =
@@ -2820,7 +2872,17 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
 
       return (
         <>
-          <div className={styles['fuzzer-firstNode-extra']}>
+          <div className={styles['fuzzer-firstNode-extra']} style={{ gap: collapseRequestOptions ? 2 : undefined }}>
+            {collapseRequestOptions && (
+              <FuzzerRequestMore
+                hex={hex}
+                privacy={privacy}
+                requestHeadersHidden={requestHeadersHidden}
+                setHex={setHex}
+                setPrivacy={setPrivacy}
+                setRequestHeadersHidden={setRequestHeadersHidden}
+              />
+            )}
             <div className={styles['fuzzer-flipping-pages']}>
               <ChevronLeftIcon
                 className={classNames(styles['chevron-icon'], {
@@ -2843,32 +2905,36 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
                 }}
               />
             </div>
-            <YakitCheckableTag checked={hex} onChange={setHex} style={{ marginRight: 0 }}>
-              HEX
-            </YakitCheckableTag>
-            {compact ? (
-              <Tooltip title={t('YakitButton.privacy_mode')} mouseLeaveDelay={0} destroyOnHidden>
-                <YakitButton
-                  size="small"
-                  type={privacy ? 'primary' : 'outline2'}
-                  aria-label={t('YakitButton.privacy_mode')}
-                  aria-pressed={privacy}
-                  onClick={() => setPrivacy(!privacy)}
-                  icon={
-                    <svg {...toolbarIcon}>
-                      <path d="M12 2Q8 5 4 5v7q0 7 8 10 8-3 8-10V5q-4 0-8-3ZM12 12v5m0-2h2" />
-                      <circle cx="12" cy="9.5" r="2.5" />
-                    </svg>
-                  }
-                />
-              </Tooltip>
-            ) : (
-              <YakitCheckableTag checked={privacy} onChange={setPrivacy} style={{ marginRight: 0 }}>
-                {t('YakitButton.privacy_mode')}
-              </YakitCheckableTag>
+            {!collapseRequestOptions && (
+              <>
+                <YakitCheckableTag checked={hex} onChange={setHex} style={{ marginRight: 0 }}>
+                  HEX
+                </YakitCheckableTag>
+                {compact ? (
+                  <Tooltip title={privacyLabel} mouseLeaveDelay={0} destroyOnHidden>
+                    <YakitButton
+                      size="small"
+                      type={privacy ? 'primary' : 'outline2'}
+                      aria-label={privacyLabel}
+                      aria-pressed={privacy}
+                      onClick={() => setPrivacy(!privacy)}
+                      icon={
+                        <svg {...toolbarIcon}>
+                          <path d="M12 2Q8 5 4 5v7q0 7 8 10 8-3 8-10V5q-4 0-8-3ZM12 12v5m0-2h2" />
+                          <circle cx="12" cy="9.5" r="2.5" />
+                        </svg>
+                      }
+                    />
+                  </Tooltip>
+                ) : (
+                  <YakitCheckableTag checked={privacy} onChange={setPrivacy} style={{ marginRight: 0 }}>
+                    {privacyLabel}
+                  </YakitCheckableTag>
+                )}
+              </>
             )}
             {fuzzTagSettings.toolbar}
-            {headerVisibilityToggle}
+            {!collapseRequestOptions && headerVisibilityToggle}
             <Tooltip title={t('YakitButton.beautify')} mouseLeaveDelay={0} destroyOnHidden>
               <YakitButton
                 icon={compact ? <WandOutlined /> : undefined}
@@ -3008,9 +3074,11 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
     currentPage,
     total,
     compact,
+    collapseRequestOptions,
     fuzzTagSettings,
     privacy,
     hex,
+    requestHeadersHidden,
     hotPatchTempLocal,
     hotCodeTemplateMounted,
     advancedConfigValue,
@@ -5711,6 +5779,7 @@ export const ResponseViewer: React.FC<ResponseViewerProps> = React.memo(
           firstNode={
             <NewHTTPPacketEditor
               showHeaderVisibilityToggle
+              headerVisibilityInMore
               responseHeadersHidden={responseHeadersHidden}
               onResponseHeadersHiddenChange={onResponseHeadersHiddenChange}
               keepSearchName={keepSearchName}

@@ -25,6 +25,7 @@ export function useHiddenHTTPHeaders(
     const source = hiddenAreaSource.current
     let disposed = false
     let revealed = false
+    let hiddenValue: string | undefined
     let hiddenRanges: IRange[] = []
     const findState = packetEditor.getContribution<IFindController>('editor.contrib.findController')?.getState()
     const reveal = (notify?: () => void) => {
@@ -54,7 +55,8 @@ export function useHiddenHTTPHeaders(
     }
     const change = () => {
       if (disposed || revealed) return
-      if (onDocumentChange) {
+      // Monaco 受控回写相同内容也会触发事件，仅在报文实际变化时展开。
+      if (onDocumentChange && packetEditor.getModel()?.getValue() !== hiddenValue) {
         reveal(onDocumentChange)
       } else update()
     }
@@ -62,6 +64,7 @@ export function useHiddenHTTPHeaders(
       if (disposed) return
       // 切换报文不是用户编辑：重新应用当前保存的显示状态，避免新报文被强制展开。
       revealed = false
+      if (onDocumentChange) hiddenValue = packetEditor.getModel()?.getValue()
       update()
     }
     const subscriptions = [
@@ -72,7 +75,7 @@ export function useHiddenHTTPHeaders(
       }),
     ]
     if (findState) subscriptions.push(findState.onFindReplaceStateChange(revealSearchMatch))
-    update()
+    replaceModel()
     return () => {
       subscriptions.forEach((subscription) => subscription.dispose())
       if (!disposed) packetEditor.setHiddenAreas([], source)

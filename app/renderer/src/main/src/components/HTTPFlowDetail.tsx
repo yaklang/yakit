@@ -101,6 +101,7 @@ export interface HTTPFlowDetailProp extends HTTPPacketFuzzable {
   downstreamProxyStr?: string
   loading?: boolean
   pageType?: HTTPHistorySourcePageType
+  compactPacketToolbar?: boolean
 
   scrollTo?: (id: number | string) => void
   scrollID?: number | string
@@ -1466,6 +1467,7 @@ export const HTTPFlowDetailRequestAndResponse: React.FC<HTTPFlowDetailRequestAnd
   } = props
   const { t, i18n } = useI18nNamespaces(['history'])
   const binaryDisplayEnabled = useBinaryDisplayEnabled()
+  const compactPacketToolbar = pageType === 'History' || !!props.compactPacketToolbar
 
   // 编辑器发送到对比器
   const { compareState, setCompareLeft, setCompareRight } = useHttpFlowStore()
@@ -2014,6 +2016,7 @@ export const HTTPFlowDetailRequestAndResponse: React.FC<HTTPFlowDetailRequestAnd
             fromMITM={fromMITM}
             keepSearchName={`${pageType}-request`}
             showHeaderVisibilityToggle={true}
+            compactPacketToolbar={compactPacketToolbar}
             isShowBeautifyRender={!flow?.IsTooLargeRequest}
             title={(() => {
               const titleEle: ReactNode[] = []
@@ -2163,6 +2166,7 @@ export const HTTPFlowDetailRequestAndResponse: React.FC<HTTPFlowDetailRequestAnd
             downstreamProxyStr={props.downstreamProxyStr}
             keepSearchName={`${pageType}-response`}
             showHeaderVisibilityToggle={true}
+            compactPacketToolbar={compactPacketToolbar}
             language={flow?.DisableRenderStyles ? 'text' : undefined}
             typeOptionVal={resTypeOptionVal}
             onTypeOptionVal={(typeOptionVal) => {

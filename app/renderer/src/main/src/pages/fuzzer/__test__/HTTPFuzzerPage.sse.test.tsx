@@ -47,11 +47,13 @@ vi.mock('@/utils/editors', async (importOriginal) => ({
     originalPackage,
     foldBinaryFuzztag,
     extraEditorProps,
+    headerVisibilityInMore,
   }: {
     originValue: string
     originalPackage?: Uint8Array
     foldBinaryFuzztag?: boolean
     extraEditorProps?: { binaryFoldThreshold?: number; binarySettings?: unknown }
+    headerVisibilityInMore?: boolean
   }) => (
     <pre
       data-testid="response-editor"
@@ -59,6 +61,7 @@ vi.mock('@/utils/editors', async (importOriginal) => ({
       data-fold-binary={foldBinaryFuzztag === undefined ? '' : String(foldBinaryFuzztag)}
       data-binary-threshold={extraEditorProps?.binaryFoldThreshold ?? ''}
       data-binary-settings={extraEditorProps?.binarySettings ? '1' : ''}
+      data-header-in-more={String(!!headerVisibilityInMore)}
     >
       {originValue}
     </pre>
@@ -179,6 +182,7 @@ describe('Web Fuzzer SSE response rendering', () => {
     render(<ResponseViewer {...props} />)
 
     await waitFor(() => expect(screen.getByTestId('response-editor').textContent).toBe(header + firstEvent + lastEvent))
+    expect(screen.getByTestId('response-editor')).toHaveAttribute('data-header-in-more', 'true')
     const packet = screen.getByTestId('response-editor').getAttribute('data-packet') || ''
     expect(Buffer.from(packet, 'base64').toString()).toBe(header + firstEvent + lastEvent)
     expect(screen.getByTestId('response-editor').textContent).not.toContain('DO_NOT_ECHO_REQUEST')

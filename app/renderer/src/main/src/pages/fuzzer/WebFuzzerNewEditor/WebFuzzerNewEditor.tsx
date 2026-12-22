@@ -32,6 +32,7 @@ export interface WebFuzzerNewEditorProps {
   casualEditorApplyNonce?: number
   request: string
   requestHeadersHidden?: boolean
+  preserveHeadersOnRefresh?: boolean
   onRequestHeadersHiddenChange?: (hidden: boolean) => void
   hex: boolean
   isHttps: boolean
@@ -242,6 +243,7 @@ export const WebFuzzerNewEditor: React.FC<WebFuzzerNewEditorProps> = React.memo(
         showHeaderVisibilityToggle
         hideHeaderVisibilityButton={!!firstNodeExtra}
         requestHeadersHidden={props.requestHeadersHidden}
+        preserveHeadersOnRefresh={props.preserveHeadersOnRefresh}
         onRequestHeadersHiddenChange={props.onRequestHeadersHiddenChange}
         defaultHttps={isHttps}
         isShowBeautifyRender={false}

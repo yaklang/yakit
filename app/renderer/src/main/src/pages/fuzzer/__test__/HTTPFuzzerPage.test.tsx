@@ -1,9 +1,19 @@
-import type React from 'react'
+import { readFileSync } from 'node:fs'
+import { useState } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import ts from 'typescript'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as YakitPopoverModule from '../../../components/yakitUI/YakitPopover/YakitPopover'
 import { consumeMcpWebFuzzerExecution, queueMcpWebFuzzerExecution } from '../../../utils/eventBus/events/webFuzzer'
 import { createMcpWebFuzzerExecutionSlot } from '../mcpWebFuzzerExecutionSlot'
-import { canTriggerSendShortcut, FuzzerRequestToolbar, SecondNodeExtra, type FuzzerResponse } from '../HTTPFuzzerPage'
+import {
+  canTriggerSendShortcut,
+  collapseFuzzerRequestOptions,
+  FuzzerRequestMore,
+  FuzzerRequestToolbar,
+  SecondNodeExtra,
+  type FuzzerResponse,
+} from '../HTTPFuzzerPage'
 
 // 依赖链会拉到 lottie-web / xterm，模块加载期探测 canvas，jsdom 不支持
 vi.mock('lottie-web', () => ({ default: { loadAnimation: vi.fn(), destroy: vi.fn() } }))
@@ -34,30 +44,29 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 }))
 
 // 受控替身：关闭请求走组件自己的 onOpenChange，才能断言组合期间被丢弃
-vi.mock('@/components/yakitUI/YakitPopover/YakitPopover', () => ({
-  YakitPopover: ({
-    open,
-    onOpenChange,
-    content,
-    children,
-  }: {
-    open?: boolean
-    onOpenChange?: (next: boolean) => void
-    content?: React.ReactNode
-    children?: React.ReactNode
-  }) => (
-    <div>
-      <button type="button" data-testid="search-popover-request-open" onClick={() => onOpenChange?.(true)}>
-        open
-      </button>
-      <button type="button" data-testid="search-popover-request-close" onClick={() => onOpenChange?.(false)}>
-        close
-      </button>
-      {children}
-      {open ? <div data-testid="search-popover-panel">{content}</div> : null}
-    </div>
-  ),
-}))
+vi.mock('../../../components/yakitUI/YakitPopover/YakitPopover', async (importOriginal) => {
+  const { YakitPopover } = await importOriginal<typeof YakitPopoverModule>()
+  return {
+    YakitPopover: (props: React.ComponentProps<typeof YakitPopover>) => {
+      const { open, onOpenChange, content, children } = props
+      if (open === undefined) return <YakitPopover {...props} />
+      return (
+        <div>
+          <button type="button" data-testid="search-popover-request-open" onClick={() => onOpenChange?.(true)}>
+            open
+          </button>
+          <button type="button" data-testid="search-popover-request-close" onClick={() => onOpenChange?.(false)}>
+            close
+          </button>
+          {children}
+          {open ? (
+            <div data-testid="search-popover-panel">{typeof content === 'function' ? content() : content}</div>
+          ) : null}
+        </div>
+      )
+    },
+  }
+})
 
 /**
  * HTTPFuzzerPage MCP 生命周期接线（start / end / cancel）防回归。
@@ -143,6 +152,102 @@ describe('HTTPFuzzerPage MCP execution lifecycle', () => {
     expect(slot.isInFlight()).toBe(false)
     expect(consumeMcpWebFuzzerExecution(pageId)?.executionId).toBe('race-mcp')
   })
+})
+
+it('collapses request options below 400px and disables header hiding only while HEX is active', async () => {
+  const Options = ({ width }: { width: number }) => {
+    const [hex, setHex] = useState(false)
+    const [privacy, setPrivacy] = useState(false)
+    const [hidden, setHidden] = useState(false)
+    return collapseFuzzerRequestOptions(width) ? (
+      <FuzzerRequestMore
+        hex={hex}
+        privacy={privacy}
+        requestHeadersHidden={hidden}
+        setHex={setHex}
+        setPrivacy={setPrivacy}
+        setRequestHeadersHidden={setHidden}
+      />
+    ) : null
+  }
+  const view = render(<Options width={400} />)
+  expect(screen.queryByRole('button', { name: 'YakitButton.more' })).toBeNull()
+  view.rerender(<Options width={399} />)
+  fireEvent.click(screen.getByRole('button', { name: 'YakitButton.more' }))
+  const headers = await screen.findByRole('switch', { name: 'NewHTTPPacketEditor.hideRequestHeaders' })
+  const privacy = screen.getByRole('switch', { name: 'YakitButton.privacy_mode' })
+  const hex = screen.getByRole('switch', { name: 'HEX' })
+  fireEvent.click(headers)
+  fireEvent.click(privacy)
+  fireEvent.click(hex)
+  expect(headers).toBeDisabled()
+  expect(headers).toBeChecked()
+  expect(privacy).toBeChecked()
+  fireEvent.click(hex)
+  expect(headers).toBeEnabled()
+  fireEvent.click(headers)
+  expect(headers).not.toBeChecked()
+})
+
+it('wires the collapsed request menu into firstNodeExtra only below 400px', () => {
+  const source = ts.createSourceFile(
+    'HTTPFuzzerPage.tsx',
+    readFileSync('app/renderer/src/main/src/pages/fuzzer/HTTPFuzzerPage.tsx', 'utf8'),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  )
+  const collect = (root: ts.Node, predicate: (node: ts.Node) => boolean) => {
+    const nodes: ts.Node[] = []
+    const visit = (node: ts.Node) => {
+      if (predicate(node)) nodes.push(node)
+      ts.forEachChild(node, visit)
+    }
+    visit(root)
+    return nodes
+  }
+  const findVariable = (name: string) => {
+    const found = collect(
+      source,
+      (node) =>
+        ts.isVariableStatement(node) &&
+        node.declarationList.declarations.some((declaration) => declaration.name.getText(source) === name),
+    )
+    expect(found).toHaveLength(1)
+    return found[0]
+  }
+  expect(findVariable('requestWidth').getText(source)).toContain('firstNodeSize?.width')
+  expect(findVariable('collapseRequestOptions').getText(source)).toContain('collapseFuzzerRequestOptions(requestWidth)')
+  const firstNodeExtra = findVariable('firstNodeExtra')
+  const branches = (condition: string) =>
+    collect(
+      firstNodeExtra,
+      (node) =>
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+        node.left.getText(source) === condition,
+    )
+  const collapsed = branches('collapseRequestOptions')
+  expect(collapsed).toHaveLength(1)
+  const collapsedText = collapsed[0].getText(source)
+  expect(collapsedText).toContain('<FuzzerRequestMore')
+  for (const attr of [
+    'hex={hex}',
+    'privacy={privacy}',
+    'requestHeadersHidden={requestHeadersHidden}',
+    'setHex={setHex}',
+    'setPrivacy={setPrivacy}',
+    'setRequestHeadersHidden={setRequestHeadersHidden}',
+  ]) {
+    expect(collapsedText).toContain(attr)
+  }
+
+  const inline = branches('!collapseRequestOptions')
+  expect(inline).toHaveLength(2)
+  const inlineText = inline.map((node) => node.getText(source)).join('\n')
+  expect(inlineText).toContain('checked={hex}')
+  expect(inlineText).toContain('checked={privacy}')
+  expect(inlineText).toContain('headerVisibilityToggle')
 })
 
 describe('FuzzerRequestToolbar while loading history', () => {

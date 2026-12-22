@@ -62,6 +62,7 @@ vi.mock('@/utils/editors', () => ({
   NewHTTPPacketEditor: ({
     previewResponseId,
     showHeaderVisibilityToggle,
+    headerVisibilityInMore,
     requestHeadersHidden,
     responseHeadersHidden,
     onRequestHeadersHiddenChange,
@@ -69,6 +70,7 @@ vi.mock('@/utils/editors', () => ({
   }: {
     previewResponseId?: string
     showHeaderVisibilityToggle?: boolean
+    headerVisibilityInMore?: boolean
     requestHeadersHidden?: boolean
     responseHeadersHidden?: boolean
     onRequestHeadersHiddenChange?: (hidden: boolean) => void
@@ -78,6 +80,7 @@ vi.mock('@/utils/editors', () => ({
       data-testid="packet-editor"
       data-preview-id={previewResponseId ?? ''}
       data-show-header-toggle={String(!!showHeaderVisibilityToggle)}
+      data-header-in-more={String(!!headerVisibilityInMore)}
       data-request-hidden={String(requestHeadersHidden)}
       data-response-hidden={String(responseHeadersHidden)}
     >
@@ -239,6 +242,7 @@ describe('HTTPFuzzerPageTable 头部隐藏状态接线', () => {
     await waitFor(() => expect(screen.getByTestId('packet-editor')).toHaveAttribute('data-preview-id', 'preview'))
     const editor = screen.getByTestId('packet-editor')
     expect(editor).toHaveAttribute('data-show-header-toggle', 'true')
+    expect(editor).toHaveAttribute('data-header-in-more', 'true')
     expect(editor).toHaveAttribute('data-request-hidden', 'false')
     expect(editor).toHaveAttribute('data-response-hidden', 'true')
 

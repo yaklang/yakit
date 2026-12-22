@@ -1,11 +1,12 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { useMemoizedFn } from 'ahooks'
+import { useMemoizedFn, useSize } from 'ahooks'
 import styles from './BottomEditorDetails.module.scss'
 import classNames from 'classnames'
 import type { BottomEditorDetailsProps, ShowItemType } from './BottomEditorDetailsType'
 import { XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { BeautifyButton, compactToolbarWidth } from '@/components/yakitUI/YakitButton/EditorToolbarButton'
 import useStore from '../hooks/useStore'
 import emiter from '@/utils/eventBus/eventBus'
 import { PaperAirplaneIcon } from '@yakit-libs/yakit-ui-icons/oldicon'
@@ -47,6 +48,8 @@ export const BottomEditorDetails: React.FC<BottomEditorDetailsProps> = (props) =
   const [showType, setShowType] = useState<ShowItemType[]>([])
   // monaco输入内容
   const [ruleEditor, setRuleEditor] = useState<string>('')
+  const headerRef = useRef<HTMLDivElement>(null)
+  const headerSize = useSize(headerRef)
   const ruleEditorRef = useRef(ruleEditor)
   // 展示所需的BugHash
   const [bugHash, setBugHash] = useState<string>('')
@@ -240,7 +243,7 @@ export const BottomEditorDetails: React.FC<BottomEditorDetailsProps> = (props) =
 
   return (
     <div className={styles['bottom-editor-details']}>
-      <div className={styles['header']}>
+      <div ref={headerRef} className={styles['header']}>
         <div className={styles['select-box']}>
           <div
             className={classNames(styles['item'], {
@@ -273,9 +276,12 @@ export const BottomEditorDetails: React.FC<BottomEditorDetailsProps> = (props) =
         <div className={styles['extra']}>
           {showItem === 'ruleEditor' && (
             <>
-              <YakitButton onClick={toAI} disabled={auditExecuting}>
-                美化
-              </YakitButton>
+              <BeautifyButton
+                compact={(headerSize?.width ?? 0) < compactToolbarWidth}
+                size="middle"
+                onClick={toAI}
+                disabled={auditExecuting}
+              />
               {auditExecuting ? (
                 <YakitButton danger icon={<PaperAirplaneIcon />} onClick={onStopAuditRule}>
                   暂停执行

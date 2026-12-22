@@ -1,4 +1,4 @@
-import { act, render, renderHook } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { useEffect, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fuzzerBinaryFoldThresholdOptions, useFuzzerBinaryFold } from '../../fuzzerBinaryFold'
@@ -10,7 +10,9 @@ const { packetProps, requestEditor } = vi.hoisted(() => {
 })
 
 vi.mock('@/utils/editors', () => ({
-  HeaderVisibilityButton: () => null,
+  HeaderVisibilityButton: ({ hidden, disabled, onToggle }) => (
+    <button aria-label="header button" aria-pressed={hidden} disabled={disabled} onClick={onToggle} />
+  ),
   NewHTTPPacketEditor: (props: { extraEnd: ReactNode; onEditor: (editor: typeof requestEditor) => void }) => {
     packetProps(props)
     useEffect(() => props.onEditor(requestEditor), [props.onEditor])
@@ -72,5 +74,36 @@ describe('Web Fuzzer 请求编辑器', () => {
         extraEditorProps: expect.objectContaining({ binaryFoldThreshold: 0, foldBinaryFuzztag: true }),
       }),
     )
+  })
+
+  it('forwards preserveHeadersOnRefresh to the packet editor', () => {
+    const view = render(<WebFuzzerNewEditor {...props} preserveHeadersOnRefresh />)
+    expect(packetProps).toHaveBeenLastCalledWith(expect.objectContaining({ preserveHeadersOnRefresh: true }))
+    view.rerender(<WebFuzzerNewEditor {...props} preserveHeadersOnRefresh={false} />)
+    expect(packetProps).toHaveBeenLastCalledWith(expect.objectContaining({ preserveHeadersOnRefresh: false }))
+  })
+
+  it('passes the request header control to the toolbar and disables it in HEX', () => {
+    const onRequestHeadersHiddenChange = vi.fn()
+    const view = render(
+      <WebFuzzerNewEditor
+        {...props}
+        requestHeadersHidden={false}
+        onRequestHeadersHiddenChange={onRequestHeadersHiddenChange}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'header button' }))
+    expect(onRequestHeadersHiddenChange).toHaveBeenCalledWith(true)
+
+    view.rerender(
+      <WebFuzzerNewEditor
+        {...props}
+        requestHeadersHidden
+        onRequestHeadersHiddenChange={onRequestHeadersHiddenChange}
+        hex
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'header button' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'header button' })).toBeDisabled()
   })
 })

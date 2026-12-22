@@ -95,6 +95,93 @@ it('publishes sequence edits immediately and keeps group concurrency out of the 
   }
 })
 
+it.each(['', 'old-page'])('序列请求头开关使用步骤绑定的页签，忽略请求快照中的 %s', (snapshotId) => {
+  const pageId = 'bound-page'
+  const info = { pageId: snapshotId, request: 'GET / HTTP/1.1\r\nAccept: */*\r\n\r\n' }
+  const scope = {
+    useMemoizedFn: (fn: unknown) => fn,
+    getCurrentSequenceItem: () => ({ pageId }),
+    getCurrentSequenceRequest: (id: string) =>
+      id === pageId ? { pageParamsInfo: { webFuzzerPageInfo: info } } : undefined,
+    setCurrentSelectRequest: vi.fn(),
+    setHotPatchCodeRef: vi.fn(),
+  }
+  const load = new Function(...Object.keys(scope), `${declarations(['loadSelectedRequest'])}\nloadSelectedRequest()`)
+  load(...Object.values(scope))
+  expect(scope.setCurrentSelectRequest).toHaveBeenCalledWith({ ...info, pageId })
+})
+
+it('序列请求头开关同步本地状态并回写页签缓存', () => {
+  const setRequestHeadersHidden = vi.fn()
+  const writeHeaderHidden = vi.fn()
+  const setHeaderHidden = new Function(
+    'useMemoizedFn',
+    'setRequestHeadersHidden',
+    'writeHeaderHidden',
+    `${declarations(['setHeaderHidden'])}\nreturn setHeaderHidden`,
+  )((fn: unknown) => fn, setRequestHeadersHidden, writeHeaderHidden)
+  setHeaderHidden('request', true)
+  expect(setRequestHeadersHidden).toHaveBeenCalledExactlyOnceWith(true)
+  expect(writeHeaderHidden).toHaveBeenCalledExactlyOnceWith('request', true, false)
+
+  setRequestHeadersHidden.mockClear()
+  writeHeaderHidden.mockClear()
+  setHeaderHidden('response', false)
+  expect(setRequestHeadersHidden).not.toHaveBeenCalled()
+  expect(writeHeaderHidden).toHaveBeenCalledExactlyOnceWith('response', false, false)
+})
+
+it('序列刷新报文时清空本地请求头覆盖并重新读取页签缓存', () => {
+  const setRequestHeadersHidden = vi.fn()
+  const setRefreshTrigger = vi.fn()
+  const requestHttpRef = { current: '' }
+  const info = { request: 'GET /next HTTP/1.1\r\nHost: example.com\r\n\r\n' }
+  const refreshRequest = new Function(
+    'useMemoizedFn',
+    'pageId',
+    'queryPagesDataById',
+    'YakitRoute',
+    'requestHttpRef',
+    'setRequestHeadersHidden',
+    'setRefreshTrigger',
+    'refreshTrigger',
+    `${declarations(['refreshRequest'])}\nreturn refreshRequest`,
+  )(
+    (fn: unknown) => fn,
+    'bound-page',
+    () => ({ pageParamsInfo: { webFuzzerPageInfo: info } }),
+    { HTTPFuzzer: 'wf' },
+    requestHttpRef,
+    setRequestHeadersHidden,
+    setRefreshTrigger,
+    false,
+  )
+  refreshRequest()
+  expect(requestHttpRef.current).toBe(info.request)
+  expect(setRequestHeadersHidden).toHaveBeenCalledExactlyOnceWith(undefined)
+  expect(setRefreshTrigger).toHaveBeenCalledExactlyOnceWith(true)
+})
+
+it('序列请求编辑器保留请求头隐藏偏好并绑定页签状态', () => {
+  const hook = findOne(
+    (node) =>
+      ts.isVariableStatement(node) &&
+      node.declarationList.declarations.some(
+        (declaration) => declaration.name.getText(source) === '[requestHeadersHidden, setRequestHeadersHidden]',
+      ),
+  )
+  expect(hook).toContain('useSequenceRequestHeaders(pageId, inViewport, cachedHidden)')
+  const editor = findOne(
+    (node) =>
+      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+      node.tagName.getText(source) === 'WebFuzzerNewEditor',
+  )
+  expect(editor).toContain('preserveHeadersOnRefresh')
+  expect(editor).toContain('requestHeadersHidden={requestHeadersHidden}')
+  expect(editor).toContain('onRequestHeadersHiddenChange')
+  expect(editor).toContain("setHeaderHidden('request', hidden)")
+})
+
 it('clears the saved draft flag when a sequence step is bound to a page', () => {
   const setCurrentSequenceItem = vi.fn()
   const setCurrentList = vi.fn()

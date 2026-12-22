@@ -43,6 +43,11 @@ import type {
 } from '@/components/yakitUI/YakitEditor/YakitEditorType'
 import { HTTPPacketYakitEditor } from '@/components/yakitUI/YakitEditor/extraYakitEditor'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import {
+  BeautifyButton,
+  compactToolbarWidth,
+  EditorToolbar,
+} from '@/components/yakitUI/YakitButton/EditorToolbarButton'
 import { formatPacketRender, prettifyPacketCode, prettifyPacketRender } from './prettifyPacket'
 import { capturedImageBaseURL } from './capturedImageReplay'
 import styles from './editors.module.scss'
@@ -558,12 +563,18 @@ export interface NewHTTPPacketEditorProp extends HTTPPacketFuzzable {
   noShowHex?: boolean
   /** 显示常见 HTTP 头的隐藏开关，仅改变编辑器视图 */
   showHeaderVisibilityToggle?: boolean
+  /** 工具栏宽度小于 400px 时将美化和头部显示开关放入类型菜单 */
+  compactPacketToolbar?: boolean
+  /** 类型菜单折叠时将头部显示开关放入菜单 */
+  headerVisibilityInMore?: boolean
   /** 由外部工具栏渲染开关时，隐藏编辑器自带的按钮 */
   hideHeaderVisibilityButton?: boolean
   /** 工具栏按钮间距，默认 2px */
   extraGap?: number
   /** 当前请求的显示状态（WebFuzzer 按页签管理）。未传时与 History/MITM 共用全局状态。 */
   requestHeadersHidden?: boolean
+  /** 切换序列报文时保留页签偏好，仅用户编辑时展开请求头。 */
+  preserveHeadersOnRefresh?: boolean
   onRequestHeadersHiddenChange?: (hidden: boolean) => void
   /** 当前响应的显示状态（WebFuzzer 按页签管理）。未传时与 History/MITM 共用全局状态。 */
   responseHeadersHidden?: boolean
@@ -652,6 +663,19 @@ export const HeaderVisibilityButton: React.FC<HeaderVisibilityButtonProps> = ({ 
   )
 }
 
+export const HeaderVisibilitySwitch: React.FC<HeaderVisibilityButtonProps> = ({ role, hidden, disabled, onToggle }) => {
+  const { t } = useI18nNamespaces(['history'])
+  const label = t(
+    role === 'response' ? 'NewHTTPPacketEditor.hideResponseHeaders' : 'NewHTTPPacketEditor.hideRequestHeaders',
+  )
+  return (
+    <>
+      <span>{label}</span>
+      <YakitSwitch checked={hidden} disabled={disabled} aria-label={label} onChange={onToggle} />
+    </>
+  )
+}
+
 export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo((props: NewHTTPPacketEditorProp) => {
   const isResponse = props.isResponse
   const {
@@ -712,7 +736,10 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
   const [popoverVisible, setPopoverVisible] = useState<boolean>(false)
   const editorCardRef = useRef<HTMLDivElement>(null)
   const editorCardSize = useSize(editorCardRef)
-  const isCompactTypeOptions = +(editorCardSize?.width || 0) < 580
+  const editorWidth = editorCardSize?.width ?? 0
+  const isCompactTypeOptions = editorWidth < (props.compactPacketToolbar ? 400 : 580)
+  const compactToolbar = editorWidth < compactToolbarWidth
+  const separateBeautify = compactToolbar && !(props.compactPacketToolbar && isCompactTypeOptions)
 
   const [type, setType] = useControllableValue<RenderTypeOptionVal | undefined>(props, {
     defaultValue: undefined,
@@ -728,6 +755,14 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
   }, [type, highLightFind])
 
   const [typeOptions, setTypeOptions] = useState<TypeOptionsProps[]>([])
+  const compactTypeOptions = separateBeautify ? typeOptions.filter((item) => item.value !== 'beautify') : typeOptions
+  const showTypeOptions = isShowBeautifyRender && compactTypeOptions.length > 0
+  const showHeaderControl = props.showHeaderVisibilityToggle && !props.hideHeaderVisibilityButton
+  const showHeaderVisibilityInMore =
+    showTypeOptions &&
+    showHeaderControl &&
+    isCompactTypeOptions &&
+    (props.compactPacketToolbar || props.headerVisibilityInMore)
   const [showValue, setShowValue] = useState<string>(originValue)
   const [renderHtml, setRenderHTML] = useState<React.ReactNode>()
   const previewController = useRef<AbortController | undefined>(undefined)
@@ -920,33 +955,36 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
 
   const empty = !!props.emptyOr && originValue.length == 0
   const showTextEditor = !showHexView && !empty && !renderHtml && !props.renderHtml && !props.children
-  const onDocumentChange = useMemoizedFn(() => revealHeaders())
-  const onSearchReveal = useMemoizedFn(() => revealHeaders())
+  // react-monaco-editor 的受控写入会触发模型事件，但不会触发编辑器的 onChange。
+  const onPacketEdit = useMemoizedFn((value: string) => {
+    if (headersHidden && value !== strValue) revealHeaders()
+    setStrValue(value)
+  })
   useHiddenHTTPHeaders(
     monacoEditor,
     !!props.showHeaderVisibilityToggle && headersHidden && showTextEditor,
     !!isResponse,
     hiddenHeaderNames,
     // 共享模式只由搜索/手动开关控制；切换报文或编辑内容都应继续使用保存的显示状态。
-    !props.readOnly && tabHeaderMode ? onDocumentChange : undefined,
-    onSearchReveal,
+    !props.readOnly && tabHeaderMode && !props.preserveHeadersOnRefresh ? revealHeaders : undefined,
+    revealHeaders,
   )
-  const headerVisibilityToggle = props.showHeaderVisibilityToggle && (
-    <HeaderVisibilityButton
-      role={headerRole}
-      hidden={headersHidden}
-      disabled={!showTextEditor}
-      onToggle={() => {
-        if (tabHeaderMode) {
-          setTabHeadersHidden(!tabHeadersHidden)
-          return
-        }
-        setRevealed(undefined)
-        // 临时展开后再次点击不会反转已有的全局默认值，只清除本次展开。
-        if (headersHidden || !sharedHeadersHidden) void toggleHeaderVisibility(headerRole)
-      }}
-    />
-  )
+  const onHeaderVisibilityToggle = () => {
+    if (tabHeaderMode) {
+      setTabHeadersHidden(!tabHeadersHidden)
+      return
+    }
+    setRevealed(undefined)
+    // 临时展开后再次点击不会反转已有的全局默认值，只清除本次展开。
+    if (headersHidden || !sharedHeadersHidden) void toggleHeaderVisibility(headerRole)
+  }
+  const headerControl: HeaderVisibilityButtonProps = {
+    role: headerRole,
+    hidden: headersHidden,
+    disabled: !showTextEditor,
+    onToggle: onHeaderVisibilityToggle,
+  }
+  const headerVisibilityToggle = showHeaderControl && <HeaderVisibilityButton {...headerControl} />
 
   // 如果这个不为空的话，默认直接打开搜索功能
   useEffect(() => {
@@ -1149,21 +1187,27 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
   })
 
   const renderTypeOptions = () => {
-    if (isCompactTypeOptions && !!typeOptions.length) {
+    if (isCompactTypeOptions) {
       return (
         <YakitPopover
           trigger="click"
           content={
             <>
-              {typeOptions.map((item) => (
+              {compactTypeOptions.map((item) => (
                 <div key={item.value} className={styles['type-options-popover-item']}>
                   <span>{item.label}</span>
                   <YakitSwitch
                     checked={type === item.value}
+                    aria-label={item.label}
                     onChange={(checked) => onTypeOptionChange(item.value, checked)}
                   />
                 </div>
               ))}
+              {showHeaderVisibilityInMore && (
+                <div className={styles['type-options-popover-item']}>
+                  <HeaderVisibilitySwitch {...headerControl} />
+                </div>
+              )}
             </>
           }
         >
@@ -1174,7 +1218,7 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
 
     return (
       <div className={classNames(styles['type-options-checkable-tag'])}>
-        {typeOptions.map((item) => (
+        {compactTypeOptions.map((item) => (
           <YakitCheckableTag
             key={item.value}
             checked={type === item.value}
@@ -1206,12 +1250,20 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
         }
         extra={
           props.noHeader ? (
-            !props.hideHeaderVisibilityButton && (headerVisibilityToggle || undefined)
+            headerVisibilityToggle || undefined
           ) : (
-            <div style={{ display: 'flex', gap: props.extraGap ?? 2, alignItems: 'center' }}>
+            <EditorToolbar compact={compactToolbar} gap={props.extraGap}>
+              {showTypeOptions && isCompactTypeOptions && renderTypeOptions()}
               {props.extra}
-              {!props.hideHeaderVisibilityButton && headerVisibilityToggle}
-              {isShowBeautifyRender && renderTypeOptions()}
+              {!showHeaderVisibilityInMore && headerVisibilityToggle}
+              {isShowBeautifyRender && separateBeautify && typeOptions.some((item) => item.value === 'beautify') && (
+                <BeautifyButton
+                  type={type === 'beautify' ? 'primary' : 'outline2'}
+                  aria-pressed={type === 'beautify'}
+                  onClick={() => onTypeOptionChange('beautify', type !== 'beautify')}
+                />
+              )}
+              {showTypeOptions && !isCompactTypeOptions && renderTypeOptions()}
               {props.AfterBeautifyRenderBtn}
               {dataCompare && dataCompare.rightCode.length > 0 && (
                 <YakitButton
@@ -1331,7 +1383,7 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
                 </>
               )}
               {props.extraEnd}
-            </div>
+            </EditorToolbar>
           )
         }
         children={
@@ -1355,7 +1407,7 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
                     value={props.readOnly && showValue.length > 0 ? showValue : strValue}
                     readOnly={props.readOnly}
                     disabled={props.disabled}
-                    setValue={setStrValue}
+                    setValue={props.preserveHeadersOnRefresh ? onPacketEdit : setStrValue}
                     noWordWrap={noWordwrap}
                     fontSize={fontSize}
                     showLineBreaks={showLineBreaks}
