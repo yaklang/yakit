@@ -428,6 +428,8 @@ export const defaultMITMAdvancedFilter: MITMAdvancedFilter = {
 export const defaultMITMBaseFilter: MITMFilterSchema = {
   includeHostname: [],
   excludeHostname: [],
+  includePorts: [],
+  excludePorts: [],
   includeSuffix: [],
   excludeSuffix: [],
   filterBundledStaticJS: true,
@@ -440,6 +442,8 @@ export const defaultMITMBaseFilter: MITMFilterSchema = {
 export const defaultMITMFilterData: MITMFilterData = {
   IncludeHostnames: [],
   ExcludeHostnames: [],
+  IncludePorts: [],
+  ExcludePorts: [],
   IncludeSuffix: [],
   ExcludeSuffix: [],
   IncludeUri: [],

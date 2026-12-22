@@ -8057,6 +8057,13 @@ message MITMFilterData {
   // Conditional hijack only: switch the session to manual hijacking on a match.
   // False (default) intercepts matching requests only.
   bool HijackToManual = 10;
+
+  // Port filters for MITM request filtering and conditional hijacking.
+  // Each entry supports "*" (all ports), a single port ("80"), a comma
+  // separated list ("80,443"), or a port range ("8000-9000").
+  // Empty IncludePorts means all ports are allowed.
+  repeated string IncludePorts = 11;
+  repeated string ExcludePorts = 12;
 }
 
 message Certificate {

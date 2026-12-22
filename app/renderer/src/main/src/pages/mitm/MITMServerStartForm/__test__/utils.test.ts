@@ -78,4 +78,41 @@ describe('buildNextMITMFilterData', () => {
     expect(next.IncludeUri?.[0].Group).toEqual(['/keep'])
     expect(next.ExcludeMethods?.[0].Group).toEqual(['OPTIONS'])
   })
+
+  it('round-trips include and exclude port filters', () => {
+    const data: MITMFilterData = {
+      ...makeBackendData(),
+      IncludePorts: ['80', '8000-9000'],
+      ExcludePorts: ['8080'],
+    }
+    const ui = convertMITMFilterUI(data)
+    expect(ui.baseFilter.includePorts).toEqual(['80', '8000-9000'])
+    expect(ui.baseFilter.excludePorts).toEqual(['8080'])
+    const request = convertLocalMITMFilterRequest(ui)
+    expect(request.IncludePorts).toEqual(['80', '8000-9000'])
+    expect(request.ExcludePorts).toEqual(['8080'])
+  })
+
+  it('trims and deduplicates port filters and omits empty values', () => {
+    const ui = convertMITMFilterUI({
+      ...makeBackendData(),
+      IncludePorts: [' 80 ', '80', '', '8000-9000'],
+      ExcludePorts: [],
+    })
+    expect(ui.baseFilter.includePorts).toEqual(['80', '8000-9000'])
+    const request = convertLocalMITMFilterRequest(ui)
+    expect(request.IncludePorts).toEqual(['80', '8000-9000'])
+    expect(request.ExcludePorts).toEqual([])
+  })
+
+  it('preserves port filters when building next filter data', () => {
+    const data: MITMFilterData = {
+      ...makeBackendData(),
+      IncludePorts: ['80', '8000-9000'],
+      ExcludePorts: ['8080'],
+    }
+    const next = buildNextMITMFilterData(data, 'excludeHostname', 'new-host.com')
+    expect(next.IncludePorts).toEqual(['80', '8000-9000'])
+    expect(next.ExcludePorts).toEqual(['8080'])
+  })
 })

@@ -112,5 +112,7 @@ describe('conditional hijack behavior settings', () => {
   it('does not treat the behavior alone as a configured condition', () => {
     expect(getMitmHijackFilter({ hijackToManual: true }, [])).toBe(false)
     expect(getMitmHijackFilter({ hijackToManual: true, includeUri: ['/login'] }, [])).toBe(true)
+    expect(getMitmHijackFilter({ hijackToManual: true, includePorts: ['80', '8000-9000'] }, [])).toBe(true)
+    expect(getMitmHijackFilter({ hijackToManual: true, excludePorts: ['8080'] }, [])).toBe(true)
   })
 })

@@ -237,6 +237,10 @@
   "MITMFilters": {
     "includeHostname": "Include Hostname",
     "excludeHostname": "Exclude Hostname",
+    "includePorts": "Include Ports",
+    "excludePorts": "Exclude Ports",
+    "portFilterPlaceholder": "Empty for all ports; supports 80, 80,443, 8000-9000",
+    "portFilterHelp": "Empty means all ports; supports a single port (80), multiple ports (80,443), and port ranges (8000-9000)",
     "includeUri": "Include URL Path",
     "includeUriHelp": "Matched as URI, e.g., /main/index.php?a=123",
     "excludeUri": "Exclude URL Path",

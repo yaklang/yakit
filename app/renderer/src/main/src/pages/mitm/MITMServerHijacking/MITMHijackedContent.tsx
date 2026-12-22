@@ -242,7 +242,13 @@ const MITMHijackedContent: React.FC<MITMHijackedContentProps> = React.memo((prop
         const includeHostnameFlag = val?.includeHostname ? !!val?.includeHostname.length : false
         const includeUriFlag = val?.includeUri ? !!val?.includeUri.length : false
         const includeSuffixFlag = val?.includeSuffix ? !!val?.includeSuffix.length : false
-        const flag = includeHostnameFlag || includeUriFlag || includeSuffixFlag || getAdvancedFlag(data.advancedFilters)
+        const includePortsFlag = val?.includePorts ? !!val?.includePorts.length : false
+        const flag =
+          includeHostnameFlag ||
+          includeUriFlag ||
+          includeSuffixFlag ||
+          includePortsFlag ||
+          getAdvancedFlag(data.advancedFilters)
         setWhiteListFlag(flag)
         if (flag) {
           setAlertVisible(true)
@@ -259,6 +265,7 @@ const MITMHijackedContent: React.FC<MITMHijackedContentProps> = React.memo((prop
         IncludeHostnames: [],
         IncludeSuffix: [],
         IncludeUri: [],
+        IncludePorts: [],
       }
       grpcMITMSetFilter({
         FilterData: filter,

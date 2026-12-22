@@ -23,6 +23,7 @@ import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { type TFunction, useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { YakitCombinationSearch } from '@/components/YakitCombinationSearch/YakitCombinationSearch'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
+import { normalizePortFilterValues } from './portFilter'
 
 const { YakitPanel } = YakitCollapse
 const { ipcRenderer } = window.require('electron')
@@ -39,6 +40,8 @@ export interface MITMFiltersProp {
 export interface MITMFilterSchema {
   includeHostname?: string[]
   excludeHostname?: string[]
+  includePorts?: string[]
+  excludePorts?: string[]
   includeSuffix?: string[]
   excludeSuffix?: string[]
   filterBundledStaticJS?: boolean
@@ -92,6 +95,26 @@ export const MITMFilters: React.FC<MITMFiltersProp> = React.forwardRef((props, r
             value={params?.excludeHostname || undefined}
             onChange={(value, _) => {
               setParams({ ...params, excludeHostname: value })
+            }}
+          ></YakitSelect>
+        </Form.Item>
+        <Form.Item label={t('MITMFilters.includePorts')} help={t('MITMFilters.portFilterHelp')}>
+          <YakitSelect
+            mode="tags"
+            value={params?.includePorts || undefined}
+            placeholder={t('MITMFilters.portFilterPlaceholder')}
+            onChange={(value, _) => {
+              setParams({ ...params, includePorts: normalizePortFilterValues(value) })
+            }}
+          ></YakitSelect>
+        </Form.Item>
+        <Form.Item label={t('MITMFilters.excludePorts')} help={t('MITMFilters.portFilterHelp')}>
+          <YakitSelect
+            mode="tags"
+            value={params?.excludePorts || undefined}
+            placeholder={t('MITMFilters.portFilterPlaceholder')}
+            onChange={(value, _) => {
+              setParams({ ...params, excludePorts: normalizePortFilterValues(value) })
             }}
           ></YakitSelect>
         </Form.Item>
@@ -181,6 +204,9 @@ export interface FilterDataItem {
 export interface MITMFilterData {
   IncludeHostnames: FilterDataItem[]
   ExcludeHostnames: FilterDataItem[]
+
+  IncludePorts?: string[]
+  ExcludePorts?: string[]
 
   IncludeSuffix: FilterDataItem[]
   ExcludeSuffix: FilterDataItem[]

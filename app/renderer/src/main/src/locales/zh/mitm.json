@@ -237,6 +237,10 @@
   "MITMFilters": {
     "includeHostname": "包含 Hostname",
     "excludeHostname": "排除 Hostname",
+    "includePorts": "包含端口",
+    "excludePorts": "排除端口",
+    "portFilterPlaceholder": "留空表示全部端口，支持 80、80,443、8000-9000",
+    "portFilterHelp": "留空表示全部端口；支持单个端口（如 80）、多个端口（80,443）和端口范围（8000-9000）",
     "includeUri": "包含 URL 路径",
     "includeUriHelp": "可理解为 URI 匹配，例如 /main/index.php?a=123",
     "excludeUri": "排除 URL 路径",
