@@ -9,10 +9,12 @@ import {
   downloadEngine,
   injectEngine,
   notarizeApp,
+  parseCodesigningIdentity,
   signMacEngine,
   stapleNotarization,
   submitNotarization,
   verifyEngineVersion,
+  verifyPresignedMacEngine,
   waitNotarization,
   zipAppForNotarization,
 } from './engine.mjs'
@@ -301,12 +303,28 @@ export async function prepareSignedApp(
         const identities = await run('security', ['find-identity', '-v', '-p', 'codesigning', keychain], {
           capture: true,
         })
-        identity = identities
-          .split('\n')
-          .find((line) => line.includes(process.env.APPLE_TEAM_ID))
-          ?.match(/"([^"]+)"/)?.[1]
-        if (!identity) throw new Error('No Apple signing identity matched the configured team')
-        await signMacEngine(engine, identity, keychain)
+        const parsedIdentity = parseCodesigningIdentity(identities, process.env.APPLE_TEAM_ID)
+        if (!parsedIdentity) throw new Error('No Apple signing identity matched the configured team')
+        identity = parsedIdentity.identity
+        const certFingerprint = parsedIdentity.certFingerprint
+        if (engine.presigned === true) {
+          const check = await verifyPresignedMacEngine(engine.binary, {
+            teamId: process.env.APPLE_TEAM_ID,
+            certFingerprint,
+            expectedIdentifier: path.basename(engine.binary),
+            signedMeta: engine.signedMeta,
+          })
+          if (check.ok) {
+            console.log(
+              `[MAC SIGN] Verified pre-signed engine ${path.basename(engine.binary)} (team=${process.env.APPLE_TEAM_ID}, fp=${(certFingerprint || 'n/a').slice(0, 8)}...) -> Skipping re-sign`,
+            )
+          } else {
+            console.log(`[MAC SIGN] Pre-signed engine check failed (${check.reason}) -> Re-signing fresh`)
+            await signMacEngine(engine, identity, keychain, { identifier: path.basename(engine.binary) })
+          }
+        } else {
+          await signMacEngine(engine, identity, keychain)
+        }
       }
       receipt = await injectEngine(engine, paths.contents, target)
       // Exercise the selected engine on the target's native runner before shipping it.
