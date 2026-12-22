@@ -2986,10 +2986,10 @@
   resolved "https://registry.npmjs.org/@yakit-libs/color/-/color-1.4.1.tgz#876a8314dab6bd9d83256eff6ab768a228c89f4a"
   integrity sha512-RK/Qm8IUaLrCBgfYn33411qpTu3JQ07EHc7jFYfeUxALDhwo4JqxST60CkOS2Mx0EY13mJLg6f/o7yPI+oe+Qw==
 
-"@yakit-libs/yakit-ui-icons@0.3.7":
-  version "0.3.7"
-  resolved "https://registry.yarnpkg.com/@yakit-libs/yakit-ui-icons/-/yakit-ui-icons-0.3.7.tgz#84834926c71601ceacea17338d43b3b4f71930d8"
-  integrity sha512-15ukMLMCWD3fuU/JAcWsqrE8oAWZAQGAwkLfMVfnT5PoQlb22Rh3L6BTMKTOn0u6dmD52mr63yCmgJ3qx18swQ==
+"@yakit-libs/yakit-ui-icons@0.3.8":
+  version "0.3.8"
+  resolved "https://registry.yarnpkg.com/@yakit-libs/yakit-ui-icons/-/yakit-ui-icons-0.3.8.tgz#89d328205f9650cfa7195740f139218030820177"
+  integrity sha512-kpm/AfcP24eZust2g1BqSqySL8Qxqz21OnENcc1WS5VrKFNaJolWc2PnyvkWZEyPbePsn5cwMzJRIE36pFyR9A==
   dependencies:
     "@yakit-libs/color" "1.4.1"
 

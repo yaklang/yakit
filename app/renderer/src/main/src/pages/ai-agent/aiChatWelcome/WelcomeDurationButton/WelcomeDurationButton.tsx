@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import type { FC } from 'react'
+import { ClockCogOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { LocalGVS } from '@/enums/localGlobal'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import AIEntryGuide from '../../components/AIEntryGuide/AIEntryGuide'
@@ -7,7 +8,6 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import WelcomeDurationPanel from './WelcomeDurationPanel/WelcomeDurationPanel'
 import durationStyles from './WelcomeDurationPanel/WelcomeDurationPanel.module.scss'
-import { ClockCogIcon } from './icon'
 import type { WelcomeDurationButtonProps } from './type'
 import styles from './WelcomeDurationButton.module.scss'
 
@@ -45,7 +45,7 @@ const WelcomeDurationButton: FC<WelcomeDurationButtonProps> = ({ label, showGuid
         className={styles.button}
         aria-label={label}
         aria-expanded={open}
-        icon={<ClockCogIcon aria-hidden />}
+        icon={<ClockCogOutlined aria-hidden color="currentColor" />}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
       />
