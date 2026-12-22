@@ -1,5 +1,8 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { FC } from 'react'
+import { LocalGVS } from '@/enums/localGlobal'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import AIEntryGuide from '../../components/AIEntryGuide/AIEntryGuide'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import WelcomeDurationPanel from './WelcomeDurationPanel/WelcomeDurationPanel'
@@ -8,7 +11,9 @@ import { ClockCogIcon } from './icon'
 import type { WelcomeDurationButtonProps } from './type'
 import styles from './WelcomeDurationButton.module.scss'
 
-const WelcomeDurationButton: FC<WelcomeDurationButtonProps> = ({ label }) => {
+const WelcomeDurationButton: FC<WelcomeDurationButtonProps> = ({ label, showGuide }) => {
+  const { t } = useI18nNamespaces(['aiAgent'])
+  const buttonId = useId()
   const [open, setOpen] = useState(false)
   const submitDraft = useRef<(() => void) | null>(null)
 
@@ -17,7 +22,7 @@ const WelcomeDurationButton: FC<WelcomeDurationButtonProps> = ({ label }) => {
     setOpen(nextOpen)
   }
 
-  return (
+  const durationButton = (
     <YakitPopover
       trigger="click"
       placement="topRight"
@@ -33,6 +38,7 @@ const WelcomeDurationButton: FC<WelcomeDurationButtonProps> = ({ label }) => {
       }
     >
       <YakitButton
+        id={buttonId}
         type="text2"
         htmlType="button"
         radius={9999}
@@ -44,6 +50,20 @@ const WelcomeDurationButton: FC<WelcomeDurationButtonProps> = ({ label }) => {
         onKeyDown={(event) => event.stopPropagation()}
       />
     </YakitPopover>
+  )
+
+  return (
+    <>
+      {durationButton}
+      {showGuide && !open && (
+        <AIEntryGuide
+          targetId={buttonId}
+          cacheKey={LocalGVS.AIWelcomeDurationGuideSeen}
+          title={label}
+          content={t('AIChatWelcome.durationGuideContent')}
+        />
+      )}
+    </>
   )
 }
 

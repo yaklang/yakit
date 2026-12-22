@@ -389,7 +389,7 @@
   justify-content: space-between;
   min-width: 0;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 4px 8px;
   border-radius: 6px;
   background: var(--Colors-Use-Neutral-Bg);
 }
@@ -417,7 +417,7 @@
   min-width: 0;
   background-color: var(--Colors-Use-Basic-Background);
   border: 1px solid var(--Colors-Use-Neutral-Border);
-  border-radius: 12px;
+  border-radius: 8px;
   &-content {
     border-color: transparent;
     background-color: transparent;
@@ -426,7 +426,7 @@
   &-quota {
     width: 100%;
     margin: 0;
-    border-radius: 0 0 12px 12px;
+    border-radius: 0 0 8px 8px;
     border: none;
     border-top: 1px solid var(--Colors-Use-Neutral-Bg-Hover);
     cursor: default;
@@ -443,7 +443,7 @@
     font-size: 12px;
     font-weight: 500;
     color: var(--Colors-Use-Main-Primary);
-    border-radius: 0 0 12px 12px;
+    border-radius: 0 0 8px 8px;
     svg {
       width: 16px;
       height: 16px;

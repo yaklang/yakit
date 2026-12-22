@@ -60,8 +60,6 @@ import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { convertBodyLength } from '@/pages/fuzzer/components/HTTPFuzzerPageTable/HTTPFuzzerPageTable'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { useCheckKnowledgePlugin } from '../hooks/useCheckKnowledgePlugin'
-import { setLocalValue } from '@/utils/kv'
-import { KnowledgeBaseGV } from '@/yakitGV'
 
 const { YakitPanel } = YakitCollapse
 
@@ -94,12 +92,7 @@ export interface TKnowledgeBaseSidebarProps {
   loading?: boolean
   refreshOlineRag?: boolean
   setRefreshOlineRag?: Dispatch<SetStateAction<boolean>>
-  setJoyrideRun?: React.Dispatch<
-    React.SetStateAction<{
-      step: number
-      visible: boolean
-    }>
-  >
+  onReplayGuide?: () => void
 }
 
 const KnowledgeBaseSidebar: FC<TKnowledgeBaseSidebarProps> = ({
@@ -117,7 +110,7 @@ const KnowledgeBaseSidebar: FC<TKnowledgeBaseSidebarProps> = ({
   loading,
   refreshOlineRag,
   setRefreshOlineRag,
-  setJoyrideRun,
+  onReplayGuide,
 }) => {
   const [active, setActive] = useSafeState<KnowledgeTabListEnum>(KnowledgeTabListEnum.Knowledge)
   const [expand, setExpand] = useSafeState<boolean>(true)
@@ -541,14 +534,7 @@ const KnowledgeBaseSidebar: FC<TKnowledgeBaseSidebarProps> = ({
                   <Tooltip title="查看知识库功能引导">
                     <QuestionMarkCircleOutlined
                       className={styles['knowledge-icon']}
-                      onClick={() => {
-                        setJoyrideRun?.({
-                          step: 1,
-                          visible: true,
-                        })
-                        setLocalValue(KnowledgeBaseGV.KnowledgeBaseJoyrideStep, false)
-                        setLocalValue(KnowledgeBaseGV.KnowledgeBaseJoyrideVisible, false)
-                      }}
+                      onClick={onReplayGuide}
                       color="currentColor"
                     />
                   </Tooltip>

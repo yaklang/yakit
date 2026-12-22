@@ -2,7 +2,7 @@ import type React from 'react'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
-import { PresentationChartBarOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { PresentationChartLineOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import type { YakitButtonProp } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import type { AIAgentChatData } from '../../type/aiChat'
@@ -111,7 +111,7 @@ const ContextDetailPopover: React.FC<ContextDetailPopoverProps> = ({ buttonProps
         aria-label={iconOnly ? t('YakitButton.viewDetail') : undefined}
         icon={
           iconOnly ? (
-            <PresentationChartBarOutlined size={16} style={{ color: 'var(--Colors-Use-Neutral-Text-1-Title)' }} />
+            <PresentationChartLineOutlined size={16} style={{ color: 'var(--Colors-Use-Neutral-Text-1-Title)' }} />
           ) : undefined
         }
         {...buttonProps}

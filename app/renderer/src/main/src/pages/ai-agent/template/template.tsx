@@ -12,6 +12,7 @@ import type {
 } from './type'
 import { Input } from 'antd'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { YakitRoute } from '@/enums/yakitRoute'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import {
   AdjustmentsOutlined,
@@ -143,7 +144,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
     useCommandRulesSync(true)
 
     const sessionId = useCurrentSessionId()
-    const { pendingChat } = useAIAgentStore()
+    const { pendingChat, pageId } = useAIAgentStore()
     const { onSend, cancelPendingChat } = useAIAgentDispatcher()
     const store = useCurrentStore()
     const runningStatus = useStore(store, (state) => (onSubmitWithDraft ? null : selectRunningStatus(state)))
@@ -717,7 +718,11 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
             const statusButton = runningStatus ? (
               <AIRunningStatus key={sessionId} />
             ) : (
-              <WelcomeDurationButton key={sessionId} label={t('AIMilkdownModeSlash.duration')} />
+              <WelcomeDurationButton
+                key={sessionId}
+                label={t('AIMilkdownModeSlash.duration')}
+                showGuide={pageId === YakitRoute.AI_Agent && !!onSubmitWithDraft}
+              />
             )
             return <Fragment key={item.type}>{component ?? statusButton}</Fragment>
           }

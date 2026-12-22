@@ -3,6 +3,7 @@ import { Tour, type TourProps } from 'antd'
 import { useMemoizedFn } from 'ahooks'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { LocalGVS } from '@/enums/localGlobal'
+import { useGuideTurn } from '@/components/yakitUI/YakitGuide/hooks/useGuideTurn'
 import { getLocalValue, setLocalValue } from '@/utils/kv'
 import { isIRify, isMemfit, isYakit } from '@/utils/envfile'
 import menuGuideStep1IRify from './image/menu-guide-step-1-irify.gif'
@@ -53,6 +54,7 @@ const waitForSelector = (selector: string, timeout = 8000) =>
 export const MenuVisibilityGuide: FC = () => {
   const { t } = useI18nNamespaces(['layout', 'yakitUi'])
   const [open, setOpen] = useState(false)
+  const visible = useGuideTurn(open)
   const [current, setCurrent] = useState(0)
 
   const markSeen = useMemoizedFn(() => {
@@ -115,7 +117,7 @@ export const MenuVisibilityGuide: FC = () => {
 
   return (
     <Tour
-      open={open}
+      open={visible}
       current={current}
       onChange={setCurrent}
       onClose={markSeen}
