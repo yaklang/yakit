@@ -36,8 +36,12 @@ export function ossAuthorization({
   return `OSS ${keyId}:${signature}`
 }
 
+function extractRawOssEtag(headers) {
+  return headers.match(/^etag:\s*"?([a-f0-9]{32})"?\s*$/im)?.[1] || ''
+}
+
 export function verifyOssEtag(headers, md5) {
-  const etag = headers.match(/^etag:\s*"?([a-f0-9]{32})"?\s*$/im)?.[1].toLowerCase()
+  const etag = extractRawOssEtag(headers).toLowerCase()
   if (etag !== Buffer.from(md5, 'base64').toString('hex')) throw new Error('Uploaded OSS object checksum differs')
   return etag
 }
@@ -385,7 +389,11 @@ export async function uploadOss(file, object, options = {}) {
           uploadFile: partFile,
           maxTimeSec: partMaxTimeSec,
           label: `${baseName} part ${partNumber}/${totalParts}`,
-          verifyResponse: (resp) => verifyOssEtag(resp.headers, partMd5Base64),
+          verifyResponse: (resp) => {
+            verifyOssEtag(resp.headers, partMd5Base64)
+            // Preserve the exact ETag casing returned by OSS; CompleteMultipartUpload checks it case-sensitively.
+            return extractRawOssEtag(resp.headers)
+          },
         })
 
         parts.push({ partNumber, etag: partResp.verified, md5Buf: partMd5Buf })

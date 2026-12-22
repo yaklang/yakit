@@ -229,23 +229,28 @@ describe('uploadOss single PUT and Multipart Upload', () => {
         expect(match).not.toBeNull()
         const idx = Number(match[1]) - 1
         expect(req.headers['content-md5']).toBe(partBufs[idx].toString('base64'))
-        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${partBufs[idx].toString('hex')}"\r\n\r\n`)
+        // Match real Aliyun OSS behavior: UploadPart returns uppercase hex ETags.
+        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${partBufs[idx].toString('hex').toUpperCase()}"\r\n\r\n`)
         await writeFile(req.outFile, '')
         return '200'
       }
       if (req.method === 'POST' && req.url.includes('?uploadId=UP123')) {
         for (let i = 0; i < 3; i++) {
-          expect(req.body).toContain(`<PartNumber>${i + 1}</PartNumber>`)
-          expect(req.body).toContain(`<ETag>"${partBufs[i].toString('hex')}"</ETag>`)
+          const expectedUpper = partBufs[i].toString('hex').toUpperCase()
+          if (!req.body.includes(`<PartNumber>${i + 1}</PartNumber><ETag>"${expectedUpper}"</ETag>`)) {
+            await writeFile(req.dumpFile, 'HTTP/1.1 400 Bad Request\r\n\r\n')
+            await writeFile(req.outFile, '<Error><Code>InvalidPart</Code><Message>ETag case mismatch</Message></Error>')
+            return '400'
+          }
         }
-        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${finalEtag}"\r\n\r\n`)
+        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${finalEtag.toUpperCase()}"\r\n\r\n`)
         await writeFile(req.outFile, '<CompleteMultipartUploadResult/>')
         return '200'
       }
       if (req.method === 'HEAD') {
         await writeFile(
           req.dumpFile,
-          `HTTP/1.1 200 OK\r\nETag: "${finalEtag}"\r\nContent-Length: ${full.length}\r\n\r\n`,
+          `HTTP/1.1 200 OK\r\nETag: "${finalEtag.toUpperCase()}"\r\nContent-Length: ${full.length}\r\n\r\n`,
         )
         await writeFile(req.outFile, '')
         return '200'
