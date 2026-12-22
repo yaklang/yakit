@@ -4,6 +4,7 @@ import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { usePageInfo } from '@/store/pageInfo'
 import emiter from '@/utils/eventBus/eventBus'
 import { yakitNotify } from '@/utils/notification'
+import { useSessionDirectoryMenu } from '../../coding/directoryMenu'
 import { isCodingAgent } from '../../agentMode'
 import { grpcMoveAISessionWorkSpace } from '../../grpc'
 import { selectSidebarTab } from '../../hooks/useSidebarSession'
@@ -106,6 +107,9 @@ export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => 
   }
 
   const data: YakitMenuItemType[] = [{ key: 'edit', label: t('HistoryChatList.editTitle') }]
+  const directories = useSessionDirectoryMenu(open ? source : undefined)
+  const openWith = directories.item()
+  if (openWith) data.push(openWith)
   const sourceType = source?.Source ?? source?.StartParams?.Source ?? ''
   // Coding 会话的执行目录和工作树在首次启动时绑定，不能单独移动会话。
   const canMove =
@@ -123,8 +127,10 @@ export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => 
 
   const menu: YakitMenuProp = {
     data,
+    submenuWidth: 190,
     onClick: ({ key }) => {
       setOpenState(false)
+      if (directories.open(key)) return
       if (key === 'edit') return actions.edit()
       if (key === 'delete') return actions.confirmDelete()
       if (key === 'pick' && canMove) actions.openWorkspaceDialog?.(source)

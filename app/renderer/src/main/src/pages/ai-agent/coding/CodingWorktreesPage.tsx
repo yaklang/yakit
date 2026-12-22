@@ -26,7 +26,7 @@ const shortRef = (ref: string) => ref.replace(/^refs\/(heads|remotes)\//, '')
 
 const CodingWorktreesPage = () => {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const { projects, details, loading, error, sessionError, refresh } = useCodingCatalog(true)
+  const { projects, details, loading, error, sessionError, refresh } = useCodingCatalog()
   const enabled = useExperimentalCoding()
   const [search, setSearch] = useState('')
   const [projectId, setProjectId] = useState<string>()

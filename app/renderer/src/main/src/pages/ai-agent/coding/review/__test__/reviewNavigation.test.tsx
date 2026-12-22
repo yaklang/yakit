@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../CodingReviewPreview.module.scss', () => ({
   default: { 'tok-string': 'tok-string', inlineAdded: 'inlineAdded', symbolMatch: 'symbolMatch' },
 }))
-import { render } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
 import { inlineDiff, inlineMarks } from '../intentflow/inlineDiff'
 import { reviewRows, reviewSplitRows } from '../model'
 import { searchFileSymbols, symbolRanges } from '../symbolSearch'
@@ -111,4 +111,32 @@ describe('current-file symbol references', () => {
     expect(container.querySelector('script')).toBeNull()
     expect(container.textContent).toContain('<script>')
   })
+})
+
+it('picks the complete identifier across inline changes and ignores punctuation, numbers and selection drags', () => {
+  const pick = vi.fn()
+  const { container, unmount } = render(
+    <ReviewCode
+      text="get项目ID(123)"
+      side="after"
+      line={1}
+      changes={[{ start: 3, end: 5 }]}
+      tokens={[{ start: 0, end: 2, cls: 'tok-string' }]}
+      query=""
+      matchOptions={{ caseSensitive: true, wholeWord: true }}
+      focused={false}
+      onPickSymbol={pick}
+    />,
+  )
+  const part = container.querySelector('[data-inline-change]')!
+  fireEvent.click(part)
+  expect(pick).toHaveBeenCalledWith('get项目ID')
+  fireEvent.click(container.querySelector('code')!.lastElementChild!)
+  fireEvent.click(part, { detail: 2 })
+  const selection = window.getSelection()!
+  selection.selectAllChildren(part)
+  fireEvent.click(part)
+  selection.removeAllRanges()
+  expect(pick).toHaveBeenCalledOnce()
+  unmount()
 })

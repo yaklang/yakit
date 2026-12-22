@@ -12,6 +12,7 @@ import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionCon
 import { useSidebarSession } from '../hooks/useSidebarSession'
 import { draftForWorkspace } from '../coding/binding'
 import { isChatSession } from '../utils/isChatSession'
+import { CodingDirectoryContext, useDirectoryMenu } from '../coding/directoryMenu'
 import { useCodingSidebar } from '../coding/sidebar'
 import AIAgentContext from '../useContext/AIAgentContext'
 import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
@@ -46,10 +47,11 @@ const AIWorkspace: FC = () => {
   const isUnboundWorkspace = (currentWorkspace?.id ?? UNBOUND_WORKSPACE_ID) === UNBOUND_WORKSPACE_ID
   const coding = codingTab?.store
   const locked = isChatSession(coding?.activeChat) || !!coding?.pendingChat
-  const snapshot =
-    locked && coding?.setting.CodingWorkspaceID === currentWorkspace?.id
-      ? coding?.setting.CodingWorkspaceRoots
-      : undefined
+  const directoryMenu = useDirectoryMenu(
+    locked && coding?.setting.CodingWorkspaceID === currentWorkspace?.id ? coding?.setting : undefined,
+    !!coding,
+  )
+  const snapshot = directoryMenu.paths
   const workspaceDirectories = useWorkspaceDirectories(snapshot)
 
   // Only the visible, unsent draft follows the sidebar. Changing projects clears one-shot Git options.
@@ -220,7 +222,7 @@ const AIWorkspace: FC = () => {
   if (!codingTab) return pane
   return (
     <AIAgentContext.Provider value={{ ...codingTab, store: { ...codingTab.store, openChatInNewTab: true } }}>
-      {pane}
+      <CodingDirectoryContext.Provider value={directoryMenu}>{pane}</CodingDirectoryContext.Provider>
     </AIAgentContext.Provider>
   )
 }

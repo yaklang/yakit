@@ -1,8 +1,15 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { v4 as uuid } from 'uuid'
 import classNames from 'classnames'
-import { Checkbox } from 'antd'
-import { DocumentTextOutlined, PlusOutlined, XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { Checkbox, type InputRef } from 'antd'
+import { useLocalStorageState, useSize } from 'ahooks'
+import {
+  ArrowLeftOutlined,
+  DocumentTextOutlined,
+  ChevronDoubleLeftOutlined,
+  ChevronDoubleRightOutlined,
+  PlusOutlined,
+} from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
@@ -12,18 +19,27 @@ import { lineAnchor, reviewFeedback, reviewRows, reviewSplitRows } from './model
 import type { ReviewAnchor, ReviewSide, ReviewSuggestion } from './model'
 import { inlineMarks } from './intentflow/inlineDiff'
 import { syntaxLines } from './intentflow/syntax'
-import { fileStamp, staleSuggestion, emptyReviewDraft, type ReviewDraft } from './reviewState'
+import { snapshotKey, fileStamp, staleSuggestion, emptyReviewDraft, type ReviewDraft } from './reviewState'
 import { ReviewFileTree } from './ReviewFileTree'
-import { DiffDocument } from './DiffDocument'
+import { indexReviewTree, reviewTree } from './fileTree'
+import { DiffDocument, type ReviewTarget } from './DiffDocument'
 import { exportReview } from './exportReview'
 import { ReviewCode } from './ReviewCode'
-import { searchReviewFiles } from './symbolSearch'
+import { ReviewSymbols } from './ReviewSymbols'
+import { searchReviewFiles, type ReferenceHit, type SymbolMatchOptions } from './symbolSearch'
 import type { ReviewFile } from './model'
 import type { ReactNode } from 'react'
 import styles from './CodingReviewPreview.module.scss'
 
-const emptyFile: ReviewFile = { path: '', before: '', after: '' }
-const noContext = new Set<number>()
+// Tokenize only files whose code has actually entered the virtual viewport.
+const highlights = new WeakMap<ReviewFile, ReturnType<typeof highlightFile>>()
+function highlightFile(file: ReviewFile) {
+  return {
+    before: syntaxLines(file.before, file.path),
+    after: syntaxLines(file.after, file.path),
+    changes: inlineMarks(reviewSplitRows(reviewRows(file))),
+  }
+}
 
 export interface CodingReviewPanelProps {
   files: ReviewFile[]
@@ -37,7 +53,7 @@ export interface CodingReviewPanelProps {
   sending?: boolean
 }
 export default function CodingReviewPanel({
-  files,
+  files: sourceFiles,
   onClose,
   toolbar,
   comparisonVersion,
@@ -48,20 +64,20 @@ export default function CodingReviewPanel({
   sending,
 }: CodingReviewPanelProps) {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const totals = useMemo(() => {
-    let added = 0
-    let removed = 0
-    for (const file of files) {
-      for (const row of reviewRows(file)) {
-        if (row.kind === 'added') added++
-        if (row.kind === 'removed') removed++
-      }
-    }
-    return { added, removed }
-  }, [files])
+  const tree = useMemo(() => reviewTree(sourceFiles), [sourceFiles])
+  const { files, directories } = useMemo(() => indexReviewTree(tree), [tree])
+  const treeRef = useRef<{ revealPath: (path: string) => void }>(null)
   const [activePath, setActivePath] = useState(files[0]?.path ?? '')
-  const [filter, setFilter] = useState('')
-  const [layout, setLayout] = useState('unified')
+  const [destination, setDestination] = useState<ReviewTarget>()
+  const [layout, setLayout] = useLocalStorageState('coding-review.layout', {
+    defaultValue: 'split',
+    listenStorageChange: true,
+  })
+  const [wrap, setWrap] = useLocalStorageState('coding-review.wrap', { defaultValue: false, listenStorageChange: true })
+  const [sync, setSync] = useLocalStorageState('coding-review.sync-horizontal', {
+    defaultValue: false,
+    listenStorageChange: true,
+  })
   const [localDraft, setLocalDraft] = useState(emptyReviewDraft)
   const reviewDraft = draftState ?? localDraft
   const updateDraft = onDraftChange ?? setLocalDraft
@@ -72,15 +88,29 @@ export default function CodingReviewPanel({
     updateDraft((draft) => ({ ...draft, viewedVersions: change(draft.viewedVersions) }))
   const setViewedHunks = (change: (items: string[]) => string[]) =>
     updateDraft((draft) => ({ ...draft, viewedHunks: change(draft.viewedHunks) }))
-  const viewed = files.filter((f) => viewedVersions[f.path] === fileStamp(f)).map((f) => f.path)
+  const viewed = useMemo(
+    () => files.filter((f) => viewedVersions[f.path] === fileStamp(f)).map((f) => f.path),
+    [files, viewedVersions],
+  )
+  const pageRef = useRef<HTMLElement>(null)
+  const compact = (useSize(pageRef)?.width || window.innerWidth) < 1100
+  const [filesOpen, setFilesOpen] = useState<boolean>()
   const [showSuggestions, setShowSuggestions] = useState(suggestions.length > 0)
+  const showFiles = (filesOpen ?? !compact) && !(compact && showSuggestions)
+  useEffect(() => {
+    pageRef.current?.focus({ preventScroll: true })
+  }, [])
   const [editor, setEditor] = useState<(ReviewAnchor & { id?: string }) | null>(null)
   const [draft, setDraft] = useState('')
-  const [selection, setSelection] = useState<ReviewAnchor | null>(null)
+  const [selection, setSelection] = useState<(ReviewAnchor & { id?: string }) | null>(null)
   const [preview, setPreview] = useState(false)
-  const [previewFeedback, setPreviewFeedback] = useState('')
   const [exportResult, setExportResult] = useState('')
-  const searchRef = useRef<HTMLDivElement>(null)
+  const [word, setWord] = useState('')
+  const [reference, setReference] = useState<ReferenceHit>()
+  const [match, setMatch] = useLocalStorageState<SymbolMatchOptions>('coding-review.symbol-match', {
+    defaultValue: { caseSensitive: true, wholeWord: true },
+  })
+  const searchRef = useRef<InputRef>(null)
   const [searchScope, setSearchScope] = useState('file')
   const [symbolOpen, setSymbolOpen] = useState(false)
   const [symbolQuery, setSymbolQuery] = useState('')
@@ -88,32 +118,26 @@ export default function CodingReviewPanel({
   const [symbolIndex, setSymbolIndex] = useState(0)
   const [symbolLimit, setSymbolLimit] = useState(100)
   const deferredSymbol = useDeferredValue(symbolQuery.trim())
-  const diffRef = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ side: ReviewSide; start: number } | null>(null)
+  const [searchPath, setSearchPath] = useState(activePath)
+  const drag = useRef<{ path: string; side: ReviewSide; start: number } | null>(null)
   const editorRef = useRef<HTMLDivElement>(null)
-  const file = files.find((item) => item.path === activePath) ?? files[0] ?? emptyFile
   const [folds, setFolds] = useState<Record<string, boolean>>({})
   const [contexts, setContexts] = useState<Record<string, Set<number>>>({})
-  const snapshot = (item: ReviewFile) => JSON.stringify([item.path, fileStamp(item)])
-  const key = snapshot(file)
-  const collapsed = folds[key] ?? viewed.includes(file.path)
-  const reveal = (path: string) => {
+  const reveal = (path: string, location?: { side?: ReviewSide; line?: number }) => {
     const target = files.find((item) => item.path === path)
     if (!target) return
+    treeRef.current?.revealPath(path)
     setActivePath(path)
-    setFolds((prev) => ({ ...prev, [snapshot(target)]: false }))
+    setDestination({ path, side: location?.side, line: location?.line })
+    setFolds((prev) => ({ ...prev, [snapshotKey(target)]: false }))
   }
   useEffect(() => {
     if (!files.some((f) => f.path === activePath)) setActivePath(files[0]?.path ?? '')
   }, [files, activePath])
-  const syntax = useMemo(
-    () => ({ before: syntaxLines(file.before, file.path), after: syntaxLines(file.after, file.path) }),
-    [file],
+  const searchFiles = useMemo(
+    () => (searchScope === 'file' ? files.filter((f) => f.path === searchPath) : files),
+    [searchPath, files, searchScope],
   )
-  const rows = useMemo(() => reviewRows(file), [file])
-  const pairs = useMemo(() => reviewSplitRows(rows), [rows])
-  const changes = useMemo(() => inlineMarks(pairs), [pairs])
-  const searchFiles = useMemo(() => (searchScope === 'file' ? [file] : files), [file, files, searchScope])
   const symbolHits = useMemo(
     () => searchReviewFiles(searchFiles, symbolOpen ? deferredSymbol : '', symbolOptions),
     [searchFiles, symbolOpen, deferredSymbol, symbolOptions],
@@ -124,10 +148,10 @@ export default function CodingReviewPanel({
     setSymbolLimit(100)
   }, [symbolHits])
   useEffect(() => {
-    if (symbolHit) reveal(symbolHit.path)
+    if (symbolHit) reveal(symbolHit.path, symbolHit)
   }, [symbolHit])
   useEffect(() => {
-    if (symbolOpen) searchRef.current?.querySelector('input')?.focus()
+    if (symbolOpen) searchRef.current?.focus()
   }, [symbolOpen, searchScope])
   const labels = {
     line: t('CodingReview.line'),
@@ -140,7 +164,23 @@ export default function CodingReviewPanel({
   const eligible = suggestions.filter((item) => !isStale(item))
   const feedback = reviewFeedback(eligible, labels)
   const selectedCount = eligible.filter((item) => item.selected && !item.resolved).length
-  const fileSuggestions = suggestions.filter((item) => item.path === activePath && item.scope === 'file')
+  const annotationLines = useMemo(() => {
+    const lines = new Map<string, { side: ReviewSide; line: number }[]>()
+    for (const item of suggestions) {
+      if (
+        item.scope !== 'line' ||
+        !item.path ||
+        !item.side ||
+        !item.end ||
+        staleSuggestion(item, files, comparisonVersion)
+      )
+        continue
+      const entries = lines.get(item.path) ?? []
+      entries.push({ side: item.side, line: item.end })
+      lines.set(item.path, entries)
+    }
+    return lines
+  }, [suggestions, files, comparisonVersion])
 
   useEffect(() => {
     const stop = () => {
@@ -154,24 +194,34 @@ export default function CodingReviewPanel({
     }
   }, [])
 
-  const pickSymbol = (word: string) => {
-    setSearchScope('file')
-    setSymbolQuery(word)
-    setSymbolOpen(true)
+  const pickSymbol = (next: string) => {
+    setSymbolOpen(false)
+    startTransition(() => setWord(next === word ? '' : next))
+    setReference(undefined)
+    if (compact) setShowSuggestions(false)
+    setFilesOpen(true)
   }
-  const renderCode = (text: string, side: ReviewSide, line: number) => (
-    <ReviewCode
-      text={text}
-      side={side}
-      line={line}
-      changes={changes[side].get(line)}
-      tokens={syntax[side][line - 1]}
-      query={symbolOpen ? deferredSymbol : ''}
-      matchOptions={symbolOptions}
-      focused={symbolHit?.path === activePath && symbolHit.side === side && symbolHit.line === line}
-      onPickSymbol={pickSymbol}
-    />
-  )
+  const activeHit = symbolOpen ? symbolHit : reference
+  const renderCode = (file: ReviewFile, text: string, side: ReviewSide, line: number) => {
+    let syntax = highlights.get(file)
+    if (!syntax) {
+      syntax = highlightFile(file)
+      highlights.set(file, syntax)
+    }
+    return (
+      <ReviewCode
+        text={text}
+        side={side}
+        line={line}
+        changes={syntax.changes[side].get(line)}
+        tokens={syntax[side][line - 1]}
+        query={symbolOpen ? (searchScope === 'file' && searchPath !== file.path ? '' : deferredSymbol) : word}
+        matchOptions={symbolOpen ? symbolOptions : match}
+        focused={activeHit?.path === file.path && activeHit.side === side && activeHit.line === line}
+        onPickSymbol={pickSymbol}
+      />
+    )
+  }
   const describe = (anchor: ReviewAnchor) => {
     if (anchor.scope === 'overall') return labels.overall
     if (anchor.scope === 'file') return `${labels.file} · ${anchor.path}`
@@ -180,10 +230,11 @@ export default function CodingReviewPanel({
     }`
   }
   const openEditor = (anchor: ReviewAnchor & { id?: string }, text = '') => {
-    setEditor(anchor)
+    // 刷新可能移除文件或替换其内容，建议始终绑定用户选中时的代码。
+    setEditor({ comparisonVersion, ...anchor })
     setDraft(text)
     setPreview(false)
-    if (anchor.path) reveal(anchor.path)
+    if (anchor.id && anchor.path) reveal(anchor.path, { side: anchor.side, line: anchor.start })
     requestAnimationFrame(() => editorRef.current?.scrollIntoView({ block: 'nearest' }))
   }
   const saveSuggestion = () => {
@@ -198,8 +249,6 @@ export default function CodingReviewPanel({
           id: uuid(),
           text: draft.trim(),
           selected: true,
-          comparisonVersion,
-          fileVersion: editor.path ? fileStamp(files.find((f) => f.path === editor.path)!) : undefined,
         },
       ])
     setShowSuggestions(true)
@@ -207,9 +256,10 @@ export default function CodingReviewPanel({
     setDraft('')
     setSelection(null)
   }
-  const changeFile = (path: string) => {
-    reveal(path)
-    if (searchScope === 'comparison') setSymbolOpen(false)
+  const changeFile = (path: string, location?: { side?: ReviewSide; line?: number }) => {
+    reveal(path, location)
+    setReference(undefined)
+    setSymbolOpen(false)
     setSelection(null)
     drag.current = null
   }
@@ -222,7 +272,7 @@ export default function CodingReviewPanel({
       setDraft('')
     }
   }
-  const gutter = (side: ReviewSide, line?: number) =>
+  const gutter = (file: ReviewFile, side: ReviewSide, line?: number) =>
     line === undefined ? (
       <span />
     ) : (
@@ -230,7 +280,7 @@ export default function CodingReviewPanel({
         type="button"
         className={classNames(styles.lineNumber, {
           [styles.selectedLine]:
-            selection?.path === activePath &&
+            selection?.path === file.path &&
             selection.side === side &&
             line >= selection.start! &&
             line <= selection.end!,
@@ -240,12 +290,14 @@ export default function CodingReviewPanel({
           if (event.button !== 0) return
           event.preventDefault()
           const start =
-            event.shiftKey && selection?.path === activePath && selection.side === side ? selection.start! : line
-          drag.current = { side, start }
+            event.shiftKey && selection?.path === file.path && selection.side === side ? selection.start! : line
+          drag.current = { path: file.path, side, start }
           setSelection(lineAnchor(file, side, start, line))
         }}
-        onMouseEnter={() => {
-          if (drag.current?.side === side) setSelection(lineAnchor(file, side, drag.current.start, line))
+        onMouseEnter={(event) => {
+          if (event.buttons === 1 && drag.current?.path === file.path && drag.current.side === side) {
+            setSelection(lineAnchor(file, side, drag.current.start, line))
+          }
         }}
         onClick={(event) => {
           if (event.detail === 0) setSelection(lineAnchor(file, side, line, line))
@@ -255,18 +307,106 @@ export default function CodingReviewPanel({
       </button>
     )
 
+  const renderHeader = (file: ReviewFile, collapsed: boolean) => {
+    const nameStart = file.path.lastIndexOf('/') + 1
+    const toggle = (next: boolean) => {
+      setFolds((prev) => ({ ...prev, [snapshotKey(file)]: next }))
+      if (next && selection?.path === file.path) setSelection(null)
+    }
+    return (
+      <div className={styles.fileHeader} data-review-file={file.path}>
+        <button
+          type="button"
+          className={styles.fileToggle}
+          aria-expanded={!collapsed}
+          title={file.path}
+          onClick={() => toggle(!collapsed)}
+        >
+          <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
+          <span className={styles.filePath}>
+            {nameStart > 0 && <span>{file.path.slice(0, nameStart)}</span>}
+            <strong>{file.path.slice(nameStart)}</strong>
+          </span>
+        </button>
+        <YakitButton
+          type="text2"
+          onClick={() => openEditor({ scope: 'file', path: file.path, fileVersion: fileStamp(file) })}
+        >
+          {t('CodingReview.addFile')}
+        </YakitButton>
+        <Checkbox
+          checked={viewed.includes(file.path)}
+          onChange={(event) => {
+            const checked = event.target.checked
+            toggle(checked)
+            setViewedVersions((items) => ({ ...items, [file.path]: checked ? fileStamp(file) : '' }))
+          }}
+        >
+          {t('CodingReview.viewed')}
+        </Checkbox>
+        <YakitButton
+          type="text2"
+          aria-expanded={symbolOpen && searchPath === file.path}
+          onClick={() => {
+            setSearchPath(file.path)
+            setSearchScope('file')
+            setSymbolOpen(!symbolOpen || searchPath !== file.path)
+          }}
+        >
+          {t('CodingReview.symbolSearch')}
+        </YakitButton>
+      </div>
+    )
+  }
+  const renderFileComments = (file: ReviewFile) => {
+    const fileSuggestions = suggestions.filter((item) => item.path === file.path && item.scope === 'file')
+    if (!fileSuggestions.length) return null
+    return (
+      <div className={styles.fileComments}>
+        <div className={styles.sectionTitle}>
+          {t('CodingReview.fileSuggestions')}
+          <span>{fileSuggestions.length}</span>
+        </div>
+        {fileSuggestions.map((item) => (
+          <article key={item.id} className={styles.inlineSuggestion}>
+            <div className={styles.commentHeading}>
+              <span>{describe(item)}</span>
+              <YakitButton type="text2" size="small" onClick={() => openEditor(item, item.text)}>
+                {t('CodingReview.edit')}
+              </YakitButton>
+            </div>
+            <p>{item.text}</p>
+          </article>
+        ))}
+      </div>
+    )
+  }
   return (
     <section
+      ref={pageRef}
+      tabIndex={-1}
       onKeyDown={(event) => {
+        if (
+          event.key === 'Escape' &&
+          !event.defaultPrevented &&
+          !editor &&
+          !preview &&
+          !(event.target as HTMLElement).closest('input, textarea, [role="dialog"], .ant-select')
+        ) {
+          if (symbolOpen) setSymbolOpen(false)
+          else onClose()
+          return
+        }
         if (
           (event.metaKey || event.ctrlKey) &&
           event.key.toLowerCase() === 'f' &&
           !(event.target as HTMLElement).closest('[role="dialog"]')
         ) {
           event.preventDefault()
+          setSearchPath(activePath)
           setSearchScope('comparison')
           setSymbolOpen(true)
-          searchRef.current?.querySelector('input')?.focus()
+          searchRef.current?.focus()
         }
       }}
       className={styles.page}
@@ -274,11 +414,43 @@ export default function CodingReviewPanel({
       data-testid="coding-review-preview"
     >
       <header className={styles.header}>
+        <YakitButton type="text2" icon={<ArrowLeftOutlined />} onClick={onClose}>
+          {t('CodingReview.close')}
+        </YakitButton>
         <div className={styles.title}>
-          <DocumentTextOutlined />
           <strong>{t('CodingReview.title')}</strong>
         </div>
         <div className={styles.comparisonToolbar}>{toolbar}</div>
+        <div className={styles.viewOptions} role="group" aria-label={t('CodingReview.viewOptions')}>
+          <YakitSegmented
+            size="small"
+            value={layout}
+            onChange={(value) => setLayout(String(value))}
+            options={[
+              { value: 'split', label: t('CodingReview.split') },
+              { value: 'unified', label: t('CodingReview.unified') },
+            ]}
+          />
+          <button type="button" aria-pressed={wrap} onClick={() => setWrap(!wrap)} title={t('CodingReview.wrapAll')}>
+            {t('CodingReview.wrap')}
+          </button>
+          {layout === 'split' && (
+            <button
+              type="button"
+              disabled={wrap}
+              aria-pressed={sync}
+              title={t(wrap ? 'CodingReview.syncDisabled' : 'CodingReview.syncScroll')}
+              onClick={() => setSync(!sync)}
+            >
+              {t('CodingReview.syncScroll')}
+            </button>
+          )}
+        </div>
+        {!showSuggestions && (
+          <YakitButton type="text2" icon={<PlusOutlined />} onClick={() => openEditor({ scope: 'overall' })}>
+            {t('CodingReview.addOverall')}
+          </YakitButton>
+        )}
         <YakitButton
           type={showSuggestions ? 'outline1' : 'outline2'}
           aria-expanded={showSuggestions}
@@ -286,62 +458,42 @@ export default function CodingReviewPanel({
         >
           {t('CodingReview.suggestions')} · {suggestions.length}
         </YakitButton>
-        <YakitButton type="text2" icon={<XOutlined />} aria-label={t('CodingReview.close')} onClick={onClose} />
       </header>
-      <div className={classNames(styles.content, { [styles.focusDiff]: !showSuggestions })}>
-        <aside className={styles.files}>
-          <div className={styles.sectionTitle}>
-            {t('CodingReview.changedFiles')}
-            <span>{files.length}</span>
-            <small className={styles.addedText}>+{totals.added}</small>
-            <small className={styles.removedText}>−{totals.removed}</small>
-          </div>
-          <YakitInput
-            wrapperClassName={styles.fileSearch}
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            placeholder={t('CodingReview.filterFiles')}
-            allowClear
+      <div className={styles.content}>
+        <aside className={styles.files} hidden={!showFiles} aria-label={t('CodingReview.changedFiles')}>
+          <ReviewFileTree
+            tree={tree}
+            files={files}
+            directories={directories}
+            ref={treeRef}
+            activePath={activePath}
+            viewed={viewed}
+            suggestions={suggestions}
+            onSelect={changeFile}
           />
-          <div className={styles.fileList}>
-            <ReviewFileTree
-              files={files.filter((item) => item.path.toLowerCase().includes(filter.toLowerCase()))}
-              activePath={activePath}
-              viewed={viewed}
-              suggestions={suggestions}
-              onSelect={changeFile}
-            />
-            {!files.some((item) => item.path.toLowerCase().includes(filter.toLowerCase())) && (
-              <div className={styles.empty}>{t('CodingReview.noFiles')}</div>
-            )}
-          </div>
           <div className={styles.fileProgress}>
             {t('CodingReview.viewedCount', { count: viewed.length, total: files.length })}
           </div>
+          <ReviewSymbols
+            key={word}
+            files={files}
+            word={word}
+            active={reference}
+            match={match}
+            onMatch={(next) => {
+              setReference(undefined)
+              setMatch(next)
+            }}
+            onClear={() => pickSymbol('')}
+            onSelect={(hit) => {
+              changeFile(hit.path, hit)
+              setReference(hit)
+            }}
+          />
         </aside>
         <main className={styles.diff}>
-          <div className={styles.diffToolbar}>
-            <span>{t('CodingReview.baseline')}</span>
-            {!showSuggestions && (
-              <YakitButton type="text2" icon={<PlusOutlined />} onClick={() => openEditor({ scope: 'overall' })}>
-                {t('CodingReview.addOverall')}
-              </YakitButton>
-            )}
-            <YakitButton type="text2" aria-expanded={symbolOpen} onClick={() => setSymbolOpen((value) => !value)}>
-              {t('CodingReview.symbolSearch')}
-            </YakitButton>
-            <YakitSegmented
-              size="small"
-              value={layout}
-              onChange={(value) => setLayout(String(value))}
-              options={[
-                { value: 'unified', label: t('CodingReview.unified') },
-                { value: 'split', label: t('CodingReview.split') },
-              ]}
-            />
-          </div>
           {symbolOpen && (
-            <section ref={searchRef} className={styles.symbolPanel} aria-label={t('CodingReview.symbolSearch')}>
+            <section className={styles.symbolPanel} aria-label={t('CodingReview.symbolSearch')}>
               <div className={styles.symbolToolbar}>
                 <YakitSegmented
                   size="small"
@@ -353,6 +505,7 @@ export default function CodingReviewPanel({
                   ]}
                 />
                 <YakitInput
+                  ref={searchRef}
                   wrapperClassName={styles.symbolInput}
                   aria-label={t('CodingReview.symbolQuery')}
                   placeholder={t('CodingReview.symbolPlaceholder')}
@@ -361,7 +514,11 @@ export default function CodingReviewPanel({
                   maxLength={200}
                   onChange={(event) => setSymbolQuery(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === 'Escape') setSymbolOpen(false)
+                    if (event.key === 'Escape') {
+                      event.stopPropagation()
+                      setSymbolOpen(false)
+                      pageRef.current?.focus({ preventScroll: true })
+                    }
                     if (event.key === 'Enter' && symbolHits.length) {
                       event.preventDefault()
                       setSymbolIndex(
@@ -409,7 +566,7 @@ export default function CodingReviewPanel({
               </div>
               <div className={styles.symbolScope}>
                 {searchScope === 'file'
-                  ? t('CodingReview.symbolScope', { file: activePath.split('/').pop() })
+                  ? t('CodingReview.symbolScope', { file: searchPath.split('/').pop() })
                   : t('CodingReview.comparisonScope')}
               </div>
               <div className={styles.symbolResults}>
@@ -419,7 +576,7 @@ export default function CodingReviewPanel({
                     key={`${hit.path}:${hit.side}:${hit.line}`}
                     className={classNames(styles.symbolResult, { [styles.activeSymbol]: symbolIndex === index })}
                     onClick={() => {
-                      reveal(hit.path)
+                      reveal(hit.path, hit)
                       setSymbolIndex(index)
                     }}
                   >
@@ -441,75 +598,50 @@ export default function CodingReviewPanel({
               </div>
             </section>
           )}
-          <div className={styles.diffScroll} ref={diffRef}>
-            <div className={styles.fileHeader}>
-              <button
-                type="button"
-                className={styles.fileToggle}
-                aria-expanded={!collapsed}
-                disabled={!file.path}
-                title={file.path}
-                onClick={() => setFolds((prev) => ({ ...prev, [key]: !collapsed }))}
-              >
-                <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
-                <strong>{file.path}</strong>
-              </button>
-              <YakitButton
-                type="text2"
-                disabled={!file.path}
-                onClick={() => openEditor({ scope: 'file', path: activePath })}
-              >
-                {t('CodingReview.addFile')}
-              </YakitButton>
-              <Checkbox
-                checked={viewed.includes(activePath)}
-                disabled={!file.path}
-                onChange={(event) => {
-                  const checked = event.target.checked
-                  setFolds((prev) => ({ ...prev, [key]: checked }))
-                  setViewedVersions((items) => ({ ...items, [file.path]: checked ? fileStamp(file) : '' }))
-                }}
-              >
-                {t('CodingReview.viewed')}
-              </Checkbox>
-            </div>
-            {file.path && !collapsed && !file.notice && (
-              <div className={styles.selectionHint}>{t('CodingReview.selectionHint')}</div>
-            )}
-            {!collapsed && file.notice && (
-              <div role="status" className={styles.reviewNotice}>
-                {t(`CodingReview.notice.${file.notice}`, { defaultValue: file.notice })}
-              </div>
-            )}
-            {!file.path && <div className={styles.empty}>{t('CodingReview.noChanges')}</div>}
-            {file.path && !collapsed && !file.notice && (
+          <div className={styles.diffScroll}>
+            {!files.length && <div className={styles.empty}>{t('CodingReview.noChanges')}</div>}
+            {files.length > 0 && (
               <DiffDocument
-                expanded={contexts[key] ?? noContext}
-                onExpand={(lines) => setContexts((prev) => ({ ...prev, [key]: lines }))}
-                file={file}
-                layout={layout}
-                focus={
-                  (symbolHit?.path === activePath ? symbolHit : undefined) ??
-                  (selection?.path === activePath && selection.side
-                    ? { side: selection.side, line: selection.start! }
-                    : undefined)
+                files={files}
+                folds={folds}
+                viewed={viewed}
+                contexts={contexts}
+                onExpand={(key, lines) => setContexts((prev) => ({ ...prev, [key]: lines }))}
+                onCollapseContexts={() => setContexts({})}
+                onVisibleFile={setActivePath}
+                controls={
+                  <YakitButton
+                    type="text2"
+                    title={t(showFiles ? 'CodingReview.hideFiles' : 'CodingReview.showFiles')}
+                    aria-label={t(showFiles ? 'CodingReview.hideFiles' : 'CodingReview.showFiles')}
+                    aria-expanded={showFiles}
+                    onClick={() => {
+                      if (compact) setShowSuggestions(false)
+                      setFilesOpen(!showFiles)
+                    }}
+                    icon={showFiles ? <ChevronDoubleLeftOutlined /> : <ChevronDoubleRightOutlined />}
+                  />
                 }
+                renderHeader={renderHeader}
+                renderFileComments={renderFileComments}
+                layout={layout}
+                wrap={wrap}
+                sync={sync}
+                focus={destination}
                 renderCode={renderCode}
                 gutter={gutter}
-                annotationLines={suggestions
-                  .filter((x) => x.scope === 'line' && x.path === activePath && !isStale(x))
-                  .map((x) => ({ side: x.side!, line: x.end! }))}
+                annotationLines={annotationLines}
                 viewedHunks={viewedHunks}
                 onViewHunk={(key, checked) =>
                   setViewedHunks((items) => (checked ? [...new Set([...items, key])] : items.filter((x) => x !== key)))
                 }
-                renderAnnotations={(unit) =>
+                renderAnnotations={(file, unit) =>
                   suggestions
                     .filter(
                       (item) =>
                         item.scope === 'line' &&
                         !isStale(item) &&
-                        item.path === activePath &&
+                        item.path === file.path &&
                         item.side &&
                         unit[item.side]?.[item.side] === item.end,
                     )
@@ -532,10 +664,10 @@ export default function CodingReviewPanel({
                       </article>
                     ))
                 }
-                onAdd={(side, line) => openEditor(lineAnchor(file, side, line, line))}
+                onAdd={(file, side, line) => openEditor(lineAnchor(file, side, line, line))}
               />
             )}
-            {!collapsed && selection?.path === activePath && (
+            {selection && !editor && (
               <div className={styles.rangeBar}>
                 <span>{describe(selection)}</span>
                 <YakitButton size="small" onClick={() => openEditor(selection)}>
@@ -584,25 +716,6 @@ export default function CodingReviewPanel({
                 </div>
               </div>
             )}
-            {fileSuggestions.length > 0 && (
-              <div className={styles.fileComments}>
-                <div className={styles.sectionTitle}>
-                  {t('CodingReview.fileSuggestions')}
-                  <span>{fileSuggestions.length}</span>
-                </div>
-                {fileSuggestions.map((item) => (
-                  <article key={item.id} className={styles.inlineSuggestion}>
-                    <div className={styles.commentHeading}>
-                      <span>{describe(item)}</span>
-                      <YakitButton type="text2" size="small" onClick={() => openEditor(item, item.text)}>
-                        {t('CodingReview.edit')}
-                      </YakitButton>
-                    </div>
-                    <p>{item.text}</p>
-                  </article>
-                ))}
-              </div>
-            )}
           </div>
         </main>
         <aside className={styles.suggestions} hidden={!showSuggestions}>
@@ -642,7 +755,7 @@ export default function CodingReviewPanel({
                     disabled={isStale(item)}
                     type="button"
                     onClick={() => {
-                      changeFile(item.path!)
+                      changeFile(item.path!, { side: item.side, line: item.start })
                       if (item.scope === 'line') setSelection(item)
                     }}
                   >
@@ -730,13 +843,7 @@ export default function CodingReviewPanel({
             </div>
             {exportResult && <small role="status">{exportResult}</small>}
             <span>{t('CodingReview.selectedCount', { count: selectedCount })}</span>
-            <YakitButton
-              disabled={!selectedCount || sending}
-              onClick={() => {
-                setPreviewFeedback(feedback)
-                setPreview(true)
-              }}
-            >
+            <YakitButton disabled={!selectedCount || sending} onClick={() => setPreview(true)}>
               {t('CodingReview.previewFeedback')}
             </YakitButton>
             <small>{t('CodingReview.sendHint')}</small>
@@ -772,7 +879,7 @@ export default function CodingReviewPanel({
         <div className={styles.feedback}>
           {draftToolbar}
           <p>{t('CodingReview.feedbackHint')}</p>
-          <pre data-testid="review-feedback">{previewFeedback}</pre>
+          <pre data-testid="review-feedback">{feedback}</pre>
         </div>
       </YakitModal>
     </section>

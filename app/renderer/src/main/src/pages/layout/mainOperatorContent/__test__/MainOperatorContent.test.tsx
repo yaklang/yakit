@@ -1680,6 +1680,40 @@ describe('MainOperatorContent initial cache loading', () => {
     app.dispose()
   })
 
+  it('同一批打开请求复用已写入但尚未渲染的会话标签', async () => {
+    const app = setup()
+    app.mount()
+    app.ai.resolve('[]')
+    app.wf.resolve('[]')
+    await settle()
+    const params = { aiAgentPageInfo: { session: { SessionID: 'same-session', isDraftSession: false } } }
+    app.bindings.usePageInfo.getState().pages.set('ai', {
+      pageList: [{ pageId: 'just-opened', pageParamsInfo: params }],
+    })
+    app.open(params)
+    expect(app.bindings.setCurrentTabKey).toHaveBeenLastCalledWith('just-opened')
+    expect(app.bindings.onSetPageInfoDataOfSingle).not.toHaveBeenCalled()
+    app.dispose()
+  })
+
+  it('恢复时同一会话只保留最后一个标签，同名的不同会话和空白页互不影响', async () => {
+    const app = setup()
+    const tab = (pageId: string, sessionId?: string) => ({
+      pageId,
+      pageName: '相同标题',
+      pageParamsInfo: sessionId ? { aiAgentPageInfo: { session: { SessionID: sessionId } } } : {},
+      sortFieId: 1,
+    })
+    const pageList = [tab('old', 's1'), tab('blank1'), tab('other', 's2'), tab('blank2'), tab('latest', 's1')]
+    app.mount()
+    app.ai.resolve(JSON.stringify({ version: 1, pageList }))
+    app.wf.resolve('[]')
+    await settle()
+    expect(app.bindings.setPagesData.mock.calls[0][1].pageList.slice(1)).toEqual(pageList.slice(1))
+    expect(app.bindings.setCurrentTabKey).toHaveBeenLastCalledWith('latest')
+    app.dispose()
+  })
+
   it('新标签在发布前接管首问草稿，并按仍打开的 AI Agent 标签清理草稿', async () => {
     const app = setup()
     app.mount()

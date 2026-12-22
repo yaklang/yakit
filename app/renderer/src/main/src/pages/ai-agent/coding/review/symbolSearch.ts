@@ -14,20 +14,29 @@ export interface SymbolHit {
   ranges: InlineRange[]
 }
 
+export type ReferenceHit = SymbolHit & { path: string }
+
 const identifierCharacter = /[\p{L}\p{N}_$]/u
 
 // Literal, Unicode-aware matching; case folding must not change source offsets.
 export function symbolRanges(text: string, query: string, options: SymbolMatchOptions): InlineRange[] {
   if (!query.trim()) return []
+  return matchRanges(text, pattern(query, options), options.wholeWord)
+}
+
+function pattern(query: string, options: SymbolMatchOptions) {
   const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const expression = new RegExp(escaped, options.caseSensitive ? 'gu' : 'giu')
+  return new RegExp(escaped, options.caseSensitive ? 'gu' : 'giu')
+}
+
+function matchRanges(text: string, expression: RegExp, wholeWord: boolean) {
   const ranges: InlineRange[] = []
   for (const match of text.matchAll(expression)) {
     const start = match.index!
     const end = start + match[0].length
     const before = Array.from(text.slice(Math.max(0, start - 2), start)).pop() ?? ''
     const after = Array.from(text.slice(end, end + 2))[0] ?? ''
-    if (options.wholeWord && (identifierCharacter.test(before) || identifierCharacter.test(after))) continue
+    if (wholeWord && (identifierCharacter.test(before) || identifierCharacter.test(after))) continue
     ranges.push({ start, end })
   }
   return ranges
@@ -36,8 +45,9 @@ export function symbolRanges(text: string, query: string, options: SymbolMatchOp
 // One result per line. Unchanged context is listed once, on the current side.
 export function searchFileSymbols(rows: ReviewRow[], query: string, options: SymbolMatchOptions): SymbolHit[] {
   if (!query.trim()) return []
+  const expression = pattern(query, options)
   return rows.flatMap((row) => {
-    const ranges = symbolRanges(row.text, query, options)
+    const ranges = matchRanges(row.text, expression, options.wholeWord)
     if (!ranges.length) return []
     return [
       {
@@ -51,11 +61,7 @@ export function searchFileSymbols(rows: ReviewRow[], query: string, options: Sym
   })
 }
 
-export function searchReviewFiles(
-  files: ReviewFile[],
-  query: string,
-  options: SymbolMatchOptions,
-): (SymbolHit & { path: string })[] {
+export function searchReviewFiles(files: ReviewFile[], query: string, options: SymbolMatchOptions): ReferenceHit[] {
   if (!query.trim()) return []
   return files.flatMap((file) =>
     searchFileSymbols(reviewRows(file), query, options).map((hit) => ({ ...hit, path: file.path })),

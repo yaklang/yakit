@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { lineAnchor, reviewFeedback, reviewRows, reviewSplitRows } from '../model'
 import type { ReviewFile } from '../model'
+import { fileStamp } from '../reviewState'
 
 const file: ReviewFile = {
   path: 'src/name.ts',
@@ -45,6 +46,7 @@ describe('review locations and next-turn feedback', () => {
     expect(lineAnchor(file, 'after', 3, 2)).toEqual({
       scope: 'line',
       path: file.path,
+      fileVersion: fileStamp(file),
       side: 'after',
       start: 2,
       end: 3,

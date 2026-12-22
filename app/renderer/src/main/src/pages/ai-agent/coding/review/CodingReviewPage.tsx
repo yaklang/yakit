@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useStartAIChat } from '@/pages/ai-re-act/hooks/useStartAIChat'
+import { prepareReviewSession } from './prepareReviewSession'
 import {
   createReviewSubmission,
   deliverReview,
@@ -41,7 +43,7 @@ export default function CodingReviewPage({
       <YakitSelect
         aria-label={t('CodingReview.projectDirectory')}
         value={project}
-        wrapperStyle={{ width: 190 }}
+        wrapperStyle={{ width: 'clamp(110px, 14cqw, 190px)' }}
         options={(data?.ProjectDirs ?? []).map((dir, index) => ({
           value: index,
           label: (sourceDirs?.[index] || dir).split(/[\\/]/).pop(),
@@ -56,7 +58,7 @@ export default function CodingReviewPage({
       <YakitSelect
         aria-label={t('CodingReview.comparisonRange')}
         value={effectiveRange === 'commit' ? commit : effectiveRange}
-        wrapperStyle={{ width: 230 }}
+        wrapperStyle={{ width: 'clamp(184px, 18cqw, 230px)' }}
         onChange={(value) => {
           if (value === 'session' || value === 'working' || value === 'branch') {
             setRange(value)
@@ -149,6 +151,9 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
       return undefined
     }
   })
+  const startChat = useStartAIChat()
+  const submission = useRef<AbortController>()
+  useEffect(() => () => submission.current?.abort(), [])
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
   const persistReceipt = (value: ReviewSubmissionReceipt) => {
@@ -156,19 +161,29 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
     setReceipt(value)
   }
   const send = async (ids: string[]) => {
-    if (sending) return
+    if (submission.current) return
+    const controller = new AbortController()
+    submission.current = controller
     setSending(true)
     setSendError('')
     try {
       await store.flush()
       if (store.snapshot.status !== 'saved') throw new Error(t('CodingReview.saveBeforeSend'))
-      const pending = reuseReviewSubmission(receipt, store.getRevision(), props.comparisonVersion, ids)
+      if (controller.signal.aborted) return
+      const revision = store.getRevision()
+      const pending = reuseReviewSubmission(receipt, revision, props.comparisonVersion, ids)
       const intent =
         pending && receipt
           ? receipt
           : {
-              request: createReviewSubmission(request, store.getRevision(), props.comparisonVersion!, ids),
+              request: createReviewSubmission(request, revision, props.comparisonVersion!, ids),
             }
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(45000)])
+      const ready = await prepareReviewSession(request.SessionID, startChat, signal)
+      if (controller.signal.aborted) return
+      if (!ready || signal.aborted) throw new Error(t('CodingReview.connectionFailed'))
+      if (store.snapshot.status !== 'saved' || store.getRevision() !== revision)
+        throw new Error(t('CodingReview.draftChanged'))
       const result = await deliverReview(intent, persistReceipt, submitReview)
       if (result.result?.Status === 'accepted' || result.result?.Status === 'queued') {
         store.update((d) => ({
@@ -177,11 +192,15 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
             result.request.SuggestionIDs.includes(item.id) ? { ...item, selected: false } : item,
           ),
         }))
+        // The receipt is durable. A slow draft save must not keep the user away
+        // from a running response or close a different review after navigation.
+        if (!controller.signal.aborted) props.onClose?.()
         await store.flush()
       }
     } catch (error) {
-      setSendError(String(error))
+      setSendError(error instanceof Error ? error.message : String(error))
     } finally {
+      submission.current = undefined
       setSending(false)
     }
   }
@@ -190,6 +209,7 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
       <div className={styles.empty}>
         <Spin />
         <span>{t('CodingReview.loading')}</span>
+        <YakitButton onClick={props.onClose}>{t('CodingReview.close')}</YakitButton>
       </div>
     )
   if (!loaded)
@@ -207,6 +227,13 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
       </div>
     )
   const deliveryStatus = receipt?.result?.Status
+  const retryCurrentDraft =
+    deliveryStatus !== 'failed' ||
+    (status === 'saved' &&
+      receipt?.request.Revision === store.getRevision() &&
+      receipt.request.ComparisonVersion === props.comparisonVersion)
+  const message = receipt?.result?.Message
+  const disconnected = deliveryStatus === 'failed' && message?.startsWith('wait running aireact session timeout:')
   return (
     <CodingReviewPanel
       {...props}
@@ -230,7 +257,13 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
                 >
                   {t('CodingReview.retry')}
                 </YakitButton>
-                <YakitPopconfirm title={t('CodingReview.reloadConfirm')} onConfirm={() => store.load()}>
+                <YakitPopconfirm
+                  title={t('CodingReview.reloadConfirm')}
+                  onConfirm={() => {
+                    setSendError('')
+                    return store.load()
+                  }}
+                >
                   <YakitButton>{t('CodingReview.reloadDraft')}</YakitButton>
                 </YakitPopconfirm>
               </>
@@ -241,10 +274,14 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
               {sendError}
             </div>
           )}
-          {receipt && (
-            <div role="status" className={styles.reviewNotice}>
-              {t(`CodingReview.deliveryStatus.${deliveryStatus ?? 'outcome-unknown'}`)}
-              {receipt.result?.Message && <span>{receipt.result.Message}</span>}
+          {receipt && retryCurrentDraft && !sendError && (
+            <div role="status" className={styles.delivery}>
+              <span>
+                {disconnected
+                  ? t('CodingReview.sessionDisconnected')
+                  : t(`CodingReview.deliveryStatus.${deliveryStatus ?? 'outcome-unknown'}`)}
+              </span>
+              {!disconnected && message && <span>{message}</span>}
               {(!deliveryStatus || deliveryStatus === 'failed' || deliveryStatus === 'outcome-unknown') && (
                 <YakitButton
                   loading={sending}
@@ -257,6 +294,8 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
               )}
               {deliveryStatus === 'failed' && (
                 <YakitButton
+                  disabled={sending}
+                  type="outline2"
                   onClick={() => {
                     localStorage.removeItem(receiptKey)
                     setReceipt(undefined)

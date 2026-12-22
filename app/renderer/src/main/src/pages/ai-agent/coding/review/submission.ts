@@ -36,7 +36,8 @@ export function reuseReviewSubmission(
 ) {
   if (!receipt) return false
   const status = receipt.result?.Status
-  if (!status || status === 'outcome-unknown' || status === 'failed') return true
+  if (!status || status === 'outcome-unknown') return true
+  if (status === 'failed' && ids.length !== receipt.request.SuggestionIDs.length) return false
   // Recover an accepted delivery whose deselection was not saved. A later edit
   // or explicit reselection has a new revision and is a new user intent.
   return (

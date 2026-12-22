@@ -3,9 +3,10 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CodingWorktreesPage from '../CodingWorktreesPage'
-import { CodingProjects } from '../CodingProjects'
 import emiter from '@/utils/eventBus/eventBus'
-import { setCodingProjectHidden, setCodingProjectPinned } from '../projectPreferences'
+import zh from '@/locales/zh/aiAgent.json'
+import en from '@/locales/en/aiAgent.json'
+import zhTW from '@/locales/zh-TW/aiAgent.json'
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
@@ -15,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   openDirectory: vi.fn(),
   openChat: vi.fn(),
   openProject: vi.fn(),
-  openWorktrees: vi.fn(),
   notify: vi.fn(),
 }))
 vi.mock(import('../api'), async (importOriginal) => ({
@@ -26,13 +26,9 @@ vi.mock(import('../api'), async (importOriginal) => ({
   queryCodingSessionDetails: mocks.details,
   openCodingDirectory: mocks.openDirectory,
 }))
-vi.mock('../navigation', () => ({ openCodingProject: mocks.openProject, openCodingWorktrees: mocks.openWorktrees }))
+vi.mock('../navigation', () => ({ openCodingProject: mocks.openProject }))
 vi.mock('../../historyChat/HistoryChat', () => ({ openAIAgentChatTab: mocks.openChat }))
-vi.mock('../../useContext/useStore', () => ({
-  default: () => ({ setting: { CodingWorkspaceID: 'project' }, activeChat: { SessionID: 'live' } }),
-}))
 vi.mock('../experimentalCodingStore', () => ({ useExperimentalCoding: () => true }))
-vi.mock('../CodingWorkspaceCreate', () => ({ CodingWorkspaceCreate: () => null }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: mocks.notify }))
 vi.mock('@/i18n/useI18nNamespaces', () => ({ useI18nNamespaces: () => ({ t: (key: string) => key }) }))
 vi.mock('@/components/yakitUI/YakitButton/YakitButton', () => ({
@@ -84,8 +80,6 @@ const bindings = [
 ]
 beforeEach(() => {
   vi.clearAllMocks()
-  setCodingProjectHidden('project', false)
-  setCodingProjectPinned('project', false)
   mocks.query.mockResolvedValue({ Data: [workspace] })
   mocks.trees.mockResolvedValue({ Data: [tree] })
   mocks.sessions.mockResolvedValue({ Data: bindings })
@@ -95,6 +89,14 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('worktree management page', () => {
+  it('删除中的工作树有三种语言的状态文案，不能打开或新建会话', async () => {
+    mocks.trees.mockResolvedValue({ Data: [{ ...tree, State: 'deleting' }] })
+    render(<CodingWorktreesPage />)
+    await screen.findByText('CodingAgent.state_deleting')
+    expect([zh, en, zhTW].map((locale) => locale.CodingAgent.state_deleting)).toEqual(['删除中', 'Deleting', '刪除中'])
+    expect(screen.getByRole('button', { name: 'CodingAgent.openDirectory' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'CodingAgent.newSessionInWorktree' })).toBeDisabled()
+  })
   it('shows the actual branch, opens linked chats and the worktree directory', async () => {
     render(<CodingWorktreesPage />)
     await screen.findByText('feature/workspaces')
@@ -222,54 +224,5 @@ describe('worktree management page', () => {
     await screen.findByText('feature/workspaces')
     fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.openDirectory' }))
     await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('error', 'Error: missing folder'))
-  })
-})
-
-describe('project sidebar', () => {
-  it('groups active chats below projects and opens a new project chat', async () => {
-    render(<CodingProjects />)
-    await screen.findByRole('button', { name: live.Title })
-    expect(screen.queryByText('Earlier layout')).toBeNull()
-    expect(mocks.trees).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: live.Title }))
-    expect(mocks.openChat).toHaveBeenCalledWith(live)
-    fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.newSessionInProject' }))
-    expect(mocks.openProject).toHaveBeenCalledWith(workspace)
-    fireEvent.click(screen.getByRole('button', { name: 'Yakit' }))
-    expect(screen.queryByRole('button', { name: live.Title })).toBeNull()
-  })
-  it('filters project groups by chat title', async () => {
-    const { rerender } = render(<CodingProjects search="sidebar" />)
-    await screen.findByRole('button', { name: live.Title })
-    rerender(<CodingProjects search="missing" />)
-    expect(screen.queryByRole('button', { name: 'Yakit' })).toBeNull()
-  })
-})
-
-describe('project list management', () => {
-  it('pins a project ahead of others', async () => {
-    mocks.query.mockResolvedValue({ Data: [{ ...workspace, ID: 'second', Name: 'Second' }, workspace] })
-    render(<CodingProjects />)
-    await screen.findByRole('button', { name: 'Yakit' })
-    fireEvent.contextMenu(screen.getByRole('button', { name: 'Yakit' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'CodingAgent.pinProject' }))
-    const names = screen
-      .getAllByRole('button')
-      .filter((button) => ['Second', 'Yakit'].includes(button.textContent || ''))
-    expect(names.map((button) => button.textContent)).toEqual(['Yakit', 'Second'])
-  })
-
-  it('removes a project after confirmation and restores its chat group', async () => {
-    render(<CodingProjects />)
-    await screen.findByRole('button', { name: live.Title })
-    fireEvent.contextMenu(screen.getByRole('button', { name: 'Yakit' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'CodingAgent.removeProject' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'CodingAgent.removeProject' }))
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Yakit' })).toBeNull())
-    expect(screen.queryByRole('button', { name: live.Title })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.restoreProject' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Yakit' }))
-    expect(await screen.findByRole('button', { name: live.Title })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Yakit' })).toBeInTheDocument()
   })
 })

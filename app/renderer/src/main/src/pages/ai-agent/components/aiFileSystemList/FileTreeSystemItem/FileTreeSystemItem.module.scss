@@ -61,6 +61,20 @@
     }
   }
 
+  .root-tag {
+    flex: none;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--Colors-Use-Neutral-Text-2-Primary);
+    background: var(--Colors-Use-Neutral-Bg);
+    &[data-kind='worktree'] {
+      color: var(--Colors-Use-Main-Primary);
+      background: var(--Colors-Use-Main-Bg);
+    }
+  }
+
   .root-search-btn {
     flex-shrink: 0;
     margin-left: auto;

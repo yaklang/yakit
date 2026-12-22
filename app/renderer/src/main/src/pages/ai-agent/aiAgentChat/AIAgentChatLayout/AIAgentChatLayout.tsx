@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { RefObject } from 'react'
 import { useInViewport, useMemoizedFn } from 'ahooks'
 import { FlagOutlined, ViewListOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -108,6 +109,16 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
   const reviewSessionID = coding && isChatSession(activeChat) ? activeChat.SessionID : undefined
   const [reviewOpen, setReviewOpen] = useState(false)
   useEffect(() => setReviewOpen(false), [reviewSessionID])
+  const reviewing = !!reviewSessionID && reviewOpen
+  const reviewRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!reviewing || !inViewPort) return
+    const previous = document.activeElement
+    reviewRef.current?.focus({ preventScroll: true })
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
+    }
+  }, [reviewing, inViewPort])
   const { selectionScope, selectedHttpFlowIds, onSetSelectedHttpFlowIds, clearHttpFlowSelection, onHttpFlowRemove } =
     useHttpFlowSelection(inViewPort, activeChat?.SessionID)
   const { selectedRiskIds, onRiskSelectionChange, clearRiskSelection, setSelectedRiskIds } = useRiskSelection(
@@ -202,21 +213,31 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
   })
 
   return (
-    <div ref={chatWrapperRef} className={styles['chat-wrapper']}>
+    <div ref={chatWrapperRef} className={styles['chat-wrapper']} data-review-active={reviewing && inViewPort}>
       <CodingAgentControls />
-      {reviewSessionID && reviewOpen && (
-        <div className={styles['review-preview']}>
-          <React.Suspense fallback={<div>loading...</div>}>
-            <CodingReviewPage
-              key={reviewSessionID}
-              sessionID={reviewSessionID}
-              sourceDirs={setting.CodingSourceRoots}
-              onClose={() => setReviewOpen(false)}
-            />
-          </React.Suspense>
-        </div>
-      )}
-      <div className={styles['chat-body']} hidden={!!reviewSessionID && reviewOpen}>
+      {reviewing &&
+        createPortal(
+          <div
+            className={styles['review-preview']}
+            ref={reviewRef}
+            tabIndex={-1}
+            hidden={!inViewPort}
+            onKeyDown={(event) => {
+              if (event.target === event.currentTarget && event.key === 'Escape') setReviewOpen(false)
+            }}
+          >
+            <React.Suspense fallback={<div>{t('CodingReview.loading')}</div>}>
+              <CodingReviewPage
+                key={reviewSessionID}
+                sessionID={reviewSessionID}
+                sourceDirs={setting.CodingSourceRoots}
+                onClose={() => setReviewOpen(false)}
+              />
+            </React.Suspense>
+          </div>,
+          document.getElementById('yakit-uilayout-body') ?? document.body,
+        )}
+      <div className={styles['chat-body']} hidden={reviewing}>
         <div className={styles['chat-content-wrapper']}>
           <YakitResizeBox
             freeze={workspaceVisible}

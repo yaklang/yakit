@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CacheDropDownGV } from '@/yakitGV'
 
@@ -157,6 +157,27 @@ describe('GeneralSettings', () => {
       expect(screen.getByText('used:1.0 KB')).toBeInTheDocument()
     })
   }, 20000)
+
+  it('常规中的实验性功能沿用已有 Coding Agent 开关，修改后立即生效并持久化', async () => {
+    const key = 'yakit.experimental.coding-agent'
+    localStorage.setItem(key, 'true')
+    try {
+      await renderWithBackfillFirst()
+      const { isExperimentalCodingEnabled } = await import('@/pages/ai-agent/coding/experimentalCodingStore')
+      const control = screen.getByRole('switch', { name: 'SettingsPage.general.codingAgent' })
+      expect(screen.getByText('SettingsPage.general.experimentalFeatures')).toBeVisible()
+      expect(control).toBeChecked()
+      fireEvent.click(control)
+      expect(control).not.toBeChecked()
+      expect(isExperimentalCodingEnabled()).toBe(false)
+      expect(localStorage.getItem(key)).toBe('false')
+      fireEvent.click(control)
+      expect(isExperimentalCodingEnabled()).toBe(true)
+      expect(localStorage.getItem(key)).toBe('true')
+    } finally {
+      localStorage.removeItem(key)
+    }
+  })
 
   it.each(['yakitEE', 'irifyEE'])('%s 空历史值延迟返回时，私有域与代理保留配置回填值', async (edition) => {
     env.edition = edition

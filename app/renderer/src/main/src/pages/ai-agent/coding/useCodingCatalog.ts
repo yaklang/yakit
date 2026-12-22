@@ -11,7 +11,7 @@ export interface CodingProject {
   trees: CodingWorktree[]
 }
 
-export const useCodingCatalog = (includeTrees = false) => {
+export const useCodingCatalog = () => {
   const [projects, setProjects] = useState<CodingProject[]>([])
   const [details, setDetails] = useState<Map<string, AISession>>(new Map())
   const [loading, setLoading] = useState(true)
@@ -29,7 +29,7 @@ export const useCodingCatalog = (includeTrees = false) => {
         (Data || []).map(async (workspace) => {
           const [sessions, trees] = await Promise.all([
             listCodingSessions(workspace.ID),
-            includeTrees ? listCodingWorktrees(workspace.ID) : Promise.resolve({ Data: [] }),
+            listCodingWorktrees(workspace.ID),
           ])
           return { workspace, sessions: sessions.Data || [], trees: trees.Data || [] }
         }),

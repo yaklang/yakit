@@ -1,10 +1,9 @@
 import { isCodingAgent } from '@/pages/ai-agent/agentMode'
 import React, { useEffect, useState } from 'react'
-import { Alert, Form, Spin, Tooltip } from 'antd'
+import { Alert, Spin, Tooltip } from 'antd'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
-import { YakitSwitch } from '@/components/yakitUI/YakitSwitch/YakitSwitch'
 import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
 import {
   CheckOutlined,
@@ -22,7 +21,7 @@ import useAIAgentDispatcher from '../useContext/useDispatcher'
 import { isChatSession } from '../utils/isChatSession'
 import { createWelcomeChat } from '../defaultConstant'
 import { openAIAgentChatTab } from '../historyChat/HistoryChat'
-import { setExperimentalCoding, useExperimentalCoding } from './experimentalCodingStore'
+import { useExperimentalCoding } from './experimentalCodingStore'
 import { listCodingSessions, queryCodingWorkspaces } from './api'
 import type { CodingWorkspace } from './api'
 import { alignCurrentWorkspace } from '../aiWorkspace/alignCurrentWorkspace'
@@ -32,21 +31,7 @@ import { openCodingWorktrees } from './navigation'
 import { CodingWorkspaceCreate } from './CodingWorkspaceCreate'
 import { CodingEnvironmentPopover } from './CodingEnvironmentPopover'
 import emiter from '@/utils/eventBus/eventBus'
-import { useCodingProjectPreferences } from './projectPreferences'
 import styles from './CodingAgentControls.module.scss'
-
-export const ExperimentalCodingSetting = () => {
-  const enabled = useExperimentalCoding()
-  const { t } = useI18nNamespaces(['aiAgent'])
-  return (
-    <Form.Item wrapperCol={{ span: 24 }} extra={t('CodingAgent.experimentalTip')}>
-      <div className={styles.experimentalSettingRow}>
-        <span>{t('CodingAgent.experimental')}</span>
-        <YakitSwitch aria-label={t('CodingAgent.experimental')} checked={enabled} onChange={setExperimentalCoding} />
-      </div>
-    </Form.Item>
-  )
-}
 
 export const CodingAgentControls = () => {
   const { t } = useI18nNamespaces(['aiAgent'])
@@ -147,7 +132,6 @@ export const CodingSessionControls = ({
   const [workspaces, setWorkspaces] = useState<CodingWorkspace[]>([])
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
-  const preferences = useCodingProjectPreferences()
   const workspace = workspaces.find((item) => item.ID === setting.CodingWorkspaceID)
   const roots =
     (locked || setting.CodingWorktreeID) && setting.CodingSourceRoots?.length
@@ -234,6 +218,8 @@ export const CodingSessionControls = ({
   ])
 
   if (!coding) return null
+  const keyword = search.trim().toLowerCase()
+  const filteredWorkspaces = workspaces.filter((item) => item.Name.toLowerCase().includes(keyword))
   return (
     <div
       data-coding-session-controls
@@ -268,35 +254,27 @@ export const CodingSessionControls = ({
                     <Spin size="small" />
                   </div>
                 )}
-                {workspaces
-                  .filter((item) => !preferences.hidden.includes(item.ID))
-                  .filter((item) => item.Name.toLowerCase().includes(search.trim().toLowerCase()))
-                  .map((item) => (
-                    <button
-                      type="button"
-                      key={item.ID}
-                      className={styles.pickerRow}
-                      role="menuitemradio"
-                      aria-checked={item.ID === setting.CodingWorkspaceID}
-                      disabled={locked || !enabled}
-                      title={item.RootPaths.join('\n')}
-                      onClick={() => selectWorkspace(item)}
-                    >
-                      <FolderOutlined />
-                      <span>{item.Name}</span>
-                      {item.ID === setting.CodingWorkspaceID && <CheckOutlined />}
-                    </button>
-                  ))}
-                {!loading &&
-                  !workspaces.some(
-                    (item) =>
-                      !preferences.hidden.includes(item.ID) &&
-                      item.Name.toLowerCase().includes(search.trim().toLowerCase()),
-                  ) && (
-                    <div className={styles.pickerEmpty}>
-                      {t(search ? 'CodingAgent.noProjects' : 'CodingAgent.emptyProjects')}
-                    </div>
-                  )}
+                {filteredWorkspaces.map((item) => (
+                  <button
+                    type="button"
+                    key={item.ID}
+                    className={styles.pickerRow}
+                    role="menuitemradio"
+                    aria-checked={item.ID === setting.CodingWorkspaceID}
+                    disabled={locked || !enabled}
+                    title={item.RootPaths.join('\n')}
+                    onClick={() => selectWorkspace(item)}
+                  >
+                    <FolderOutlined />
+                    <span>{item.Name}</span>
+                    {item.ID === setting.CodingWorkspaceID && <CheckOutlined />}
+                  </button>
+                ))}
+                {!loading && !filteredWorkspaces.length && (
+                  <div className={styles.pickerEmpty}>
+                    {t(keyword ? 'CodingAgent.noProjects' : 'CodingAgent.emptyProjects')}
+                  </div>
+                )}
               </div>
               <div className={styles.pickerActions}>
                 <button

@@ -35,10 +35,17 @@
     justify-content: center;
   }
 }
+// Keep the title bar and transient dialogs accessible, but tabbing must not enter the covered workspace.
+:global(#yakit-uilayout-body) > :has(.chat-wrapper[data-review-active='true']) {
+  interactivity: inert;
+}
 .review-preview {
-  flex: 1;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
+  z-index: 99;
   overflow: hidden;
+  outline: none;
+  background: var(--Colors-Use-Basic-Background);
 }
 
 .chat-workspace {

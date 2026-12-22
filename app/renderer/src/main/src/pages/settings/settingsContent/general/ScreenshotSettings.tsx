@@ -80,7 +80,7 @@ export const ScreenshotSettings = () => {
       </div>
       <div className={styles['setting-row-desc']}>{t('SettingsPage.screenshot.description')}</div>
       <div className={styles['list-panel']}>
-        <div className={`${styles['setting-row']} ${styles['watermark-toggle-row']}`}>
+        <div className={`${styles['setting-row']} ${styles['toggle-row']}`}>
           <div className={styles['setting-row-text']}>
             <div className={styles['setting-row-title']}>{t('SettingsPage.screenshot.watermarkEnabled')}</div>
             <div className={styles['setting-row-desc']}>{t('SettingsPage.screenshot.watermarkDescription')}</div>

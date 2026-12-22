@@ -2671,11 +2671,22 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
   })
   const openAIAgentExtraTab = useMemoizedFn((pageParams?: ComponentParams) => {
     if (initializing) return
+    const session = pageParams?.aiAgentPageInfo?.session
+    // 同一轮事件中 React 的 pageCache 可能尚未更新，写入前再检查同步的标签列表。
+    if (session?.SessionID) {
+      const existing = usePageInfo
+        .getState()
+        .pages.get(YakitRoute.AI_Agent)
+        ?.pageList.find((node) => node.pageParamsInfo.aiAgentPageInfo?.session?.SessionID === session.SessionID)
+      if (existing) {
+        setCurrentTabKey(existing.pageId)
+        return
+      }
+    }
     const menuName = YakitRouteToPageInfo[YakitRoute.AI_Agent].label
     const nextIndex = getAIAgentNextTabIndex(pageCache)
     const verbose = `${menuName}-${nextIndex}`
     const { tabId } = generateTabIdentity(routeConvertKey(YakitRoute.AI_Agent, ''))
-    const session = pageParams?.aiAgentPageInfo?.session
     if (session?.isDraftSession) globalSessionEngine.registerDraftSession(session.SessionID, tabId)
     const node: MultipleNodeInfo = {
       id: tabId,
@@ -3167,7 +3178,19 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
       // 手动重试时保留读取失败后新建或修改的标签。
       const restoredNodes = new Map(pageList.map((node) => [node.pageId, node]))
       getLocalNodes().forEach((node) => restoredNodes.set(node.pageId, node))
-      const restoredPageList = [...restoredNodes.values()].sort((a, b) => a.sortFieId - b.sortFieId)
+      // 旧缓存中同一会话可能有多个 pageId，优先保留最近打开或重试期间新建的标签。
+      const seenSessions = new Set<string>()
+      const restoredPageList = [...restoredNodes.values()]
+        .reverse()
+        .filter((node) => {
+          const sessionId = node.pageParamsInfo?.aiAgentPageInfo?.session?.SessionID
+          if (!sessionId) return true
+          if (seenSessions.has(sessionId)) return false
+          seenSessions.add(sessionId)
+          return true
+        })
+        .reverse()
+        .sort((a, b) => a.sortFieId - b.sortFieId)
       aiCacheLoaded.current = true
       setPagesData(YakitRoute.AI_Agent, {
         ...defPage,

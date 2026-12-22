@@ -1,5 +1,6 @@
 import { diffLines } from './intentflow/diff'
 import { pairBlock } from './intentflow/pairLines'
+import { fileStamp } from './reviewState'
 
 export type ReviewScope = 'line' | 'file' | 'overall'
 export type ReviewSide = 'before' | 'after'
@@ -26,14 +27,14 @@ export interface ReviewAnchor {
   start?: number
   end?: number
   snippet?: string
+  fileVersion?: string
+  comparisonVersion?: string
 }
 export interface ReviewSuggestion extends ReviewAnchor {
   id: string
   text: string
   selected: boolean
   resolved?: boolean
-  fileVersion?: string
-  comparisonVersion?: string
 }
 export interface ReviewRow {
   kind: 'context' | 'added' | 'removed'
@@ -118,6 +119,7 @@ export function lineAnchor(file: ReviewFile, side: ReviewSide, from: number, to:
   return {
     scope: 'line',
     path: file.path,
+    fileVersion: fileStamp(file),
     side,
     start,
     end,

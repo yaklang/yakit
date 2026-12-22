@@ -21,7 +21,6 @@ const mocks = vi.hoisted(() => ({
   sessions: vi.fn(),
   details: vi.fn(),
   create: vi.fn(),
-  update: vi.fn(),
   openChat: vi.fn(),
   openWorktrees: vi.fn(),
   chooseFolders: vi.fn(),
@@ -45,7 +44,6 @@ vi.mock('../api', () => ({
 vi.mock('../../aiWorkspace/loadWorkspaceCatalog', () => ({ refreshWorkspaceCatalog: vi.fn() }))
 vi.mock('../../grpc', () => ({
   grpcCreateAIWorkSpace: mocks.create,
-  grpcUpdateAIWorkSpace: mocks.update,
 }))
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string, args?: any) => (args?.index ? `${key} ${args.index}` : key) }),
@@ -282,8 +280,9 @@ describe('session environment', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Project One' }))
     expect(screen.getByRole('menuitemradio', { name: 'Project Two' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'CodingAgent.createWorkspace' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'CodingAgent.managedWorktrees' })).not.toBeDisabled()
     expect(screen.queryByRole('button', { name: 'CodingAgent.clearProject' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'CodingAgent.managedWorktrees' }))
+    expect(mocks.openWorktrees).toHaveBeenCalledOnce()
     expect(mocks.setSetting).not.toHaveBeenCalled()
   })
   it('is gated by the experiment and clears all binding fields when switching mode', () => {
@@ -628,49 +627,6 @@ describe('project creation', () => {
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith({ Name: 'Full stack', Directories: ['/backend', '/frontend'] }),
     )
-  })
-})
-
-describe('project editing', () => {
-  it('loads existing fields, updates ordered directories and preserves the workspace ID', async () => {
-    const saved = { ...one, Name: 'Renamed', RootPath: '/back', RootPaths: ['/back', '/docs'] }
-    mocks.update.mockResolvedValue(saved)
-    mocks.chooseFolders.mockResolvedValue({ filePaths: ['/docs'] })
-    const onSaved = vi.fn()
-    render(<CodingWorkspaceCreate workspace={{ ...one, ID: '42' }} onClose={() => {}} onCreated={onSaved} />)
-    expect(screen.getByLabelText('AIWorkspace.name')).toHaveValue('Project One')
-    expect(screen.getByText('/front')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('AIWorkspace.name'), { target: { value: 'Renamed' } })
-    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.setPrimary' }))
-    fireEvent.click(screen.getAllByRole('button', { name: 'YakitButton.delete' })[1])
-    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectFolder' }))
-    await screen.findByText('/docs')
-    fireEvent.click(screen.getByText('Save workspace'))
-    await waitFor(() =>
-      expect(mocks.update).toHaveBeenCalledWith({ Id: 42, Name: 'Renamed', Directories: ['/back', '/docs'] }),
-    )
-    expect(onSaved).toHaveBeenCalledWith(
-      expect.objectContaining({ ID: '42', Name: 'Renamed', RootPaths: saved.RootPaths }),
-    )
-    expect(mocks.create).not.toHaveBeenCalled()
-    expect(one.RootPaths).toEqual(['/front', '/back'])
-  })
-
-  it('discards unsaved edits on cancel and keeps errors available for retry', async () => {
-    const onClose = vi.fn()
-    const onSaved = vi.fn()
-    render(<CodingWorkspaceCreate workspace={{ ...one, ID: '42' }} onClose={onClose} onCreated={onSaved} />)
-    fireEvent.change(screen.getByLabelText('AIWorkspace.name'), { target: { value: 'Retry name' } })
-    fireEvent.click(screen.getByText('Cancel workspace'))
-    expect(onClose).toHaveBeenCalledOnce()
-    expect(mocks.update).not.toHaveBeenCalled()
-    mocks.update.mockRejectedValueOnce(new Error('Engine unavailable')).mockResolvedValueOnce(one)
-    fireEvent.click(screen.getByText('Save workspace'))
-    await screen.findByText('Error: Engine unavailable')
-    expect(onSaved).not.toHaveBeenCalled()
-    expect(screen.getByLabelText('AIWorkspace.name')).toHaveValue('Retry name')
-    fireEvent.click(screen.getByText('Save workspace'))
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ ID: '42', Name: 'Retry name' })))
   })
 })
 

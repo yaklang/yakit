@@ -262,6 +262,7 @@ describe('AIInputSettingPopover', () => {
     render(<AIInputSettingPopover visible />)
 
     expect(screen.getByText('AIReActTaskChatContent.advancedConfiguration')).toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /CodingAgent|codingAgent/ })).toBeNull()
     expect(screen.getByTestId('settings-popover')).toHaveAttribute('data-arrow', 'false')
     expect(screen.getByRole('button', { name: 'YakitButton.reset' })).toBeInTheDocument()
     for (const description of [

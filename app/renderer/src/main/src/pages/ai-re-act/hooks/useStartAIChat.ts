@@ -1,3 +1,4 @@
+import { codingResumeParams } from '@/pages/ai-agent/coding/binding'
 import { useEffect, useRef } from 'react'
 import { isCodingAgent } from '@/pages/ai-agent/agentMode'
 import { isExperimentalCodingEnabled } from '@/pages/ai-agent/coding/experimentalCodingStore'
@@ -96,10 +97,8 @@ export function useStartAIChat({
         request.CodingWorkspaceRoots = []
         request.CodingSourceRoots = []
       }
-    } else {
-      // Creation is one-shot; resuming always uses the persisted server binding.
-      request.CodingCreateWorktree = false
-      request.CodingWorktreeBaseRef = ''
+    } else if (isCodingAgent(request)) {
+      Object.assign(request, codingResumeParams)
     }
     const workSpaceId = Number(getCurrentWorkspace()?.id)
     if (isNew && !isCodingAgent(request) && isAIAgentWorkspaceSource(source)) {

@@ -20,6 +20,9 @@ export function fileStamp(file: ReviewFile) {
   }
   return stamp
 }
+export function snapshotKey(file: ReviewFile) {
+  return JSON.stringify([file.path, fileStamp(file)])
+}
 export function staleSuggestion(item: ReviewSuggestion, files: ReviewFile[], comparisonVersion?: string) {
   if (item.scope === 'overall') return !!item.comparisonVersion && item.comparisonVersion !== comparisonVersion
   const file = files.find((f) => f.path === item.path)

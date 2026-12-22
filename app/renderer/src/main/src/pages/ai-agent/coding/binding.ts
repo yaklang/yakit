@@ -15,6 +15,15 @@ export const codingBindingKeys = [
   'CodingSourceRoots',
 ] as const
 
+// Attach is a property of the previous connection. Reconnecting must also
+// work after the runtime stops and must never recreate an existing checkout.
+export const codingResumeParams = {
+  Attach: false,
+  PreferSessionCachedConfig: true,
+  CodingCreateWorktree: false,
+  CodingWorktreeBaseRef: '',
+} as const
+
 export const emptyCodingBinding = {
   AgentMode: 'security',
   CodingWorkspaceID: '',

@@ -179,6 +179,8 @@ describe('AIWorkspace', () => {
             ...store.setting,
             AgentMode: 'coding',
             CodingWorkspaceID: '11',
+            CodingWorktreeID: 'checkout',
+            CodingSourceRoots: ['/front', '/back'],
             CodingWorkspaceRoots: ['/checkout', '/back'],
           },
         },
@@ -192,7 +194,7 @@ describe('AIWorkspace', () => {
     render(<AIWorkspace />)
     expect(screen.getByText('Session')).toBeInTheDocument()
     act(() => usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-b'))
-    expect(screen.getByTestId('roots')).toHaveTextContent('/checkout,/back')
+    expect(screen.getByTestId('roots')).toHaveTextContent('/checkout,/front,/back')
     expect(screen.getByTestId('workspace-split')).toBeInTheDocument()
     act(() => usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-a'))
     expect(screen.getByTestId('workspace-split')).toBeInTheDocument()

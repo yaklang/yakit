@@ -542,8 +542,13 @@ it('passes the worktree creation intent only on first startup and leaves effecti
     CodingWorkspaceRoots: [],
     CodingSourceRoots: [],
   })
-  act(() => result.current({ qs: 'retry', target: { kind: 'resume', sessionId: 'new' } }))
+  Object.assign(mocks.setting, { Attach: true })
+  act(() => result.current({ qs: '', target: { kind: 'resume', sessionId: 'new' } }))
   expect(mocks.onStart.mock.calls[1][0].params.Params).toMatchObject({
+    TimelineSessionID: 'new',
+    PreferSessionCachedConfig: true,
+    UserQuery: '',
+    Attach: false,
     CodingCreateWorktree: false,
     CodingWorktreeBaseRef: '',
   })

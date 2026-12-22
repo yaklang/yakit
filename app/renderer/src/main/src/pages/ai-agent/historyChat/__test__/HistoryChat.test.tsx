@@ -31,7 +31,6 @@ vi.mock('ahooks', async () => ({ ...(await vi.importActual('ahooks')), useInView
 vi.mock('../../useContext/useStore', () => ({
   default: () => ({ activeChat: mocks.ctx.activeChat, setting: mocks.ctx.setting }),
 }))
-vi.mock('../../coding/CodingProjects', () => ({ CodingProjects: () => <div>编程项目列表</div> }))
 vi.mock('../../useContext/useDispatcher', () => ({
   default: () => ({ getSetting: () => ({ Source: 'ai' }), setActiveChat: mocks.setActiveChat }),
 }))
@@ -82,16 +81,14 @@ describe('HistoryChat 会话参数增量更新', () => {
     setExperimentalCoding(true)
     const { rerender } = render(<HistoryChat aiSource={['ai', '', 'im']} />)
     expect(screen.getByText('历史会话内容')).toBeInTheDocument()
-    expect(screen.queryByText('编程项目列表')).toBeNull()
     expect(screen.queryByText('CodingAgent.recentSessions')).toBeNull()
     mocks.ctx.setting.AgentMode = 'coding'
     rerender(<HistoryChat aiSource={['ai', '', 'im']} />)
     expect(screen.getByText('历史会话内容')).toBeInTheDocument()
-    expect(screen.queryByText('编程项目列表')).toBeNull()
+    expect(screen.queryByText('CodingAgent.recentSessions')).toBeNull()
     mocks.ctx.setting.AgentMode = 'security'
     rerender(<HistoryChat aiSource={['ai', '', 'im']} />)
     expect(screen.getByText('历史会话内容')).toBeInTheDocument()
-    expect(screen.queryByText('编程项目列表')).toBeNull()
     expect(screen.queryByText('CodingAgent.recentSessions')).toBeNull()
   })
 

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import type { ReviewSide } from './model'
 import styles from './CodingReviewPreview.module.scss'
 
@@ -15,8 +15,10 @@ export function DiffScroll({ container, widths, split, sync }: Props) {
   const after = useRef<HTMLDivElement>(null)
   const lastSide = useRef<ReviewSide>('after')
 
-  useLayoutEffect(() => {
-    const root = container.current!
+  useEffect(() => {
+    // The parent attaches its ref after child layout effects on the first unwrapped render.
+    const root = container.current
+    if (!root) return
     const rails = { before: before.current, after: after.current! }
     const offsets = { before: -1, after: -1 }
     const update = (side: ReviewSide) => {

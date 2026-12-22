@@ -32,6 +32,16 @@ describe('review delivery', () => {
     expect(reuseReviewSubmission(accepted, 4, 'v2', ['one'])).toBe(false)
     expect(reuseReviewSubmission(accepted, 4, 'v1', ['two'])).toBe(false)
   })
+  it('retries a confirmed failure only for the same saved selection and comparison', () => {
+    const failed: ReviewSubmissionReceipt = {
+      request: { ...receipt.request, SuggestionIDs: ['one', 'two'] },
+      result: { SubmissionID: 'fixed-id', Status: 'failed', Message: 'disconnected' },
+    }
+    expect(reuseReviewSubmission(failed, 4, 'v1', ['two', 'one'])).toBe(true)
+    expect(reuseReviewSubmission(failed, 4, 'v1', ['one'])).toBe(false)
+    expect(reuseReviewSubmission(failed, 5, 'v1', ['one', 'two'])).toBe(false)
+    expect(reuseReviewSubmission(failed, 4, 'v2', ['one', 'two'])).toBe(false)
+  })
   it('keeps an uncertain delivery identity even if the draft was edited afterwards', () => {
     expect(reuseReviewSubmission(receipt, 5, 'v2', ['two'])).toBe(true)
   })

@@ -1,4 +1,5 @@
-import { getAgentMode } from '../agentMode'
+import { getAgentMode, isCodingAgent } from '../agentMode'
+import { codingResumeParams } from '../coding/binding'
 import type { AIAgentSetting } from '../aiAgentType'
 import isNil from 'lodash/isNil'
 import { AIAgentSettingDefault, AttachedResourceKeyEnum, AttachedResourceTypeEnum } from '../defaultConstant'
@@ -405,6 +406,7 @@ export const onReStart = (props: ReStartParams) => {
               IsStart: true,
               Params: {
                 ...baseParams,
+                ...(isCodingAgent(request) ? codingResumeParams : {}),
                 ...commandRules,
                 // 调用模式按全局配置状态生效：无论是否传入 setting，均以确认后的全局配置为准。
                 ...(enableFunctionCallMode === undefined ? {} : { EnableFunctionCallMode: enableFunctionCallMode }),
