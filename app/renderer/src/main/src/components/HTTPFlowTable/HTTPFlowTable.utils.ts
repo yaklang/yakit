@@ -711,3 +711,16 @@ export const buildHTTPFlowDeleteAllQuery = (query: YakDeleteHTTPFlowRequest): Ya
   ...query,
   Id: [],
 })
+
+export interface FilterURLApplyOptions {
+  onRemoveHttpHistory: (query: YakDeleteHTTPFlowRequest) => void
+  appendMITMFilterItem: (field: 'excludeUri', value: string, emptyTip: string) => void
+}
+
+/**
+ * 按选中地址过滤 URL：清理对应历史记录并追加到 MITM 过滤器 excludeUri；空地址不删除历史，仅提示。
+ */
+export const applyFilterURL = (filterUrl: string, emptyTip: string, options: FilterURLApplyOptions) => {
+  if (filterUrl) options.onRemoveHttpHistory({ URLPrefix: filterUrl })
+  options.appendMITMFilterItem('excludeUri', filterUrl, emptyTip)
+}

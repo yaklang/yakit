@@ -123,6 +123,7 @@ import {
   HTTPFlowTableFormConsts,
 } from './HTTPFlowTableFormConfiguration/HTTPFlowTableFormConfiguration'
 import {
+  applyFilterURL,
   buildAISelectedHTTPFlowQuery,
   buildHTTPFlowProjectKey,
   buildHTTPFlowTableAdvancedQuery,
@@ -2774,9 +2775,11 @@ export const HTTPFlowTable = React.memo<HTTPFlowTableProp>((props) => {
   /**
    * @description 过滤URL：追加到 MITM 过滤器的 excludeUri
    */
-  const onFilterURL = useMemoizedFn((v: HTTPFlow) => {
-    onRemoveHttpHistory({ URLPrefix: v.Url })
-    appendMITMFilterItem('excludeUri', v.Url, t('HTTPFlowTable.filterURLEmpty'))
+  const onFilterURL = useMemoizedFn((_v: HTTPFlow, filterUrl: string) => {
+    applyFilterURL(filterUrl, t('HTTPFlowTable.filterURLEmpty'), {
+      onRemoveHttpHistory,
+      appendMITMFilterItem,
+    })
   })
 
   /**
