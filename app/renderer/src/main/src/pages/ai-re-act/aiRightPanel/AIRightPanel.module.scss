@@ -298,7 +298,7 @@
 
 .runtime-summary-head {
   min-width: 0;
-  padding: 4px 8px;
+  padding: 4px 0;
 }
 
 .runtime-summary-title {
@@ -321,20 +321,11 @@
 
   &-running {
     position: relative;
+    width: 16px;
+    height: 16px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--Colors-Use-Success-Border);
     background: transparent;
-
-    &::before {
-      content: '';
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: 16px;
-      height: 16px;
-      border: 1.5px solid var(--Colors-Use-Success-Border);
-      border-radius: 50%;
-      transform: translate(-50%, -50%);
-      box-sizing: border-box;
-    }
 
     &::after {
       content: '';
