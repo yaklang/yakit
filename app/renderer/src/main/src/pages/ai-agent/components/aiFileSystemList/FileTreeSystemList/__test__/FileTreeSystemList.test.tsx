@@ -91,6 +91,13 @@ const resetDirectoryTreeCapture = () => {
   directoryTreeProps.current = null
 }
 
+const findClickableRoot = () =>
+  waitFor(() => {
+    const root = screen.getByText('opened')
+    expect(getComputedStyle(root).pointerEvents).not.toBe('none')
+    return root
+  })
+
 it('移除唯一根目录时透传路径和文件树外层元素', async () => {
   fetchTree.mockResolvedValue([])
   const onRemoveRoot = vi.fn()
@@ -124,8 +131,7 @@ describe('我打开的文件：文件夹展开', () => {
       return [{ path: 'opened/nested/file.txt', name: 'file.txt', parent: path, isFolder: false }]
     })
     render(<FileTree />)
-    const root = await screen.findByText('opened')
-    await user.click(root)
+    await user.click(await findClickableRoot())
     await waitFor(() => expect(screen.getByText('nested').closest('.ant-tree-treenode-motion')).toBeNull())
     await user.click(screen.getByText('nested'))
     await waitFor(() =>
@@ -147,12 +153,12 @@ describe('我打开的文件：文件夹展开', () => {
     })
     const user = userEvent.setup()
     render(<FileTree />)
-    await screen.findByText('opened')
+    const root = await findClickableRoot()
     expect(directoryTreeProps.current?.treeData?.[0]).toMatchObject({
       path: 'opened',
       selectable: false,
     })
-    await user.click(screen.getByText('opened'))
+    await user.click(root)
     await waitFor(() => expect(screen.getByText('a.txt')).toBeVisible())
     const children = directoryTreeProps.current?.treeData?.[0]?.children ?? []
     expect(children.find((c) => c.path === 'opened/nested')).toMatchObject({ selectable: false })
@@ -171,7 +177,7 @@ describe('我打开的文件：文件夹展开', () => {
     })
     const user = userEvent.setup()
     const { rerender } = render(<FileTree />)
-    await user.click(await screen.findByText('opened'))
+    await user.click(await findClickableRoot())
     await waitFor(() => expect(screen.getByText('nested').closest('.ant-tree-treenode-motion')).toBeNull())
     await user.click(screen.getByText('nested'))
     expect(await screen.findByText('hello.md')).toBeVisible()

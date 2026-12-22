@@ -1,6 +1,7 @@
 import type React from 'react'
 import type * as AhooksModule from 'ahooks'
 import type * as ElectronBridgeModule from '@/services/electronBridge'
+import type * as NotificationModule from '@/utils/notification'
 import { SystemInfo } from '@/constants/hardware'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -23,7 +24,7 @@ const ytray = vi.hoisted(() => ({
 
 vi.mock('../../ytray/YTraySetup', () => ({ useYTrayStatus: ytray.useStatus }))
 vi.mock('@/utils/notification', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/utils/notification')>()),
+  ...(await importOriginal<typeof NotificationModule>()),
   failed: ytray.failed,
 }))
 vi.mock('@/services/electronBridge', async (importOriginal) => {
