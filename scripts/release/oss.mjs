@@ -8,6 +8,53 @@ import { run } from './io.mjs'
 export const DEFAULT_OSS_BUCKET = 'yaklang'
 export const DEFAULT_OSS_ENDPOINT = 'oss-accelerate.aliyuncs.com'
 
+// CRC-64/ECMA-182 (reflected polynomial 0xC96C5795D7870F42, XZ variant) matching Aliyun OSS x-oss-hash-crc64ecma.
+const CRC64_POLY_HI = 0xc96c5795 >>> 0
+const CRC64_POLY_LO = 0xd7870f42 >>> 0
+const CRC64_TABLE_HI = new Uint32Array(256)
+const CRC64_TABLE_LO = new Uint32Array(256)
+for (let i = 0; i < 256; i++) {
+  let hi = 0
+  let lo = i >>> 0
+  for (let j = 0; j < 8; j++) {
+    const lsb = lo & 1
+    lo = ((lo >>> 1) | ((hi & 1) << 31)) >>> 0
+    hi = hi >>> 1
+    if (lsb) {
+      hi = (hi ^ CRC64_POLY_HI) >>> 0
+      lo = (lo ^ CRC64_POLY_LO) >>> 0
+    }
+  }
+  CRC64_TABLE_HI[i] = hi
+  CRC64_TABLE_LO[i] = lo
+}
+
+export function createCrc64Ecma() {
+  let hi = 0
+  let lo = 0
+  return {
+    update(buf) {
+      let curHi = (hi ^ 0xffffffff) >>> 0
+      let curLo = (lo ^ 0xffffffff) >>> 0
+      for (let i = 0; i < buf.length; i++) {
+        const idx = (curLo ^ buf[i]) & 0xff
+        curLo = (((curLo >>> 8) | ((curHi & 0xff) << 24)) ^ CRC64_TABLE_LO[idx]) >>> 0
+        curHi = ((curHi >>> 8) ^ CRC64_TABLE_HI[idx]) >>> 0
+      }
+      hi = (curHi ^ 0xffffffff) >>> 0
+      lo = (curLo ^ 0xffffffff) >>> 0
+      return this
+    },
+    digest() {
+      return ((BigInt(hi) << 32n) | BigInt(lo)).toString()
+    },
+  }
+}
+
+export function crc64Ecma(buf) {
+  return createCrc64Ecma().update(buf).digest()
+}
+
 export function resolveOssBucket(env = process.env) {
   return (env.OSS_BUCKET || DEFAULT_OSS_BUCKET).trim()
 }
@@ -40,25 +87,67 @@ function extractRawOssEtag(headers) {
   return headers.match(/^etag:\s*"?([a-f0-9]{32})"?\s*$/im)?.[1] || ''
 }
 
+function extractMultipartOssEtag(headers) {
+  return headers.match(/^etag:\s*"?([a-f0-9]{32}-[1-9]\d*)"?\s*$/im)?.[1]?.toLowerCase() || ''
+}
+
+function extractOssCrc64(headers) {
+  return headers.match(/^x-oss-hash-crc64ecma:\s*(\d+)\s*$/im)?.[1] || ''
+}
+
+function extractCompleteMultipartEtag(body, headers) {
+  const xmlRaw = extractXmlTag(body, 'ETag')
+    .replace(/&quot;/gi, '')
+    .replace(/^"+|"+$/g, '')
+    .trim()
+  if (/^[a-f0-9]{32}-[1-9]\d*$/i.test(xmlRaw)) return xmlRaw.toLowerCase()
+  return extractMultipartOssEtag(headers)
+}
+
 export function verifyOssEtag(headers, md5) {
   const etag = extractRawOssEtag(headers).toLowerCase()
   if (etag !== Buffer.from(md5, 'base64').toString('hex')) throw new Error('Uploaded OSS object checksum differs')
   return etag
 }
 
-export function computeMultipartEtag(partMd5Buffers) {
-  const combined = createHash('md5').update(Buffer.concat(partMd5Buffers)).digest('hex').toLowerCase()
-  return `${combined}-${partMd5Buffers.length}`
-}
-
-export function verifyMultipartOssEtag(headers, partMd5Buffers, expectedSizeBytes) {
-  const expectedEtag = computeMultipartEtag(partMd5Buffers)
-  const etag = headers.match(/^etag:\s*"?([a-f0-9]{32}-[1-9]\d*)"?\s*$/im)?.[1].toLowerCase()
-  if (etag !== expectedEtag) throw new Error('Uploaded OSS multipart checksum differs')
+// Aliyun OSS multipart ETag calculation differs from AWS S3 and cannot be matched via S3's double-MD5 formula.
+// Integrity is enforced via per-part Content-MD5/ETag, authoritative CompleteMultipartUpload ETag, Content-Length,
+// and full-file CRC-64/ECMA-182 (x-oss-hash-crc64ecma).
+export function verifyMultipartOssEtag(
+  headers,
+  { expectedEtag = '', expectedPartCount, expectedSizeBytes, expectedCrc64 = '', requireCrc64 = false } = {},
+) {
+  const etag = extractMultipartOssEtag(headers)
+  if (!etag) {
+    throw new Error(`Uploaded OSS multipart ETag missing or invalid (expected=${expectedEtag || '*-N'}, actual=missing)`)
+  }
+  if (typeof expectedPartCount === 'number' && !etag.endsWith(`-${expectedPartCount}`)) {
+    throw new Error(
+      `Uploaded OSS multipart part count differs (expected=*-${expectedPartCount}, actual=${etag})`,
+    )
+  }
+  if (expectedEtag && etag !== expectedEtag.toLowerCase()) {
+    throw new Error(
+      `Uploaded OSS multipart checksum differs (expected=${expectedEtag.toLowerCase()}, actual=${etag})`,
+    )
+  }
   if (typeof expectedSizeBytes === 'number') {
     const lengthMatch = headers.match(/^content-length:\s*(\d+)\s*$/im)
     if (lengthMatch && Number(lengthMatch[1]) !== expectedSizeBytes) {
-      throw new Error('Uploaded OSS object size differs')
+      throw new Error(
+        `Uploaded OSS object size differs (expected=${expectedSizeBytes}, actual=${Number(lengthMatch[1])})`,
+      )
+    }
+  }
+  if (expectedCrc64) {
+    const actualCrc64 = extractOssCrc64(headers)
+    if (requireCrc64 && !actualCrc64) {
+      throw new Error(`Uploaded OSS multipart CRC64 missing (expected=${expectedCrc64}, actual=missing)`)
+    }
+    if (actualCrc64 && actualCrc64 !== expectedCrc64) {
+      throw new Error(
+        `Uploaded OSS multipart CRC64 differs (expected=${expectedCrc64}, actual=${actualCrc64})`,
+      )
     }
   }
   return etag
@@ -215,7 +304,7 @@ async function requestSignedOss({
         await wait(delayMs)
         continue
       }
-      throw new Error(`OSS request failed for ${label}: ${reason}`, { cause: error })
+      throw Object.assign(new Error(`OSS request failed for ${label}: ${reason}`, { cause: error }), { attempt })
     }
 
     const respHeaders = await readFile(respHeadersFile, 'utf8').catch(() => '')
@@ -234,7 +323,11 @@ async function requestSignedOss({
         await wait(delayMs)
         continue
       }
-      throw new Error(`OSS request failed for ${label}: ${detail}`)
+      throw Object.assign(new Error(`OSS request failed for ${label}: ${detail}`), {
+        httpStatus: httpCode,
+        ossCode,
+        attempt,
+      })
     }
 
     const result = { status: httpCode, headers: respHeaders, body: respBody }
@@ -273,7 +366,8 @@ export async function uploadOss(file, object, options = {}) {
     .trim()
     .replace(/^https?:\/\//i, '')
     .replace(/\/+$/, '')
-  const partSizeMB = parsePositiveInt(env.OSS_PART_SIZE_MB, 8)
+  // Aliyun OSS requires non-final parts to be 100 KB .. 5 GB; clamp env-configured MB to [1, 5120].
+  const partSizeMB = Math.min(Math.max(parsePositiveInt(env.OSS_PART_SIZE_MB, 8), 1), 5120)
   const partSizeBytes = options.partSizeBytes ?? partSizeMB * 1024 * 1024
   const multipartThresholdBytes = options.multipartThresholdBytes ?? partSizeBytes
   const speedLimitBytes = options.speedLimitBytes ?? parsePositiveInt(env.OSS_SPEED_LIMIT_BYTES, 10240)
@@ -365,6 +459,7 @@ export async function uploadOss(file, object, options = {}) {
       const encodedUploadId = encodeURIComponent(uploadId)
       const partFile = path.join(temporary, 'part.bin')
       const parts = []
+      const fileCrc64 = createCrc64Ecma()
       const startedAt = now().getTime()
       let uploadedBytes = 0
       let lastLogAt = 0
@@ -375,6 +470,7 @@ export async function uploadOss(file, object, options = {}) {
         const length = Math.min(partSizeBytes, fileSize - offset)
         const slice = Buffer.allocUnsafe(length)
         await readExact(handle, slice, offset, length)
+        fileCrc64.update(slice)
         const partMd5Buf = createHash('md5').update(slice).digest()
         const partMd5Base64 = partMd5Buf.toString('base64')
         await writeFile(partFile, slice)
@@ -396,7 +492,7 @@ export async function uploadOss(file, object, options = {}) {
           },
         })
 
-        parts.push({ partNumber, etag: partResp.verified, md5Buf: partMd5Buf })
+        parts.push({ partNumber, etag: partResp.verified })
         uploadedBytes += length
 
         const currentMs = now().getTime()
@@ -416,6 +512,7 @@ export async function uploadOss(file, object, options = {}) {
         }
       }
 
+      const expectedCrc64 = fileCrc64.digest()
       const xmlParts = parts
         .map((p) => `<Part><PartNumber>${p.partNumber}</PartNumber><ETag>"${p.etag}"</ETag></Part>`)
         .join('')
@@ -425,20 +522,51 @@ export async function uploadOss(file, object, options = {}) {
       const completeFile = path.join(temporary, 'complete.xml')
       await writeFile(completeFile, xmlBuf)
 
-      await requestSignedOss({
-        ...common,
-        method: 'POST',
-        subresource: `uploadId=${uploadId}`,
-        query: `uploadId=${encodedUploadId}`,
-        md5: xmlMd5Base64,
-        contentType: 'application/xml',
-        bodyFile: completeFile,
-        maxTimeSec: 120,
-        label: `complete ${baseName}`,
-      })
-      completed = true
+      let completedEtag = ''
+      let recoveredFromNoSuchUpload = false
+      try {
+        const completeResp = await requestSignedOss({
+          ...common,
+          method: 'POST',
+          subresource: `uploadId=${uploadId}`,
+          query: `uploadId=${encodedUploadId}`,
+          md5: xmlMd5Base64,
+          contentType: 'application/xml',
+          bodyFile: completeFile,
+          maxTimeSec: 120,
+          label: `complete ${baseName}`,
+          verifyResponse: (resp) => {
+            const etag = extractCompleteMultipartEtag(resp.body, resp.headers)
+            if (!etag || !etag.endsWith(`-${totalParts}`)) {
+              throw new Error(
+                `Uploaded OSS multipart ETag invalid (expected=*-${totalParts}, actual=${etag || 'missing'})`,
+              )
+            }
+            const actualCrc64 = extractOssCrc64(resp.headers)
+            if (actualCrc64 && actualCrc64 !== expectedCrc64) {
+              throw new Error(
+                `Uploaded OSS multipart CRC64 differs (expected=${expectedCrc64}, actual=${actualCrc64})`,
+              )
+            }
+            return etag
+          },
+        })
+        completedEtag = completeResp.verified
+        completed = true
+      } catch (error) {
+        // If an earlier CompleteMultipartUpload succeeded server-side before TCP dropped,
+        // the retry returns 404 NoSuchUpload; verify finalized object strictly via HEAD.
+        if (error.attempt > 1 && error.httpStatus === 404 && error.ossCode === 'NoSuchUpload') {
+          log(
+            `[OSS UPLOAD] CompleteMultipartUpload retry hit 404 NoSuchUpload for ${baseName}; verifying finalized object via HEAD (size=${fileSize}, crc64=${expectedCrc64})`,
+          )
+          recoveredFromNoSuchUpload = true
+          completed = true
+        } else {
+          throw error
+        }
+      }
 
-      const partMd5Buffers = parts.map((p) => p.md5Buf)
       const head = await requestSignedOss({
         ...common,
         method: 'HEAD',
@@ -446,13 +574,20 @@ export async function uploadOss(file, object, options = {}) {
         contentType: 'application/octet-stream',
         maxTimeSec: 60,
         label: `HEAD ${baseName}`,
-        verifyResponse: (resp) => verifyMultipartOssEtag(resp.headers, partMd5Buffers, fileSize),
+        verifyResponse: (resp) =>
+          verifyMultipartOssEtag(resp.headers, {
+            expectedEtag: completedEtag,
+            expectedPartCount: totalParts,
+            expectedSizeBytes: fileSize,
+            expectedCrc64,
+            requireCrc64: recoveredFromNoSuchUpload,
+          }),
       })
 
       const totalSec = Math.max(Math.round((now().getTime() - startedAt) / 1000), 1)
       const avgMBs = (fileSize / 1048576 / Math.max((now().getTime() - startedAt) / 1000, 0.001)).toFixed(2)
       log(
-        `[OSS UPLOAD] Multipart ${baseName} complete (${totalMB} MB, ${totalParts} parts, ${totalSec}s, avg ${avgMBs} MB/s, endpoint=${endpoint}, etag=${head.verified})`,
+        `[OSS UPLOAD] Multipart ${baseName} complete (${totalMB} MB, ${totalParts} parts, ${totalSec}s, avg ${avgMBs} MB/s, endpoint=${endpoint}, etag=${head.verified}, crc64=${expectedCrc64})`,
       )
       return head.verified
     } catch (error) {

@@ -7,7 +7,8 @@ import path from 'node:path'
 import {
   DEFAULT_OSS_BUCKET,
   DEFAULT_OSS_ENDPOINT,
-  computeMultipartEtag,
+  crc64Ecma,
+  createCrc64Ecma,
   ossAuthorization,
   resolveOssBucket,
   resolveOssEndpoint,
@@ -71,7 +72,7 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-describe('OSS endpoint, bucket, and authorization helpers', () => {
+describe('OSS endpoint, bucket, CRC64, and authorization helpers', () => {
   it('resolves defaults and strips scheme/trailing slashes from custom OSS_ENDPOINT', () => {
     expect(resolveOssBucket({})).toBe(DEFAULT_OSS_BUCKET)
     expect(resolveOssEndpoint({})).toBe(DEFAULT_OSS_ENDPOINT)
@@ -79,6 +80,14 @@ describe('OSS endpoint, bucket, and authorization helpers', () => {
     expect(resolveOssEndpoint({ OSS_ENDPOINT: 'https://oss-cn-beijing.aliyuncs.com///' })).toBe(
       'oss-cn-beijing.aliyuncs.com',
     )
+  })
+
+  it('computes CRC-64/ECMA-182 matching official ECMA-182 and real Aliyun OSS vectors', () => {
+    expect(crc64Ecma(Buffer.from('123456789'))).toBe('11051210869376104954')
+    expect(crc64Ecma(Buffer.from('0.0.7\n'))).toBe('4118114504023822709')
+    const inc = createCrc64Ecma()
+    inc.update(Buffer.from('1234')).update(Buffer.from('56789'))
+    expect(inc.digest()).toBe('11051210869376104954')
   })
 
   it('signs subresource and empty DELETE content-type accurately', () => {
@@ -127,14 +136,57 @@ describe('OSS endpoint, bucket, and authorization helpers', () => {
     expect(authDelete).toMatch(/^OSS k:[A-Za-z0-9+/=]+$/)
   })
 
-  it('validates multipart ETag and Content-Length', () => {
-    const p1 = md5Buf(Buffer.from('part-one'))
-    const p2 = md5Buf(Buffer.from('part-two'))
-    const expected = computeMultipartEtag([p1, p2])
-    expect(expected).toMatch(/^[a-f0-9]{32}-2$/)
-    expect(verifyMultipartOssEtag(`HTTP/1.1 200 OK\r\nETag: "${expected.toUpperCase()}"\r\nContent-Length: 16\r\n`, [p1, p2], 16)).toBe(expected)
-    expect(() => verifyMultipartOssEtag(`ETag: "${expected}"\r\nContent-Length: 99\r\n`, [p1, p2], 16)).toThrow('size differs')
-    expect(() => verifyMultipartOssEtag('ETag: "deadbeef"\r\n', [p1, p2], 16)).toThrow('checksum differs')
+  it('validates Aliyun OSS multipart ETag, part count, Content-Length, and x-oss-hash-crc64ecma', () => {
+    // Aliyun OSS server-computed multipart ETag (not S3 double-MD5).
+    const ossEtag = '08e8617d96bb0c9f1527326bc100032a-2'
+    const crc = crc64Ecma(Buffer.from('part-onepart-two'))
+    const okHeaders = [
+      'HTTP/1.1 200 OK',
+      `ETag: "${ossEtag.toUpperCase()}"`,
+      'Content-Length: 16',
+      `x-oss-hash-crc64ecma: ${crc}`,
+      '',
+    ].join('\r\n')
+    expect(
+      verifyMultipartOssEtag(okHeaders, {
+        expectedEtag: ossEtag,
+        expectedPartCount: 2,
+        expectedSizeBytes: 16,
+        expectedCrc64: crc,
+      }),
+    ).toBe(ossEtag)
+
+    expect(() =>
+      verifyMultipartOssEtag(`ETag: "${ossEtag}"\r\nContent-Length: 99\r\n`, {
+        expectedEtag: ossEtag,
+        expectedPartCount: 2,
+        expectedSizeBytes: 16,
+      }),
+    ).toThrow(/size differs.*expected=16.*actual=99/)
+
+    expect(() =>
+      verifyMultipartOssEtag(`ETag: "${ossEtag}"\r\nContent-Length: 16\r\nx-oss-hash-crc64ecma: 12345\r\n`, {
+        expectedEtag: ossEtag,
+        expectedPartCount: 2,
+        expectedSizeBytes: 16,
+        expectedCrc64: crc,
+      }),
+    ).toThrow(/CRC64 differs.*expected=.*actual=12345/)
+
+    expect(() =>
+      verifyMultipartOssEtag(`ETag: "${'b'.repeat(32)}-2"\r\nContent-Length: 16\r\n`, {
+        expectedEtag: ossEtag,
+        expectedPartCount: 2,
+        expectedSizeBytes: 16,
+      }),
+    ).toThrow(/checksum differs.*expected=.*actual=/)
+
+    expect(() =>
+      verifyMultipartOssEtag(`ETag: "${'b'.repeat(32)}-3"\r\nContent-Length: 16\r\n`, {
+        expectedPartCount: 2,
+        expectedSizeBytes: 16,
+      }),
+    ).toThrow(/part count differs/)
   })
 })
 
@@ -199,7 +251,7 @@ describe('uploadOss single PUT and Multipart Upload', () => {
     expect(logs.some((m) => m.includes('[OSS UPLOAD RETRY]') && m.includes('low-speed circuit breaker'))).toBe(true)
   })
 
-  it('uploads large files via 3-part Multipart Upload with per-part MD5, progress logs, and final HEAD check', async () => {
+  it('uploads large files via 3-part Multipart Upload with non-S3 Aliyun OSS ETag and CRC64 verification', async () => {
     const dir = await makeWorkspace()
     const file = path.join(dir, 'Yakit-1.4.9.dmg')
     const partSize = 100
@@ -210,7 +262,9 @@ describe('uploadOss single PUT and Multipart Upload', () => {
     await writeFile(file, full)
 
     const partBufs = [md5Buf(p1), md5Buf(p2), md5Buf(p3)]
-    const finalEtag = computeMultipartEtag(partBufs)
+    const expectedCrc64 = crc64Ecma(full)
+    // Intentionally NOT equal to S3's double-MD5 formula, mirroring real Aliyun OSS behavior.
+    const ossFinalEtag = '685260aa113451a01acd17d334523dd2-3'
     const calls = []
     const logs = []
     let clock = Date.parse('2026-12-21T06:00:00.000Z')
@@ -221,7 +275,10 @@ describe('uploadOss single PUT and Multipart Upload', () => {
 
       if (req.method === 'POST' && req.url.endsWith('?uploads')) {
         await writeFile(req.dumpFile, 'HTTP/1.1 200 OK\r\n\r\n')
-        await writeFile(req.outFile, '<InitiateMultipartUploadResult><UploadId>UP123</UploadId></InitiateMultipartUploadResult>')
+        await writeFile(
+          req.outFile,
+          '<InitiateMultipartUploadResult><UploadId>UP123</UploadId></InitiateMultipartUploadResult>',
+        )
         return '200'
       }
       if (req.method === 'PUT') {
@@ -229,7 +286,7 @@ describe('uploadOss single PUT and Multipart Upload', () => {
         expect(match).not.toBeNull()
         const idx = Number(match[1]) - 1
         expect(req.headers['content-md5']).toBe(partBufs[idx].toString('base64'))
-        // Match real Aliyun OSS behavior: UploadPart returns uppercase hex ETags.
+        // Real Aliyun OSS UploadPart returns uppercase hex ETags.
         await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${partBufs[idx].toString('hex').toUpperCase()}"\r\n\r\n`)
         await writeFile(req.outFile, '')
         return '200'
@@ -243,14 +300,20 @@ describe('uploadOss single PUT and Multipart Upload', () => {
             return '400'
           }
         }
-        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${finalEtag.toUpperCase()}"\r\n\r\n`)
-        await writeFile(req.outFile, '<CompleteMultipartUploadResult/>')
+        await writeFile(
+          req.dumpFile,
+          `HTTP/1.1 200 OK\r\nETag: "${ossFinalEtag.toUpperCase()}"\r\nx-oss-hash-crc64ecma: ${expectedCrc64}\r\n\r\n`,
+        )
+        await writeFile(
+          req.outFile,
+          `<CompleteMultipartUploadResult><ETag>&quot;${ossFinalEtag.toUpperCase()}&quot;</ETag></CompleteMultipartUploadResult>`,
+        )
         return '200'
       }
       if (req.method === 'HEAD') {
         await writeFile(
           req.dumpFile,
-          `HTTP/1.1 200 OK\r\nETag: "${finalEtag.toUpperCase()}"\r\nContent-Length: ${full.length}\r\n\r\n`,
+          `HTTP/1.1 200 OK\r\nETag: "${ossFinalEtag.toUpperCase()}"\r\nContent-Length: ${full.length}\r\nx-oss-hash-crc64ecma: ${expectedCrc64}\r\n\r\n`,
         )
         await writeFile(req.outFile, '')
         return '200'
@@ -271,11 +334,72 @@ describe('uploadOss single PUT and Multipart Upload', () => {
       },
     })
 
-    expect(etag).toBe(finalEtag)
+    expect(etag).toBe(ossFinalEtag)
     expect(calls.map((c) => c.method)).toEqual(['POST', 'PUT', 'PUT', 'PUT', 'POST', 'HEAD'])
     expect(logs.some((m) => m.includes('[OSS UPLOAD] Multipart Yakit-1.4.9.dmg') && m.includes('part 1/3'))).toBe(true)
     expect(logs.some((m) => m.includes('[OSS UPLOAD] Multipart Yakit-1.4.9.dmg') && m.includes('part 3/3 (100%'))).toBe(true)
-    expect(logs.some((m) => m.includes('complete') && m.includes(`etag=${finalEtag}`))).toBe(true)
+    expect(logs.some((m) => m.includes('complete') && m.includes(`etag=${ossFinalEtag}`) && m.includes(`crc64=${expectedCrc64}`))).toBe(true)
+  })
+
+  it('recovers when CompleteMultipartUpload drops after server completion and retry gets 404 NoSuchUpload', async () => {
+    const dir = await makeWorkspace()
+    const file = path.join(dir, 'recover.dmg')
+    const partSize = 64
+    const p1 = Buffer.alloc(partSize, 5)
+    const p2 = Buffer.alloc(20, 6)
+    const full = Buffer.concat([p1, p2])
+    await writeFile(file, full)
+
+    const partBufs = [md5Buf(p1), md5Buf(p2)]
+    const expectedCrc64 = crc64Ecma(full)
+    const ossFinalEtag = '08e8617d96bb0c9f1527326bc100032a-2'
+    let completeCalls = 0
+    const logs = []
+
+    const execute = vi.fn(async (_cmd, args) => {
+      const req = await readCurlRequestMeta(args)
+      if (req.method === 'POST' && req.url.endsWith('?uploads')) {
+        await writeFile(req.dumpFile, 'HTTP/1.1 200 OK\r\n\r\n')
+        await writeFile(req.outFile, '<InitiateMultipartUploadResult><UploadId>UPREC</UploadId></InitiateMultipartUploadResult>')
+        return '200'
+      }
+      if (req.method === 'PUT') {
+        const pn = Number(req.url.match(/partNumber=(\d+)/)[1])
+        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${partBufs[pn - 1].toString('hex').toUpperCase()}"\r\n\r\n`)
+        await writeFile(req.outFile, '')
+        return '200'
+      }
+      if (req.method === 'POST' && req.url.includes('?uploadId=UPREC')) {
+        completeCalls += 1
+        if (completeCalls === 1) {
+          throw Object.assign(new Error('Recv failure: Connection reset by peer'), { code: 56 })
+        }
+        await writeFile(req.dumpFile, 'HTTP/1.1 404 Not Found\r\n\r\n')
+        await writeFile(req.outFile, '<Error><Code>NoSuchUpload</Code><Message>The specified upload does not exist.</Message></Error>')
+        return '404'
+      }
+      if (req.method === 'HEAD') {
+        await writeFile(
+          req.dumpFile,
+          `HTTP/1.1 200 OK\r\nETag: "${ossFinalEtag.toUpperCase()}"\r\nContent-Length: ${full.length}\r\nx-oss-hash-crc64ecma: ${expectedCrc64}\r\n\r\n`,
+        )
+        await writeFile(req.outFile, '')
+        return '200'
+      }
+      throw new Error(`Unexpected: ${req.method} ${req.url}`)
+    })
+
+    const etag = await uploadOss(file, 'yak/1.4.9/recover.dmg', {
+      env: { OSS_KEY_ID: 'ak', OSS_KEY_SECRET: 'sk' },
+      partSizeBytes: partSize,
+      execute,
+      wait: vi.fn().mockResolvedValue(),
+      log: (m) => logs.push(m),
+    })
+
+    expect(etag).toBe(ossFinalEtag)
+    expect(completeCalls).toBe(2)
+    expect(logs.some((m) => m.includes('404 NoSuchUpload'))).toBe(true)
   })
 
   it('retries only failed part with fresh Date on curl 28 and 403 RequestTimeTooSkewed without re-uploading other parts', async () => {
@@ -289,7 +413,8 @@ describe('uploadOss single PUT and Multipart Upload', () => {
     await writeFile(file, full)
 
     const partBufs = [md5Buf(p1), md5Buf(p2), md5Buf(p3)]
-    const finalEtag = computeMultipartEtag(partBufs)
+    const expectedCrc64 = crc64Ecma(full)
+    const finalEtag = '11223344556677889900aabbccddeeff-3'
     const partAttempts = { 1: 0, 2: 0, 3: 0 }
     const part2Dates = []
     const logs = []
@@ -319,19 +444,25 @@ describe('uploadOss single PUT and Multipart Upload', () => {
             return '403'
           }
         }
-        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${partBufs[pn - 1].toString('hex')}"\r\n\r\n`)
+        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${partBufs[pn - 1].toString('hex').toUpperCase()}"\r\n\r\n`)
         await writeFile(req.outFile, '')
         return '200'
       }
       if (req.method === 'POST' && req.url.includes('?uploadId=UPR')) {
-        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${finalEtag}"\r\n\r\n`)
-        await writeFile(req.outFile, '<CompleteMultipartUploadResult/>')
+        await writeFile(
+          req.dumpFile,
+          `HTTP/1.1 200 OK\r\nETag: "${finalEtag.toUpperCase()}"\r\nx-oss-hash-crc64ecma: ${expectedCrc64}\r\n\r\n`,
+        )
+        await writeFile(
+          req.outFile,
+          `<CompleteMultipartUploadResult><ETag>"${finalEtag.toUpperCase()}"</ETag></CompleteMultipartUploadResult>`,
+        )
         return '200'
       }
       if (req.method === 'HEAD') {
         await writeFile(
           req.dumpFile,
-          `HTTP/1.1 200 OK\r\nETag: "${finalEtag}"\r\nContent-Length: ${full.length}\r\n\r\n`,
+          `HTTP/1.1 200 OK\r\nETag: "${finalEtag.toUpperCase()}"\r\nContent-Length: ${full.length}\r\nx-oss-hash-crc64ecma: ${expectedCrc64}\r\n\r\n`,
         )
         await writeFile(req.outFile, '')
         return '200'
