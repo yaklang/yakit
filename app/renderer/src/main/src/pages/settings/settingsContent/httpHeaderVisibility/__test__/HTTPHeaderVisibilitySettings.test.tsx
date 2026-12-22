@@ -7,10 +7,31 @@ import { DEFAULT_HIDDEN_HTTP_HEADERS } from '@/utils/hiddenHTTPHeaders'
 import { useHiddenHTTPHeaders } from '@/utils/useHiddenHTTPHeaders'
 import { RemoteHistoryGV } from '@/enums/history'
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn(), failed: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  read: vi.fn(),
+  write: vi.fn(),
+  failed: vi.fn(),
+  success: vi.fn(),
+  openFile: vi.fn(),
+  readFile: vi.fn(),
+  saveFile: vi.fn(),
+  writeFile: vi.fn(),
+}))
+vi.mock('@/services/electronBridge', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  yakitDialog: {
+    openFileSystemDialog: mocks.openFile,
+    saveFileSystemDialog: mocks.saveFile,
+    writeFile: mocks.writeFile,
+  },
+  yakitFileSystem: { fetchFileContent: mocks.readFile },
+}))
 vi.mock('@/utils/kv', () => ({ getRemoteValue: mocks.read, setRemoteValue: mocks.write }))
-vi.mock('@/utils/notification', () => ({ yakitFailed: mocks.failed }))
+vi.mock('@/utils/notification', () => ({ yakitFailed: mocks.failed, success: mocks.success }))
 vi.mock('@yakit-libs/yakit-ui-icons/outline', () => ({
+  ExportOutlined: () => null,
+  ImportOutlined: () => null,
+  XOutlined: () => null,
   PlusOutlined: () => null,
   RefreshOutlined: () => null,
   TrashOutlined: () => null,
@@ -22,6 +43,8 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
       if (name === 'remove') return `Remove ${params?.header}`
       if (name === 'newHeader') return `New ${params?.role}`
       if (name === 'count') return `${params?.count} headers`
+      if (name === 'confirmImport')
+        return `Replace with ${params?.request} request and ${params?.response} response headers?`
       return name
     },
   }),
@@ -184,6 +207,141 @@ describe.each<HeaderRole>(['request', 'response'])('%s 全局 HTTP 头部隐藏�
     expect(live.hiddenAreas).toHaveBeenLastCalledWith([range(2)], expect.any(Object))
     expect(useEditorHeaderVisibility.getState().headers[other]).toEqual(['x-custom'])
     expect(useEditorHeaderVisibility.getState().hidden[other]).toBe(true)
+  })
+})
+
+describe('HTTP 头部隐藏 JSON 文件', () => {
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  const confirmImport = () =>
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'import' }))
+  beforeEach(() => {
+    mocks.openFile.mockResolvedValue({ filePaths: ['headers.json'] })
+    mocks.saveFile.mockResolvedValue({ filePath: 'headers.json' })
+  })
+
+  it('导出的两份列表可直接导回，确认后一次保存，保留当前编辑器开关', async () => {
+    const headers = { request: ['x-custom', 'accept'], response: [] }
+    useEditorHeaderVisibility.setState({ headers })
+    await open()
+    expect(screen.getByRole('heading', { name: 'http-header-visibility' })).toBeInTheDocument()
+    click('export')
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('exportSuccess'))
+    const { route, data } = mocks.writeFile.mock.calls[0][0]
+    expect(route).toBe('headers.json')
+    expect(JSON.parse(data)).toEqual(headers)
+
+    act(() =>
+      useEditorHeaderVisibility.setState({
+        headers: DEFAULT_HIDDEN_HTTP_HEADERS,
+        hidden: { request: true, response: false },
+      }),
+    )
+    mocks.readFile.mockResolvedValueOnce(data)
+    click('import')
+    await screen.findByText('Replace with 2 request and 0 response headers?')
+    expect(mocks.write).not.toHaveBeenCalled()
+    confirmImport()
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('imported'))
+    expect(mocks.write).toHaveBeenCalledTimes(1)
+    expect(persistedSettings()).toEqual({
+      request: { hidden: true, headers: headers.request },
+      response: { hidden: false, headers: [] },
+    })
+    expect(screen.getByText('x-custom')).toBeInTheDocument()
+  })
+
+  it('按头名去空格、转小写并去重，保存失败后可重试', async () => {
+    await open()
+    mocks.readFile.mockResolvedValueOnce('{"request":[" Accept ", "ACCEPT"],"response":["X-Custom"]}')
+    mocks.write.mockRejectedValueOnce(new Error('save failed'))
+    click('import')
+    await screen.findByText('Replace with 1 request and 1 response headers?')
+    confirmImport()
+    await waitFor(() => expect(mocks.failed).toHaveBeenCalledWith('saveFailed'))
+    expect(useEditorHeaderVisibility.getState().headers).toEqual(DEFAULT_HIDDEN_HTTP_HEADERS)
+    confirmImport()
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('imported'))
+    expect(useEditorHeaderVisibility.getState().headers).toEqual({ request: ['accept'], response: ['x-custom'] })
+  })
+
+  it.each([
+    '{',
+    'null',
+    '{"request":[]}',
+    '{"request":[1],"response":[]}',
+    '{"request":[],"response":["Bad: header"]}',
+  ])('拒绝无效配置 %s，不覆盖任一列表', async (data) => {
+    await open()
+    mocks.readFile.mockResolvedValueOnce(data)
+    click('import')
+    await waitFor(() => expect(mocks.failed).toHaveBeenCalledWith('invalidFile'))
+    expect(mocks.write).not.toHaveBeenCalled()
+    expect(useEditorHeaderVisibility.getState().headers).toEqual(DEFAULT_HIDDEN_HTTP_HEADERS)
+  })
+
+  it('取消覆盖不保存', async () => {
+    await open()
+    mocks.readFile.mockResolvedValueOnce('{"request":[],"response":[]}')
+    click('import')
+    await screen.findByRole('dialog')
+    click('cancel')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mocks.write).not.toHaveBeenCalled()
+  })
+
+  it('文件读写失败时分别提示，不报告成功', async () => {
+    await open()
+    mocks.readFile.mockRejectedValueOnce(new Error('read failed'))
+    mocks.writeFile.mockRejectedValueOnce(new Error('write failed'))
+    click('import')
+    await waitFor(() => expect(mocks.failed).toHaveBeenCalledWith('importFailed'))
+    click('export')
+    await waitFor(() => expect(mocks.failed).toHaveBeenCalledWith('exportFailed'))
+    expect(mocks.success).not.toHaveBeenCalled()
+    expect(mocks.write).not.toHaveBeenCalled()
+  })
+
+  it.each(['import', 'export'] as const)('草稿存在时点击页头 %s 先失焦也不会提交草稿', async (action) => {
+    mocks.openFile.mockResolvedValueOnce({ canceled: true })
+    mocks.saveFile.mockResolvedValueOnce({ canceled: true })
+    const { request } = await open()
+    fireEvent.click(request.getByRole('button', { name: 'add' }))
+    fireEvent.change(request.getByRole('textbox'), { target: { value: 'X-Draft' } })
+    const button = screen.getByRole('button', { name: action })
+    fireEvent.mouseDown(button)
+    fireEvent.blur(request.getByRole('textbox'))
+    fireEvent.click(button)
+    await waitFor(() => expect(action === 'import' ? mocks.openFile : mocks.saveFile).toHaveBeenCalled())
+    expect(mocks.write).not.toHaveBeenCalled()
+    expect(useEditorHeaderVisibility.getState().headers.request).toEqual(DEFAULT_HIDDEN_HTTP_HEADERS.request)
+    expect(request.getByRole('textbox')).toHaveValue('X-Draft')
+  })
+
+  it('取消文件选择不读写文件、不弹确认也不提示', async () => {
+    await open()
+    mocks.openFile.mockResolvedValueOnce({ canceled: true })
+    mocks.openFile.mockResolvedValueOnce({ filePaths: [] })
+    mocks.saveFile.mockResolvedValueOnce({ canceled: true })
+    mocks.saveFile.mockResolvedValueOnce({ filePath: '' })
+    await act(async () => {
+      click('import')
+    })
+    await act(async () => {
+      click('import')
+    })
+    await act(async () => {
+      click('export')
+    })
+    await act(async () => {
+      click('export')
+    })
+    expect(mocks.openFile).toHaveBeenCalledTimes(2)
+    expect(mocks.saveFile).toHaveBeenCalledTimes(2)
+    expect(mocks.readFile).not.toHaveBeenCalled()
+    expect(mocks.writeFile).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mocks.failed).not.toHaveBeenCalled()
+    expect(mocks.success).not.toHaveBeenCalled()
   })
 })
 

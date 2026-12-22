@@ -120,6 +120,9 @@
     }
   },
   "HTTPHeaderVisibilitySettings": {
+    "importJson": "Import JSON",
+    "confirmImport": "Replace both hidden header lists with the headers in this file (request headers: {{request}}, response headers: {{response}})?",
+    "invalidFile": "Invalid JSON configuration. Both request and response must be arrays of valid HTTP header names.",
     "description": "Headers in this list are collapsed in WebFuzzer, History (including traffic analysis and other flow details), and MITM editors once header hiding is enabled there. This only affects the display and never changes the original packet or sent content. Header names are case-insensitive.",
     "request": "Request headers",
     "response": "Response headers",

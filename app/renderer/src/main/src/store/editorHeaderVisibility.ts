@@ -35,14 +35,21 @@ const parseJSON = (value: unknown): unknown => {
   }
 }
 
-const parseHeaders = (value: unknown, role: HeaderRole): readonly string[] => {
+const parseHeaderList = (value: unknown): string[] | undefined => {
   if (
     Array.isArray(value) &&
     value.every((header) => typeof header === 'string' && isValidHTTPHeaderName(header.trim()))
   ) {
     return normalizeHTTPHeaderNames(value)
   }
-  return DEFAULT_HIDDEN_HTTP_HEADERS[role]
+}
+
+export const parseHeaderFile = (content: string) => {
+  const config = parseJSON(content.trim())
+  if (!config || typeof config !== 'object' || !('request' in config) || !('response' in config)) return
+  const request = parseHeaderList(config.request)
+  const response = parseHeaderList(config.response)
+  if (request && response) return { request, response }
 }
 
 const defaults = (): HTTPHeaderVisibilitySettings => ({
@@ -61,7 +68,7 @@ const parseSettings = (value: unknown): HTTPHeaderVisibilitySettings | undefined
     const entry = record[role]
     settings[role] = {
       hidden: entry?.hidden === true,
-      headers: parseHeaders(entry?.headers, role),
+      headers: parseHeaderList(entry?.headers) ?? DEFAULT_HIDDEN_HTTP_HEADERS[role],
     }
   }
   return settings
