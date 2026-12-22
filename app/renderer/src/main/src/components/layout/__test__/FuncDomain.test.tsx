@@ -54,6 +54,7 @@ const {
     latestYakit: { version: 'v1.4.9', ok: true },
     localYakit: '1.4.9',
     latestYak: '1.4.9',
+    currentYak: 'dev',
     intranetFile: '',
   }
   const engineList = { value: [] as string[] }
@@ -124,7 +125,13 @@ vi.mock('@/services/electronBridge', async (importOriginal) => {
       openYakitPath: vi.fn().mockResolvedValue(undefined),
     },
     yakitEngine: new Proxy(
-      { fetchYaklangVersionList: engineFetchList },
+      {
+        fetchYaklangVersionList: engineFetchList,
+        onYakVersion: (cb: (version: string) => void) => {
+          cb(versionSlots.currentYak)
+          return () => {}
+        },
+      },
       {
         get: (target, prop) => {
           if (Object.prototype.hasOwnProperty.call(target, prop)) {
@@ -1115,6 +1122,7 @@ describe('UIOpNotice 更新按钮状态与文案', () => {
     versionSlots.latestYakit = { version: 'v1.4.9', ok: true }
     versionSlots.localYakit = '1.4.9'
     versionSlots.latestYak = '1.4.9'
+    versionSlots.currentYak = 'dev'
     versionSlots.intranetFile = ''
     engineList.value = []
     // 挂载时立即执行一次版本拉取（替代真实轮询的 runImmediately）
@@ -1193,6 +1201,57 @@ describe('UIOpNotice 更新按钮状态与文案', () => {
     versionSlots.intranetFile = 'D:/release/EnpriTrace-1.4.9-windows-amd64.exe'
     render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
     expect(await screen.findByRole('button', { name: 'v1.4.9' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  it('当前版本高于线上版本时不显示更新', async () => {
+    versionSlots.localYakit = '1.4.9-1222-beta2'
+    versionSlots.latestYakit = { version: 'v1.4.9-1219', ok: true }
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(await screen.findByRole('button', { name: 'v1.4.9-1222-beta2' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  it('当前版本低于线上版本时显示更新', async () => {
+    versionSlots.localYakit = '1.4.9-1219'
+    versionSlots.latestYakit = { version: 'v1.4.9-1222', ok: true }
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(await screen.findByRole('button', { name: 'FuncDomain.update' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  it('更新通知里的版本号不带 v 前缀', async () => {
+    versionSlots.localYakit = '1.4.9-1222-beta2'
+    versionSlots.latestYakit = { version: 'v1.4.9-1219', ok: true }
+    versionSlots.currentYak = 'v1.4.9-beta12'
+    versionSlots.latestYak = '1.4.9-beta12'
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'v1.4.9-1222-beta2' }, { timeout: 3000 }))
+    expect(await screen.findByText('当前版本: 1.4.9-1222-beta2')).toBeInTheDocument()
+    expect(screen.getByText('当前版本: 1.4.9-beta12')).toBeInTheDocument()
+    expect(screen.getByText(/社区版 Yakit 1\.4\.9-1219/)).toBeInTheDocument()
+    expect(screen.getByText('Yaklang 1.4.9-beta12')).toBeInTheDocument()
+    expect(screen.queryByText('当前版本: v1.4.9-1222-beta2')).not.toBeInTheDocument()
+    expect(screen.queryByText('当前版本: v1.4.9-beta12')).not.toBeInTheDocument()
+    expect(screen.queryByText(/社区版 Yakit v1\.4\.9-1219/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Yaklang v1.4.9-beta12')).not.toBeInTheDocument()
+  }, 15000)
+
+  it('Yaklang 当前版本带 v 且与主推版本相同时不显示更新', async () => {
+    versionSlots.currentYak = 'v1.4.9-beta12'
+    versionSlots.latestYak = '1.4.9-beta12'
+    engineList.value = ['1.4.9-beta12', '1.4.9-beta11']
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(await screen.findByRole('button', { name: 'v1.4.9' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  it('大写 V 前缀版本号同样被去除并参与 Yaklang 比对', async () => {
+    versionSlots.currentYak = 'V1.4.9-beta12'
+    versionSlots.latestYak = 'V1.4.9-beta12'
+    engineList.value = ['1.4.9-beta12', '1.4.9-beta11']
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(await screen.findByRole('button', { name: 'v1.4.9' }, { timeout: 3000 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'v1.4.9' }))
+    expect(await screen.findByText('当前版本: 1.4.9-beta12')).toBeInTheDocument()
+    expect(screen.getByText('Yaklang 1.4.9-beta12')).toBeInTheDocument()
+    expect(screen.queryByText(/V1\.4\.9-beta12/)).not.toBeInTheDocument()
   }, 15000)
 
   const openUpdateNotice = async () => {

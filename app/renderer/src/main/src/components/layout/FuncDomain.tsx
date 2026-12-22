@@ -171,7 +171,16 @@ import type { EngineConsoleOpenType } from '../baseConsole/engineConsoleOpenType
 export { randomAvatarColor }
 
 const removePrefixV = (version: string) => {
-  return version.startsWith('v') ? version.substring(1) : version
+  return version.startsWith('v') || version.startsWith('V') ? version.substring(1) : version
+}
+
+/** 仅当线上版本比当前版本新时才提示更新 */
+const hasNewerVersion = (latest: string, current: string) => {
+  if (!latest) return false
+  const next = removePrefixV(latest)
+  const curr = removePrefixV(current)
+  if (!curr || curr === 'dev') return next !== curr
+  return next.localeCompare(curr, undefined, { numeric: true, sensitivity: 'base' }) > 0
 }
 
 export interface FuncDomainProp {
@@ -1643,8 +1652,7 @@ const UIOpUpdateYakit: React.FC<UIOpUpdateProps> = React.memo((props) => {
 
   const handleOpenPath = useMemoizedFn(async () => {
     const EditionName = getReleaseEditionName().replace(/\s+/g, '')
-    const Version = lastVersion || version
-    const cleanVersion = Version.startsWith('v') ? Version.substring(1) : Version
+    const cleanVersion = removePrefixV(lastVersion || version)
     const filename = `${EditionName}-${cleanVersion}`
     try {
       const fileExists = await yakitShell.checkYakitInstallFile(filename)
@@ -1671,12 +1679,12 @@ const UIOpUpdateYakit: React.FC<UIOpUpdateProps> = React.memo((props) => {
           </div>
           <div>
             <div className={styles['update-title']}>
-              {`${versionTitle()} ${getReleaseEditionName()} ${lastVersion || version}`}{' '}
+              {`${versionTitle()} ${getReleaseEditionName()} ${removePrefixV(lastVersion || version)}`}{' '}
               {intranet && fetchIntranetYakitVersion && (
                 <RefreshOutlined onClick={() => fetchIntranetYakitVersion(true)} color="currentColor" />
               )}
             </div>
-            <div className={styles['update-time']}>{`当前版本: ${version}`}</div>
+            <div className={styles['update-time']}>{`当前版本: ${removePrefixV(version)}`}</div>
           </div>
         </div>
 
@@ -1805,9 +1813,9 @@ const UIOpUpdateYaklang: React.FC<UIOpUpdateProps> = React.memo((props) => {
               width: versionTextMaxWidth,
             }}
           >
-            <div className={styles['update-title']}>{`Yaklang ${lastVersion || version}`}</div>
+            <div className={styles['update-title']}>{`Yaklang ${removePrefixV(lastVersion || version)}`}</div>
             <div className={styles['update-time']}>
-              {`当前版本: ${version}`}
+              {`当前版本: ${removePrefixV(version)}`}
               {showSlimBadge ? <span className={styles['engine-build-type-tag']}>轻量</span> : null}
             </div>
           </div>
@@ -2092,8 +2100,9 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
     if (isRemoteMode) return false
     if (!moreYaklangVersionList.length) return false
     if (!yaklangLastVersion) return false
-    const index1 = moreYaklangVersionList.indexOf(yaklangLastVersion)
-    const index2 = moreYaklangVersionList.indexOf(yaklangVersion)
+    const versionList = moreYaklangVersionList.map(removePrefixV)
+    const index1 = versionList.indexOf(removePrefixV(yaklangLastVersion))
+    const index2 = versionList.indexOf(removePrefixV(yaklangVersion))
     if (index2 === -1) return true
     if (index2 > index1) return true
     return false
@@ -2211,7 +2220,7 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
 
           // 企业版初次进入时 如若配置文件为强制更新则隐藏下载更新内容后弹出提示框
           if (isUpdateEnpriTraceRef.current && data.length > 0) {
-            const isUpdateYakit = data !== '' && removePrefixV(data) !== removePrefixV(yakitVersion)
+            const isUpdateYakit = hasNewerVersion(data, yakitVersion)
             // 是否强制更新
             let forceUpdate = false
             eeSystemConfig.forEach((item) => {
@@ -2469,9 +2478,8 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
       })
   })
 
-  const isUpdateYakit = yakitLastVersion !== '' && removePrefixV(yakitLastVersion) !== removePrefixV(yakitVersion)
-  const isUpdateYakitIntranet =
-    yakitLastIntranetVersion !== '' && removePrefixV(yakitLastIntranetVersion) !== removePrefixV(yakitVersion)
+  const isUpdateYakit = hasNewerVersion(yakitLastVersion, yakitVersion)
+  const isUpdateYakitIntranet = hasNewerVersion(yakitLastIntranetVersion, yakitVersion)
   const isUpdateYaklang = lowerYaklangLastVersion
   const isUpdate = isUpdateYakitIntranet || isUpdateYakit || isUpdateYaklang
 
@@ -2613,8 +2621,8 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
       <YakitModal
         title={
           editShow.type === 'yakit'
-            ? `${getReleaseEditionName()} ${yakitLastVersion} 更新通知`
-            : `Yaklang ${yaklangLastVersion} 更新通知`
+            ? `${getReleaseEditionName()} ${removePrefixV(yakitLastVersion)} 更新通知`
+            : `Yaklang ${removePrefixV(yaklangLastVersion)} 更新通知`
         }
         centered={true}
         closable={true}
@@ -2641,7 +2649,7 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
         size="large"
         open={isShowEnpriTraceUpdateVisible}
         title="检测到 内网版 EnpriTrace 版本升级"
-        children={`检测到有新版本${yakitLastIntranetVersion}，请立即更新`}
+        children={`检测到有新版本${removePrefixV(yakitLastIntranetVersion)}，请立即更新`}
         onCancel={() => {
           setShowEnpriTraceUpdateVisible(false)
         }}
