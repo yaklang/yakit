@@ -389,6 +389,9 @@ import type { FuncDomainProp } from '../FuncDomain'
 import { yakitUILayout } from '@/services/electronBridge'
 import emiter from '@/utils/eventBus/eventBus'
 import { failed, yakitNotify } from '@/utils/notification'
+import { grpcFetchIntranetYakitVersion, grpcFetchLatestYakitVersion, grpcFetchLatestYakVersion } from '@/apiUtils/grpc'
+import { NetWorkApi } from '@/services/fetch'
+import { setLocalValue } from '@/utils/kv'
 
 const baseProps: FuncDomainProp = {
   isEngineLink: true,
@@ -1190,5 +1193,155 @@ describe('UIOpNotice 更新按钮状态与文案', () => {
     versionSlots.intranetFile = 'D:/release/EnpriTrace-1.4.9-windows-amd64.exe'
     render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
     expect(await screen.findByRole('button', { name: 'v1.4.9' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  const openUpdateNotice = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'v1.4.9' }, { timeout: 3000 }))
+    expect(await screen.findByText('更新通知')).toBeInTheDocument()
+  }
+
+  it('打开更新通知后显示刷新按钮', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toBeInTheDocument()
+  }, 15000)
+
+  it('点击刷新时图标转动，结束后停止', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    const refreshBtn = screen.getByTitle('YakitButton.refresh')
+
+    fireEvent.click(refreshBtn)
+
+    expect(screen.getByTitle('YakitButton.refresh')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTitle('YakitButton.refresh').querySelector('.icon-rotate-animation')).toBeInTheDocument()
+    await waitFor(
+      () => {
+        expect(screen.getByTitle('YakitButton.refresh')).toHaveAttribute('aria-busy', 'false')
+      },
+      { timeout: 3000 },
+    )
+    expect(screen.getByTitle('YakitButton.refresh').querySelector('.icon-rotate-animation')).not.toBeInTheDocument()
+  }, 15000)
+
+  it('刷新进行中再次点击不会重复请求', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    vi.mocked(grpcFetchLatestYakitVersion).mockClear()
+
+    fireEvent.click(screen.getByTitle('YakitButton.refresh'))
+    fireEvent.click(screen.getByTitle('YakitButton.refresh'))
+
+    await waitFor(() => {
+      expect(grpcFetchLatestYakitVersion).toHaveBeenCalledTimes(1)
+    })
+  }, 15000)
+
+  it('点击刷新会重新拉取版本和更新内容', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    vi.mocked(grpcFetchLatestYakitVersion).mockClear()
+    vi.mocked(grpcFetchLatestYakVersion).mockClear()
+    vi.mocked(engineFetchList).mockClear()
+    vi.mocked(NetWorkApi).mockClear()
+
+    fireEvent.click(screen.getByTitle('YakitButton.refresh'))
+
+    await waitFor(() => {
+      expect(grpcFetchLatestYakitVersion).toHaveBeenCalled()
+      expect(grpcFetchLatestYakVersion).toHaveBeenCalled()
+      expect(engineFetchList).toHaveBeenCalled()
+      expect(NetWorkApi).toHaveBeenCalledWith(expect.objectContaining({ url: 'yak/versions/info' }))
+    })
+  }, 15000)
+
+  it('刷新后发现新版本时按钮变为更新', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    versionSlots.latestYakit = { version: 'v1.4.10', ok: true }
+
+    fireEvent.click(screen.getByTitle('YakitButton.refresh'))
+
+    expect(await screen.findByRole('button', { name: 'FuncDomain.update' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  it('内网模式下点击刷新会重新拉取内网版本', async () => {
+    edition.enterprise = true
+    eeConfig.value = [{ configName: 'clientUpdateType', isOpen: true }]
+    versionSlots.intranetFile = 'D:/release/EnpriTrace-1.4.9-windows-amd64.exe'
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    await waitFor(() => {
+      expect(grpcFetchIntranetYakitVersion).toHaveBeenCalled()
+    })
+    vi.mocked(grpcFetchIntranetYakitVersion).mockClear()
+
+    fireEvent.click(screen.getByTitle('YakitButton.refresh'))
+
+    await waitFor(() => {
+      expect(grpcFetchIntranetYakitVersion).toHaveBeenCalled()
+    })
+  }, 15000)
+
+  it('切换启动检测更新只保存开关，不重新拉取版本', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    vi.mocked(grpcFetchLatestYakitVersion).mockClear()
+    vi.mocked(grpcFetchLatestYakVersion).mockClear()
+    vi.mocked(NetWorkApi).mockClear()
+    vi.mocked(setLocalValue).mockClear()
+
+    fireEvent.click(screen.getByRole('switch'))
+
+    expect(setLocalValue).toHaveBeenCalledWith('no-autoboot-latest-version-check', expect.any(Boolean))
+    expect(grpcFetchLatestYakitVersion).not.toHaveBeenCalled()
+    expect(grpcFetchLatestYakVersion).not.toHaveBeenCalled()
+    expect(NetWorkApi).not.toHaveBeenCalled()
+  }, 15000)
+
+  it('刷新请求失败时转圈仍会停止', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    vi.mocked(grpcFetchLatestYakitVersion).mockImplementationOnce(() => Promise.reject(new Error('failed')))
+
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.refresh' }))
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'true')
+
+    await waitFor(
+      () => {
+        expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'false')
+      },
+      { timeout: 3000 },
+    )
+  }, 15000)
+
+  it('请求耗时超过最短转圈时间时保持转圈直到请求完成', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    let resolveLatest: (value: string) => void = () => {}
+    vi.mocked(grpcFetchLatestYakitVersion).mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveLatest = resolve
+        }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.refresh' }))
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600))
+    })
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => {
+      resolveLatest('v1.4.9')
+    })
+    await waitFor(
+      () => {
+        expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'false')
+      },
+      { timeout: 1000 },
+    )
   }, 15000)
 })
