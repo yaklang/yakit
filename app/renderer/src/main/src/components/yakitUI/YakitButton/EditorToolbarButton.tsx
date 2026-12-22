@@ -28,15 +28,18 @@ export const BeautifyButton = ({ compact, ...props }: BeautifyButtonProps) => {
   const iconOnly = compact ?? compactEditor
   return (
     <Tooltip title={iconOnly ? label : undefined} mouseLeaveDelay={0} destroyOnHidden>
-      <YakitButton
-        size="small"
-        icon={iconOnly ? <WandOutlined /> : undefined}
-        aria-label={label}
-        onMouseUp={(event) => event.currentTarget.blur()}
-        {...props}
-      >
-        {!iconOnly && label}
-      </YakitButton>
+      {/* 禁用态按钮不触发鼠标事件，包一层 span 保证 tooltip 能正常关闭 */}
+      <span style={{ display: 'inline-flex' }}>
+        <YakitButton
+          size="small"
+          icon={iconOnly ? <WandOutlined /> : undefined}
+          aria-label={label}
+          onMouseUp={(event) => event.currentTarget.blur()}
+          {...props}
+        >
+          {!iconOnly && label}
+        </YakitButton>
+      </span>
     </Tooltip>
   )
 }
