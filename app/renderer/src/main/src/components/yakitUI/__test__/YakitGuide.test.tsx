@@ -203,4 +203,35 @@ describe('YakitGuide', () => {
     })
     expect(await screen.findByText('检查模型')).toBeTruthy()
   })
+
+  it('暂停期间同缓存其他实例完成后，恢复不再展示', async () => {
+    const seen = new Set<string>()
+    vi.mocked(getLocalValue).mockImplementation(async (key) => seen.has(key))
+    vi.mocked(setLocalValue).mockImplementation((key) => {
+      seen.add(key)
+    })
+    render(
+      <>
+        <button id="first" />
+        <button id="second" />
+        <YakitGuide cacheKey="shared" steps={[{ target: '#first', title: '第一实例', content: '第一引导' }]} />
+        <YakitGuide cacheKey="shared" steps={[{ target: '#second', title: '第二实例', content: '第二引导' }]} />
+      </>,
+    )
+    expect(await screen.findByText('第一引导')).toBeTruthy()
+    const first = document.getElementById('first')!
+    await act(async () => {
+      first.style.display = 'none'
+    })
+    expect(await screen.findByText('第二引导')).toBeTruthy()
+    fireEvent.click(await screen.findByText('YakitGuide.last'))
+    await waitFor(() => expect(screen.queryByText('第二引导')).toBeNull())
+    expect(seen.has('shared')).toBe(true)
+
+    await act(async () => {
+      first.style.display = ''
+    })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.queryByText('第一引导')).toBeNull()
+  })
 })

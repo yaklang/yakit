@@ -19,8 +19,8 @@ const YakitGuide: FC<YakitGuideProps> = ({ cacheKey, steps, inViewport = true, s
   const handleCallback = ({ action, type, index: callbackIndex }: CallBackProps) => {
     if (type === EVENTS.TOUR_END) return finish()
     if (type === EVENTS.TARGET_NOT_FOUND) {
-      // 目标缺失时跳过当前步骤；末步越界后由目标校验让出队列，不误记完成。
-      goTo(Math.min(callbackIndex + 1, steps.length))
+      // 目标缺失时跳过当前步骤；末步保持当前索引，交由目标校验暂停并在恢复后继续。
+      if (callbackIndex < steps.length - 1) goTo(callbackIndex + 1)
       return
     }
     if (type !== EVENTS.STEP_AFTER) return
