@@ -532,6 +532,8 @@
     "browser": "Browser Instance"
   },
   "AIWorkspace": {
+    "collapseSessions": "Collapse sessions",
+    "expandSessions": "Expand sessions",
     "addGuideTitle": "Workspace quick actions",
     "addGuideContent": "Click here to create a new workspace. You can add folders during setup.",
     "empty": "No workspaces yet",

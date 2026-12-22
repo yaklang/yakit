@@ -1,4 +1,5 @@
-import React, { memo, useEffect, useRef, useState } from 'react'
+import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDoubleDownOutlined, ChevronDoubleUpOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useCreation, useMemoizedFn, useThrottleEffect, useThrottleFn } from 'ahooks'
 import type { OffsetCoordinate, SashMouseFunc, SplitViewPositionProp, SplitViewProp } from './SplitViewType'
 import { calculateOffsetRange, generateKnownSplitSize, offsetSplitPosition, resizedSplitSize } from './utils'
@@ -14,12 +15,15 @@ export const SplitView: React.FC<SplitViewProp> = memo((props) => {
     minWidth = 220,
     minHeight = 200,
     isLastHidden,
+    lastPaneToggle,
     defaultSizes,
     className,
     sashClassName,
   } = props
 
   const [isVer, _] = useState<boolean>(isVertical || false)
+  const toggle = isVer && elements.length === 2 ? lastPaneToggle : undefined
+  const toggleRef = useRef<HTMLButtonElement>(null)
 
   const wrapperRef = React.useRef<HTMLDivElement>(null)
   const wrapperId = useCreation(() => uuidv4(), [])
@@ -108,7 +112,7 @@ export const SplitView: React.FC<SplitViewProp> = memo((props) => {
           divDom.style.top = `${top}px`
           // 以下代码为对第二块的隐藏 而不销毁重新创建
           if (isLastHidden && i === 0) {
-            divDom.style.height = '100%'
+            divDom.style.height = toggle ? 'calc(100% - 36px)' : '100%'
           }
           divDom.style.display = 'block'
           if (isLastHidden && positions.current.length === i + 1) {
@@ -132,6 +136,9 @@ export const SplitView: React.FC<SplitViewProp> = memo((props) => {
 
       // 设置sash的样式
       if (i === 0) continue
+      if (toggleRef.current) {
+        toggleRef.current.style.top = isLastHidden ? '' : `${top - 1}px`
+      }
       const sashDom = sashDivs.current[i - 1]
       if (sashDom) {
         if (isVer) {
@@ -145,13 +152,23 @@ export const SplitView: React.FC<SplitViewProp> = memo((props) => {
 
   const runPositionTimerRef = useRef<number>()
 
+  // 折叠只切换可见性，不重新计算默认尺寸。未启用按钮的调用方仍沿用原有重置逻辑。
+  const resetOnHidden = toggle ? undefined : isLastHidden
+  const hasToggle = !!toggle
+  useLayoutEffect(() => {
+    if (hasToggle) setViewAndSashStyle()
+  }, [hasToggle, isLastHidden])
+
   useEffect(() => {
-    setViewIDs()
-    setSashIDs()
+    // 可折叠的两栏使用稳定的初始 key，避免第一次切换时重挂载子组件。
+    if (!hasToggle) {
+      setViewIDs()
+      setSashIDs()
+    }
     if (runPositionTimerRef.current && Date.now() - runPositionTimerRef.current >= 1000) {
       setPosition()
     }
-  }, [elements.length, isLastHidden])
+  }, [elements.length, resetOnHidden])
 
   useThrottleEffect(
     () => {
@@ -164,7 +181,7 @@ export const SplitView: React.FC<SplitViewProp> = memo((props) => {
       }
     },
     // 仅依赖屏数量，避免父级每次 render 新建 elements 数组时重置已拖动的尺寸
-    [elements.length, isLastHidden],
+    [elements.length, resetOnHidden],
     {
       wait: 200,
     },
@@ -359,6 +376,7 @@ export const SplitView: React.FC<SplitViewProp> = memo((props) => {
                   divs.current[index] = ref
                 }}
                 key={viewIDs.current[index] || `view-${wrapperId}-${index}`}
+                id={toggle && index === 1 ? `split-last-${wrapperId}` : undefined}
                 className={styles['element-view']}
                 style={{ minWidth: minWidth }}
               >
@@ -368,6 +386,23 @@ export const SplitView: React.FC<SplitViewProp> = memo((props) => {
           })}
         </div>
       </div>
+      {toggle && (
+        <button
+          ref={toggleRef}
+          type="button"
+          className={styles['last-pane-toggle']}
+          aria-controls={`split-last-${wrapperId}`}
+          aria-expanded={!isLastHidden}
+          onClick={() => toggle.onChange(!isLastHidden)}
+        >
+          {isLastHidden ? (
+            <ChevronDoubleUpOutlined size={12} color="currentColor" aria-hidden />
+          ) : (
+            <ChevronDoubleDownOutlined size={12} color="currentColor" aria-hidden />
+          )}
+          <span>{isLastHidden ? toggle.expandLabel : toggle.collapseLabel}</span>
+        </button>
+      )}
     </div>
   )
 })

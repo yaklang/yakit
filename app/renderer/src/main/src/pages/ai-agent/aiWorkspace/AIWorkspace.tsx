@@ -51,6 +51,7 @@ const AIWorkspace: FC = () => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const [selected, setSelected] = useState<FileNodeProps | undefined>()
   const [isSearchView, setIsSearchView] = useState(false)
+  const [sessionsCollapsed, setSessionsCollapsed] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [createRequest, setCreateRequest] = useState<{ id: number; paths: string[] }>()
   const [searchScope, setSearchScope] = useState<FileTreeSearchScopeValue>(FileTreeSearchScope.All)
@@ -168,6 +169,12 @@ const AIWorkspace: FC = () => {
               minWidth={0}
               minHeight={80}
               defaultSizes={hasPaths ? [0.7, 1.3] : [116, undefined]}
+              isLastHidden={sessionsCollapsed}
+              lastPaneToggle={{
+                collapseLabel: t('AIWorkspace.collapseSessions'),
+                expandLabel: t('AIWorkspace.expandSessions'),
+                onChange: setSessionsCollapsed,
+              }}
               className={styles['ai-workspace-split']}
               sashClassName={styles['ai-workspace-sash']}
               elements={[

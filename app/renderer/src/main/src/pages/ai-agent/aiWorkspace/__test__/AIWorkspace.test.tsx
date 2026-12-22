@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { YakitRoute } from '@/enums/yakitRoute'
+import type * as SplitViewModule from '@/pages/yakRunner/SplitView/SplitView'
+import type { SplitViewProp } from '@/pages/yakRunner/SplitView/SplitViewType'
 import { usePageInfo } from '@/store/pageInfo'
 import type { PageNodeItemProps } from '@/store/pageInfo'
 import emiter from '@/utils/eventBus/eventBus'
@@ -19,21 +21,16 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 vi.mock('../../aiChatWelcome/AIChatWelcomeSideSetting', () => ({
   SideSettingButton: () => <button type="button">pin</button>,
 }))
-vi.mock('@/pages/yakRunner/SplitView/SplitView', () => ({
-  SplitView: ({
-    elements,
-    defaultSizes,
-  }: {
-    elements: { element: ReactNode }[]
-    defaultSizes?: (number | undefined)[]
-  }) => (
-    <div data-testid="workspace-split" data-default-sizes={JSON.stringify(defaultSizes)}>
-      {elements.map((item, index) => (
-        <div key={index}>{item.element}</div>
-      ))}
-    </div>
-  ),
-}))
+vi.mock('@/pages/yakRunner/SplitView/SplitView', async (importOriginal) => {
+  const { SplitView } = await importOriginal<typeof SplitViewModule>()
+  return {
+    SplitView: (props: SplitViewProp) => (
+      <div data-testid="workspace-split" data-default-sizes={JSON.stringify(props.defaultSizes)}>
+        <SplitView {...props} />
+      </div>
+    ),
+  }
+})
 vi.mock('../../aiChatWelcome/FileTreeDrop/FileTreeDrop', () => ({
   default: ({ children }: { children: (value: { setDragSource: () => void }) => ReactNode }) =>
     children({ setDragSource: vi.fn() }),
@@ -175,6 +172,7 @@ describe('AIWorkspace', () => {
     expect(screen.getByRole('button', { name: 'AIWorkspace.addWorkspace' })).toBeInTheDocument()
     expect(screen.queryByText('FileTreeSystem.fileSystem')).not.toBeInTheDocument()
     expect(screen.queryByTestId('workspace-split')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'AIWorkspace.collapseSessions' })).toBeNull()
     expect(screen.getByText('Session')).toBeInTheDocument()
   })
 
@@ -214,6 +212,18 @@ describe('AIWorkspace', () => {
     expect(screen.getByText('FileTreeSystem.fileSystem')).toBeInTheDocument()
     expect(screen.getByText('Session')).toBeInTheDocument()
     expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([0.7, 1.3]))
+  })
+
+  it('收起会话后文件系统保持可见，展开复用原会话面板', () => {
+    bindWorkspace()
+    render(<AIWorkspace />)
+    const session = screen.getByText('Session')
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.collapseSessions' }))
+    expect(session).not.toBeVisible()
+    expect(screen.getByText('FileTreeSystem.fileSystem')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.expandSessions' }))
+    expect(screen.getByText('Session')).toBe(session)
+    expect(session).toBeVisible()
   })
 
   it.each(['不支持动画', '偏好减少动态效果'])('%s 时直接移除目录', (scenario) => {
@@ -288,8 +298,12 @@ describe('AIWorkspace', () => {
       'data-default-sizes',
       JSON.stringify([116, undefined]),
     )
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.collapseSessions' }))
     act(() => bindWorkspace())
     expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([0.7, 1.3]))
+    expect(screen.getByText('Session')).not.toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.expandSessions' }))
+    expect(screen.getByText('Session')).toBeVisible()
   })
 
   it('标题搜索把整个侧栏翻到内容搜索，关闭后回到工作空间', () => {

@@ -532,6 +532,8 @@
     "browser": "瀏覽器例項"
   },
   "AIWorkspace": {
+    "collapseSessions": "收起會話",
+    "expandSessions": "展開會話",
     "addGuideTitle": "工作空間快捷操作",
     "addGuideContent": "點此可建立新的工作區，建立時可新增資料夾",
     "empty": "暫無工作空間",
