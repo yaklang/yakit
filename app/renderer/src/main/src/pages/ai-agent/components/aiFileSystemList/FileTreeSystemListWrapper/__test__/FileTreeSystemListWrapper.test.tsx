@@ -175,6 +175,27 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     expect(within(title).getByText('1')).toBeInTheDocument()
   })
 
+  it('工作空间没有任何路径时显示拖入文件夹的空状态并可选择文件夹', () => {
+    const onOpenFolder = vi.fn()
+    render(
+      <FileTreeSystemListWrapper
+        variant="sidebar"
+        isOpen
+        title="文件系统"
+        path={[]}
+        setSelected={vi.fn()}
+        onOpenFolder={onOpenFolder}
+      />,
+    )
+
+    expect(screen.queryByText('文件系统')).not.toBeInTheDocument()
+    expect(screen.queryByText('0')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'YakitButton.openFolder' })).not.toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.emptyPathDropHint')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.selectFolder' }))
+    expect(onOpenFolder).toHaveBeenCalledOnce()
+  })
+
   it('切换 showFileCount 对应模式时隐藏文件计数，工作空间改显根目录数', async () => {
     const props = { title: '文件列表', setSelected: vi.fn() }
     const { container, rerender } = render(<FileTreeSystemListWrapper {...props} path={paths} />)

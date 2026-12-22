@@ -560,6 +560,7 @@
     "imageClearFailed": "工作空间已删除，部分会话图片未能清理：{{error}}",
     "addFolder": "添加文件夹",
     "sourceFolders": "源文件夹",
+    "emptyPathDropHint": "将文件夹拖到此处，即可在工作区中使用该文件夹",
     "localFolderTip": "将本机文件夹拖到此处，或点击选择。",
     "dropFolders": "松开以添加文件夹",
     "dropMoreFolders": "或拖入更多文件夹",

@@ -8,6 +8,7 @@ import emiter from '@/utils/eventBus/eventBus'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import type { AISession } from '../../type/aiChat'
 import { AITabsEnum } from '../../defaultConstant'
+import { removeFromCurrentWorkspace } from '../workspaceSelection'
 import { setCurrentWorkspace } from '../currentWorkspace'
 import { UNBOUND_WORKSPACE } from '../defaultWorkspace'
 import AIWorkspace from '../AIWorkspace'
@@ -40,18 +41,20 @@ vi.mock('../../aiChatWelcome/FileTreeDrop/FileTreeDrop', () => ({
 vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper', () => ({
   default: ({
     title,
+    onRemoveRoot,
     onTitleSearch,
     addedFilePaths,
     onRemoveAddedFile,
     setSelected,
   }: {
     title: string
+    onRemoveRoot?: (path: string, element: HTMLDivElement) => void
     onTitleSearch?: () => void
     addedFilePaths?: string[]
     onRemoveAddedFile?: (path: string) => void
     setSelected?: (node: { parent: null; name: string; path: string; isFolder: boolean; icon: string }) => void
   }) => (
-    <div>
+    <div onContextMenu={(event) => onRemoveRoot?.('/tmp', event.currentTarget)}>
       {title}
       <div data-testid="added-files">{(addedFilePaths ?? []).join(',')}</div>
       <button
@@ -147,6 +150,7 @@ const showSession = (pageId: string, sessionId: string) => {
 const bindWorkspace = () => setCurrentWorkspace({ id: '11', name: 'Yak 联调开发', directories: ['/tmp'] })
 
 beforeEach(() => {
+  vi.mocked(removeFromCurrentWorkspace).mockReset()
   usePageInfo.getState().clearAllData()
   usePageInfo.getState().setCurrentPageTabRouteKey(YakitRoute.AI_Agent)
   showSession('page-a', 'session-1')
@@ -155,6 +159,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   usePageInfo.getState().clearAllData()
   setCurrentWorkspace(undefined)
   globalSessionEngine.updateDraftMaterials('session-1', 'files', [])
@@ -208,7 +213,83 @@ describe('AIWorkspace', () => {
     render(<AIWorkspace />)
     expect(screen.getByText('FileTreeSystem.fileSystem')).toBeInTheDocument()
     expect(screen.getByText('Session')).toBeInTheDocument()
-    expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([1, 3]))
+    expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([0.7, 1.3]))
+  })
+
+  it.each(['不支持动画', '偏好减少动态效果'])('%s 时直接移除目录', (scenario) => {
+    bindWorkspace()
+    render(<AIWorkspace />)
+    const root = screen.getByText('FileTreeSystem.fileSystem')
+    const animate = vi.fn()
+    const reduced = scenario === '偏好减少动态效果'
+    Object.defineProperty(root, 'animate', { value: reduced ? animate : undefined })
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: reduced && query === '(prefers-reduced-motion: reduce)',
+    }))
+    fireEvent.contextMenu(root)
+    expect(animate).not.toHaveBeenCalled()
+    expect(removeFromCurrentWorkspace).toHaveBeenCalledWith('/tmp')
+  })
+
+  it.each(['完成', '取消'])('动画%s 后移除成功时不恢复目录', async (state) => {
+    bindWorkspace()
+    render(<AIWorkspace />)
+    const root = screen.getByText('FileTreeSystem.fileSystem')
+    const cancel = vi.fn()
+    const finished = state === '完成' ? Promise.resolve() : Promise.reject(new DOMException('cancelled', 'AbortError'))
+    root.animate = vi.fn().mockReturnValue({ finished, cancel })
+    vi.mocked(removeFromCurrentWorkspace).mockImplementationOnce(async () => {
+      setCurrentWorkspace({ id: '11', name: 'Yak', directories: [] })
+    })
+    await act(async () => {
+      fireEvent.contextMenu(root)
+    })
+    expect(removeFromCurrentWorkspace).toHaveBeenCalledWith('/tmp')
+    expect(cancel).not.toHaveBeenCalled()
+  })
+
+  it('动画期间切换工作空间时恢复显示且不移除同名目录', async () => {
+    bindWorkspace()
+    render(<AIWorkspace />)
+    const root = screen.getByText('FileTreeSystem.fileSystem')
+    const cancel = vi.fn()
+    let finish!: () => void
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    root.animate = vi.fn().mockReturnValue({ finished, cancel })
+    fireEvent.contextMenu(root)
+    await act(async () => {
+      setCurrentWorkspace({ id: '22', name: 'Other', directories: ['/tmp'] })
+      finish()
+    })
+    expect(removeFromCurrentWorkspace).not.toHaveBeenCalled()
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('最后一个目录淡出后再移除，写入未生效时恢复显示', async () => {
+    bindWorkspace()
+    render(<AIWorkspace />)
+    const root = screen.getByText('FileTreeSystem.fileSystem')
+    const cancel = vi.fn()
+    root.animate = vi.fn().mockReturnValue({ finished: Promise.resolve(), cancel })
+    fireEvent.contextMenu(root)
+    expect(root.animate).toHaveBeenCalledOnce()
+    expect(removeFromCurrentWorkspace).not.toHaveBeenCalled()
+    await act(async () => {})
+    expect(removeFromCurrentWorkspace).toHaveBeenCalledWith('/tmp')
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('无路径时上方默认 116px，添加首个路径后上下比例为 0.7:1.3', () => {
+    setCurrentWorkspace({ id: '11', name: 'Yak', directories: [] })
+    render(<AIWorkspace />)
+    expect(screen.getByTestId('workspace-split')).toHaveAttribute(
+      'data-default-sizes',
+      JSON.stringify([116, undefined]),
+    )
+    act(() => bindWorkspace())
+    expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([0.7, 1.3]))
   })
 
   it('标题搜索把整个侧栏翻到内容搜索，关闭后回到工作空间', () => {

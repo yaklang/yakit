@@ -9,12 +9,12 @@ import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import styles from './FileTreeSystemListWrapper.module.scss'
 import FileTreeSystemList from '../FileTreeSystemList/FileTreeSystemList'
 import { ChevronDownOutlined, FolderAddOutlined, SearchOutlined } from '@yakit-libs/yakit-ui-icons/outline'
-import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { countPinnedFiles } from '../countPinnedFiles'
 import { mergePathArray } from '../utils'
 import { addToCurrentWorkspace } from '../../../aiWorkspace/workspaceSelection'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { AddFolderFileTypeColorful } from '@yakit-libs/yakit-ui-icons/colorful'
 
 const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   variant,
@@ -36,7 +36,7 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   onRemoveRoot,
   removeRootLabel,
 }) => {
-  const { t } = useI18nNamespaces(['yakitUi'])
+  const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const showTitleIconBar = !!onTitleSearch || showTitleActions
   // 展开
   const [expanded, setExpanded] = useState(true)
@@ -59,27 +59,12 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   const listFillHeight = fillHeight && uniquePaths.length === 1
 
   const renderContent = () => {
-    if (isOpen && uniquePaths.length === 0) {
-      return (
-        <div>
-          <YakitEmpty />
-          <div className={styles['file-tree-system-title-btn']}>
-            <YakitButton hidden={!isOpen} onClick={() => menuSelect(FileListTileMenu.OpenFolder)}>
-              打开文件夹
-            </YakitButton>
-          </div>
-        </div>
-      )
-    }
-
-    const folderCount = uniquePaths.filter((item) => item.isFolder).length
     return uniquePaths.map((item) => (
       <FileTreeSystemList
         key={item.path}
         path={item.path}
         isOpen={isOpen}
         isFolder={item.isFolder}
-        canRemoveRoot={!item.isFolder || folderCount > 1}
         fillHeight={listFillHeight}
         selected={selected}
         setSelected={setSelected}
@@ -135,6 +120,21 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
         break
     }
   })
+
+  if (isOpen && (!path?.length || (!resolving && uniquePaths.length === 0))) {
+    return (
+      <button
+        type="button"
+        data-empty-folder-drop=""
+        className={styles['file-tree-system-empty']}
+        aria-label={t('AIWorkspace.selectFolder')}
+        onClick={() => menuSelect(FileListTileMenu.OpenFolder)}
+      >
+        <AddFolderFileTypeColorful className={styles['file-tree-system-empty-icon']} size={40} color="currentColor" />
+        <span className={styles['file-tree-system-empty-hint']}>{t('AIWorkspace.emptyPathDropHint')}</span>
+      </button>
+    )
+  }
 
   return (
     <div

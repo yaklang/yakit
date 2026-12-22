@@ -560,6 +560,7 @@
     "imageClearFailed": "The workspace was deleted, but some session images could not be removed: {{error}}",
     "addFolder": "Add folder",
     "sourceFolders": "Source folders",
+    "emptyPathDropHint": "Drop folders here to use them in the workspace",
     "localFolderTip": "Drag local folders here, or choose folders.",
     "dropFolders": "Drop to add folders",
     "dropMoreFolders": "Or drag in more folders",

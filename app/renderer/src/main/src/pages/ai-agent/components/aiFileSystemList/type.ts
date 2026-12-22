@@ -28,7 +28,7 @@ export interface FileTreeSystemListWrapperProps {
   /** 覆盖标题栏打开文件夹，工作空间场景写入当前工作空间 */
   onOpenFolder?: () => void
   /** 覆盖根节点移除，工作空间场景调用更新接口 */
-  onRemoveRoot?: (path: string) => void
+  onRemoveRoot?: (path: string, element: HTMLDivElement | null) => void
   /** 根节点移除文案，默认「移除」 */
   removeRootLabel?: string
 }
@@ -64,9 +64,8 @@ export interface FileTreeSystemListProps {
   handleTreeDropdown?: (treeNode: FileNodeProps, key: string) => void
   updateWatchTokenFun?: (token: string) => void
   onTreeNodeDelFun?: (path: string) => void
-  onRemoveRoot?: (path: string) => void
+  onRemoveRoot?: (path: string, element: HTMLDivElement | null) => void
   removeRootLabel?: string
-  canRemoveRoot?: boolean
 }
 export interface FileTreeSystemItemProps {
   watchToken: string
@@ -89,7 +88,6 @@ export interface FileTreeSystemItemProps {
   onRemoveAddedFile?: (path: string) => void
   onRemoveRoot?: (path: string) => void
   removeRootLabel?: string
-  canRemoveRoot?: boolean
 }
 
 export interface FileInfo {

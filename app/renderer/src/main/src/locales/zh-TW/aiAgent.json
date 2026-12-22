@@ -560,6 +560,7 @@
     "imageClearFailed": "工作空間已刪除，部分會話圖片未能清理：{{error}}",
     "addFolder": "新增資料夾",
     "sourceFolders": "來源資料夾",
+    "emptyPathDropHint": "將資料夾拖到此處，即可在工作區中使用該資料夾",
     "localFolderTip": "將本機資料夾拖曳至此，或點擊選擇。",
     "dropFolders": "放開以新增資料夾",
     "dropMoreFolders": "或拖入更多資料夾",

@@ -39,3 +39,21 @@
   position: relative;
   z-index: 2;
 }
+
+.container:has(> [data-empty-folder-drop]) {
+  width: auto;
+  height: fit-content;
+  margin: 3px 8px;
+  flex-shrink: 0;
+  border-width: 0;
+  border-radius: 8px;
+
+  &.dragging::after {
+    content: none;
+  }
+
+  &.dragging > [data-empty-folder-drop] {
+    border-color: var(--Colors-Use-Main-Border);
+    background: rgba(64, 158, 255, 0.04);
+  }
+}
