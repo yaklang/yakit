@@ -138,6 +138,7 @@
     "please_enter_rule_group_name": "Please Enter Rule Group Name",
     "proxy_address_label": "Proxy Address",
     "please_enter_proxy_address": "Please Select Proxy Address",
+    "duplicate_point": "An identical proxy node already exists",
     "valid_proxy_address_tip": "Please Enter Valid Proxy Address (E.g.: http://127.0.0.1:8080)",
     "example_proxy_address": "E.g. http://127.0.0.1:7890 Or Socks5://127.0.0.1:7890",
     "destination_address": "Destination Address",

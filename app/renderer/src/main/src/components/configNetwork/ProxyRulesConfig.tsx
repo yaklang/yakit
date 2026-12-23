@@ -23,7 +23,8 @@ import { YakitModal } from '../yakitUI/YakitModal/YakitModal'
 import { YakitSelect } from '../yakitUI/YakitSelect/YakitSelect'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { YakitPopconfirm } from '../yakitUI/YakitPopconfirm/YakitPopconfirm'
-import { useProxy } from '@/hook/useProxy'
+import { yakitNotify } from '@/utils/notification'
+import { isSameProxyEndpoint, useProxy } from '@/hook/useProxy'
 import { YakitSideTab } from '../yakitSideTab/YakitSideTab'
 import { YakitEmpty } from '../yakitUI/YakitEmpty/YakitEmpty'
 import styles from './ConfigNetworkPage.module.scss'
@@ -78,6 +79,13 @@ const ProxyRulesConfig = (props: ProxyRulesConfigProps) => {
   const handleOk = useMemoizedFn(() => {
     form.validateFields().then((values) => {
       const { Url = '', UserName = '', Password = '', EndpointIds = [], Patterns = [], Name = '' } = values
+      if (
+        isEndpoints &&
+        Endpoints.some((item) => item.Id !== editId && isSameProxyEndpoint(item, { Url, UserName, Password }))
+      ) {
+        yakitNotify('error', t('ProxyConfig.duplicate_point'))
+        return
+      }
       const newItem = isEndpoints
         ? {
             Id: editId || generateEndpointId(),
@@ -233,6 +241,7 @@ const ProxyRulesConfig = (props: ProxyRulesConfigProps) => {
                 <YakitButton
                   icon={<PencilAltOutlined color="currentColor" />}
                   type="text2"
+                  aria-label={t('YakitButton.edit')}
                   onClick={() => onEdit(record)}
                 />
                 <Divider type="vertical" style={{ margin: '0 12px' }} />
@@ -318,6 +327,7 @@ const ProxyRulesConfig = (props: ProxyRulesConfigProps) => {
                 <YakitButton
                   icon={<PencilAltOutlined color="currentColor" />}
                   type="text2"
+                  aria-label={t('YakitButton.edit')}
                   onClick={() => onEdit(record)}
                 />
                 <Divider type="vertical" style={{ margin: '0 12px' }} />
@@ -620,11 +630,7 @@ export const ProxyTest = memo((props: ProxyTestProps) => {
         )
       case 'loading':
         return (
-          <YakitSpin
-            size="large"
-            tip={t('ProxyConfig.detectionLoading')}
-            wrapperClassName={styles['proxy-test-modal-loading']}
-          >
+          <YakitSpin size="large" tip={t('ProxyConfig.detectionLoading')}>
             <div style={{ minHeight: 100 }} /> {/* 占位 */}
           </YakitSpin>
         )

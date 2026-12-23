@@ -138,6 +138,7 @@
     "please_enter_rule_group_name": "請輸入規則組名",
     "proxy_address_label": "代理地址",
     "please_enter_proxy_address": "請選擇代理地址",
+    "duplicate_point": "已存在相同的代理節點",
     "valid_proxy_address_tip": "請輸入有效的代理地址 (如: http://127.0.0.1:8080)",
     "example_proxy_address": "例如 http://127.0.0.1:7890 或者 socks5://127.0.0.1:7890",
     "destination_address": "目標地址",
