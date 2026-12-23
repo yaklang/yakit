@@ -6,6 +6,7 @@ import styles from './AIReActChatHeader.module.scss'
 import { ColorsChatIcon } from '@yakit-libs/yakit-ui-icons/oldicon/ColorsChatIcon'
 import AIReActChatFocusModeTag from '../aiReActChatFocusModeTag/AIReActChatFocusModeTag'
 import TaskDetailsPopover from '@/components/historyAIReActChat/TaskDetailsPopover'
+import { selectTaskDetailId } from '../../hooks/useCurrentTaskData/useCurrentTaskData'
 import HistoryChat from '@/pages/ai-agent/historyChat/HistoryChat'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { LandPlotOutlined, ClockOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -116,7 +117,7 @@ const AIReActChatHeaderExternalRightIcon: React.FC<AIReActChatHeaderExternalRigh
   const { rightIcon } = props
 
   const store = useCurrentStore()
-  const currentChatStatusQuestionID = useStore(store, (state) => state.currentChatStatus.questionID)
+  const taskDetailId = useStore(store, selectTaskDetailId)
 
   const { setting } = useAIAgentStore()
   const [historyReady, setHistoryReady] = React.useState(false)
@@ -146,7 +147,7 @@ const AIReActChatHeaderExternalRightIcon: React.FC<AIReActChatHeaderExternalRigh
 
   return rightIcon ? (
     <>
-      {currentChatStatusQuestionID && rightIcon.taskDetails && <TaskDetailsPopover />}
+      {taskDetailId && rightIcon.taskDetails && <TaskDetailsPopover />}
       {rightIcon.history && (
         <YakitPopover
           trigger={['click']}

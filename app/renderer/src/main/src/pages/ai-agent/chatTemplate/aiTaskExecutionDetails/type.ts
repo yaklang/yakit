@@ -91,6 +91,7 @@ export type PlanItemDetailsDynamicKeys = {
 export type PlanItemDetailsDynamicItem = PlanItemDetailsData[PlanItemDetailsDynamicKeys]['dynamic'][number]
 
 export interface AITaskDetailsCardListProps {
+  readOnly: boolean
   type: string
   colTitle: ReactNode
   taskId: string
@@ -121,5 +122,6 @@ export interface AITaskExecutionDetailsCardProps {
 }
 
 export interface AIBrowserProcessesProps {
+  readOnly: boolean
   list: AIAgentGrpcApi.SessionSnapshot['background_processes']
 }

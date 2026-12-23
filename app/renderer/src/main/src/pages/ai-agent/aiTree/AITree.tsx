@@ -169,8 +169,10 @@ const AITreeNode: React.FC<AITreeNodeProps> = memo(
                 />
               </YakitPopover>
             )}
-            {data.isLeaf && data.progress === 'processing' && <AIHistorySkipTask taskId={data.task_id} />}
-            {taskType === 'current' && data.isLeaf && (
+            {taskType === 'current' && data.isLeaf && data.progress === 'processing' && (
+              <AIHistorySkipTask taskId={data.task_id} />
+            )}
+            {data.isLeaf && data.task_id && (
               <Tooltip title="任务详情" placement="top">
                 <YakitButton
                   size="small"
