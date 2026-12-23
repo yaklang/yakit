@@ -55,6 +55,7 @@ export interface MITMFilterSchema {
 
 export const MITMFilters: React.FC<MITMFiltersProp> = React.forwardRef((props, ref) => {
   const [params, setParams] = useState<MITMFilterSchema>(props.filter || cloneDeep(defaultMITMBaseFilter))
+  const [group, setGroup] = useState<'include' | 'exclude'>('include')
   const [loading, setLoading] = useState(false)
   useImperativeHandle(
     ref,
@@ -69,7 +70,27 @@ export const MITMFilters: React.FC<MITMFiltersProp> = React.forwardRef((props, r
     setParams(props.filter || cloneDeep(defaultMITMBaseFilter))
   }, [props.filter])
 
-  const { t, i18n } = useI18nNamespaces(['mitm'])
+  const { t } = useI18nNamespaces(['mitm'])
+
+  const renderTags = (
+    field: Extract<keyof MITMFilterSchema, `include${string}` | `exclude${string}`>,
+    label: string,
+    help?: string,
+    placeholder?: string,
+  ) => (
+    <Form.Item key={field} label={label} help={help}>
+      <YakitSelect
+        mode="tags"
+        aria-label={label}
+        value={params[field] || []}
+        placeholder={placeholder}
+        onChange={(value) => {
+          const isPort = field === 'includePorts' || field === 'excludePorts'
+          setParams({ ...params, [field]: isPort ? normalizePortFilterValues(value) : value })
+        }}
+      />
+    </Form.Item>
+  )
 
   return (
     <YakitSpin spinning={loading}>
@@ -80,108 +101,44 @@ export const MITMFilters: React.FC<MITMFiltersProp> = React.forwardRef((props, r
           [styles['mitm-filters-form-hidden']]: props.visible === false,
         })}
       >
-        <Form.Item label={t('MITMFilters.includeHostname')}>
-          <YakitSelect
-            mode="tags"
-            value={params?.includeHostname}
-            onChange={(value, _) => {
-              setParams({ ...params, includeHostname: value })
-            }}
-          ></YakitSelect>
+        <Form.Item label={t('MITMFilters.filterMode')}>
+          <YakitRadioButtons
+            value={group}
+            onChange={(event) => setGroup(event.target.value)}
+            buttonStyle="solid"
+            options={[
+              { value: 'include', label: t('MITMFilters.include') },
+              { value: 'exclude', label: t('MITMFilters.exclude') },
+            ]}
+          />
         </Form.Item>
-        <Form.Item label={t('MITMFilters.excludeHostname')}>
-          <YakitSelect
-            mode="tags"
-            value={params?.excludeHostname || undefined}
-            onChange={(value, _) => {
-              setParams({ ...params, excludeHostname: value })
-            }}
-          ></YakitSelect>
-        </Form.Item>
-        <Form.Item label={t('MITMFilters.includePorts')} help={t('MITMFilters.portFilterHelp')}>
-          <YakitSelect
-            mode="tags"
-            value={params?.includePorts || undefined}
-            placeholder={t('MITMFilters.portFilterPlaceholder')}
-            onChange={(value, _) => {
-              setParams({ ...params, includePorts: normalizePortFilterValues(value) })
-            }}
-          ></YakitSelect>
-        </Form.Item>
-        <Form.Item label={t('MITMFilters.excludePorts')} help={t('MITMFilters.portFilterHelp')}>
-          <YakitSelect
-            mode="tags"
-            value={params?.excludePorts || undefined}
-            placeholder={t('MITMFilters.portFilterPlaceholder')}
-            onChange={(value, _) => {
-              setParams({ ...params, excludePorts: normalizePortFilterValues(value) })
-            }}
-          ></YakitSelect>
-        </Form.Item>
-        <Form.Item label={t('MITMFilters.includeUri')} help={t('MITMFilters.includeUriHelp')}>
-          <YakitSelect
-            mode="tags"
-            value={params?.includeUri || undefined}
-            onChange={(value, _) => {
-              setParams({ ...params, includeUri: value })
-            }}
-          ></YakitSelect>
-        </Form.Item>
-        <Form.Item label={t('MITMFilters.excludeUri')} help={t('MITMFilters.excludeUriHelp')}>
-          <YakitSelect
-            mode="tags"
-            value={params?.excludeUri || undefined}
-            onChange={(value, _) => {
-              setParams({ ...params, excludeUri: value })
-            }}
-          ></YakitSelect>
-        </Form.Item>
-        <Form.Item label={t('MITMFilters.includeSuffix')}>
-          <YakitSelect
-            mode="tags"
-            value={params?.includeSuffix || undefined}
-            onChange={(value, _) => {
-              setParams({ ...params, includeSuffix: value })
-            }}
-          ></YakitSelect>
-        </Form.Item>
-        <Form.Item label={t('MITMFilters.excludeSuffix')}>
-          <YakitSelect
-            mode="tags"
-            value={params?.excludeSuffix || undefined}
-            onChange={(value, _) => {
-              setParams({ ...params, excludeSuffix: value })
-            }}
-          ></YakitSelect>
-        </Form.Item>
-        <Form.Item label={t('MITMFilters.excludeContentTypes')}>
-          <YakitSelect
-            mode="tags"
-            value={params?.excludeContentTypes || undefined}
-            onChange={(value, _) => {
-              setParams({ ...params, excludeContentTypes: value })
-            }}
-          ></YakitSelect>
-        </Form.Item>
-        {props.filterType === 'filter' && (
-          <Form.Item label={t('MITMFilters.filterJS')} help={t('MITMFilters.filterJSHelp')}>
-            <YakitSwitch
-              checked={!!params?.filterBundledStaticJS}
-              onChange={(checked) => {
-                setParams({ ...params, filterBundledStaticJS: checked })
-              }}
-            ></YakitSwitch>
-          </Form.Item>
+        {renderTags(`${group}Hostname`, t('MITMFilters.hostname'))}
+        {renderTags(
+          `${group}Ports`,
+          t('MITMFilters.ports'),
+          t('MITMFilters.portFilterHelp'),
+          t(group === 'include' ? 'MITMFilters.includePortsEmpty' : 'MITMFilters.excludePortsEmpty'),
         )}
-        <Form.Item label={t('MITMFilters.excludeMethod')}>
-          <YakitSelect
-            mode="tags"
-            value={params?.excludeMethod || undefined}
-            onChange={(value, _) => {
-              setParams({ ...params, excludeMethod: value })
-            }}
-          ></YakitSelect>
-        </Form.Item>
+        {renderTags(
+          `${group}Uri`,
+          t('MITMFilters.uri'),
+          t(group === 'include' ? 'MITMFilters.includeUriHelp' : 'MITMFilters.excludeUriHelp'),
+        )}
+        {renderTags(`${group}Suffix`, t('MITMFilters.suffix'))}
+        {group === 'exclude' && (
+          <>
+            {renderTags('excludeContentTypes', t('MITMFilters.contentTypes'))}
+            {props.filterType === 'filter' && (
+              <Form.Item label={t('MITMFilters.filterJS')} help={t('MITMFilters.filterJSHelp')}>
+                <YakitSwitch
+                  checked={!!params.filterBundledStaticJS}
+                  onChange={(checked) => setParams({ ...params, filterBundledStaticJS: checked })}
+                />
+              </Form.Item>
+            )}
+            {renderTags('excludeMethod', t('MITMFilters.method'))}
+          </>
+        )}
       </Form>
     </YakitSpin>
   )

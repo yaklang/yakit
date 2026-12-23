@@ -1,0 +1,65 @@
+import React from 'react'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MITMFilters, type MITMFilterSchema } from '../MITMFilters'
+
+vi.mock('@/i18n/useI18nNamespaces', () => ({ useI18nNamespaces: () => ({ t: (key: string) => key }) }))
+vi.mock('@/pages/fuzzer/MatcherAndExtractionCard/MatcherAndExtractionCardShared', () => ({}))
+vi.mock('@/pages/fuzzer/MatcherAndExtractionCard/MatcherAndExtractionCard', () => ({}))
+vi.mock('@/components/YakitCombinationSearch/YakitCombinationSearch', () => ({}))
+
+vi.stubGlobal('matchMedia', () => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() }))
+afterAll(() => vi.unstubAllGlobals())
+afterEach(cleanup)
+
+const tab = (group: string) => screen.getByText(`MITMFilters.${group}`)
+const input = (field: string) => screen.getByRole('combobox', { name: `MITMFilters.${field}` })
+
+describe('MITM basic filter tabs', () => {
+  it('switches the entire form and retains both groups when saving', async () => {
+    const user = userEvent.setup()
+    const ref = React.createRef<{ getFormValue: () => MITMFilterSchema }>()
+    render(<MITMFilters ref={ref} filterType="filter" />)
+
+    expect(screen.getByRole('radio', { name: 'MITMFilters.include' })).toBeChecked()
+    expect(screen.getAllByRole('combobox')).toHaveLength(4)
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    await user.type(input('hostname'), 'app.test{Enter}')
+    await user.type(input('ports'), '8000-9000')
+    await user.click(tab('exclude'))
+
+    expect(screen.getByRole('radio', { name: 'MITMFilters.exclude' })).toBeChecked()
+    expect(screen.getAllByRole('combobox')).toHaveLength(6)
+    expect(screen.queryByText('app.test')).not.toBeInTheDocument()
+    expect(screen.queryByText('8000-9000')).not.toBeInTheDocument()
+    expect(input('contentTypes')).toBeInTheDocument()
+    await user.click(screen.getByRole('switch'))
+    await user.type(input('method'), 'OPTIONS{Enter}')
+    await user.type(input('ports'), '8080{Enter}')
+    await user.click(tab('include'))
+
+    expect(screen.getByText('app.test')).toBeInTheDocument()
+    expect(screen.getByText('8000-9000')).toBeInTheDocument()
+    expect(screen.queryByText('8080')).not.toBeInTheDocument()
+    expect(ref.current?.getFormValue()).toMatchObject({
+      includeHostname: ['app.test'],
+      includePorts: ['8000-9000'],
+      excludePorts: ['8080'],
+      excludeMethod: ['OPTIONS'],
+      filterBundledStaticJS: false,
+    })
+  })
+
+  it('restores saved paths and suffixes without exposing the JS switch in hijack mode', async () => {
+    const user = userEvent.setup()
+    const filter = { includeUri: ['/app'], excludeUri: ['/assets'], includeSuffix: ['.html'], excludeSuffix: ['.png'] }
+    render(<MITMFilters filterType="hijackFilter" filter={filter} />)
+    expect(screen.getByText('/app')).toBeInTheDocument()
+    expect(screen.getByText('.html')).toBeInTheDocument()
+    await user.click(tab('exclude'))
+    expect(screen.getByText('/assets')).toBeInTheDocument()
+    expect(screen.getByText('.png')).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+})
