@@ -88,7 +88,7 @@ export default defineConfig(({ mode, command }) =>
         },
       }),
     ].filter((plugin): plugin is Plugin => Boolean(plugin)),
-    serverPort: 3000,
+    serverPort: Number(process.env.YAKIT_DEV_MAIN_PORT) || 3000,
     warmupClientFiles: [
       // HTML / 入口壳层（显式 entries 会覆盖默认 html 推断，须保留）
       './index.html',

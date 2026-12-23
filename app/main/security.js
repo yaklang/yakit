@@ -2,7 +2,9 @@ const fs = require('fs')
 const path = require('path')
 
 const TRUSTED_DEV_HOSTS = new Set(['127.0.0.1', 'localhost'])
-const TRUSTED_DEV_PORTS = new Set(['3000', '5173'])
+const TRUSTED_DEV_PORTS = new Set(
+  ['3000', '5173', process.env.YAKIT_DEV_MAIN_PORT, process.env.YAKIT_DEV_LINK_PORT].filter(Boolean),
+)
 const BLOCKED_OPEN_PATH_EXTENSIONS = new Set([
   '.app',
   '.appimage',

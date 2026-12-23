@@ -22,10 +22,13 @@ const pageReady = (url) =>
  * 默认等待两端。linkOnly 只用于"只改 Link"：link 窗口是启动入口（show: true），
  * 主窗口要等 link 连接引擎后才显示，所以没有"只等 main"的等价模式。
  */
-export const resolveRendererUrls = ({ linkOnly = false } = {}) =>
-  linkOnly
-    ? ['http://127.0.0.1:5173/engine-link.html']
-    : ['http://127.0.0.1:3000', 'http://127.0.0.1:5173/engine-link.html']
+const devMainPort = () => Number(process.env.YAKIT_DEV_MAIN_PORT) || 3000
+const devLinkPort = () => Number(process.env.YAKIT_DEV_LINK_PORT) || 5173
+
+export const resolveRendererUrls = ({ linkOnly = false } = {}) => {
+  const linkUrl = `http://127.0.0.1:${devLinkPort()}/engine-link.html`
+  return linkOnly ? [linkUrl] : [`http://127.0.0.1:${devMainPort()}`, linkUrl]
+}
 
 /** 只补起单个 dev server 的命令（main :3000 / link :5173 端口互不冲突） */
 export const rendererDevCommand = (url) =>

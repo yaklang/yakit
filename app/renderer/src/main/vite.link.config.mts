@@ -115,7 +115,7 @@ export default defineConfig(({ mode, command }) => {
       },
     ],
     pluginsBefore: [createThemeCssPlugin(linkPublicDir), linkModuleBoundaryPlugin()],
-    serverPort: 5173,
+    serverPort: Number(process.env.YAKIT_DEV_LINK_PORT) || 5173,
     warmupClientFiles: [
       './engine-link.html',
       './src/engineLinkStartup/main.tsx',
