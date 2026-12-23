@@ -321,4 +321,28 @@ describe('engine cache', () => {
     expect(await readFile(engine.binary)).toEqual(bytes)
     expect(logs.some((l) => l.includes('ENGINE CACHE WARN'))).toBe(true)
   })
+
+  it('reads OSS_ENGINE_BASE from environment and strips trailing slashes', async () => {
+    const prevBase = process.env.OSS_ENGINE_BASE
+    process.env.OSS_ENGINE_BASE = 'https://yaklang.oss-cn-beijing.aliyuncs.com/yak/'
+    try {
+      const cacheDir = await tempDir()
+      const bytes = Buffer.from('beijing-engine-bytes')
+      const fetch = vi.fn(async (url, file) => {
+        await writeFile(file, url.endsWith('.sha256.txt') ? sha256(bytes) : bytes)
+        return true
+      })
+      const target = { edition: 'yakitEE', platform: 'win32', arch: 'x64', legacy: false }
+      const engine = await downloadEngine(target, '1.4.9-beta28', await tempDir(), { cacheDir, fetch, log: () => {} })
+
+      expect(await readFile(engine.binary)).toEqual(bytes)
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+        'https://yaklang.oss-cn-beijing.aliyuncs.com/yak/1.4.9-beta28/yak_windows_amd64.exe',
+        'https://yaklang.oss-cn-beijing.aliyuncs.com/yak/1.4.9-beta28/yak_windows_amd64.exe.sha256.txt',
+      ])
+    } finally {
+      if (prevBase === undefined) delete process.env.OSS_ENGINE_BASE
+      else process.env.OSS_ENGINE_BASE = prevBase
+    }
+  })
 })

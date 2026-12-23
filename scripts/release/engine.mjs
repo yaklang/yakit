@@ -434,12 +434,18 @@ async function downloadToCacheWithLock(
   )
 }
 
+export const DEFAULT_OSS_ENGINE_BASE = 'https://yaklang.oss-accelerate.aliyuncs.com/yak'
+
+export function resolveEngineBase(env = process.env) {
+  return (env.OSS_ENGINE_BASE || DEFAULT_OSS_ENGINE_BASE).trim().replace(/\/+$/, '')
+}
+
 export async function ensureEngineCached(
   target,
   version,
   cacheDir,
   {
-    base = 'https://yaklang.oss-accelerate.aliyuncs.com/yak',
+    base = resolveEngineBase(),
     fetch = download,
     keepVersions = parsePositiveInt(process.env.ENGINE_CACHE_KEEP_VERSIONS, 2),
     protectMinutes = parsePositiveInt(process.env.ENGINE_CACHE_PROTECT_MINUTES, 60),
@@ -571,7 +577,7 @@ export async function downloadEngine(
   version,
   directory,
   {
-    base = 'https://yaklang.oss-accelerate.aliyuncs.com/yak',
+    base = resolveEngineBase(),
     fetch = download,
     log = console.log,
     cacheDir = process.env.YAK_ENGINE_CACHE_DIR,
