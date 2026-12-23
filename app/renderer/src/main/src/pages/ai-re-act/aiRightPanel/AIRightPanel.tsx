@@ -295,7 +295,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
   // 菜单点击交互：打开工作区 tab / 导出与查看日志
   const { activeChat } = useAIAgentStore()
   const { getSetting, onSend } = useAIAgentDispatcher()
-  const { currentChatStatusQuestionID, syncCasualTaskTab } = useCasualTaskTab()
+  const { taskDetailId, syncCasualTaskTab } = useCasualTaskTab()
 
   useEffect(() => {
     // 切换会话时关闭旧会话的内容浮层
@@ -329,8 +329,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
   const showRisks = riskTotal > 0
   const aiFileCount = countPinnedFiles(grpcFolders)
   const mainMenus = useCreation(() => {
-    // 无 questionID 或非 ai-agent 来源时不展示「任务详情」入口
-    const showTaskBoard = !!currentChatStatusQuestionID && getSetting().Source === AISourceEnum.aiAgent
+    const showTaskBoard = !!taskDetailId && getSetting().Source === AISourceEnum.aiAgent
     const menus = panel.isSmall ? [...MAIN_MENUS, ...SMALL_OUTPUT_MENUS] : MAIN_MENUS
     return menus.filter((item) => {
       if (item.key === 'context-detail') return panel.isSmall
@@ -347,15 +346,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
       if (item.key === 'risk') return showRisks
       return true
     })
-  }, [
-    currentChatStatusQuestionID,
-    browserOnlineCount,
-    backgroundTaskCount,
-    showTaskList,
-    showTraffic,
-    showRisks,
-    panel.isSmall,
-  ])
+  }, [taskDetailId, browserOnlineCount, backgroundTaskCount, showTaskList, showTraffic, showRisks, panel.isSmall])
   const totals: Partial<Record<AIRightPanelMenuKey, number | undefined>> = {
     browser: browserOnlineCount,
     'background-tasks': backgroundTaskCount,

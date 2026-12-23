@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
@@ -17,6 +17,8 @@ export interface AITaskSelectDropdownProps {
   taskName?: string
   value: string
   onChange: (taskId: string) => void
+  /** 历史回放可能只恢复了部分事件，首次打开时需要补齐单任务快照 */
+  restoreSnapshot?: boolean
   /** 当前选中任务详情 uuid，用于 map 兜底列表刷新 */
   taskDataUuid?: string
 }
@@ -36,10 +38,13 @@ const toTaskDisplayName = (value: string) => {
 
 /** 任务执行详情标题旁：会话任务列表下拉，切换时发 task_snapshot_sync */
 export const AITaskSelectDropdown: React.FC<AITaskSelectDropdownProps> = React.memo((props) => {
-  const { taskId, taskName, value, onChange, taskDataUuid } = props
+  const { taskId, taskName, value, onChange, taskDataUuid, restoreSnapshot } = props
   const { t, i18nRefresh } = useI18nNamespaces(['aiAgent'])
   const store = useCurrentStore()
   const sessionTaskList = useStore(store, (state) => state.sessionTaskList)
+  const initLoading = useStore(store, (state) => state.initLoading)
+  const loadingMore = useStore(store, (state) => state.grpcLoadMoreLoading)
+  const lastRequest = useRef<{ sessionId: string; taskId: string } | undefined>(undefined)
   const rawData = useCurrentRawData()
   const sessionId = useCurrentSessionId()
   const { onSend } = useAIAgentDispatcher()
@@ -90,7 +95,7 @@ export const AITaskSelectDropdown: React.FC<AITaskSelectDropdownProps> = React.m
   const currentTaskLabel = useCreation(() => truncateTaskLabel(currentTaskFullLabel), [currentTaskFullLabel])
 
   const requestTaskSnapshot = useMemoizedFn((id: string): boolean => {
-    if (!id || !sessionId) return false
+    if (!id || !sessionId || initLoading || loadingMore) return false
     const info: AIInputEvent = {
       IsSyncMessage: true,
       SyncType: AIInputEventSyncTypeEnum.SYNC_TYPE_TASK_SNAPSHOT,
@@ -98,11 +103,25 @@ export const AITaskSelectDropdown: React.FC<AITaskSelectDropdownProps> = React.m
       SyncJsonInput: JSON.stringify({ task_id: id }),
     }
     // 历史加载等场景 handleSendMessage 会静默 return false
-    return onSend({ token: sessionId, type: '', params: info }) !== false
+    if (onSend({ token: sessionId, type: '', params: info }) === false) return false
+    lastRequest.current = { sessionId, taskId: id }
+    return true
   })
 
+  // 下拉切换成功时已经发过请求。重连会清空详情，需要等历史回放结束后重新请求。
+  const restoreTask = useMemoizedFn(() => {
+    if (!restoreSnapshot) return
+    if (lastRequest.current?.sessionId === sessionId && lastRequest.current.taskId === value) return
+    requestTaskSnapshot(value)
+  })
+  useEffect(() => {
+    if (initLoading) lastRequest.current = undefined
+    if (!initLoading && !loadingMore) restoreTask()
+  }, [sessionId, value, restoreSnapshot, initLoading, loadingMore, restoreTask])
+
   const onSelectTask = useMemoizedFn(({ key }: { key: string }) => {
-    if (!key || key === value) return
+    if (!key) return
+    if (key === value) return restoreTask()
     // 先发请求：失败则保留原选中，避免切过去却无快照且同 key 无法重试
     if (!requestTaskSnapshot(key)) return
     onChange(key)

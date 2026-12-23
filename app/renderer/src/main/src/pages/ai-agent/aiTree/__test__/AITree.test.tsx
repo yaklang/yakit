@@ -79,7 +79,9 @@ const dependencies: Record<string, unknown> = {
   '../chatTemplate/historyTaskTree/HistoryTaskTree': {
     AIHistorySkipTask: () => <button>跳过任务</button>,
   },
-  '@/components/yakitUI/YakitButton/YakitButton': { YakitButton: () => <button>任务详情</button> },
+  '@/components/yakitUI/YakitButton/YakitButton': {
+    YakitButton: ({ onClick }: React.ComponentProps<'button'>) => <button onClick={onClick}>任务详情</button>,
+  },
   antd: { Tooltip: ({ children }: React.PropsWithChildren) => <>{children}</> },
   '@/utils/eventBus/eventBus': emiter,
   '@/utils/notification': { yakitNotify: () => {} },
@@ -189,11 +191,22 @@ describe('AITree（启用 React Compiler）', () => {
     expect(emiter.emit).not.toHaveBeenCalled()
   })
 
-  it('切换到历史任务时移除任务详情按钮', () => {
+  it('历史叶子节点用自己的任务 ID 和目标打开详情，不触发定位或继续执行', () => {
     const tasks = [makeTask({ progress: 'completed' })]
     const { rerender } = render(<AITree tasks={tasks} taskType="current" />)
     expect(screen.getByRole('button', { name: '任务详情' })).toBeInTheDocument()
     rerender(<AITree tasks={tasks} taskType="history" />)
-    expect(screen.queryByRole('button', { name: '任务详情' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '任务详情' }))
+    expect(emiter.emit).toHaveBeenCalledTimes(1)
+    expect(emiter.emit).toHaveBeenCalledWith(
+      'actionAITaskContentTab',
+      JSON.stringify({ type: 'add', params: { key: 'task-1', label: '原任务', goal: '原目标' } }),
+    )
+  })
+
+  it('历史树中仅叶子节点提供详情，遗留的 processing 状态不提供跳过操作', () => {
+    render(<AITree tasks={[makeTask({ task_id: 'parent', isLeaf: false }), makeTask()]} taskType="history" />)
+    expect(screen.getAllByRole('button', { name: '任务详情' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: '跳过任务' })).not.toBeInTheDocument()
   })
 })
