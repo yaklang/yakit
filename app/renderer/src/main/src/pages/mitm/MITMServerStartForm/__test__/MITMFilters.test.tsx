@@ -22,6 +22,8 @@ describe('MITM basic filter tabs', () => {
     const ref = React.createRef<{ getFormValue: () => MITMFilterSchema }>()
     render(<MITMFilters ref={ref} filterType="filter" />)
 
+    expect(screen.getByRole('radio', { name: 'MITMFilters.exclude' })).toBeChecked()
+    await user.click(tab('include'))
     expect(screen.getByRole('radio', { name: 'MITMFilters.include' })).toBeChecked()
     expect(screen.getAllByRole('combobox')).toHaveLength(4)
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
@@ -55,11 +57,11 @@ describe('MITM basic filter tabs', () => {
     const user = userEvent.setup()
     const filter = { includeUri: ['/app'], excludeUri: ['/assets'], includeSuffix: ['.html'], excludeSuffix: ['.png'] }
     render(<MITMFilters filterType="hijackFilter" filter={filter} />)
-    expect(screen.getByText('/app')).toBeInTheDocument()
-    expect(screen.getByText('.html')).toBeInTheDocument()
-    await user.click(tab('exclude'))
     expect(screen.getByText('/assets')).toBeInTheDocument()
     expect(screen.getByText('.png')).toBeInTheDocument()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    await user.click(tab('include'))
+    expect(screen.getByText('/app')).toBeInTheDocument()
+    expect(screen.getByText('.html')).toBeInTheDocument()
   })
 })

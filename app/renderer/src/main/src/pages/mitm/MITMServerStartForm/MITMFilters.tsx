@@ -55,7 +55,7 @@ export interface MITMFilterSchema {
 
 export const MITMFilters: React.FC<MITMFiltersProp> = React.forwardRef((props, ref) => {
   const [params, setParams] = useState<MITMFilterSchema>(props.filter || cloneDeep(defaultMITMBaseFilter))
-  const [group, setGroup] = useState<'include' | 'exclude'>('include')
+  const [group, setGroup] = useState<'include' | 'exclude'>('exclude')
   const [loading, setLoading] = useState(false)
   useImperativeHandle(
     ref,
@@ -107,8 +107,8 @@ export const MITMFilters: React.FC<MITMFiltersProp> = React.forwardRef((props, r
             onChange={(event) => setGroup(event.target.value)}
             buttonStyle="solid"
             options={[
-              { value: 'include', label: t('MITMFilters.include') },
               { value: 'exclude', label: t('MITMFilters.exclude') },
+              { value: 'include', label: t('MITMFilters.include') },
             ]}
           />
         </Form.Item>
