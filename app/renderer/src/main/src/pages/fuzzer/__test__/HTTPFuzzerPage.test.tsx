@@ -11,9 +11,13 @@ import {
   collapseFuzzerRequestOptions,
   FuzzerRequestMore,
   FuzzerRequestToolbar,
+  newWebFuzzerTab,
   SecondNodeExtra,
   type FuzzerResponse,
 } from '../HTTPFuzzerPage'
+import { useEditorHeaderVisibility } from '@/store/editorHeaderVisibility'
+import { onSendToTab } from '@/components/HTTPFlowTable/HTTPFlowTable.actions'
+import type { HTTPFlow } from '@/components/HTTPFlowTable/HTTPFlowTable.constants'
 
 // 依赖链会拉到 lottie-web / xterm，模块加载期探测 canvas，jsdom 不支持
 vi.mock('lottie-web', () => ({ default: { loadAnimation: vi.fn(), destroy: vi.fn() } }))
@@ -79,6 +83,32 @@ afterEach(() => {
   while (consumeMcpWebFuzzerExecution(pageId)) {
     // drain module-local queue
   }
+})
+
+describe('send to Web Fuzzer', () => {
+  const request = 'GET / HTTP/1.1\r\nAccept: */*\r\n\r\n'
+  const original = useEditorHeaderVisibility.getState().hidden
+
+  afterEach(() => {
+    useEditorHeaderVisibility.setState({ hidden: original })
+    vi.restoreAllMocks()
+  })
+
+  it.each([true, false])('uses shared visibility (%s) unless the editor overrides it', async (hidden) => {
+    const invoke = vi.spyOn(window.require('electron').ipcRenderer, 'invoke')
+    useEditorHeaderVisibility.setState({ hidden: { request: hidden, response: !hidden } })
+    await onSendToTab({ SafeHTTPRequest: request } as HTTPFlow, true)
+    expect(invoke).toHaveBeenCalledWith('send-to-tab', {
+      type: 'fuzzer',
+      data: expect.objectContaining({ request, requestHeadersHidden: hidden, openFlag: true }),
+    })
+    await newWebFuzzerTab({ request, requestHeadersHidden: !hidden, openFlag: false })
+    expect(invoke).toHaveBeenCalledWith('send-to-tab', {
+      type: 'fuzzer',
+      data: expect.objectContaining({ request, requestHeadersHidden: !hidden, openFlag: false }),
+    })
+    expect(useEditorHeaderVisibility.getState().hidden.request).toBe(hidden)
+  })
 })
 
 describe('HTTPFuzzerPage MCP execution lifecycle', () => {

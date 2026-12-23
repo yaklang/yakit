@@ -2361,7 +2361,7 @@ describe('MainOperatorContent initial cache loading', () => {
   })
 })
 
-describe('WebFuzzer new tabs always start with header hiding off', () => {
+describe('WebFuzzer new tab header visibility', () => {
   const setup = () => {
     const addPagesDataCache = vi.fn()
     const getHotPatchCodeInfo = vi.fn(async () => ({ hotPatchCode: '', hotPatchOpen: false }))
@@ -2402,14 +2402,14 @@ describe('WebFuzzer new tabs always start with header hiding off', () => {
     return { addFuzzer, receive, page, notify: bindings.yakitNotify, getHotPatchCodeInfo }
   }
 
-  it('expands request and response headers for tabs created from sent packets', async () => {
+  it.each([true, false, undefined])('applies sent visibility (%s) without changing the packet', async (hidden) => {
     const context = setup()
     const packet = 'GET / HTTP/1.1\r\nAccept: */*\r\n\r\n'
-    context.receive(undefined, { type: 'fuzzer', data: { request: packet, isHttps: true } })
+    context.receive(undefined, { type: 'fuzzer', data: { request: packet, requestHeadersHidden: hidden } })
     await vi.waitFor(() => expect(context.page()).toBeDefined())
     expect(context.page()).toMatchObject({
       request: packet,
-      requestHeadersHidden: false,
+      requestHeadersHidden: hidden ?? false,
       responseHeadersHidden: false,
     })
     expect(context.notify).not.toHaveBeenCalled()
@@ -2423,17 +2423,20 @@ describe('WebFuzzer new tabs always start with header hiding off', () => {
     expect(context.page()).toMatchObject({ requestHeadersHidden: false, responseHeadersHidden: false })
   })
 
-  it('expands both sides for context menus forwarding request and configuration together', async () => {
+  it('keeps the source tab setting when forwarding a request with its configuration', async () => {
     const context = setup()
     const packet = 'POST /shared HTTP/1.1\r\nAccept: */*\r\n\r\nbody'
     context.receive(undefined, {
       type: 'fuzzer',
-      data: { shareContent: JSON.stringify({ request: packet, advancedConfiguration: { isHttps: true } }) },
+      data: {
+        requestHeadersHidden: true,
+        shareContent: JSON.stringify({ request: packet, advancedConfiguration: { isHttps: true } }),
+      },
     })
     await vi.waitFor(() => expect(context.page()).toBeDefined())
     expect(context.page()).toMatchObject({
       request: packet,
-      requestHeadersHidden: false,
+      requestHeadersHidden: true,
       responseHeadersHidden: false,
       advancedConfigValue: { isHttps: true },
     })

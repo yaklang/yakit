@@ -9,6 +9,7 @@ import { useEditorHeaderVisibility } from '@/store/editorHeaderVisibility'
 import { RemoteHistoryGV } from '@/enums/history'
 
 const mocks = vi.hoisted(() => ({
+  newWebFuzzerTab: vi.fn(),
   width: 1000,
   detect: vi.fn(),
   render: vi.fn(),
@@ -216,7 +217,8 @@ vi.mock('@/store/editorShowLineBreaks', () => ({
 }))
 vi.mock('../notification', () => ({ failed: vi.fn(), yakitNotify: vi.fn(), yakitFailed: vi.fn() }))
 vi.mock('../tool', () => ({ JSONParseLog: JSON.parse }))
-vi.mock('@/components/yakitUI/YakitEditor/editorUtils', () => ({ resolveWebFuzzerPacket: vi.fn() }))
+vi.mock('@/components/yakitUI/YakitEditor/editorUtils', () => ({ resolveWebFuzzerPacket: (_, packet) => packet }))
+vi.mock('@/pages/fuzzer/HTTPFuzzerPage', () => ({ newWebFuzzerTab: mocks.newWebFuzzerTab }))
 
 const a = new TextEncoder().encode('HTTP/1.1 200 OK\r\n\r\nresponse A')
 const b = new TextEncoder().encode('HTTP/1.1 200 OK\r\n\r\nresponse B')
@@ -554,6 +556,46 @@ describe('NewHTTPPacketEditor header visibility controls', () => {
     )
   }
   const response = 'HTTP/1.1 200 OK\nServer: example\nContent-Length: 0\n\nbody'
+
+  it.each([true, false])('sends the current switch (%s) over the shared preference', async (hidden) => {
+    useEditorHeaderVisibility.setState({ hidden: { request: !hidden, response: !hidden } })
+    render(<RequestEditor originValue={request} initialHidden={hidden} sendToWebFuzzer />)
+    fireEvent.click(screen.getByText('FUZZ'))
+    await act(async () => vi.dynamicImportSettled())
+    expect(mocks.newWebFuzzerTab).toHaveBeenCalledWith(
+      expect.objectContaining({ request, requestHeadersHidden: hidden }),
+    )
+  })
+
+  it('shared-mode request editor sends its effective visibility', async () => {
+    render(<NewHTTPPacketEditor originValue={request} showHeaderVisibilityToggle sendToWebFuzzer />)
+    await act(async () => {})
+    act(() => useEditorHeaderVisibility.setState({ hidden: { request: true, response: false } }))
+    fireEvent.click(screen.getByText('FUZZ'))
+    await act(async () => vi.dynamicImportSettled())
+    expect(mocks.newWebFuzzerTab).toHaveBeenLastCalledWith(expect.objectContaining({ requestHeadersHidden: true }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'NewHTTPPacketEditor.showRequestHeaders' }))
+    await act(async () => {})
+    fireEvent.click(screen.getByText('FUZZ'))
+    await act(async () => vi.dynamicImportSettled())
+    expect(mocks.newWebFuzzerTab).toHaveBeenLastCalledWith(expect.objectContaining({ requestHeadersHidden: false }))
+  })
+
+  it('response editor forwards its request visibility prop when sending', async () => {
+    render(
+      <NewHTTPPacketEditor
+        originValue={response}
+        isResponse
+        showHeaderVisibilityToggle
+        requestHeadersHidden={true}
+        sendToWebFuzzer
+      />,
+    )
+    fireEvent.click(screen.getByText('FUZZ'))
+    await act(async () => vi.dynamicImportSettled())
+    expect(mocks.newWebFuzzerTab).toHaveBeenLastCalledWith(expect.objectContaining({ requestHeadersHidden: true }))
+  })
 
   it('new request tabs stay expanded even when the shared preference is enabled', () => {
     useEditorHeaderVisibility.setState({ hidden: { request: true, response: false } })

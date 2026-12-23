@@ -12,8 +12,8 @@ import { useCreation } from 'ahooks'
 import { v4 as uuidv4 } from 'uuid'
 import styles from './hTTPFlowDetail.module.scss'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { sendToWebFuzzer } from '@/pages/fuzzer/sendToWebFuzzer'
 
-const { ipcRenderer } = window.require('electron')
 const { Text } = Typography
 
 export interface FuzzableParamListProp extends HTTPPacketFuzzable {
@@ -90,12 +90,9 @@ export const FuzzableParamList: React.FC<FuzzableParamListProp> = (props) => {
             <YakitPopconfirm
               title={t('FuzzableParamList.testParameterInWebFuzzer')}
               onConfirm={(e) => {
-                ipcRenderer.invoke('send-to-tab', {
-                  type: 'fuzzer',
-                  data: {
-                    isHttps: i.IsHTTPS,
-                    request: Buffer.from(i.AutoTemplate).toString('utf8'),
-                  },
+                sendToWebFuzzer({
+                  isHttps: i.IsHTTPS,
+                  request: Buffer.from(i.AutoTemplate).toString('utf8'),
                 })
                 if (props.sendToWebFuzzer) props.sendToWebFuzzer()
               }}

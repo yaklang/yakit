@@ -163,6 +163,7 @@ import type { WebFuzzerType } from './WebFuzzerPage/WebFuzzerPageType'
 import { syncFuzzerSidePanel, WebFuzzerSidePanelContext } from './WebFuzzerPage/webFuzzerSidePanel'
 import { applyWebFuzzerPageRuntimeRefresh } from './webFuzzerPageRefresh'
 import type { AdvancedConfigShowProps } from './fuzzerCacheData'
+import { sendToWebFuzzer, type WebFuzzerTabParams } from './sendToWebFuzzer'
 import cloneDeep from 'lodash/cloneDeep'
 import { useGlobalHotPatch, useGlobalHotPatchTag } from '@/store/globalHotPatch'
 import { BrowserTransformSelector, type BrowserTransformSelection } from './components/BrowserTransformSelector'
@@ -857,14 +858,7 @@ export const advancedConfigValueToFuzzerRequests = (value: AdvancedConfigValuePr
   return fuzzerRequests
 }
 
-export const newWebFuzzerTab = async (params: {
-  isHttps?: boolean
-  request?: string
-  downstreamProxyStr?: string
-  shareContent?: string
-  openFlag: boolean
-  fromMITM?: boolean
-}) => {
+export const newWebFuzzerTab = async (params: WebFuzzerTabParams & { openFlag: boolean }) => {
   // 只有从 MITM 页面调用时才获取HTTPS 配置&禁用系统代理
   if (params.fromMITM) {
     try {
@@ -890,14 +884,8 @@ export const newWebFuzzerTab = async (params: {
     } catch (e) {}
   }
 
-  return ipcRenderer
-    .invoke('send-to-tab', {
-      type: 'fuzzer',
-      data: { ...params },
-    })
-    .then(() => {
-      params.openFlag && info(tOriginal('YakitNotification.sendSuccess'))
-    })
+  await sendToWebFuzzer(params)
+  params.openFlag && info(tOriginal('YakitNotification.sendSuccess'))
 }
 
 /**@description 插入 yak.fuzz 语法 */
