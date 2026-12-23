@@ -153,7 +153,7 @@ describe('GlobalConfigEmbeddedForm', () => {
     expect(getLatest()).toBe(5)
   })
 
-  it('SecVec 自动打标默认关闭隐藏子项，开启后可切换模式与自动标红', () => {
+  it('SecVec 自动打标默认关闭隐藏子项，开启后可切换模式、灵敏度与自动标红', async () => {
     let latestParams: GlobalNetworkConfig = params
     const Harness = () => {
       const [state, setState] = useState<GlobalNetworkConfig>(params)
@@ -195,6 +195,10 @@ describe('GlobalConfigEmbeddedForm', () => {
 
     fireEvent.click(screen.getByText('ConfigNetworkPage.secvecAutoTagModeFast'))
     expect(latestParams.SecvecAutoTagConfig?.Mode).toBe('fast')
+
+    fireEvent.mouseDown(screen.getByText('ConfigNetworkPage.secvecAutoTagTierReviewDefault'))
+    fireEvent.click(await screen.findByText('ConfigNetworkPage.secvecAutoTagTierLowNoise'))
+    expect(latestParams.SecvecAutoTagConfig?.MinAttackTier).toBe('T1_LowNoise')
 
     const colorSwitch = screen
       .getByText('ConfigNetworkPage.secvecAutoTagIncludeColorTags')

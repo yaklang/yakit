@@ -241,9 +241,16 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
   const {
     proxyConfig: { Routes = [], Endpoints = [] },
   } = useProxy()
-  const originGlobalConfigRef = useRef<GlobalNetworkConfig>(cloneDeep(defaultParams))
-  const secvecSaveQueueRef = useRef<Promise<void>>(Promise.resolve())
-  const secvecSaveSeqRef = useRef(0)
+  const savedSecvec = useRef(DEFAULT_SECVEC_AUTO_TAG_CONFIG)
+  const pendingSecvec = useRef<SecvecAutoTagConfig | null>(null)
+  const configQueue = useRef(Promise.resolve())
+
+  // 自动保存会读写整份配置，需与手动保存、重置按操作顺序执行。
+  const enqueueConfig = (task: () => Promise<void>) => {
+    configQueue.current = configQueue.current.then(task).catch((err) => {
+      yakitNotify('error', String(err))
+    })
+  }
   /** ---------- 是否删除私密插件逻辑 Start ---------- */
   const [isDelPrivatePlugin, setIsDelPrivatePlugin] = useState<boolean>(false)
   useEffect(() => {
@@ -263,7 +270,7 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
     isShowLoading.current && setLoading(true)
     isShowLoading.current = false
     // setParams(defaultParams)
-    ipcRenderer.invoke('GetGlobalNetworkConfig', {}).then((rsp: GlobalNetworkConfig) => {
+    return ipcRenderer.invoke('GetGlobalNetworkConfig', {}).then((rsp: GlobalNetworkConfig) => {
       const { ClientCertificates, SynScanNetInterface } = rsp
       ipcRenderer.invoke('GetPcapMetadata', {}).then((data: PcapMetadata) => {
         if (!data || !data.AvailablePcapDevices?.length) {
@@ -291,14 +298,14 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
         setCertificateParams([])
         currentIndex.current = 0
       }
+      savedSecvec.current = normalizeSecvecAutoTagConfig(rsp.SecvecAutoTagConfig)
       const value: GlobalNetworkConfig = {
         ...params,
         ...rsp,
         DisallowDomain: rsp.DisallowDomain.filter((item) => item),
         MaxContentLength: +rsp.MaxContentLength / (1024 * 1024) || 10,
-        SecvecAutoTagConfig: normalizeSecvecAutoTagConfig(rsp.SecvecAutoTagConfig),
+        SecvecAutoTagConfig: pendingSecvec.current ?? savedSecvec.current,
       }
-      originGlobalConfigRef.current = { ...value }
       setParams({ ...value })
       setLoading(false)
     })
@@ -352,33 +359,29 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
     return false
   })
 
-  const onChangeSecvecAutoTagConfig = useMemoizedFn((nextCfg: SecvecAutoTagConfig) => {
-    const normalized = normalizeSecvecAutoTagConfig(nextCfg)
-    const seq = ++secvecSaveSeqRef.current
-    originGlobalConfigRef.current = {
-      ...originGlobalConfigRef.current,
-      SecvecAutoTagConfig: normalized,
-    }
-    secvecSaveQueueRef.current = secvecSaveQueueRef.current
-      .catch(() => {})
-      .then(async () => {
-        const latest = (await ipcRenderer.invoke('GetGlobalNetworkConfig', {})) as GlobalNetworkConfig
-        await ipcRenderer.invoke('SetGlobalNetworkConfig', {
-          ...latest,
-          SecvecAutoTagConfig: normalized,
-        })
-      })
-      .then(() => {
-        if (seq === secvecSaveSeqRef.current) {
-          yakitInfo(t('ConfigNetworkPage.updateConfigSuccess'))
+  const onChangeSecvecAutoTagConfig = useMemoizedFn((next: SecvecAutoTagConfig) => {
+    pendingSecvec.current = next
+    enqueueConfig(async () => {
+      try {
+        const latest = await ipcRenderer.invoke('GetGlobalNetworkConfig', {})
+        await ipcRenderer.invoke('SetGlobalNetworkConfig', { ...latest, SecvecAutoTagConfig: next })
+        // 旧引擎会忽略未知字段但返回成功，首次开启时回读确认。
+        if (next.Enabled && !latest.SecvecAutoTagConfig) {
+          const saved = await ipcRenderer.invoke('GetGlobalNetworkConfig', {})
+          if (!saved.SecvecAutoTagConfig?.Enabled) throw new Error(t('YakitNotification.saveFailedNoError'))
         }
-      })
-      .catch((err) => {
-        yakitNotify('error', err + '')
-        if (seq === secvecSaveSeqRef.current) {
-          update()
+        savedSecvec.current = next
+        if (pendingSecvec.current === next) yakitInfo(t('ConfigNetworkPage.updateConfigSuccess'))
+      } catch (err) {
+        if (pendingSecvec.current === next) {
+          const previous = savedSecvec.current
+          setParams((prev) => ({ ...prev, SecvecAutoTagConfig: previous }))
         }
-      })
+        throw err
+      } finally {
+        if (pendingSecvec.current === next) pendingSecvec.current = null
+      }
+    })
   })
 
   const ipcSubmit = useMemoizedFn((params: GlobalNetworkConfig, isNtml?: boolean) => {
@@ -387,17 +390,13 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
       MaxContentLength: +params.MaxContentLength * 1024 * 1024,
       SecvecAutoTagConfig: normalizeSecvecAutoTagConfig(params.SecvecAutoTagConfig),
     }
-    ipcRenderer
-      .invoke('SetGlobalNetworkConfig', realParams)
-      .then(() => {
-        cerFormRef.current?.resetFields()
-        yakitInfo(t('ConfigNetworkPage.updateConfigSuccess'))
-        update()
-        if (isNtml) setVisible(false)
-      })
-      .catch((err) => {
-        yakitNotify('error', err + '')
-      })
+    enqueueConfig(async () => {
+      await ipcRenderer.invoke('SetGlobalNetworkConfig', realParams)
+      cerFormRef.current?.resetFields()
+      yakitInfo(t('ConfigNetworkPage.updateConfigSuccess'))
+      if (isNtml) setVisible(false)
+      await update()
+    })
   })
 
   const onNtmlSave = useMemoizedFn(() => {
@@ -866,9 +865,10 @@ export const ConfigNetworkPage: React.FC<ConfigNetworkPageProp> = () => {
     onResetPerformanceTips()
     setCloseConfirmEnabled(true)
     onConfirmCloseConfirmEnabled(true)
-    ipcRenderer.invoke('ResetGlobalNetworkConfig', {}).then(() => {
+    enqueueConfig(async () => {
+      await ipcRenderer.invoke('ResetGlobalNetworkConfig', {})
       cerFormRef.current?.resetFields()
-      update()
+      await update()
       yakitInfo(t('ConfigNetworkPage.resetConfigSuccess'))
     })
   })
