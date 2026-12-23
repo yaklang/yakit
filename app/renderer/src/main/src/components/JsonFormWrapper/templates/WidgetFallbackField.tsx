@@ -3,6 +3,28 @@ import { type FieldProps, getSchemaType, getUiOptions, hasWidget } from '@rjsf/u
 
 const { SchemaField } = getDefaultRegistry().fields
 
+const CHOICE_WIDGETS = ['radio', 'RadioWidget', 'select', 'SelectWidget']
+
+// 已注册的 PascalCase 控件会让 hasWidget 直接命中，需再按 schema type 校验。
+const PASCAL_WIDGET_TYPES: Record<string, readonly string[]> = {
+  CheckboxWidget: ['boolean'],
+  TextWidget: ['string', 'number', 'integer'],
+  TextareaWidget: ['string'],
+  PasswordWidget: ['string'],
+  UpDownWidget: ['number', 'integer'],
+  RangeWidget: ['number', 'integer'],
+  FileWidget: ['string', 'array'],
+  DateWidget: ['string'],
+  DateTimeWidget: ['string'],
+  TimeWidget: ['string'],
+  AltDateWidget: ['string'],
+  AltDateTimeWidget: ['string'],
+  EmailWidget: ['string'],
+  URLWidget: ['string'],
+  ColorWidget: ['string'],
+  HiddenWidget: ['boolean', 'string', 'number', 'integer', 'array', 'object', 'null'],
+}
+
 export default function WidgetFallbackField(props: FieldProps) {
   const { uiSchema, schema, registry, formData } = props
   const { widget } = getUiOptions(uiSchema)
@@ -21,10 +43,9 @@ export default function WidgetFallbackField(props: FieldProps) {
     if (
       (type === undefined || type === 'object') &&
       (resolved.oneOf || resolved.anyOf) &&
-      !schemaUtils.isSelect(resolved) &&
-      ['radio', 'RadioWidget', 'select', 'SelectWidget'].includes(widget)
+      !schemaUtils.isSelect(resolved)
     ) {
-      return hasWidget({ type: 'number' }, widget, widgets)
+      return CHOICE_WIDGETS.includes(widget) && hasWidget({ type: 'number' }, widget, widgets)
     }
     if (!hasWidget(resolved, widget, widgets)) return false
 
@@ -41,8 +62,10 @@ export default function WidgetFallbackField(props: FieldProps) {
         return type === 'array'
           ? schemaUtils.isMultiSelect(resolved)
           : type === 'boolean' || schemaUtils.isSelect(resolved)
-      default:
-        return true
+      default: {
+        const allowed = PASCAL_WIDGET_TYPES[widget]
+        return !allowed || (typeof type === 'string' && allowed.includes(type))
+      }
     }
   }
   if (isSupported()) {

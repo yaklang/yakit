@@ -191,8 +191,10 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
 
   it.each([
     ['custom', 'json', '{\n  "Raw": {"id": 9007199254740993, "path": "/回调"}\n}'],
+    ['custom', 'json', '  {"Raw":{"id":9007199254740993}}\n'],
     ['custom', 'http', 'POST /callback HTTP/1.1\r\nHost: example.test\r\n\r\nhello'],
     ['custom', 'plaintext', '(map[string]interface {}) (len=1) {}'],
+    ['custom', 'plaintext', '{DNSType:A Token:abc Domain:example.test}'],
     ['builtIn', undefined, 'GET / HTTP/1.1\r\nHost: example.test\r\n\r\n'],
   ] as const)('%s 事件详情保留原文并使用 %s 语言', async (tab, language, raw) => {
     await renderPage()

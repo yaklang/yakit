@@ -26,6 +26,9 @@ const renderGrid = (grid: unknown[], required: string[] = [], onSubmit = vi.fn()
     />,
   )
 
+const getFieldCol = (container: HTMLElement, selector: string) =>
+  container.querySelector(selector)?.closest('.field')?.parentElement ?? null
+
 describe('ObjectFieldTemplate', () => {
   beforeAll(() => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() }))
@@ -76,6 +79,21 @@ describe('ObjectFieldTemplate', () => {
   it('uses default widths for invalid spans', () => {
     const { container } = renderGrid([{ url: -1, targets: 30 }])
     expect(container.querySelector('.ant-col--1, .ant-col-30')).toBeNull()
+    expect(getFieldCol(container, 'textarea')?.classList.contains('ant-col-24')).toBe(true)
+    expect(getFieldCol(container, 'input')?.classList.contains('ant-col-24')).toBe(true)
+  })
+
+  it.each(['12', '0'] as const)('converts string column width %j to a numeric span', (width) => {
+    const { container } = renderGrid([{ url: width, targets: 12 }])
+    expect(container.querySelector(`.ant-col-${width} textarea`)).toBeTruthy()
+    expect(container.querySelector('.ant-col-12 input')).toBeTruthy()
+  })
+
+  it.each([' ', 'abc', 12.5] as const)('uses default widths for invalid span %j', (width) => {
+    const { container } = renderGrid([{ url: width, targets: 12 }])
+    expect(container.querySelector('.ant-col-12 input')).toBeTruthy()
+    expect(getFieldCol(container, 'textarea')?.classList.contains('ant-col-24')).toBe(true)
+    expect(getFieldCol(container, 'input')?.classList.contains('ant-col-12')).toBe(true)
     expect(container.querySelectorAll('textarea, input')).toHaveLength(2)
   })
 

@@ -109,4 +109,98 @@ describe('JsonFormWrapper widget fallback', () => {
     fireEvent.click(getAllByRole('checkbox')[0])
     expect(collect()).toEqual({ target: ['a'] })
   })
+
+  it('keeps a multi select for unique enumerated arrays', () => {
+    const { getByRole, queryByText } = renderField(
+      { type: 'array', uniqueItems: true, items: { type: 'string', enum: ['a', 'b'] } },
+      'select',
+    )
+    expect(getByRole('combobox')).toBeTruthy()
+    expect(queryByText('YakitButton.add')).toBeNull()
+  })
+
+  it('uses the array editor for select with enum but without uniqueItems', () => {
+    const { getByText, queryByRole } = renderField(
+      { type: 'array', items: { type: 'string', enum: ['a', 'b'] } },
+      'select',
+    )
+    expect(getByText('YakitButton.add')).toBeTruthy()
+    fireEvent.click(getByText('YakitButton.add'))
+    expect(queryByRole('combobox')).toBeTruthy()
+  })
+
+  it.each(['RadioWidget', 'SelectWidget'] as const)('uses an editable input for %s without choices', (widget) => {
+    const { getByRole, collect } = renderField({ type: 'string' }, widget)
+    fireEvent.change(getByRole('textbox'), { target: { value: 'sample' } })
+    expect(collect()).toEqual({ target: 'sample' })
+  })
+
+  it('keeps enumerated RadioWidget buttons', () => {
+    const { getAllByRole, collect } = renderField({ type: 'string', enum: ['a', 'b'] }, 'RadioWidget')
+    fireEvent.click(getAllByRole('radio')[1])
+    expect(collect()).toEqual({ target: 'b' })
+  })
+
+  it('keeps a SelectWidget with enumerated choices', () => {
+    const { getByRole } = renderField({ type: 'string', enum: ['a', 'b'] }, 'SelectWidget')
+    expect(getByRole('combobox')).toBeTruthy()
+  })
+
+  it('uses the array editor for CheckboxesWidget without choices', () => {
+    const { getByRole, getByText, collect } = renderField(
+      { type: 'array', items: { type: 'string' } },
+      'CheckboxesWidget',
+    )
+    fireEvent.click(getByText('YakitButton.add'))
+    fireEvent.change(getByRole('textbox'), { target: { value: 'item' } })
+    expect(collect()).toEqual({ target: ['item'] })
+  })
+
+  it('keeps enumerated CheckboxesWidget options', () => {
+    const { getAllByRole, collect } = renderField(
+      { type: 'array', uniqueItems: true, items: { type: 'string', enum: ['a', 'b'] } },
+      'CheckboxesWidget',
+    )
+    fireEvent.click(getAllByRole('checkbox')[0])
+    expect(collect()).toEqual({ target: ['a'] })
+  })
+
+  it('falls back when a oneOf field is given a non-choice widget', () => {
+    const { getByRole, queryByRole, collect } = renderField(
+      {
+        oneOf: [
+          { title: 'URL', type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
+          { title: 'File', type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+        ],
+      },
+      'CheckboxWidget',
+    )
+    expect(queryByRole('checkbox')).toBeNull()
+    expect(getByRole('combobox')).toBeTruthy()
+    fireEvent.change(getByRole('textbox'), { target: { value: 'https://example.com' } })
+    expect(collect()).toEqual({ target: { url: 'https://example.com' } })
+  })
+
+  it('uses an editable input for CheckboxWidget on a string field', () => {
+    const { getByRole, queryByRole, collect } = renderField({ type: 'string' }, 'CheckboxWidget')
+    expect(queryByRole('checkbox')).toBeNull()
+    fireEvent.change(getByRole('textbox'), { target: { value: 'sample' } })
+    expect(collect()).toEqual({ target: 'sample' })
+  })
+
+  it('keeps TimeWidget on a string field', () => {
+    const { container } = renderField({ type: 'string' }, 'TimeWidget')
+    expect(container.querySelector('input[type="time"]')).toBeTruthy()
+  })
+
+  it('uses the array editor for TimeWidget on an array field', () => {
+    const { container, getByRole, getByText, collect } = renderField(
+      { type: 'array', items: { type: 'string' } },
+      'TimeWidget',
+    )
+    expect(container.querySelector('input[type="time"]')).toBeNull()
+    fireEvent.click(getByText('YakitButton.add'))
+    fireEvent.change(getByRole('textbox'), { target: { value: 'item' } })
+    expect(collect()).toEqual({ target: ['item'] })
+  })
 })
