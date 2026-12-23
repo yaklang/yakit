@@ -385,6 +385,8 @@
     "gmTLSOnlyHelp": "When enabled, only GM TLS will be supported.",
     "useEMudhra": "Use eMudhra CA",
     "useEMudhraHelp": "Sign regular TLS certificates with the publicly compromised eMudhra intermediate CA. Disabled by default. Clients that block this CA or require Certificate Transparency will reject the connection. Takes effect after restarting MITM.",
+    "boringFail": "CVE-2026-114015 malformed leaf",
+    "boringFailHelp": "Serve a self-signed leaf with a corrupted validity field followed by the target's genuine certificate chain. Vulnerable Apple libboringssl clients (pre-iOS/macOS 27.3.1) skip the failed leaf and validate the genuine chain, accepting the handshake without trusting the MITM CA; non-vulnerable clients reject the connection. Does not affect HTTP/3. Takes effect after restarting MITM.",
     "proxyAuth": "Proxy Authentication",
     "proxyAuthHelp": "Enable authentication for the hijack proxy and configure it in the proxy client.",
     "proxyAuthUsername": "Proxy Auth Username",

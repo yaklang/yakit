@@ -50,10 +50,11 @@ interface MITMFormAdvancedConfigurationProps {
   onSave: (v: AdvancedConfigurationFromValue) => void
   enableGMTLS: boolean
   supportsEMudhra: boolean
+  supportsBoringFail?: boolean
 }
 const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps> = React.memo(
   React.forwardRef((props, ref) => {
-    const { visible, setVisible, onSave, enableGMTLS, supportsEMudhra } = props
+    const { visible, setVisible, onSave, enableGMTLS, supportsEMudhra, supportsBoringFail } = props
     const { t, i18n } = useI18nNamespaces(['webFuzzer', 'mitm', 'yakitUi'])
     const [certs, setCerts] = useState<ClientCertificate[]>([])
 
@@ -360,6 +361,15 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
             hidden={!supportsEMudhra}
             name="UseEMudhra"
             help={t('MITMFormAdvancedConfiguration.useEMudhraHelp')}
+            valuePropName="checked"
+          >
+            <YakitSwitch />
+          </Form.Item>
+          <Form.Item
+            label={t('MITMFormAdvancedConfiguration.boringFail')}
+            hidden={!supportsBoringFail}
+            name="BoringFail"
+            help={t('MITMFormAdvancedConfiguration.boringFailHelp')}
             valuePropName="checked"
           >
             <YakitSwitch />
