@@ -10,7 +10,8 @@ import { createStore } from 'zustand/vanilla'
 import cloneDeep from 'lodash/cloneDeep'
 import type { PlanItemDetailsData, TodoListCardData } from '@/pages/ai-re-act/hooks/aiRender'
 import type { AIAgentGrpcApi } from '@/pages/ai-re-act/hooks/grpcApi'
-import { AIInputEventHotPatchTypeEnum, AIInputEventSyncTypeEnum } from '@/pages/ai-re-act/hooks/grpcApi'
+import { AIInputEventHotPatchTypeEnum, AIInputEventSyncTypeEnum, AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
+import { clearSessionSnapshotExecutionClocks } from '@/pages/ai-re-act/hooks/sessionSnapshotExecution'
 import { DefaultPlanItemDetailsData } from '@/pages/ai-re-act/hooks/defaultConstant'
 import { AITaskExecutionDetails } from '../AITaskExecutionDetails'
 import { reorderFilterKeys, sortTodoItemsByStatusOrder, TODO_STATUS_FILTER_KEYS } from '../type'
@@ -22,7 +23,8 @@ const todoDetail = vi.fn(({ todoData }: { todoData: TodoListCardData }) => (
 const onSend = vi.fn((..._args: unknown[]) => true)
 const meta = { syncIDMap: new Map<string, boolean>() }
 const sessionStore = createStore(() => ({
-  currentChatStatus: { questionID: 'task-a' },
+  currentChatStatus: { questionID: 'task-a' } as { questionID: string; status?: AITaskStatus },
+  execute: false,
   initLoading: false,
   grpcLoadMoreLoading: false,
   sessionTaskList: [] as AIAgentGrpcApi.SessionSnapshotTaskSummary[],
@@ -185,6 +187,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  clearSessionSnapshotExecutionClocks()
   vi.clearAllTimers()
   vi.useRealTimers()
 })
@@ -696,6 +699,26 @@ describe('AITaskExecutionDetails 历史恢复', () => {
     is_final: true,
     updated_at: 10,
   }
+
+  it.each([
+    { label: '只读历史任务', taskId: historyTask.task_id, expected: '10s' },
+    { label: '当前任务', taskId: 'task-a', expected: '12s' },
+  ])('会话执行中，$label 的 processing 快照经过 2 秒后显示 $expected', ({ taskId, expected }) => {
+    sessionStore.setState({
+      execute: true,
+      currentChatStatus: { questionID: 'task-a', status: AITaskStatus.inProgress },
+      sessionTaskList: [historyTask, { ...historyTask, task_id: 'task-a', status: 'processing', is_final: false }],
+    })
+    const task = createTask(taskId, '任务感知')
+    task.execution.status = 'processing'
+    task.execution.execution_seconds = 10
+    render(<AITaskExecutionDetails taskId={taskId} />)
+
+    const duration = () => screen.getByText('AITaskExecutionDetails.executionDuration').nextElementSibling?.textContent
+    expect(duration()).toBe('10s')
+    act(() => vi.advanceTimersByTime(2000))
+    expect(duration()).toBe(expected)
+  })
 
   it('只有一个任务时首次打开就请求快照，回包后显示该任务的统计、感知和待办', () => {
     sessionStore.setState({ currentChatStatus: { questionID: '' }, sessionTaskList: [historyTask] })
