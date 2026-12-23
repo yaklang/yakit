@@ -62,9 +62,10 @@ const useAIModelContext = (source: AIModelContextSource = 'settings', open?: boo
     loading: status === 'loading',
     error: translateError(state.error),
     save: submit,
-    retry: (displayed?: ModelContextPatch) => {
+    retry: (edits?: ModelContextPatch) => {
       const { failedPatch } = rawData.modelContext
-      if (failedPatch) return submit(displayed ?? failedPatch, true)
+      // 保存失败会回显已确认值，只用本次编辑的字段覆盖失败的修改。
+      if (failedPatch) return submit({ ...failedPatch, ...edits }, true)
       void refresh()
     },
   }

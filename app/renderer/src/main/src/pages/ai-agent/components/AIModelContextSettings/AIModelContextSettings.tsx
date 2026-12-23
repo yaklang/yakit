@@ -37,10 +37,13 @@ const AIModelContextSettings: FC<AIModelContextSettingsProps> = ({ ref, source, 
   const { t } = useI18nNamespaces(['aiAgent'])
   const [draft, setDraft] = useState<AIModelContextDraft>({})
   const draftRef = useRef(draft)
-  useEffect(() => {
+  const inputStart = useRef<AIModelContextDraft | undefined>(undefined)
+  const clearDraft = () => {
+    inputStart.current = undefined
     draftRef.current = {}
     setDraft(draftRef.current)
-  }, [rawData, primaryModel])
+  }
+  useEffect(clearDraft, [rawData, primaryModel])
   const updateDraft = (change: AIModelContextDraft) => {
     draftRef.current = { ...draftRef.current, ...change }
     setDraft(draftRef.current)
@@ -49,29 +52,25 @@ const AIModelContextSettings: FC<AIModelContextSettingsProps> = ({ ref, source, 
     const tokens = draftRef.current.tokens
     if (tokens !== undefined)
       updateDraft({ tokens: tokens == null || !Number.isFinite(tokens) ? undefined : normalizeTokens(tokens) })
+    inputStart.current = draftRef.current
   }
   const value = draft.tokens === undefined ? editorThresholdTokens : draft.tokens
-  const clearDraft = () => {
-    draftRef.current = {}
-    setDraft(draftRef.current)
-  }
-  const retryFromEditor = () => {
+  const getDraftPatch = () => {
     const { tokens, disableAutoAdjust } = draftRef.current
-    // 失败后编辑器会回显已确认值，重试时只用新编辑的字段覆盖失败的修改。
-    const patch: ModelContextPatch = { ...rawData.modelContext.failedPatch }
+    const patch: ModelContextPatch = {}
     if (tokens != null && Number.isFinite(tokens)) patch.threshold_tokens = normalizeTokens(tokens)
     if (disableAutoAdjust !== undefined) patch.disable_auto_adjust = disableAutoAdjust
-    if (retry(patch)) clearDraft()
+    return patch
+  }
+  const retryFromEditor = () => {
+    if (retry(getDraftPatch())) clearDraft()
   }
   useImperativeHandle(ref, () => ({
     save: () => {
-      const { tokens, disableAutoAdjust } = draftRef.current
+      const patch = getDraftPatch()
       clearDraft()
-      const patch: ModelContextPatch = {}
-      if (tokens != null && Number.isFinite(tokens) && normalizeTokens(tokens) !== editorThresholdTokens)
-        patch.threshold_tokens = normalizeTokens(tokens)
-      if (disableAutoAdjust !== undefined && disableAutoAdjust !== editorDisableAutoAdjust)
-        patch.disable_auto_adjust = disableAutoAdjust
+      if (patch.threshold_tokens === editorThresholdTokens) delete patch.threshold_tokens
+      if (patch.disable_auto_adjust === editorDisableAutoAdjust) delete patch.disable_auto_adjust
       if (Object.keys(patch).length) save(patch)
     },
     reset: () => updateDraft({ tokens: defaultThresholdTokens, disableAutoAdjust: false }),
@@ -137,11 +136,19 @@ const AIModelContextSettings: FC<AIModelContextSettingsProps> = ({ ref, source, 
             max={maximumThresholdTokens / 1000}
             controls={false}
             changeOnBlur={false}
+            onFocus={() => {
+              inputStart.current = draftRef.current
+            }}
             onChangeCapture={(event) => {
               const input = event.target as HTMLInputElement
               const parsed = input.value.replace(/[^\w.-]+/g, '')
               if (Number(parsed) > maximumThresholdTokens / 1000 || input.value.replace(/\D/g, '').length > 4) {
-                input.value = value == null ? '' : String(value / 1000)
+                // 逐键输入 1001 时，100 已经写入草稿。撤销整次输入，保留其他字段。
+                event.stopPropagation()
+                const { tokens } = inputStart.current ?? draftRef.current
+                const previous = tokens === undefined ? editorThresholdTokens : tokens
+                input.value = previous == null ? '' : String(previous / 1000)
+                updateDraft({ tokens })
                 yakitNotify('warning', t('AIContextUsage.exceedsMaximum'))
               }
             }}
