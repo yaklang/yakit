@@ -29,6 +29,7 @@ const { mocks, t } = vi.hoisted(() => {
       waitForYTrayBrowserConnection: vi.fn(),
       requestBrowserExtensionSnapshot: vi.fn(),
       approveBrowserExtensionPairing: vi.fn(),
+      callBrowserExtensionCapability: vi.fn(),
       refreshBrowserInstances: vi.fn(),
       restoreBrowserHistory: vi.fn(),
       useBrowserInstances: vi.fn(),
@@ -95,7 +96,7 @@ vi.mock('@/pages/browserExtension/browserExtensionClient', () => ({
   requestBrowserExtensionSnapshot: mocks.requestBrowserExtensionSnapshot,
   approveBrowserExtensionPairing: mocks.approveBrowserExtensionPairing,
   rejectBrowserExtensionPairing: vi.fn(),
-  callBrowserExtensionCapability: vi.fn(),
+  callBrowserExtensionCapability: mocks.callBrowserExtensionCapability,
 }))
 vi.mock('@/services/electronBridge', () => ({
   yakitManagedBrowser: {
@@ -137,7 +138,21 @@ vi.mock('@/components/yakitUI/YakitModal/YakitModalConfirm', () => ({
   YakitModalConfirm: mocks.modalConfirm,
 }))
 vi.mock('@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu', () => ({
-  YakitDropdownMenu: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  YakitDropdownMenu: ({
+    children,
+    menu,
+  }: React.PropsWithChildren<{
+    menu: { data: { key: string; label: string }[]; onClick: (item: { key: string }) => void }
+  }>) => (
+    <>
+      {children}
+      {menu.data.map((item) => (
+        <button key={item.key} onClick={() => menu.onClick(item)}>
+          {item.label}
+        </button>
+      ))}
+    </>
+  ),
 }))
 vi.mock('@/components/yakitUI/YakitPopover/YakitPopover', () => ({
   YakitPopover: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -363,11 +378,7 @@ describe('BrowserInstancesPanel interactions', () => {
     mocks.requestBrowserExtensionSnapshot.mockResolvedValue({ pending: [], devices: [] })
     mocks.refreshBrowserInstances.mockResolvedValue(undefined)
     mocks.restoreBrowserHistory.mockResolvedValue(undefined)
-    mocks.modalConfirm.mockImplementation((props: { onOk?: () => Promise<void> | void }) => {
-      const modal = { destroy: vi.fn() }
-      void props.onOk?.()
-      return modal
-    })
+    mocks.modalConfirm.mockReturnValue({ destroy: vi.fn() })
   })
 
   it.each([
@@ -451,7 +462,180 @@ describe('BrowserInstancesPanel interactions', () => {
     expect(mocks.selectBrowserInstance).not.toHaveBeenCalled()
     mocks.useBrowserInstances.mockReturnValue({ ...state, connectingId: id })
     view.rerender(<BrowserInstancesPanel />)
-    expect(screen.getByText('YTray.connectingBrowser')).toBeVisible()
+    expect(screen.queryByText('YTray.connectingBrowser')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'YTray.opening' })).toBeDisabled()
+    mocks.useBrowserInstances.mockReturnValue(state)
+    view.rerender(<BrowserInstancesPanel />)
+    expect(screen.getByRole('button', { name: 'YTray.launchBrowser' })).toBeEnabled()
+  })
+
+  it('keeps the original history card locked until the restored instance connects', async () => {
+    const item = historyInstance()
+    const other = historyInstance({ id: 'other', pageTitle: 'Another Page' })
+    const state = { ...emptyBrowserState(), history: [item, other] }
+    mocks.isMemfit.mockReturnValue(true)
+    mocks.getYTrayStatus.mockResolvedValue({ state: 'running', canInstall: true })
+    mocks.useBrowserInstances.mockReturnValue(state)
+    const view = render(<BrowserInstancesPanel />)
+    const [restore, second] = screen.getAllByLabelText('YTray.restoreAndSelect')
+    fireEvent.click(restore)
+    expect(restore).toBeDisabled()
+    expect(restore.closest('[inert]')).toBeInTheDocument()
+    expect(second).toBeEnabled()
+    fireEvent.click(restore)
+    await waitFor(() => expect(mocks.waitForYTrayBrowserConnection).toHaveBeenCalledExactlyOnceWith(item.id))
+    expect(mocks.restoreBrowserHistory).toHaveBeenCalledOnce()
+    mocks.useBrowserInstances.mockReturnValue({ ...state, history: [other], connectingId: item.id })
+    view.rerender(<BrowserInstancesPanel />)
+    expect(screen.getByText('YTray.opening')).toBeVisible()
+    expect(screen.getAllByLabelText('YTray.restoreAndSelect')[0]).toBe(restore)
+    expect(screen.queryByText('YTray.connectingBrowser')).not.toBeInTheDocument()
+
+    const online = baseInstance({ id: 'device', online: true, managedInstanceId: item.id })
+    mocks.useBrowserInstances.mockReturnValue({ ...state, history: [other], instances: [online] })
+    view.rerender(<BrowserInstancesPanel />)
+    expect(screen.queryByText('YTray.opening')).not.toBeInTheDocument()
+    expect(restore).not.toBeInTheDocument()
+    expect(screen.getByText(online.name)).toBeVisible()
+  })
+
+  it('keeps pending restores in their relative order when an earlier row connects', async () => {
+    const history = ['A', 'B', 'C'].map((id) => historyInstance({ id, pageTitle: id }))
+    const state = emptyBrowserState()
+    mocks.useBrowserInstances.mockReturnValue({ ...state, history })
+    const view = render(<BrowserInstancesPanel />)
+    const buttons = () => screen.getAllByLabelText('BrowserInstances.restore')
+    const [a, b, c] = buttons()
+    await act(async () => {
+      fireEvent.click(a)
+      fireEvent.click(b)
+    })
+    mocks.useBrowserInstances.mockReturnValue({ ...state, history: [history[2]] })
+    view.rerender(<BrowserInstancesPanel />)
+    expect(buttons()).toEqual([a, b, c])
+
+    const online = baseInstance({ id: 'device', online: true, managedInstanceId: 'A' })
+    mocks.useBrowserInstances.mockReturnValue({ ...state, history: [history[2]], instances: [online] })
+    view.rerender(<BrowserInstancesPanel />)
+    expect(buttons()).toEqual([b, c])
+    expect(b).toBeDisabled()
+    expect(c).toBeEnabled()
+  })
+
+  it('unlocks the history card after a failed restore', async () => {
+    mocks.useBrowserInstances.mockReturnValue({ ...emptyBrowserState(), history: [historyInstance()] })
+    mocks.restoreBrowserHistory.mockRejectedValueOnce(new Error('restore failed'))
+    render(<BrowserInstancesPanel />)
+    const restore = screen.getByLabelText('BrowserInstances.restore')
+    fireEvent.click(restore)
+    await waitFor(() => expect(restore).toBeEnabled())
+    expect(screen.queryByText('YTray.opening')).not.toBeInTheDocument()
+    expect(mocks.failed).toHaveBeenCalledOnce()
+  })
+
+  it('releases the masked history row if the extension never connects', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.useBrowserInstances.mockReturnValue({ ...emptyBrowserState(), history: [historyInstance()] })
+      render(<BrowserInstancesPanel />)
+      const restore = screen.getByLabelText('BrowserInstances.restore')
+      await act(async () => fireEvent.click(restore))
+      expect(restore).toBeDisabled()
+      await act(async () => vi.advanceTimersByTimeAsync(45_000))
+      expect(restore).toBeEnabled()
+      expect(screen.queryByText('YTray.opening')).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  const closableInstance = (manager: 'ytray' | 'yakit', instanceId: string) =>
+    baseInstance({
+      id: 'device',
+      online: true,
+      managedInstanceId: instanceId,
+      connection: {
+        deviceId: 'device',
+        installationId: 'install-device',
+        managedInstance: { manager, instanceId, badge: 'A' },
+        client: 'Chrome',
+        clientVersion: '131',
+        capabilities: ['browser.instance.close'],
+        sessionId: 'session',
+        connectionId: 'connection',
+        connectedAt: 1,
+      },
+    })
+
+  it('removes a disconnected Yakit instance without waiting for YTray history', async () => {
+    const instance = closableInstance('yakit', 'local')
+    mocks.useBrowserInstances.mockReturnValue({ ...emptyBrowserState(), instances: [instance] })
+    mocks.callBrowserExtensionCapability.mockResolvedValueOnce({})
+    const view = render(<BrowserInstancesPanel />)
+    fireEvent.click(screen.getByText('BrowserInstances.close'))
+    await act(async () => mocks.modalConfirm.mock.calls[0][0].onOk())
+    expect(screen.getByText('YTray.closing')).toBeVisible()
+
+    mocks.useBrowserInstances.mockReturnValue(emptyBrowserState())
+    view.rerender(<BrowserInstancesPanel />)
+    expect(screen.queryByText('YTray.closing')).not.toBeInTheDocument()
+    expect(screen.queryByText(instance.name)).not.toBeInTheDocument()
+  })
+
+  it('locks the card on close, unlocks on failure and keeps it until history arrives on retry', async () => {
+    const item = historyInstance()
+    const instance = closableInstance('ytray', item.id)
+    mocks.useBrowserInstances.mockReturnValue({ ...emptyBrowserState(), instances: [instance] })
+    mocks.callBrowserExtensionCapability.mockRejectedValueOnce(new Error('close failed')).mockResolvedValueOnce({})
+    const view = render(<BrowserInstancesPanel />)
+    const close = screen.getByText('BrowserInstances.close')
+    fireEvent.click(close)
+    expect(close.closest('[inert]')).toBeNull()
+    act(() => {
+      void mocks.modalConfirm.mock.calls[0][0].onOk()
+    })
+    expect(close.closest('[inert]')).toBeInTheDocument()
+    await waitFor(() => expect(mocks.failed).toHaveBeenCalledOnce())
+    expect(close.closest('[inert]')).toBeNull()
+    fireEvent.click(close)
+    await act(async () => mocks.modalConfirm.mock.calls[1][0].onOk())
+    await waitFor(() => expect(mocks.refreshBrowserInstances).toHaveBeenCalledWith(true))
+    mocks.useBrowserInstances.mockReturnValue(emptyBrowserState())
+    view.rerender(<BrowserInstancesPanel />)
+    expect(screen.getByText('YTray.closing')).toBeVisible()
+    expect(screen.getByText(instance.name)).toBeVisible()
+    mocks.useBrowserInstances.mockReturnValue({ ...emptyBrowserState(), history: [item] })
+    view.rerender(<BrowserInstancesPanel />)
+    expect(screen.queryByText('YTray.closing')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('BrowserInstances.restore')).toBeEnabled()
+  })
+
+  it('hides history errors only while YTray is reconnecting', async () => {
+    mocks.isMemfit.mockReturnValue(true)
+    const running = { state: 'running', canInstall: true } as const
+    const reconnecting = { ...running, reconnecting: true }
+    mocks.getYTrayStatus.mockResolvedValueOnce(reconnecting).mockResolvedValue(running)
+    mocks.useBrowserInstances.mockReturnValue({ ...emptyBrowserState(), historyError: 'list_history timed out' })
+    render(<BrowserInstancesPanel />)
+    expect(await screen.findByText('YTray.reconnecting')).toBeVisible()
+    expect(screen.queryByText('YTray.historyUnavailable')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'BrowserInstances.refresh' }))
+    expect(await screen.findByText('YTray.historyUnavailable')).toBeVisible()
+    expect(screen.getByText('YTray.running')).toBeVisible()
+  })
+
+  it('shows history read errors alongside online browsers while YTray is running', async () => {
+    mocks.isMemfit.mockReturnValue(true)
+    mocks.getYTrayStatus.mockResolvedValue({ state: 'running', canInstall: true })
+    const state = { ...emptyBrowserState(), instances: [baseInstance({ id: 'device', online: true })] }
+    mocks.useBrowserInstances.mockReturnValue({ ...state, historyError: 'list_history timed out' })
+    const view = render(<BrowserInstancesPanel />)
+    expect(await screen.findByText('YTray.historyUnavailable')).toBeVisible()
+    expect(screen.getByText('Browser device')).toBeVisible()
+    mocks.useBrowserInstances.mockReturnValue(state)
+    view.rerender(<BrowserInstancesPanel />)
+    expect(screen.queryByText('YTray.historyUnavailable')).not.toBeInTheDocument()
   })
 
   it('shows the Browser Bridge error and retries', async () => {

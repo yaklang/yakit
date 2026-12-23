@@ -75,6 +75,10 @@
     background: var(--Colors-Use-Success-Primary);
   }
 
+  &[data-reconnecting='true'] > span {
+    background: var(--Colors-Use-Warning-Primary);
+  }
+
   strong {
     color: var(--Colors-Use-Neutral-Text-1-Title);
     font-weight: 600;

@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import LoadingOutlined from '@ant-design/icons/lib/icons/LoadingOutlined'
 import {
   CheckOutlined,
   ChevronDownOutlined,
@@ -46,6 +47,7 @@ import {
   restoreBrowserHistory,
   selectBrowserInstance,
   useBrowserInstances,
+  YTRAY_CONNECTION_TIMEOUT,
   type AIBrowserInstance,
   type AIBrowserThumbnail,
 } from './browserInstanceStore'
@@ -254,11 +256,17 @@ const BrowserCardPreview: React.FC<{
 
 export interface BrowserInstanceCardProps {
   instance: AIBrowserInstance
+  onClosingChange?: (closing: boolean) => void
   removal?: { name: string; disabled?: boolean; onRemove: () => void }
   variant?: 'material'
 }
 
-export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({ instance, removal, variant }) => {
+export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({
+  instance,
+  removal,
+  variant,
+  onClosingChange,
+}) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const isMaterial = variant === 'material'
   const canSendToChat = usePageInfo(selectCanSendToAIChat)
@@ -328,10 +336,13 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({ instan
       onOkText: t('BrowserInstances.close'),
       showConfirmLoading: true,
       onOk: async () => {
+        modal.destroy()
+        onClosingChange?.(true)
         try {
           await callBrowserExtensionCapability(instance.id, 'browser.instance.close', {}, 8_000)
-          modal.destroy()
+          void refreshBrowserInstances(true)
         } catch (error) {
+          onClosingChange?.(false)
           failed(t('BrowserInstances.closeFailed', { error: `${error}` }))
         }
       },
@@ -480,24 +491,10 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({ instan
 const BrowserHistoryRow: React.FC<{
   instance: YTrayBrowserHistoryInstance
   disabled?: boolean
-  onRestored?: (id: string) => void
-}> = ({ instance, disabled, onRestored }) => {
+  onRestore: () => void
+}> = ({ instance, disabled, onRestore }) => {
   const { t } = useI18nNamespaces(['aiAgent'])
-  const [restoring, setRestoring] = useState(false)
-  const restore = useMemoizedFn(async () => {
-    if (restoring || disabled) return
-    setRestoring(true)
-    try {
-      await restoreBrowserHistory(instance.id)
-      if (onRestored) onRestored(instance.id)
-      else await refreshBrowserInstances(true)
-      success(t('BrowserInstances.restoreStarted', { name: instance.name }))
-    } catch (error) {
-      failed(t('BrowserInstances.restoreFailed', { error: `${error}` }))
-    } finally {
-      setRestoring(false)
-    }
-  })
+  const label = t(isMemfit() ? 'YTray.restoreAndSelect' : 'BrowserInstances.restore')
   const title = instance.pageTitle || instance.name
   const url = instance.pageUrl || instance.startUrl
 
@@ -529,12 +526,11 @@ const BrowserHistoryRow: React.FC<{
               type="outline2"
               size="small"
               icon={<RefreshOutlined color="currentColor" />}
-              loading={restoring}
               disabled={disabled}
-              aria-label={t(onRestored ? 'YTray.restoreAndSelect' : 'BrowserInstances.restore')}
-              onClick={() => void restore()}
+              aria-label={label}
+              onClick={onRestore}
             >
-              {t(onRestored ? 'YTray.restoreAndSelect' : 'BrowserInstances.restore')}
+              {label}
             </YakitButton>
           </div>
         </div>
@@ -653,25 +649,114 @@ const BrowserPairingCard: React.FC<{
   )
 }
 
+// YTray 历史和扩展连接分别刷新，切换分组前保留原卡片及其位置。
+function usePendingRows<T extends { id: string }>(items: T[], completed: (item: T) => boolean, timeout: number) {
+  const [pending, setPending] = useState<{ item: T; following: Set<string>; deadline: number }[]>([])
+  const finish = useMemoizedFn((id: string) => setPending((rows) => rows.filter(({ item }) => item.id !== id)))
+
+  const first = pending[0]
+  useEffect(() => {
+    if (!first) return
+    const timer = window.setTimeout(() => finish(first.item.id), first.deadline - Date.now())
+    return () => window.clearTimeout(timer)
+  }, [first, finish])
+
+  const active = pending.filter(({ item }) => !completed(item))
+  useEffect(() => {
+    if (active.length !== pending.length) setPending(active)
+  }, [active, pending])
+
+  const rows = [...items]
+  for (const { item, following } of active) {
+    if (rows.some(({ id }) => id === item.id)) continue
+    // 前面的实例可能已经切换分组，按仍在列表中的后续实例定位。
+    const next = rows.findIndex(({ id }) => following.has(id))
+    if (next === -1) rows.push(item)
+    else rows.splice(next, 0, item)
+  }
+  const start = (item: T) => {
+    const index = rows.findIndex(({ id }) => id === item.id)
+    if (index === -1) return
+    const following = new Set(rows.slice(index + 1).map(({ id }) => id))
+    const row = { item, following, deadline: Date.now() + timeout }
+    setPending((current) => (current.some((entry) => entry.item.id === item.id) ? current : [...current, row]))
+  }
+  return { rows, start, finish, busy: (id: string) => active.some(({ item }) => item.id === id) }
+}
+
+const BrowserRow = ({ status, children }: React.PropsWithChildren<{ status?: string }>) => (
+  <div className={styles['browser-row']} aria-busy={!!status}>
+    <div inert={!!status}>{children}</div>
+    {status && (
+      <span role="status" className={styles['operation-mask']}>
+        <LoadingOutlined spin aria-hidden="true" />
+        {status}
+      </span>
+    )}
+  </div>
+)
+
 export const BrowserInstancesPanel: React.FC = () => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const memfit = isMemfit()
-  const { instances, history, historyError, pending, loading, error, autoApprovalErrors, connectingId } =
-    useBrowserInstances()
+  const {
+    instances,
+    history: saved,
+    historyError,
+    pending,
+    loading,
+    error,
+    autoApprovalErrors,
+    connectingId,
+  } = useBrowserInstances()
   const ytrayStatus = useYTrayStatus(memfit)
   const { data: ytray, loading: checkingYTray, refresh: refreshYTray } = ytrayStatus
   const [onlineExpanded, setOnlineExpanded] = useState(true)
   const [pendingExpanded, setPendingExpanded] = useState(true)
   const [historyExpanded, setHistoryExpanded] = useState(true)
   const [manualVisible, setManualVisible] = useState(false)
-  const online = useMemo(() => instances.filter((instance) => instance.online), [instances])
+  const [launchedId, setLaunchedId] = useState<string>()
+  const connected = useMemo(() => instances.filter((instance) => instance.online), [instances])
+  const isConnected = (item: YTrayBrowserHistoryInstance) =>
+    connected.some((instance) => instance.managedInstanceId?.toLowerCase() === item.id.toLowerCase())
+  const opening = usePendingRows(
+    saved.filter((item) => !isConnected(item)),
+    isConnected,
+    YTRAY_CONNECTION_TIMEOUT,
+  )
+  const closing = usePendingRows(
+    connected,
+    (item) =>
+      !connected.some(({ id }) => id === item.id) &&
+      (item.connection?.managedInstance?.manager !== 'ytray' ||
+        saved.some(({ id }) => id.toLowerCase() === item.managedInstanceId?.toLowerCase())),
+    10_000,
+  )
+  const online = closing.rows
+  const history = opening.rows
   const showSetup = memfit && ytray !== undefined && ytray.state !== 'unsupported'
   const awaitingYTray = memfit && !ytray && checkingYTray
-  const showHistoryError = Boolean(historyError && !awaitingYTray && (!showSetup || ytray.state === 'running'))
+  const showHistoryError = Boolean(
+    historyError && !awaitingYTray && !ytray?.reconnecting && (!showSetup || ytray.state === 'running'),
+  )
   const hasContent = Boolean(online.length || pending.length || history.length || showHistoryError)
-  const awaitInstance = (instanceId: string) => {
+  const awaitInstance = (instanceId: string, isNew = false) => {
+    setLaunchedId(isNew ? instanceId : undefined)
     setOnlineExpanded(true)
     waitForYTrayBrowserConnection(instanceId)
+  }
+  const restore = async (instance: YTrayBrowserHistoryInstance) => {
+    if (opening.busy(instance.id) || historyError) return
+    opening.start(instance)
+    try {
+      await restoreBrowserHistory(instance.id)
+      if (memfit) awaitInstance(instance.id)
+      else await refreshBrowserInstances(true)
+      success(t('BrowserInstances.restoreStarted', { name: instance.name }))
+    } catch (error) {
+      opening.finish(instance.id)
+      failed(t('BrowserInstances.restoreFailed', { error: `${error}` }))
+    }
   }
   return (
     <AIAgentSideBox
@@ -700,7 +785,14 @@ export const BrowserInstancesPanel: React.FC = () => {
         />
       }
     >
-      {showSetup && <YTraySetup status={ytray} onRefresh={refreshYTray} onLaunch={awaitInstance} />}
+      {showSetup && (
+        <YTraySetup
+          status={ytray}
+          onRefresh={refreshYTray}
+          onLaunch={(id) => awaitInstance(id, true)}
+          launching={!!connectingId && connectingId === launchedId}
+        />
+      )}
       {memfit && ytray?.state === 'running' && (
         <div className={styles['ytray-mcp-panel']}>
           <YTrayMCPPanel status={ytrayStatus} showGuide />
@@ -708,12 +800,6 @@ export const BrowserInstancesPanel: React.FC = () => {
       )}
       <YakitSpin spinning={loading && !hasContent} wrapperClassName={styles['panel-spin']}>
         <div className={styles['panel-body']}>
-          {connectingId && (
-            <div className={styles['service-unavailable']} role="status">
-              <GlobeOutlined color="currentColor" />
-              <strong>{t('YTray.connectingBrowser')}</strong>
-            </div>
-          )}
           {!!error && (
             <div className={styles['service-unavailable']} role="alert">
               <GlobeOutlined color="currentColor" />
@@ -795,7 +881,15 @@ export const BrowserInstancesPanel: React.FC = () => {
                   {onlineExpanded && (
                     <div className={styles['browser-card-list']}>
                       {online.map((instance) => (
-                        <BrowserInstanceCard key={instance.id} instance={instance} />
+                        <BrowserRow
+                          key={instance.id}
+                          status={closing.busy(instance.id) ? t('YTray.closing') : undefined}
+                        >
+                          <BrowserInstanceCard
+                            instance={instance}
+                            onClosingChange={(busy) => (busy ? closing.start(instance) : closing.finish(instance.id))}
+                          />
+                        </BrowserRow>
                       ))}
                     </div>
                   )}
@@ -822,12 +916,16 @@ export const BrowserInstancesPanel: React.FC = () => {
                   {historyExpanded && (
                     <div className={styles['offline-list']}>
                       {history.map((instance) => (
-                        <BrowserHistoryRow
+                        <BrowserRow
                           key={instance.id}
-                          instance={instance}
-                          disabled={Boolean(historyError)}
-                          onRestored={memfit ? awaitInstance : undefined}
-                        />
+                          status={opening.busy(instance.id) ? t('YTray.opening') : undefined}
+                        >
+                          <BrowserHistoryRow
+                            instance={instance}
+                            disabled={Boolean(historyError) || opening.busy(instance.id)}
+                            onRestore={() => void restore(instance)}
+                          />
+                        </BrowserRow>
                       ))}
                     </div>
                   )}

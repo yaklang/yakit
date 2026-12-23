@@ -1,5 +1,5 @@
 import { useRequest } from 'ahooks'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { CloudDownloadOutlined, GlobeOutlined, PlusOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
@@ -8,22 +8,58 @@ import { yakitManagedBrowser } from '@/services/electronBridge'
 import { failed } from '@/utils/notification'
 import styles from './YTraySetup.module.scss'
 
+const MCP_RECOVERY_MS = 30_000
+type YTrayPanelStatus = YTrayStatus & { reconnecting?: boolean }
+
 export function useYTrayStatus(enabled = true) {
-  return useRequest(async () => yakitManagedBrowser?.getYTrayStatus?.(), {
-    ready: enabled && typeof yakitManagedBrowser?.getYTrayStatus === 'function',
-    pollingInterval: 2500,
-    pollingWhenHidden: false,
-  })
+  const lastRunning = useRef<YTrayStatus>()
+  const recoverUntil = useRef(0)
+  const request = useRequest(
+    async (): Promise<YTrayPanelStatus> => {
+      const status = await yakitManagedBrowser.getYTrayStatus()
+      const lostServices =
+        status.state === 'stopped' ||
+        status.state === 'missing' ||
+        (status.state === 'running' && !status.services?.length)
+      if (!lastRunning.current || !lostServices) return status
+      // 切换 MCP 后控制接口可能连续几次不可用，保留工具栏和服务列表，由正常轮询确认恢复。
+      if (Date.now() < recoverUntil.current) return { ...lastRunning.current, reconnecting: true }
+      return yakitManagedBrowser.getYTrayStatus()
+    },
+    {
+      ready: enabled && typeof yakitManagedBrowser?.getYTrayStatus === 'function',
+      pollingInterval: 2500,
+      pollingWhenHidden: false,
+    },
+  )
+  useLayoutEffect(() => {
+    const status = request.data
+    if (status?.reconnecting) return
+    lastRunning.current = status?.state === 'running' && status.services?.length ? status : undefined
+  }, [request.data])
+
+  const setMcpEnabled = async (id: YTrayMcpServiceId, enabled: boolean) => {
+    request.cancel()
+    recoverUntil.current = Infinity
+    try {
+      return await yakitManagedBrowser.setYTrayMcpEnabled(id, enabled)
+    } finally {
+      recoverUntil.current = Date.now() + MCP_RECOVERY_MS
+    }
+  }
+  return { ...request, setMcpEnabled }
 }
 
 export function YTraySetup({
   status,
   onRefresh,
   onLaunch,
+  launching = false,
 }: {
-  status: YTrayStatus
+  status: YTrayPanelStatus
   onRefresh: () => void
   onLaunch: (instanceId: string) => void
+  launching?: boolean
 }) {
   const { t } = useI18nNamespaces(['aiAgent'])
   const [action, setAction] = useState<'install' | 'start' | 'launch'>()
@@ -35,7 +71,7 @@ export function YTraySetup({
   const install = status.state === 'missing' || status.state === 'downloading'
   const downloading = action === 'install' || status.state === 'downloading'
   const onAction = async () => {
-    if (action || downloading) return
+    if (action || downloading || (connected && launching)) return
     setAction(connected ? 'launch' : install ? 'install' : 'start')
     try {
       if (connected) {
@@ -64,20 +100,20 @@ export function YTraySetup({
     return (
       <section className={styles['toolbar']} aria-label={t('YTray.localYTray')}>
         <div className={styles['toolbar-header']}>
-          <span className={styles['connected-label']} role="status">
+          <span className={styles['connected-label']} role="status" data-reconnecting={status.reconnecting}>
             <span aria-hidden="true" />
             <strong>YTray</strong>
-            {t('YTray.running')}
+            {t(status.reconnecting ? 'YTray.reconnecting' : 'YTray.running')}
           </span>
           {runtimes.length > 0 && (
             <YakitButton
               type="outline2"
               size="small"
               icon={<PlusOutlined size={14} color="currentColor" />}
-              loading={!!action}
+              disabled={!!action || launching || status.reconnecting}
               onClick={() => void onAction()}
             >
-              {t('YTray.launchBrowser')}
+              {t(action === 'launch' || launching ? 'YTray.opening' : 'YTray.launchBrowser')}
             </YakitButton>
           )}
         </div>
@@ -89,7 +125,7 @@ export function YTraySetup({
             value={runtimeId}
             options={runtimes.map(({ id, name }) => ({ value: id, label: name }))}
             onChange={setChosenRuntimeId}
-            disabled={!!action}
+            disabled={!!action || status.reconnecting}
           />
         )}
       </section>

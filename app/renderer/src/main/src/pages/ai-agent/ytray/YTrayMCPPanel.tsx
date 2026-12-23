@@ -93,14 +93,14 @@ interface PortReplacement {
 interface YTrayMCPPanelProps {
   showGuide?: boolean
   onRefresh?: () => Promise<void>
-  status?: Pick<ReturnType<typeof useYTrayStatus>, 'data' | 'mutate' | 'refresh'>
+  status?: Pick<ReturnType<typeof useYTrayStatus>, 'data' | 'mutate' | 'refresh' | 'setMcpEnabled'>
 }
 
 export const YTrayMCPPanel = ({ onRefresh, status, showGuide }: YTrayMCPPanelProps) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const triggerId = useId()
   const ownStatus = useYTrayStatus(!status)
-  const { data, mutate, refresh } = status ?? ownStatus
+  const { data, mutate, refresh, setMcpEnabled } = status ?? ownStatus
   const [busyId, setBusyId] = useState<YTrayMcpServiceId>()
   const [replacement, setReplacement] = useState<PortReplacement>()
   const [open, setOpen] = useState(false)
@@ -113,7 +113,7 @@ export const YTrayMCPPanel = ({ onRefresh, status, showGuide }: YTrayMCPPanelPro
   else if (data?.state === 'running') remembered.current = data.services
   else if (data?.services?.length) remembered.current = data.services
   const services = remembered.current
-  const live = data?.state === 'running'
+  const live = data?.state === 'running' && !data.reconnecting
   const serviceIds = live
     ? services
         ?.map(({ id }) => id)
@@ -225,10 +225,16 @@ export const YTrayMCPPanel = ({ onRefresh, status, showGuide }: YTrayMCPPanelPro
       if (enabled === undefined) {
         await connect(id, isCurrent, approved)
       } else {
-        const services = await yakitManagedBrowser.setYTrayMcpEnabled(id, enabled)
+        const updated = await setMcpEnabled(id, enabled)
         if (!isCurrent()) return
-        mutate((current) => (current?.state === 'running' ? { ...current, services } : current))
-        if (enabled && services.some((service) => service.id === id && service.ready)) {
+        if (updated.length) {
+          mutate((current) => {
+            if (current?.state !== 'running') return current
+            const services = current.services?.map((item) => updated.find((next) => next.id === item.id) ?? item)
+            return { ...current, services }
+          })
+        }
+        if (enabled && updated.some((service) => service.id === id && service.ready)) {
           await connect(id, isCurrent)
         }
       }
@@ -245,8 +251,9 @@ export const YTrayMCPPanel = ({ onRefresh, status, showGuide }: YTrayMCPPanelPro
 
   const started = services.filter(({ enabled }) => enabled).length
   const title = t('YTray.localYTray')
-  const statusHint =
-    data.state === 'stopped'
+  const statusHint = data.reconnecting
+    ? t('YTray.reconnecting')
+    : data.state === 'stopped'
       ? t('YTray.stopped')
       : data.state === 'downloading'
         ? t('YTray.downloading', { progress: data.progress ?? 0 })

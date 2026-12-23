@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { YTraySetup } from '../YTraySetup'
+import { useYTrayStatus, YTraySetup } from '../YTraySetup'
 
 const mocks = vi.hoisted(() => ({
+  getStatus: vi.fn(),
   install: vi.fn(),
   start: vi.fn(),
   launch: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 vi.mock('@/services/electronBridge', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   yakitManagedBrowser: {
+    getYTrayStatus: mocks.getStatus,
     installYTray: mocks.install,
     startYTray: mocks.start,
     launchYTrayBrowser: mocks.launch,
@@ -37,6 +39,26 @@ describe('YTray setup in the browser panel', () => {
     mocks.start.mockResolvedValue(undefined)
     mocks.launch.mockResolvedValue('launched-instance')
   })
+
+  it.each([{ state: 'stopped' }, { state: 'missing' }, { state: 'running', services: [] }])(
+    'checks a transient $state response before clearing the service panel',
+    async (transient) => {
+      const running = { state: 'running', services: [{ id: 'browser', enabled: true, ready: true }] }
+      mocks.getStatus.mockResolvedValueOnce(running).mockResolvedValueOnce(transient).mockResolvedValueOnce(running)
+      const { result } = renderHook(() => useYTrayStatus())
+      await waitFor(() => expect(result.current.data).toEqual(running))
+      await act(async () => {
+        await result.current.refreshAsync()
+      })
+      expect(result.current.data).toEqual(running)
+
+      mocks.getStatus.mockResolvedValue({ state: 'stopped' })
+      await act(async () => {
+        await result.current.refreshAsync()
+      })
+      expect(result.current.data?.state).toBe('stopped')
+    },
+  )
 
   it('shows the download progress and ignores additional install clicks', () => {
     renderSetup({ state: 'downloading', canInstall: true, progress: 43 })
