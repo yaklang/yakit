@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SplitView } from '../SplitView'
@@ -86,5 +86,25 @@ describe('SplitView 下栏折叠', () => {
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.getByText('上栏').parentElement!.style[isVertical ? 'height' : 'width']).toBe('100%')
     expect(container.querySelector('input')).not.toBeVisible()
+  })
+
+  it.each([
+    { layout: '横向两栏', isVertical: false, panes: elements },
+    { layout: '纵向三栏', isVertical: true, panes: [elements[0], { element: <div>中栏</div> }, elements[1]] },
+  ])('$layout 忽略 lastPaneToggle 并保留原有隐藏行为', async ({ isVertical, panes }) => {
+    const props = {
+      isVertical,
+      elements: panes,
+      lastPaneToggle: { expandLabel: '展开', collapseLabel: '收起', onChange: vi.fn() },
+    }
+    const { rerender } = render(<SplitView {...props} isLastHidden={false} />)
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByLabelText('下栏')).toBeVisible()
+
+    rerender(<SplitView {...props} isLastHidden />)
+    await waitFor(() => expect(screen.getByLabelText('下栏')).not.toBeVisible())
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText('上栏').parentElement!.style[isVertical ? 'height' : 'width']).toBe('100%')
+    if (panes.length === 3) expect(screen.getByText('中栏')).toBeVisible()
   })
 })
