@@ -14,7 +14,7 @@ import { countPinnedFiles } from '../countPinnedFiles'
 import { mergePathArray } from '../utils'
 import { addToCurrentWorkspace } from '../../../aiWorkspace/workspaceSelection'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import { AddFolderFileTypeColorful } from '@yakit-libs/yakit-ui-icons/colorful'
+import FolderDropZone from '../../FolderDropZone/FolderDropZone'
 
 const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   variant,
@@ -121,23 +121,11 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
     }
   })
 
-  if (isOpen && (!path?.length || (!resolving && uniquePaths.length === 0))) {
-    return (
-      <button
-        type="button"
-        data-empty-folder-drop=""
-        className={styles['file-tree-system-empty']}
-        aria-label={t('AIWorkspace.selectFolder')}
-        onClick={() => menuSelect(FileListTileMenu.OpenFolder)}
-      >
-        <AddFolderFileTypeColorful className={styles['file-tree-system-empty-icon']} size={40} color="currentColor" />
-        <span className={styles['file-tree-system-empty-hint']}>{t('AIWorkspace.emptyPathDropHint')}</span>
-      </button>
-    )
-  }
+  const showFolderDrop = isOpen && (!path?.length || (!resolving && uniquePaths.length === 0))
 
   return (
     <div
+      data-empty-folder-drop={showFolderDrop || undefined}
       className={classNames(styles['file-tree-system'], {
         [styles['file-tree-system-fill']]: fillHeight,
         [styles['file-tree-system-sidebar']]: variant === 'sidebar',
@@ -162,7 +150,7 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
           )}
         </div>
 
-        {showTitleIconBar && (
+        {showTitleIconBar && !showFolderDrop && (
           <div className={styles['file-tree-system-title-icon']}>
             {onTitleSearch && (
               <YakitButton
@@ -190,16 +178,21 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
       {expanded && (
         <div
           className={classNames(styles['file-tree-system-body'], {
-            [styles['file-tree-system-body-virtual']]: listFillHeight,
+            [styles['file-tree-system-body-virtual']]: listFillHeight && !showFolderDrop,
+            [styles['file-tree-system-empty']]: showFolderDrop,
           })}
         >
-          <YakitSpin spinning={resolving && uniquePaths.length === 0}>
-            {resolving && uniquePaths.length === 0 ? (
-              <div className={styles['file-tree-system-loading']} />
-            ) : (
-              renderContent()
-            )}
-          </YakitSpin>
+          {showFolderDrop ? (
+            <FolderDropZone mode="open" onClick={() => menuSelect(FileListTileMenu.OpenFolder)} />
+          ) : (
+            <YakitSpin spinning={resolving && uniquePaths.length === 0}>
+              {resolving && uniquePaths.length === 0 ? (
+                <div className={styles['file-tree-system-loading']} />
+              ) : (
+                renderContent()
+              )}
+            </YakitSpin>
+          )}
         </div>
       )}
     </div>

@@ -34,24 +34,6 @@
 
 .unbound-create {
   flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px 12px 12px;
-}
-
-.unbound-hint {
-  color: var(--Colors-Use-Neutral-Text-1-Title);
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.create-link {
-  padding: 0;
-}
-
-.drop-zone {
-  width: 100%;
-  min-height: 56px;
-  white-space: normal;
+  padding: 12px 12px 8px;
+  border-bottom: 1px solid var(--Colors-Use-Neutral-Border);
 }

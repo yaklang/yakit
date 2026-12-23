@@ -11,6 +11,7 @@ import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import { useSidebarSession } from '../hooks/useSidebarSession'
 import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
+import FolderDropZone from '../components/FolderDropZone/FolderDropZone'
 import FileTreeSystemListWrapper from '../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper'
 import FileTreeDrop from '../aiChatWelcome/FileTreeDrop/FileTreeDrop'
 import FileTreeSearchView from '../aiChatWelcome/FileTreeList/FileTreeSearchView/FileTreeSearchView'
@@ -85,7 +86,7 @@ const AIWorkspace: FC = () => {
     setCreateRequest({ id: ++createRequestId.current, paths })
   })
   const handleCreateRequestHandled = useMemoizedFn(() => setCreateRequest(undefined))
-  const dropFolders = useMemoizedFn((event: DragEvent<HTMLButtonElement>) => {
+  const dropFolders = useMemoizedFn((event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
     event.stopPropagation()
     dragDepth.current = 0
@@ -122,43 +123,31 @@ const AIWorkspace: FC = () => {
         first={
           isUnboundWorkspace ? (
             <div className={styles['unbound-workspace']}>
-              <div className={styles['unbound-create']}>
-                <div className={styles['unbound-hint']}>
-                  {t('AIWorkspace.unboundCreateHint')}
-                  <YakitButton type="text" className={styles['create-link']} onClick={() => openCreate()}>
-                    {t('AIWorkspace.addWorkspace')}
-                  </YakitButton>
-                </div>
-                <YakitButton
-                  type="outline2"
-                  isHover={dragging}
-                  className={styles['drop-zone']}
-                  data-dragging={dragging}
-                  onClick={() => openCreate()}
-                  onDrop={dropFolders}
-                  onDragEnter={(event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    if (!Array.from(event.dataTransfer.types).includes('Files')) return
-                    dragDepth.current += 1
-                    setDragging(true)
-                  }}
-                  onDragOver={(event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    event.dataTransfer.dropEffect = Array.from(event.dataTransfer.types).includes('Files')
-                      ? 'copy'
-                      : 'none'
-                  }}
-                  onDragLeave={(event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    dragDepth.current = Math.max(0, dragDepth.current - 1)
-                    if (!dragDepth.current) setDragging(false)
-                  }}
-                >
-                  {t('AIWorkspace.unboundDropHint')}
-                </YakitButton>
+              <div
+                className={styles['unbound-create']}
+                onDrop={dropFolders}
+                onDragEnter={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  if (!Array.from(event.dataTransfer.types).includes('Files')) return
+                  dragDepth.current += 1
+                  setDragging(true)
+                }}
+                onDragOver={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  event.dataTransfer.dropEffect = Array.from(event.dataTransfer.types).includes('Files')
+                    ? 'copy'
+                    : 'none'
+                }}
+                onDragLeave={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  dragDepth.current = Math.max(0, dragDepth.current - 1)
+                  if (!dragDepth.current) setDragging(false)
+                }}
+              >
+                <FolderDropZone mode="create" dragging={dragging} onClick={() => openCreate()} />
               </div>
               <SessionSpace />
             </div>
@@ -168,7 +157,7 @@ const AIWorkspace: FC = () => {
               isVertical
               minWidth={0}
               minHeight={80}
-              defaultSizes={hasPaths ? [0.7, 1.3] : [116, undefined]}
+              defaultSizes={hasPaths ? [0.7, 1.3] : [164, undefined]}
               isLastHidden={sessionsCollapsed}
               lastPaneToggle={{
                 collapseLabel: t('AIWorkspace.collapseSessions'),

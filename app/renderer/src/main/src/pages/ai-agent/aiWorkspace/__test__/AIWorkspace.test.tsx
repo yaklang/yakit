@@ -164,11 +164,11 @@ afterEach(() => {
 })
 
 describe('AIWorkspace', () => {
-  it('未绑定工作区不展示文件系统，只展示会话', () => {
+  it('未绑定工作区展示新建入口和会话，不展示文件系统', () => {
     render(<AIWorkspace />)
     expect(screen.getByRole('button', { name: 'AIWorkspace.unboundName' })).toBeInTheDocument()
     expect(screen.getByText('AIWorkspace.unboundCreateHint')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'AIWorkspace.unboundDropHint' })).toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.unboundDropHint')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'AIWorkspace.addWorkspace' })).toBeInTheDocument()
     expect(screen.queryByText('FileTreeSystem.fileSystem')).not.toBeInTheDocument()
     expect(screen.queryByTestId('workspace-split')).not.toBeInTheDocument()
@@ -176,9 +176,9 @@ describe('AIWorkspace', () => {
     expect(screen.getByText('Session')).toBeInTheDocument()
   })
 
-  it.each(['AIWorkspace.unboundDropHint', 'AIWorkspace.addWorkspace'])('点击 %s 打开创建表单', async (name) => {
+  it.each(['AIWorkspace.unboundDropHint', 'AIWorkspace.unboundCreateHint'])('点击 %s 打开创建表单', async (name) => {
     render(<AIWorkspace />)
-    fireEvent.click(screen.getByRole('button', { name }))
+    fireEvent.click(screen.getByText(name))
     expect(await screen.findByRole('button', { name: 'AIWorkspace.create' })).toBeInTheDocument()
   })
 
@@ -191,13 +191,16 @@ describe('AIWorkspace', () => {
     })
     try {
       render(<AIWorkspace />)
-      const zone = screen.getByRole('button', { name: 'AIWorkspace.unboundDropHint' })
+      const zone = screen.getByRole('button', { name: 'AIWorkspace.addWorkspace' })
+      fireEvent.dragEnter(zone, { dataTransfer: { types: ['Files'] } })
+      expect(zone).toHaveAttribute('data-dragging', 'true')
       fireEvent.drop(zone, {
         dataTransfer: {
           types: ['Files'],
           files: [Object.assign(new File([], 'workspace'), { path: '/workspace' })],
         },
       })
+      expect(zone).toHaveAttribute('data-dragging', 'false')
       expect(await screen.findByText('/workspace')).toBeInTheDocument()
       expect(invoke).toHaveBeenCalledWith('fetch-file-is-dir-by-path', '/workspace')
     } finally {
@@ -291,12 +294,12 @@ describe('AIWorkspace', () => {
     expect(cancel).toHaveBeenCalledOnce()
   })
 
-  it('无路径时上方默认 116px，添加首个路径后上下比例为 0.7:1.3', () => {
+  it('无路径时为文件系统标题和上传区预留 164px，添加首个路径后上下比例为 0.7:1.3', () => {
     setCurrentWorkspace({ id: '11', name: 'Yak', directories: [] })
     render(<AIWorkspace />)
     expect(screen.getByTestId('workspace-split')).toHaveAttribute(
       'data-default-sizes',
-      JSON.stringify([116, undefined]),
+      JSON.stringify([164, undefined]),
     )
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.collapseSessions' }))
     act(() => bindWorkspace())
