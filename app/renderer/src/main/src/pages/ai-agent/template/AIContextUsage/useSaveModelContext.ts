@@ -33,19 +33,20 @@ const modelTarget = ({ provider, model, context_key }: ModelContextSnapshot): Ge
   ContextKey: context_key,
 })
 
+const waitForNextCheck = () => new Promise<void>((resolve) => setTimeout(resolve, 300))
+
 export const useSaveModelContext = () => {
   const rawData = useCurrentRawData()
   const store = useCurrentStore()
-  const request = useCurrentRequest()
+  const requestSessionId = useCurrentRequest().TimelineSessionID
   const activeSessionId = useCurrentSessionId()
-  const sessionId = request.TimelineSessionID || activeSessionId
   const session = { rawData, store }
   const { t } = useI18nNamespaces(['aiAgent'])
 
   const submit = (patch: ModelContextPatch, retryFailedSave = false): boolean => {
     const current = rawData.modelContext
     const { execute } = store.getState()
-    if (execute && !sessionId) {
+    if (execute && !activeSessionId && !requestSessionId) {
       updateModelContextState(session, {
         failedPatch: { ...current.failedPatch, ...patch },
         error: 'AIContextUsage.sessionUnavailable',
@@ -127,7 +128,8 @@ export const useSaveModelContext = () => {
           if (!isPending()) return
           const model = config.IntelligentModels?.[0]
           rawData.modelContext.primaryModel = model
-          if (!model?.Provider?.Type || !model.ModelName) throw new Error('AIContextUsage.sessionUnavailable')
+          if (!model?.Provider?.Type || !model.ModelName)
+            throw new Error(t('AIOnlineModeSetting.singleModelModeInvalid'))
           target = { Config: model }
         }
 
@@ -158,6 +160,16 @@ export const useSaveModelContext = () => {
             finish(saved)
             return
           }
+          // 恢复或补载历史时控制器会拒绝热更新。沿用保存超时，取消后不再补发。
+          while (store.getState().initLoading || store.getState().grpcLoadMoreLoading) {
+            await waitForNextCheck()
+            if (!isPending()) return
+          }
+          // 历史配置可能带有旧 ID，只向持有本次编辑数据的会话发送。
+          const sessionId = [activeSessionId, requestSessionId].find(
+            (id) => id && globalSessionEngine.getSession(id)?.rawData === rawData,
+          )
+          if (!sessionId || !store.getState().execute) throw new Error('AIContextUsage.sessionUnavailable')
           pending.onHotpatchError = fail
           const accepted = globalSessionEngine.handleSendMessage({
             token: sessionId,
@@ -189,7 +201,7 @@ export const useSaveModelContext = () => {
             finish(saved)
             return
           }
-          await new Promise<void>((resolve) => setTimeout(resolve, 300))
+          await waitForNextCheck()
         }
       } catch (error) {
         fail(error)

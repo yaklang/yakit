@@ -456,6 +456,15 @@ describe('AIModelContextSettings', () => {
     expect(screen.queryByRole('img', { name: 'AIContextUsage.waitingContext' })).not.toBeInTheDocument()
   })
 
+  it('保存失败后直接重试会提交失败的阈值，保留未修改的自动调整设置', async () => {
+    const context = { ...props(), error: '保存失败' }
+    rawData.modelContext.failedPatch = { threshold_tokens: 600000 }
+    render(editor(context))
+    fireEvent.mouseEnter(screen.getByText('保存失败'))
+    fireEvent.click(await screen.findByRole('button', { name: 'AIContextUsage.retry' }))
+    expect(context.save).toHaveBeenCalledExactlyOnceWith({ threshold_tokens: 600000 })
+  })
+
   it('有错误时在标题旁悬停查看原因并重试', async () => {
     const callbacks = { ...props(), editorThresholdTokens: 870000, editorDisableAutoAdjust: true }
     callbacks.save.mockReturnValue(true)

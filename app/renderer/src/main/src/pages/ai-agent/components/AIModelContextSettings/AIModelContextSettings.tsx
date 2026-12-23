@@ -57,10 +57,11 @@ const AIModelContextSettings: FC<AIModelContextSettingsProps> = ({ ref, source, 
   }
   const retryFromEditor = () => {
     const { tokens, disableAutoAdjust } = draftRef.current
-    const threshold = tokens != null && Number.isFinite(tokens) ? normalizeTokens(tokens) : editorThresholdTokens
-    if (retry({ threshold_tokens: threshold, disable_auto_adjust: disableAutoAdjust ?? editorDisableAutoAdjust })) {
-      clearDraft()
-    }
+    // 失败后编辑器会回显已确认值，重试时只用新编辑的字段覆盖失败的修改。
+    const patch: ModelContextPatch = { ...rawData.modelContext.failedPatch }
+    if (tokens != null && Number.isFinite(tokens)) patch.threshold_tokens = normalizeTokens(tokens)
+    if (disableAutoAdjust !== undefined) patch.disable_auto_adjust = disableAutoAdjust
+    if (retry(patch)) clearDraft()
   }
   useImperativeHandle(ref, () => ({
     save: () => {

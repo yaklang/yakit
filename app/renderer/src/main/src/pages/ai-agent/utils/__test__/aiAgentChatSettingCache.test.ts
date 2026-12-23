@@ -54,6 +54,14 @@ const settingWithModel: AIAgentSetting = {
 }
 
 describe('serializeAIAgentChatSetting', () => {
+  it('全局配置不保存、恢复或广播其他会话的 ID', () => {
+    const setting = { ...settingWithModel, TimelineSessionID: 'another-session' }
+    expect(JSON.parse(serializeAIAgentChatSetting(setting))).not.toHaveProperty('TimelineSessionID')
+    expect(mergeAIAgentChatSettingCache(setting).TimelineSessionID).toBe(AIAgentSettingDefault.TimelineSessionID)
+    const active = { ...settingWithModel, TimelineSessionID: 'active-session' }
+    expect(applyAIAgentChatSettingBroadcast(active, setting).TimelineSessionID).toBe('active-session')
+  })
+
   it.each([true, false])('序列化时过滤全局安全开关（%s）', (disabled) => {
     const parsed: unknown = JSON.parse(
       serializeAIAgentChatSetting({

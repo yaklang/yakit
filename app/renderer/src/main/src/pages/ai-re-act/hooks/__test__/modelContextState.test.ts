@@ -337,6 +337,51 @@ describe('model context GET settings and session saves', () => {
     })
   })
 
+  it('keeps a live edit on the owning session when settings carry another session ID', async () => {
+    controller.registerDraftSession('session-b', 'test-page')
+    controller.updateSessionConfig('session-a', { TimelineSessionID: 'session-b' })
+    getModel.mockResolvedValue(response({ ThresholdTokens: 600000 }))
+    const editor = renderHook(() => useSaveModelContext())
+    editor.result.current({ threshold_tokens: 600000 })
+    currentSessionId = 'session-b'
+    currentSession = controller.ensureSession('session-b')
+    editor.unmount()
+    await flush()
+    expect(controller.handleSendMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ token: 'session-a' }),
+    )
+    expect(session.rawData.modelContext.saved?.threshold_tokens).toBe(600000)
+    expect(currentSession.rawData.modelContext.saved).toBeUndefined()
+  })
+
+  it.each(['initLoading', 'grpcLoadMoreLoading'] as const)('waits for %s before sending a live edit', async (key) => {
+    session.store.getState().updateState({ [key]: true })
+    getModel.mockResolvedValue(response({ ThresholdTokens: 600000 }))
+    submit({ threshold_tokens: 600000 })
+    await flush()
+    expect(controller.handleSendMessage).not.toHaveBeenCalled()
+    expect(getModel).not.toHaveBeenCalled()
+    expect(session.rawData.modelContext.error).toBeUndefined()
+    session.store.getState().updateState({ [key]: false })
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(controller.handleSendMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ token: 'session-a' }),
+    )
+    expect(session.rawData.modelContext.saved?.threshold_tokens).toBe(600000)
+    expect(session.rawData.modelContext.pending).toBeUndefined()
+  })
+
+  it('does not send a timed-out edit when history eventually finishes loading', async () => {
+    session.store.getState().updateState({ grpcLoadMoreLoading: true })
+    submit({ threshold_tokens: 600000 })
+    await act(async () => vi.advanceTimersByTimeAsync(10000))
+    expect(session.rawData.modelContext.error).toBe('AIContextUsage.saveTimeout')
+    session.store.getState().updateState({ grpcLoadMoreLoading: false })
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(controller.handleSendMessage).not.toHaveBeenCalled()
+    expect(getModel).not.toHaveBeenCalled()
+  })
+
   it('reports a channel rejection using the initiating session ID', async () => {
     currentSessionId = 'other-visible-session'
     session.request.TimelineSessionID = 'session-a'
@@ -631,6 +676,15 @@ describe('model context GET settings and session saves', () => {
     await flush()
     expect(controller.handleSendMessage).not.toHaveBeenCalled()
     expect(session.rawData.modelContext.error).toBe('AIContextUsage.sessionUnavailable')
+  })
+
+  it('reports incomplete primary model configuration separately from a disconnected session', async () => {
+    session.rawData.modelContext = { status: 'idle', generation: 0 }
+    useAIGlobalConfigStore.setState({ persistedAiGlobalConfig: { ...defaultAIGlobalConfig, IntelligentModels: [] } })
+    submit({ threshold_tokens: 600000 })
+    await flush()
+    expect(controller.handleSendMessage).not.toHaveBeenCalled()
+    expect(session.rawData.modelContext.error).toBe('AIOnlineModeSetting.singleModelModeInvalid')
   })
 
   it.each([{ persistedAiGlobalConfig: undefined }, { configSavePending: true }])(
