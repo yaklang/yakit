@@ -286,4 +286,84 @@ describe('ConfigNetworkPage SecVec 自动打标配置', () => {
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'))
     expect(screen.queryByText('ConfigNetworkPage.secvecAutoTagMode')).not.toBeInTheDocument()
   })
+
+  it('连续修改 SecVec 时过期任务不提示，最新任务生效', async () => {
+    render(<ConfigNetworkPage />)
+    const toggle = await waitFor(() => getSwitchByTitle('ConfigNetworkPage.secvecAutoTag'))
+    vi.clearAllMocks()
+    const snapshot = currentBackendConfig
+    const firstGet = Promise.withResolvers<GlobalNetworkConfig>()
+    mocks.invoke.mockReturnValueOnce(firstGet.promise)
+    fireEvent.click(toggle)
+    await waitFor(() => expect(mocks.invoke).toHaveBeenLastCalledWith('GetGlobalNetworkConfig', {}))
+
+    fireEvent.click(await screen.findByText('ConfigNetworkPage.secvecAutoTagModeFast'))
+    expect(yakitInfo).not.toHaveBeenCalled()
+    firstGet.resolve(snapshot)
+
+    await waitFor(() =>
+      expect(currentBackendConfig.SecvecAutoTagConfig).toEqual({
+        Enabled: true,
+        Mode: 'fast',
+        MinAttackTier: 'T2_Review',
+        IncludeColorTags: false,
+      }),
+    )
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    expect(yakitInfo).toHaveBeenCalledTimes(1)
+    expect(yakitNotify).not.toHaveBeenCalled()
+  })
+
+  it('连续修改时首次保存失败不回滚最新选择', async () => {
+    render(<ConfigNetworkPage />)
+    const toggle = await waitFor(() => getSwitchByTitle('ConfigNetworkPage.secvecAutoTag'))
+    vi.clearAllMocks()
+    const firstGet = Promise.withResolvers<GlobalNetworkConfig>()
+    mocks.invoke.mockReturnValueOnce(firstGet.promise)
+    fireEvent.click(toggle)
+    await waitFor(() => expect(mocks.invoke).toHaveBeenLastCalledWith('GetGlobalNetworkConfig', {}))
+
+    fireEvent.click(await screen.findByText('ConfigNetworkPage.secvecAutoTagModeFast'))
+    firstGet.reject(new Error('stale save failed'))
+
+    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', expect.stringContaining('stale save failed')))
+    await waitFor(() => expect(currentBackendConfig.SecvecAutoTagConfig?.Mode).toBe('fast'))
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    expect(yakitInfo).toHaveBeenCalledTimes(1)
+  })
+
+  it('关闭开关会自动保存，且不走首次开启回读', async () => {
+    currentBackendConfig.SecvecAutoTagConfig = {
+      Enabled: true,
+      Mode: 'balanced',
+      MinAttackTier: 'T2_Review',
+      IncludeColorTags: false,
+    }
+    render(<ConfigNetworkPage />)
+    const toggle = await waitFor(() => {
+      const el = getSwitchByTitle('ConfigNetworkPage.secvecAutoTag')
+      expect(el).toHaveAttribute('aria-checked', 'true')
+      return el
+    })
+    vi.clearAllMocks()
+    fireEvent.click(toggle)
+
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith(
+        'SetGlobalNetworkConfig',
+        expect.objectContaining({
+          SecvecAutoTagConfig: {
+            Enabled: false,
+            Mode: 'balanced',
+            MinAttackTier: 'T2_Review',
+            IncludeColorTags: false,
+          },
+        }),
+      ),
+    )
+    expect(mocks.invoke.mock.calls.filter(([channel]) => channel === 'GetGlobalNetworkConfig')).toHaveLength(1)
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(screen.queryByText('ConfigNetworkPage.secvecAutoTagMode')).not.toBeInTheDocument()
+    expect(yakitInfo).toHaveBeenCalledWith('ConfigNetworkPage.updateConfigSuccess')
+  })
 })
