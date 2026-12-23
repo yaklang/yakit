@@ -1403,4 +1403,45 @@ describe('UIOpNotice 更新按钮状态与文案', () => {
       { timeout: 1000 },
     )
   }, 15000)
+
+  it('请求未完成时卸载不会在请求结束后残留状态更新', async () => {
+    const view = render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    let resolveLatest: (value: string) => void = () => {}
+    vi.mocked(grpcFetchLatestYakitVersion).mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveLatest = resolve
+        }),
+    )
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.refresh' }))
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'true')
+    view.unmount()
+
+    await act(async () => {
+      resolveLatest('v1.4.9')
+      await Promise.resolve()
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600))
+    })
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toMatch(/unmounted|setState/i)
+    errorSpy.mockRestore()
+  }, 15000)
+
+  it('最短转圈定时器未结束时卸载会清掉定时器', async () => {
+    const view = render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    const clearSpy = vi.spyOn(global, 'clearTimeout')
+
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.refresh' }))
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'true')
+    await waitFor(() => expect(grpcFetchLatestYakitVersion).toHaveBeenCalled())
+    view.unmount()
+
+    expect(clearSpy).toHaveBeenCalled()
+    clearSpy.mockRestore()
+  }, 15000)
 })

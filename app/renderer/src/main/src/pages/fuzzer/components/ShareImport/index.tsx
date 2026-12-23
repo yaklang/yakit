@@ -13,6 +13,7 @@ import { showYakitModal } from '@/components/yakitUI/YakitModal/YakitModalConfir
 import { YakitRoute } from '@/enums/yakitRoute'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import i18n from '@/i18n/i18n'
+import { sendToWebFuzzer } from '@/pages/fuzzer/sendToWebFuzzer'
 const tOriginal = i18n.getFixedT(null, ['webFuzzer'])
 
 const layout = {
@@ -123,13 +124,9 @@ export const ShareImport: React.FC<ShareImportProps> = (props) => {
       })
   })
   const handleWebFuzzerShare = useMemoizedFn((res: API.ExtractResponse) => {
-    ipcRenderer
-      .invoke('send-to-tab', {
-        type: res.module,
-        data: {
-          shareContent: res.extract_content,
-        },
-      })
+    sendToWebFuzzer({
+      shareContent: res.extract_content,
+    })
       .then(() => {
         onClose()
       })

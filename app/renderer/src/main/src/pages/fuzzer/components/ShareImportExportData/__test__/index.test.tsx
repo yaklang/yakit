@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import emiter from '@/utils/eventBus/eventBus'
+import { useEditorHeaderVisibility } from '@/store/editorHeaderVisibility'
 
 const mocks = vi.hoisted(() => {
   const invoke = vi.fn()
@@ -136,6 +137,8 @@ beforeAll(() => {
   })
 })
 
+const originalHidden = useEditorHeaderVisibility.getState().hidden
+
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.modal.options = undefined
@@ -145,6 +148,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  useEditorHeaderVisibility.setState({ hidden: originalHidden })
   vi.restoreAllMocks()
 })
 
@@ -191,6 +195,7 @@ describe('ShareImportExportData YAML hot patch defaults', () => {
   })
 
   it('forwards single-request YAML import to send-to-tab', async () => {
+    useEditorHeaderVisibility.setState({ hidden: { request: true, response: false } })
     mockYamlImport([createRequest()])
 
     openYamlImport()
@@ -201,6 +206,7 @@ describe('ShareImportExportData YAML hot patch defaults', () => {
     const call = mocks.invoke.mock.calls.find(([channel]) => channel === 'send-to-tab')!
     expect(call[1].data.isCache).toBe(false)
     expect(call[1].data.advancedConfigValue).toBeTruthy()
+    expect(call[1].data.requestHeadersHidden).toBe(true)
   })
 })
 
