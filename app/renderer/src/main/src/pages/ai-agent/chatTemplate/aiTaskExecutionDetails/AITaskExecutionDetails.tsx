@@ -20,11 +20,11 @@ import {
   type TodoViewMode,
 } from './type'
 import {
-  PresentationChartBarOutlined,
   TrashOutlined,
   XOutlined,
   ViewBoardsOutlined,
   SquareGanttChartOutlined,
+  ScrollTextOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import styles from './AITaskExecutionDetails.module.scss'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
@@ -359,7 +359,7 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
       <div className={styles['header']}>
         <div className={styles['header-row']}>
           <div className={styles['header-title']}>
-            <PresentationChartBarOutlined className={styles['header-icon']} color="currentColor" />
+            <ScrollTextOutlined className={styles['header-icon']} color="currentColor" />
             <span className={styles['title-text']}>{t('AITaskExecutionDetails.title')}</span>
             <AITaskSelectDropdown
               taskId={taskId}

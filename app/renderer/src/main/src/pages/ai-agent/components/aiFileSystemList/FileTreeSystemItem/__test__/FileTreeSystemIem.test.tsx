@@ -286,29 +286,33 @@ describe('FileTreeSystemItem（启用 React Compiler）', () => {
       expect(handleTreeDropdown).toHaveBeenCalledWith(base, 'custom')
     })
 
-    it('工作空间根节点移除文案走传入文案，并调用移除回调', () => {
-      const onRemoveRoot = vi.fn()
-      render(
-        <FileTreeSystemItem
-          watchToken="watch"
-          data={base}
-          isOpen
-          setSelected={vi.fn()}
-          onRemoveRoot={onRemoveRoot}
-          removeRootLabel="从工作空间移除"
-        />,
-      )
+    it.each([base, { ...base, name: 'folder', path: '/root/folder', isFolder: true, parent: null }])(
+      '唯一根节点 $name 显示移除菜单并传递路径',
+      (node) => {
+        const onRemoveRoot = vi.fn()
+        render(
+          <FileTreeSystemItem
+            watchToken="watch"
+            data={node}
+            isOpen
+            setSelected={vi.fn()}
+            onRemoveRoot={onRemoveRoot}
+            removeRootLabel="从工作空间移除"
+          />,
+        )
 
-      fireEvent.contextMenu(screen.getByText('old.txt'))
-      const menuProps = vi.mocked(showByRightContext).mock.calls.at(-1)?.[0] as unknown as {
-        data: { key?: string; label?: React.ReactNode }[]
-        onClick: (info: { key: string }) => void
-      }
-      const removeItem = menuProps.data.find((item) => item.key === 'closeFolder')
-      expect((removeItem?.label as React.ReactElement<{ children: string }>).props.children).toBe('从工作空间移除')
-      menuProps.onClick({ key: 'closeFolder' })
-      expect(onRemoveRoot).toHaveBeenCalledWith('/root/old.txt')
-    })
+        fireEvent.contextMenu(screen.getByText(node.name))
+        const menuProps = vi.mocked(showByRightContext).mock.calls.at(-1)?.[0] as unknown as {
+          data: { key?: string; isHide?: boolean; label?: React.ReactNode }[]
+          onClick: (info: { key: string }) => void
+        }
+        const removeItem = menuProps.data.find((item) => item.key === 'closeFolder')
+        expect(removeItem?.isHide).not.toBe(true)
+        expect((removeItem?.label as React.ReactElement<{ children: string }>).props.children).toBe('从工作空间移除')
+        menuProps.onClick({ key: 'closeFolder' })
+        expect(onRemoveRoot).toHaveBeenCalledWith(node.path)
+      },
+    )
 
     it('未传自定义菜单时右键应使用默认菜单项并分发内置动作', () => {
       render(<FileTreeSystemItem watchToken="watch" data={base} setSelected={vi.fn()} />)

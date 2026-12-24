@@ -532,6 +532,8 @@
     "browser": "Browser Instance"
   },
   "AIWorkspace": {
+    "collapseSessions": "Collapse sessions",
+    "expandSessions": "Expand sessions",
     "addGuideTitle": "Workspace quick actions",
     "addGuideContent": "Click here to create a new workspace. You can add folders during setup.",
     "empty": "No workspaces yet",
@@ -549,7 +551,8 @@
     "create": "Create",
     "editWorkspace": "Edit Workspace",
     "unboundName": "No workspace",
-    "unboundCreateHint": "Drag files to create a workspace, or click ",
+    "or": "or",
+    "unboundCreateHint": "click to create a workspace",
     "unboundDropHint": "Drop folders here to create a workspace",
     "deleteWorkspace": "Delete Workspace",
     "deleteConfirm": "Delete workspace \"{{name}}\"? Sessions in this workspace will also be deleted and cannot be recovered.",
@@ -560,6 +563,8 @@
     "imageClearFailed": "The workspace was deleted, but some session images could not be removed: {{error}}",
     "addFolder": "Add folder",
     "sourceFolders": "Source folders",
+    "emptyPathDropHint": "Drop a local folder here to upload it",
+    "uploadFolderHint": "click to upload a folder",
     "localFolderTip": "Drag local folders here, or choose folders.",
     "dropFolders": "Drop to add folders",
     "dropMoreFolders": "Or drag in more folders",

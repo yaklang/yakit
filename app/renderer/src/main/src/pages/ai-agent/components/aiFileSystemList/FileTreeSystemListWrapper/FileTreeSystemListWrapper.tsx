@@ -9,12 +9,12 @@ import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import styles from './FileTreeSystemListWrapper.module.scss'
 import FileTreeSystemList from '../FileTreeSystemList/FileTreeSystemList'
 import { ChevronDownOutlined, FolderAddOutlined, SearchOutlined } from '@yakit-libs/yakit-ui-icons/outline'
-import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { countPinnedFiles } from '../countPinnedFiles'
 import { mergePathArray } from '../utils'
 import { addToCurrentWorkspace } from '../../../aiWorkspace/workspaceSelection'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import FolderDropZone from '../../FolderDropZone/FolderDropZone'
 
 const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   variant,
@@ -36,7 +36,7 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   onRemoveRoot,
   removeRootLabel,
 }) => {
-  const { t } = useI18nNamespaces(['yakitUi'])
+  const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const showTitleIconBar = !!onTitleSearch || showTitleActions
   // 展开
   const [expanded, setExpanded] = useState(true)
@@ -59,27 +59,12 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   const listFillHeight = fillHeight && uniquePaths.length === 1
 
   const renderContent = () => {
-    if (isOpen && uniquePaths.length === 0) {
-      return (
-        <div>
-          <YakitEmpty />
-          <div className={styles['file-tree-system-title-btn']}>
-            <YakitButton hidden={!isOpen} onClick={() => menuSelect(FileListTileMenu.OpenFolder)}>
-              打开文件夹
-            </YakitButton>
-          </div>
-        </div>
-      )
-    }
-
-    const folderCount = uniquePaths.filter((item) => item.isFolder).length
     return uniquePaths.map((item) => (
       <FileTreeSystemList
         key={item.path}
         path={item.path}
         isOpen={isOpen}
         isFolder={item.isFolder}
-        canRemoveRoot={!item.isFolder || folderCount > 1}
         fillHeight={listFillHeight}
         selected={selected}
         setSelected={setSelected}
@@ -136,8 +121,11 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
     }
   })
 
+  const showFolderDrop = isOpen && (!path?.length || (!resolving && uniquePaths.length === 0))
+
   return (
     <div
+      data-empty-folder-drop={showFolderDrop || undefined}
       className={classNames(styles['file-tree-system'], {
         [styles['file-tree-system-fill']]: fillHeight,
         [styles['file-tree-system-sidebar']]: variant === 'sidebar',
@@ -162,7 +150,7 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
           )}
         </div>
 
-        {showTitleIconBar && (
+        {showTitleIconBar && !showFolderDrop && (
           <div className={styles['file-tree-system-title-icon']}>
             {onTitleSearch && (
               <YakitButton
@@ -190,16 +178,21 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
       {expanded && (
         <div
           className={classNames(styles['file-tree-system-body'], {
-            [styles['file-tree-system-body-virtual']]: listFillHeight,
+            [styles['file-tree-system-body-virtual']]: listFillHeight && !showFolderDrop,
+            [styles['file-tree-system-empty']]: showFolderDrop,
           })}
         >
-          <YakitSpin spinning={resolving && uniquePaths.length === 0}>
-            {resolving && uniquePaths.length === 0 ? (
-              <div className={styles['file-tree-system-loading']} />
-            ) : (
-              renderContent()
-            )}
-          </YakitSpin>
+          {showFolderDrop ? (
+            <FolderDropZone mode="open" onClick={() => menuSelect(FileListTileMenu.OpenFolder)} />
+          ) : (
+            <YakitSpin spinning={resolving && uniquePaths.length === 0}>
+              {resolving && uniquePaths.length === 0 ? (
+                <div className={styles['file-tree-system-loading']} />
+              ) : (
+                renderContent()
+              )}
+            </YakitSpin>
+          )}
         </div>
       )}
     </div>

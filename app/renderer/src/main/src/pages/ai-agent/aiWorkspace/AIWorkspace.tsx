@@ -11,6 +11,7 @@ import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import { useSidebarSession } from '../hooks/useSidebarSession'
 import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
+import FolderDropZone from '../components/FolderDropZone/FolderDropZone'
 import FileTreeSystemListWrapper from '../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper'
 import FileTreeDrop from '../aiChatWelcome/FileTreeDrop/FileTreeDrop'
 import FileTreeSearchView from '../aiChatWelcome/FileTreeList/FileTreeSearchView/FileTreeSearchView'
@@ -20,16 +21,38 @@ import {
 } from '../aiChatWelcome/FileTreeList/FileTreeSearchView/constants'
 import { openSidebarFilePreview } from '../aiChatWelcome/FileTreeList/sidebarFilePreview'
 import AIWorkspaceHeader from './AIWorkspaceHeader/AIWorkspaceHeader'
-import { useCurrentWorkspace } from './currentWorkspace'
+import { getCurrentWorkspace, useCurrentWorkspace } from './currentWorkspace'
 import { UNBOUND_WORKSPACE_ID } from './defaultWorkspace'
 import { addToCurrentWorkspace, removeFromCurrentWorkspace, useWorkspaceDirectories } from './workspaceSelection'
 import SessionSpace from './SessionSpace/SessionSpace'
 import styles from './AIWorkspace.module.scss'
 
+const removeWorkspaceRoot = async (path: string, element: HTMLDivElement | null) => {
+  const workspaceId = getCurrentWorkspace()?.id
+  if (!element?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return removeFromCurrentWorkspace(path)
+  }
+
+  const animation = element.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateX(-6px)' }], {
+    duration: 150,
+    easing: 'ease-out',
+    fill: 'forwards',
+  })
+  try {
+    await animation.finished
+  } catch {
+    // 动画取消时仍按当前工作空间判断是否移除。
+  }
+  if (getCurrentWorkspace()?.id === workspaceId) await removeFromCurrentWorkspace(path)
+  const current = getCurrentWorkspace()
+  if (current?.id !== workspaceId || current?.directories.includes(path)) animation.cancel()
+}
+
 const AIWorkspace: FC = () => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const [selected, setSelected] = useState<FileNodeProps | undefined>()
   const [isSearchView, setIsSearchView] = useState(false)
+  const [sessionsCollapsed, setSessionsCollapsed] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [createRequest, setCreateRequest] = useState<{ id: number; paths: string[] }>()
   const [searchScope, setSearchScope] = useState<FileTreeSearchScopeValue>(FileTreeSearchScope.All)
@@ -40,6 +63,7 @@ const AIWorkspace: FC = () => {
   const currentWorkspace = useCurrentWorkspace()
   const isUnboundWorkspace = (currentWorkspace?.id ?? UNBOUND_WORKSPACE_ID) === UNBOUND_WORKSPACE_ID
   const workspaceDirectories = useWorkspaceDirectories()
+  const hasPaths = !!currentWorkspace?.directories?.length
   const draftMaterialsUpdate = useStore(renderStore, (state) => state.draftMaterialsUpdate)
   const addedFilePaths = useCreation(() => {
     if (!sessionStore || !sessionId) return []
@@ -62,7 +86,7 @@ const AIWorkspace: FC = () => {
     setCreateRequest({ id: ++createRequestId.current, paths })
   })
   const handleCreateRequestHandled = useMemoizedFn(() => setCreateRequest(undefined))
-  const dropFolders = useMemoizedFn((event: DragEvent<HTMLButtonElement>) => {
+  const dropFolders = useMemoizedFn((event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
     event.stopPropagation()
     dragDepth.current = 0
@@ -99,78 +123,75 @@ const AIWorkspace: FC = () => {
         first={
           isUnboundWorkspace ? (
             <div className={styles['unbound-workspace']}>
-              <div className={styles['unbound-create']}>
-                <div className={styles['unbound-hint']}>
-                  {t('AIWorkspace.unboundCreateHint')}
-                  <YakitButton type="text" className={styles['create-link']} onClick={() => openCreate()}>
-                    {t('AIWorkspace.addWorkspace')}
-                  </YakitButton>
-                </div>
-                <YakitButton
-                  type="outline2"
-                  isHover={dragging}
-                  className={styles['drop-zone']}
-                  data-dragging={dragging}
-                  onClick={() => openCreate()}
-                  onDrop={dropFolders}
-                  onDragEnter={(event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    if (!Array.from(event.dataTransfer.types).includes('Files')) return
-                    dragDepth.current += 1
-                    setDragging(true)
-                  }}
-                  onDragOver={(event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    event.dataTransfer.dropEffect = Array.from(event.dataTransfer.types).includes('Files')
-                      ? 'copy'
-                      : 'none'
-                  }}
-                  onDragLeave={(event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    dragDepth.current = Math.max(0, dragDepth.current - 1)
-                    if (!dragDepth.current) setDragging(false)
-                  }}
-                >
-                  {t('AIWorkspace.unboundDropHint')}
-                </YakitButton>
+              <div
+                className={styles['unbound-create']}
+                onDrop={dropFolders}
+                onDragEnter={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  if (!Array.from(event.dataTransfer.types).includes('Files')) return
+                  dragDepth.current += 1
+                  setDragging(true)
+                }}
+                onDragOver={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  event.dataTransfer.dropEffect = Array.from(event.dataTransfer.types).includes('Files')
+                    ? 'copy'
+                    : 'none'
+                }}
+                onDragLeave={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  dragDepth.current = Math.max(0, dragDepth.current - 1)
+                  if (!dragDepth.current) setDragging(false)
+                }}
+              >
+                <FolderDropZone mode="create" dragging={dragging} onClick={() => openCreate()} />
               </div>
               <SessionSpace />
             </div>
           ) : (
             <SplitView
+              key={hasPaths ? 'with-paths' : 'empty'}
               isVertical
               minWidth={0}
               minHeight={80}
-              defaultSizes={[1, 3]}
+              defaultSizes={hasPaths ? [0.7, 1.3] : [164, undefined]}
+              isLastHidden={sessionsCollapsed}
+              lastPaneToggle={{
+                collapseLabel: t('AIWorkspace.collapseSessions'),
+                expandLabel: t('AIWorkspace.expandSessions'),
+                onChange: setSessionsCollapsed,
+              }}
               className={styles['ai-workspace-split']}
               sashClassName={styles['ai-workspace-sash']}
               elements={[
                 {
                   element: (
-                    <FileTreeDrop className={styles['folder-pane']}>
-                      {({ setDragSource }) => (
-                        <FileTreeSystemListWrapper
-                          variant="sidebar"
-                          isOpen
-                          title={t('FileTreeSystem.fileSystem')}
-                          path={workspaceDirectories}
-                          onOpenFolder={() => addToCurrentWorkspace(true)}
-                          onTitleSearch={() => openSearch(FileTreeSearchScope.All)}
-                          onRootSearch={(path) => openSearch(FileTreeSearchScope.UserFolder, path)}
-                          onRemoveRoot={removeFromCurrentWorkspace}
-                          removeRootLabel={t('AIWorkspace.removeFromWorkspace')}
-                          selected={selected}
-                          setSelected={onSelect}
-                          addedFilePaths={addedFilePaths}
-                          onRemoveAddedFile={onRemoveAddedFile}
-                          onTreeDragStart={() => setDragSource('AIRreeToChat')}
-                          onTreeDragEnd={() => setDragSource(null)}
-                        />
-                      )}
-                    </FileTreeDrop>
+                    <div className={styles['folder-pane']}>
+                      <FileTreeDrop>
+                        {({ setDragSource }) => (
+                          <FileTreeSystemListWrapper
+                            variant="sidebar"
+                            isOpen
+                            title={t('FileTreeSystem.fileSystem')}
+                            path={workspaceDirectories}
+                            onOpenFolder={() => addToCurrentWorkspace(true)}
+                            onTitleSearch={() => openSearch(FileTreeSearchScope.All)}
+                            onRootSearch={(path) => openSearch(FileTreeSearchScope.UserFolder, path)}
+                            onRemoveRoot={removeWorkspaceRoot}
+                            removeRootLabel={t('AIWorkspace.removeFromWorkspace')}
+                            selected={selected}
+                            setSelected={onSelect}
+                            addedFilePaths={addedFilePaths}
+                            onRemoveAddedFile={onRemoveAddedFile}
+                            onTreeDragStart={() => setDragSource('AIRreeToChat')}
+                            onTreeDragEnd={() => setDragSource(null)}
+                          />
+                        )}
+                      </FileTreeDrop>
+                    </div>
                   ),
                 },
                 {

@@ -12,7 +12,7 @@ import {
   goalDurationSecondsToKey,
   isGoalDurationPresetKey,
 } from '@/pages/ai-agent/components/aiMilkdownInput/constants'
-import { ClockCogIcon } from '../icon'
+import { ClockCogOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import type { WelcomeDurationPanelProps } from './type'
 import styles from './WelcomeDurationPanel.module.scss'
 
@@ -52,7 +52,7 @@ const WelcomeDurationPanel: FC<WelcomeDurationPanelProps> = ({ label, onClose, r
       }}
     >
       <div className={styles.title}>
-        <ClockCogIcon aria-hidden />
+        <ClockCogOutlined aria-hidden color="currentColor" />
         {label}
       </div>
       <div className={styles.configuration}>
