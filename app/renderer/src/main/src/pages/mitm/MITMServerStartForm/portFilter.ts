@@ -7,10 +7,36 @@ export const normalizePortFilterValues = (values: unknown): string[] => {
   const result: string[] = []
   const seen = new Set<string>()
   values.forEach((value) => {
-    const normalized = String(value ?? '').trim()
+    // 后端按空白分词，范围中的独立 "-" 会被解析成全部端口。
+    const normalized = String(value ?? '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .replace(/ ?- ?/g, '-')
+      .replace(/ *[,，;；] */g, ',')
+      .replace(/ /g, ',')
     if (!normalized || seen.has(normalized)) return
     seen.add(normalized)
     result.push(normalized)
   })
   return result
+}
+
+const isValidPortToken = (token: string) => {
+  if (token === '*') return true
+  const match = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(token)
+  if (!match) return false
+  const start = Number(match[1])
+  const end = Number(match[2] ?? match[1])
+  return start >= 1 && start <= end && end <= 65535
+}
+
+export const isValidPortFilter = (values: unknown): boolean => {
+  if (values == null) return true
+  if (!Array.isArray(values)) return false
+  return normalizePortFilterValues(values).every((value) => value.split(',').every(isValidPortToken))
+}
+
+export const hasPortRestriction = (values?: string[]): boolean => {
+  const tokens = normalizePortFilterValues(values).flatMap((value) => value.split(','))
+  return !tokens.includes('*') && tokens.some(isValidPortToken)
 }

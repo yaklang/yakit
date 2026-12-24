@@ -243,6 +243,7 @@
     "includePortsEmpty": "留空表示包含全部端口",
     "excludePortsEmpty": "留空表示不排除任何端口",
     "portFilterHelp": "支持单个端口（80）、多个端口（80,443）和端口范围（8000-9000）",
+    "invalidPorts": "端口须为 1–65535 的整数，范围起点不能大于终点。示例：80,443,8000-9000 或 *",
     "uri": "URL 路径",
     "includeUriHelp": "可理解为 URI 匹配，例如 /main/index.php?a=123",
     "excludeUriHelp": "可理解为 URI 过滤，例如 /main/index ",

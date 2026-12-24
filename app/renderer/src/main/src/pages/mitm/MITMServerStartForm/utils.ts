@@ -8,7 +8,7 @@ import type {
   MITMFilterSchema,
 } from './MITMFilters'
 import { defaultMITMFilterData } from '@/defaultConstants/mitm'
-import { normalizePortFilterValues } from './portFilter'
+import { hasPortRestriction, normalizePortFilterValues } from './portFilter'
 
 /**首字母是小写转大写，首字母是大写转小写 */
 const toggleCase = (str) => {
@@ -28,6 +28,19 @@ export interface MITMFilterUIProps {
   baseFilter: Omit<MITMFilterSchema, 'FilterData'>
   advancedFilters: MITMAdvancedFilter[]
 }
+
+export const hasMITMWhitelist = (filter: MITMFilterData): boolean =>
+  [filter.IncludeHostnames, filter.IncludeUri, filter.IncludeSuffix].some((rules) =>
+    rules?.some((rule) => rule.Group?.length),
+  ) || hasPortRestriction(filter.IncludePorts)
+
+export const clearMITMWhitelist = (filter: MITMFilterData): MITMFilterData => ({
+  ...filter,
+  IncludeHostnames: [],
+  IncludeSuffix: [],
+  IncludeUri: [],
+  IncludePorts: [],
+})
 
 const specialFiledList = ['IncludeSuffix', 'ExcludeSuffix', 'ExcludeMIME']
 /**

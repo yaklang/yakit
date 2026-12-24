@@ -5,6 +5,7 @@ import MITMFiltersModal, { getMitmHijackFilter } from '../MITMFiltersModal'
 import MITMContext, { MITMVersion } from '../../Context/MITMContext'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { defaultMITMFilterData } from '@/defaultConstants/mitm'
+import { yakitNotify } from '@/utils/notification'
 
 const rpc = vi.hoisted(() => {
   Object.assign(window, { require: () => ({ ipcRenderer: {} }) })
@@ -94,6 +95,19 @@ describe('conditional hijack behavior settings', () => {
       )
     },
   )
+
+  it('blocks apply when the hidden include group contains an invalid port', async () => {
+    rpc.get.mockResolvedValue({
+      FilterData: { ...defaultMITMFilterData, HijackToManual: true, IncludePorts: ['9000-8000'] },
+    })
+    showSettings(MITMVersion.V2)
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: 'MITMFiltersModal.hijack_switch_manual' })).toBeChecked(),
+    )
+    fireEvent.click(screen.getByText('Apply'))
+    expect(rpc.save).not.toHaveBeenCalled()
+    expect(yakitNotify).toHaveBeenCalledWith('error', expect.stringContaining('MITMFilters.include'))
+  })
 
   it('restores the saved behavior when settings reopen', async () => {
     rpc.get.mockResolvedValue({ FilterData: { ...defaultMITMFilterData, HijackToManual: true } })

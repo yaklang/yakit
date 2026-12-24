@@ -1,6 +1,48 @@
 import { describe, expect, it } from 'vitest'
-import type { MITMFilterData } from '../MITMFilters'
+import type { MITMFilterData, MITMFilterSchema } from '../MITMFilters'
+import { isValidPortFilter, normalizePortFilterValues } from '../portFilter'
 import { buildNextMITMFilterData, convertLocalMITMFilterRequest, convertMITMFilterUI } from '../utils'
+
+describe('MITM port expressions', () => {
+  it('normalizes whitespace and separators before deduplication and serialization', () => {
+    const ports = [' 8000 - 9000 ', '8000-9000', '80， 443', '1 ; 65535', '53\t8080', '*', null, undefined, '']
+    const expected = ['8000-9000', '80,443', '1,65535', '53,8080', '*']
+    expect(normalizePortFilterValues(ports)).toEqual(expected)
+    expect(isValidPortFilter(ports)).toBe(true)
+    const request = convertLocalMITMFilterRequest({
+      baseFilter: { excludePorts: ['8000 - 9000', '80，443'] },
+      advancedFilters: [],
+    })
+    expect(request.ExcludePorts).toEqual(['8000-9000', '80,443'])
+  })
+
+  it.each(['abc', '0', '65536', '99999', '9000-8000', '80,abc', '80,,443', '-', '80-', '-80', '1-2-3'])(
+    'rejects invalid expression %s even alongside valid ports',
+    (value) => expect(isValidPortFilter(['443', value])).toBe(false),
+  )
+
+  it('accepts empty filters, boundaries and wildcards', () => {
+    expect(isValidPortFilter([])).toBe(true)
+    expect(isValidPortFilter(['1-65535', '443-443', '*', '80,443'])).toBe(true)
+    expect(isValidPortFilter('80')).toBe(false)
+    expect(normalizePortFilterValues('80')).toEqual([])
+  })
+
+  it('ignores null and non-array fields in old or malformed configuration', () => {
+    const baseFilter = {
+      includePorts: '80',
+      excludePorts: null,
+      includeUri: undefined,
+      excludeHostname: 'invalid',
+    } as unknown as MITMFilterSchema
+    expect(convertLocalMITMFilterRequest({ baseFilter, advancedFilters: [] })).toMatchObject({
+      IncludePorts: [],
+      ExcludePorts: [],
+      IncludeUri: [],
+      ExcludeHostnames: [],
+    })
+  })
+})
 
 describe('buildNextMITMFilterData', () => {
   const makeBackendData = (): MITMFilterData => ({
@@ -77,6 +119,12 @@ describe('buildNextMITMFilterData', () => {
     expect(next.IncludeHostnames?.[0].Group).toEqual(['keep.com'])
     expect(next.IncludeUri?.[0].Group).toEqual(['/keep'])
     expect(next.ExcludeMethods?.[0].Group).toEqual(['OPTIONS'])
+  })
+
+  it('defaults both port lists to empty for older engines without port fields', () => {
+    const ui = convertMITMFilterUI(makeBackendData())
+    expect(ui.baseFilter).toMatchObject({ includePorts: [], excludePorts: [] })
+    expect(convertLocalMITMFilterRequest(ui)).toMatchObject({ IncludePorts: [], ExcludePorts: [] })
   })
 
   it('round-trips include and exclude port filters', () => {

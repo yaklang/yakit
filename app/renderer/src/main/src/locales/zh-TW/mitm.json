@@ -243,6 +243,7 @@
     "includePortsEmpty": "留空表示包含所有連接埠",
     "excludePortsEmpty": "留空表示不排除任何連接埠",
     "portFilterHelp": "支援單一連接埠（80）、多個連接埠（80,443）和連接埠範圍（8000-9000）",
+    "invalidPorts": "連接埠須為 1–65535 的整數，範圍起點不能大於終點。範例：80,443,8000-9000 或 *",
     "uri": "URL 路徑",
     "includeUriHelp": "可理解為 URI 匹配，例如 /main/index.php?a=123",
     "excludeUriHelp": "可理解為 URI 過濾，例如 /main/index ",

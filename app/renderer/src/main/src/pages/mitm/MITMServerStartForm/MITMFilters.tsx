@@ -23,7 +23,7 @@ import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { type TFunction, useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { YakitCombinationSearch } from '@/components/YakitCombinationSearch/YakitCombinationSearch'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
-import { normalizePortFilterValues } from './portFilter'
+import { isValidPortFilter, normalizePortFilterValues } from './portFilter'
 
 const { YakitPanel } = YakitCollapse
 const { ipcRenderer } = window.require('electron')
@@ -77,20 +77,28 @@ export const MITMFilters: React.FC<MITMFiltersProp> = React.forwardRef((props, r
     label: string,
     help?: string,
     placeholder?: string,
-  ) => (
-    <Form.Item key={field} label={label} help={help}>
-      <YakitSelect
-        mode="tags"
-        aria-label={label}
-        value={params[field] || []}
-        placeholder={placeholder}
-        onChange={(value) => {
-          const isPort = field === 'includePorts' || field === 'excludePorts'
-          setParams({ ...params, [field]: isPort ? normalizePortFilterValues(value) : value })
-        }}
-      />
-    </Form.Item>
-  )
+  ) => {
+    const isPort = field === 'includePorts' || field === 'excludePorts'
+    const invalid = isPort && !isValidPortFilter(params[field])
+    return (
+      <Form.Item
+        key={field}
+        label={label}
+        validateStatus={invalid ? 'error' : undefined}
+        help={invalid ? t('MITMFilters.invalidPorts') : help}
+      >
+        <YakitSelect
+          mode="tags"
+          aria-label={label}
+          value={params[field] || []}
+          placeholder={placeholder}
+          onChange={(value) => {
+            setParams({ ...params, [field]: isPort ? normalizePortFilterValues(value) : value })
+          }}
+        />
+      </Form.Item>
+    )
+  }
 
   return (
     <YakitSpin spinning={loading}>

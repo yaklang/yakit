@@ -53,6 +53,21 @@ describe('MITM basic filter tabs', () => {
     })
   })
 
+  it('flags invalid ports inline and normalizes pasted ranges', async () => {
+    const user = userEvent.setup()
+    const ref = React.createRef<{ getFormValue: () => MITMFilterSchema }>()
+    render(<MITMFilters filterType="filter" ref={ref} />)
+    await user.click(input('ports'))
+    await user.paste('8000 - 9000，443')
+    expect(input('ports')).toHaveValue('8000 - 9000，443')
+    await user.tab()
+    expect(ref.current?.getFormValue().excludePorts).toEqual(['8000-9000,443'])
+    await user.click(input('ports'))
+    await user.paste('65536')
+    await user.tab()
+    expect(await screen.findByText('MITMFilters.invalidPorts')).toBeInTheDocument()
+  })
+
   it('restores saved paths and suffixes without exposing the JS switch in hijack mode', async () => {
     const user = userEvent.setup()
     const filter = { includeUri: ['/app'], excludeUri: ['/assets'], includeSuffix: ['.html'], excludeSuffix: ['.png'] }

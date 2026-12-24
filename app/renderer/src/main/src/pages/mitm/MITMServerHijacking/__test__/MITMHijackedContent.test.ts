@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { defaultMITMFilterData } from '@/defaultConstants/mitm'
+import { clearMITMWhitelist, hasMITMWhitelist } from '../../MITMServerStartForm/utils'
 import { ManualHijackType } from '@/defaultConstants/mitmV2'
 import { MITMHijackTaskSource, resolveConditionalHijackViewMode } from '../../MITMManual/conditionalHijackMode'
 import {
@@ -6,6 +8,33 @@ import {
   resolveV1HijackMessageAction,
   V1HijackMessageAction,
 } from '../conditionalHijackV1'
+
+describe('MITM whitelist alert', () => {
+  it('warns for restrictive include ports but not exclusions, invalid entries or wildcards', () => {
+    const filter = { ...defaultMITMFilterData, ExcludePorts: ['443'] }
+    expect(hasMITMWhitelist(filter)).toBe(false)
+    expect(hasMITMWhitelist({ ...filter, IncludePorts: ['8000-9000'] })).toBe(true)
+    for (const IncludePorts of [['*'], ['*', '80'], ['80, *'], ['abc']]) {
+      expect(hasMITMWhitelist({ ...filter, IncludePorts })).toBe(false)
+    }
+  })
+
+  it('still warns for other include rules and clears only the whitelist', () => {
+    const filter = {
+      ...defaultMITMFilterData,
+      IncludePorts: ['*'],
+      IncludeUri: [{ MatcherType: 'regexp' as const, Group: ['/api/.*'] }],
+      ExcludePorts: ['8443'],
+      ExcludeHostnames: [{ MatcherType: 'word' as const, Group: ['example.test'] }],
+      FilterBundledStaticJS: true,
+    }
+    expect(hasMITMWhitelist(filter)).toBe(true)
+    const cleared = clearMITMWhitelist(filter)
+    expect(cleared).toEqual({ ...filter, IncludePorts: [], IncludeUri: [] })
+    expect(hasMITMWhitelist(cleared)).toBe(false)
+    expect(filter.IncludePorts).toEqual(['*'])
+  })
+})
 
 const resolveRequest = ({
   mode = ManualHijackType.Log,

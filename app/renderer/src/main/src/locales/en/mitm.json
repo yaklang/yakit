@@ -243,6 +243,7 @@
     "includePortsEmpty": "Leave blank to include all ports",
     "excludePortsEmpty": "Leave blank to exclude no ports",
     "portFilterHelp": "Enter a single port (80), a list (80,443), or a range (8000-9000).",
+    "invalidPorts": "Use ports from 1 to 65535 and list the lower port first in a range. Examples: 80,443,8000-9000 or *",
     "uri": "URL Path",
     "includeUriHelp": "Matched as URI, e.g., /main/index.php?a=123",
     "excludeUriHelp": "Filtered as URI, e.g., /main/index",
