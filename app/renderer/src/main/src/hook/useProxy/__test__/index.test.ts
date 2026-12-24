@@ -91,6 +91,30 @@ describe('isSameProxyEndpoint', () => {
       ),
     ).toBe(false)
   })
+
+  it('keeps a single form username when the url has no embedded credentials', () => {
+    const noAuth = { Url: 'http://127.0.0.1:8080', UserName: '', Password: '' }
+    const otherUser = { Url: 'http://127.0.0.1:8080', UserName: 'other', Password: '' }
+    const adminUser = { Url: 'http://127.0.0.1:8080', UserName: 'admin', Password: '' }
+
+    expect(isSameProxyEndpoint(otherUser, noAuth)).toBe(false)
+    expect(isSameProxyEndpoint(otherUser, adminUser)).toBe(false)
+    expect(isSameProxyEndpoint(parseUrl('http://admin@127.0.0.1:8080'), noAuth)).toBe(false)
+  })
+
+  it('matches a username-only url with its parseUrl result and form username field', () => {
+    const raw = { Url: 'socks5://admin@127.0.0.1:1080', UserName: '', Password: '' }
+    const parsed = parseUrl(raw.Url)
+    const formUser = { Url: 'socks5://127.0.0.1:1080', UserName: 'admin', Password: '' }
+
+    expect(parsed).toEqual({
+      Url: 'socks5://127.0.0.1:1080',
+      UserName: 'admin',
+      Password: '',
+    })
+    expect(isSameProxyEndpoint(raw, parsed)).toBe(true)
+    expect(isSameProxyEndpoint(raw, formUser)).toBe(true)
+  })
 })
 
 describe('checkProxyEndpoints', () => {
@@ -210,6 +234,27 @@ describe('checkProxyEndpoints', () => {
       Routes: [],
     })
     result.current.checkProxyEndpoints(['http://127.0.0.1:8080', 'http://demo:pass@127.0.0.1:8081'])
+    expect(grpcSetGlobalProxyRulesConfig).not.toHaveBeenCalled()
+  })
+
+  it('adds a username-only proxy when an unauthenticated node already exists', async () => {
+    const Url = 'http://127.0.0.1:8080'
+    const { result } = await renderProxy({
+      Endpoints: [{ Id: 'ep-1', Name: Url, Url, UserName: 'other', Password: '' }],
+      Routes: [],
+    })
+    result.current.checkProxyEndpoints(['http://127.0.0.1:8080', 'http://admin@127.0.0.1:8080'])
+    await waitFor(() => expect(grpcSetGlobalProxyRulesConfig).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(grpcSetGlobalProxyRulesConfig).mock.calls[0][0].Endpoints).toHaveLength(3)
+  })
+
+  it('does not add a username-only url that already exists as a stored raw url', async () => {
+    const Url = 'socks5://admin@127.0.0.1:1080'
+    const { result } = await renderProxy({
+      Endpoints: [{ Id: 'ep-1', Name: Url, Url, UserName: '', Password: '' }],
+      Routes: [],
+    })
+    result.current.checkProxyEndpoints(['socks5://admin@127.0.0.1:1080'])
     expect(grpcSetGlobalProxyRulesConfig).not.toHaveBeenCalled()
   })
 

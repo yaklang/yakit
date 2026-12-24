@@ -121,8 +121,8 @@ export const isSameProxyEndpoint = (
 ) => {
   const normalize = (endpoint: Pick<ProxyEndpoint, 'Url' | 'UserName' | 'Password'>) => {
     const parsed = parseUrl(endpoint.Url)
-    // 与 comparePointUrl 一致：用户名和密码都有值时才用表单，否则回落 URL 内嵌认证
-    const useFormAuth = Boolean(endpoint.UserName && endpoint.Password)
+    // 表单用户名和密码都有值时用表单；URL 无内嵌凭据时保留表单单字段；仅当 URL 确有内嵌凭据且表单不完整时回落 parsed
+    const useFormAuth = Boolean(endpoint.UserName && endpoint.Password) || !(parsed.UserName || parsed.Password)
     return {
       Url: parsed.Url,
       UserName: useFormAuth ? endpoint.UserName : parsed.UserName,
