@@ -76,6 +76,14 @@ const updateGlobalConfig = (config: GlobalProxyRulesConfig): void => {
   subscribers.forEach((cb) => cb())
 }
 
+const decodeProxyCredential = (value: string): string => {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
 /**
  * @name 使用 URL 对象解析URL
  * @description 解析代理URL，提取协议、用户名、密码等信息
@@ -96,7 +104,11 @@ export const parseUrl = (url: string): ParsedUrlResult => {
     const path = pathname === '/' ? '' : pathname
     // http(s) 会被 URL 转小写，socks5 等协议不会，这里统一小写以便判重
     const Url = `${protocol}${host ? `//${host.toLowerCase()}` : ''}${path}${search}${hash}`
-    return { Url, UserName: username, Password: password }
+    return {
+      Url,
+      UserName: decodeProxyCredential(username),
+      Password: decodeProxyCredential(password),
+    }
   } catch (error) {
     // 如果解析失败，返回原始 URL 和空的用户名密码
     return { Url: url, UserName: '', Password: '' }
@@ -109,10 +121,12 @@ export const isSameProxyEndpoint = (
 ) => {
   const normalize = (endpoint: Pick<ProxyEndpoint, 'Url' | 'UserName' | 'Password'>) => {
     const parsed = parseUrl(endpoint.Url)
+    // 与 comparePointUrl 一致：用户名和密码都有值时才用表单，否则回落 URL 内嵌认证
+    const useFormAuth = Boolean(endpoint.UserName && endpoint.Password)
     return {
       Url: parsed.Url,
-      UserName: endpoint.UserName || parsed.UserName,
-      Password: endpoint.Password || parsed.Password,
+      UserName: useFormAuth ? endpoint.UserName : parsed.UserName,
+      Password: useFormAuth ? endpoint.Password : parsed.Password,
     }
   }
   const a = normalize(left)
@@ -155,7 +169,7 @@ export const useProxy = (): UseProxyReturn => {
         if (protocolMatch) {
           const protocol = protocolMatch[1]
           const domain = protocolMatch[2]
-          return `${protocol}${UserName}:${Password}@${domain}`
+          return `${protocol}${encodeURIComponent(UserName)}:${encodeURIComponent(Password)}@${domain}`
         }
       }
       return Url
