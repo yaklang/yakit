@@ -123,6 +123,9 @@
     }
   },
   "HTTPHeaderVisibilitySettings": {
+    "importJson": "匯入 JSON",
+    "confirmImport": "將以檔案中的 {{request}} 個請求標頭和 {{response}} 個回應標頭取代目前的隱藏清單。確定要匯入嗎？",
+    "invalidFile": "JSON 設定無效。request 和 response 都應為陣列，且只能包含有效的 HTTP 標頭名稱。",
     "description": "清單內的標頭會在 WebFuzzer、History（含流量分析等流量詳情）、MITM 的編輯器中折疊顯示；需在編輯器內開啟標頭隱藏。僅影響顯示，不修改原始封包或傳送內容；標頭名稱不區分大小寫。",
     "request": "請求標頭",
     "response": "回應標頭",

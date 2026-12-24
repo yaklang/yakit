@@ -2,12 +2,15 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { YakitRoute } from '@/enums/yakitRoute'
+import type * as SplitViewModule from '@/pages/yakRunner/SplitView/SplitView'
+import type { SplitViewProp } from '@/pages/yakRunner/SplitView/SplitViewType'
 import { usePageInfo } from '@/store/pageInfo'
 import type { PageNodeItemProps } from '@/store/pageInfo'
 import emiter from '@/utils/eventBus/eventBus'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import type { AISession } from '../../type/aiChat'
 import { AITabsEnum } from '../../defaultConstant'
+import { removeFromCurrentWorkspace } from '../workspaceSelection'
 import { setCurrentWorkspace } from '../currentWorkspace'
 import { UNBOUND_WORKSPACE } from '../defaultWorkspace'
 import AIWorkspace from '../AIWorkspace'
@@ -27,21 +30,16 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 vi.mock('../../aiChatWelcome/AIChatWelcomeSideSetting', () => ({
   SideSettingButton: () => <button type="button">pin</button>,
 }))
-vi.mock('@/pages/yakRunner/SplitView/SplitView', () => ({
-  SplitView: ({
-    elements,
-    defaultSizes,
-  }: {
-    elements: { element: ReactNode }[]
-    defaultSizes?: (number | undefined)[]
-  }) => (
-    <div data-testid="workspace-split" data-default-sizes={JSON.stringify(defaultSizes)}>
-      {elements.map((item, index) => (
-        <div key={index}>{item.element}</div>
-      ))}
-    </div>
-  ),
-}))
+vi.mock('@/pages/yakRunner/SplitView/SplitView', async (importOriginal) => {
+  const { SplitView } = await importOriginal<typeof SplitViewModule>()
+  return {
+    SplitView: (props: SplitViewProp) => (
+      <div data-testid="workspace-split" data-default-sizes={JSON.stringify(props.defaultSizes)}>
+        <SplitView {...props} />
+      </div>
+    ),
+  }
+})
 vi.mock('../../aiChatWelcome/FileTreeDrop/FileTreeDrop', () => ({
   default: ({ children }: { children: (value: { setDragSource: () => void }) => ReactNode }) =>
     children({ setDragSource: vi.fn() }),
@@ -50,6 +48,7 @@ vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSys
   default: function MockFileTreeSystemListWrapper({
     title,
     path,
+    onRemoveRoot,
     onTitleSearch,
     addedFilePaths,
     onRemoveAddedFile,
@@ -57,6 +56,7 @@ vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSys
   }: {
     title: string
     path?: string[]
+    onRemoveRoot?: (path: string, element: HTMLDivElement) => void
     onTitleSearch?: () => void
     addedFilePaths?: string[]
     onRemoveAddedFile?: (path: string) => void
@@ -69,7 +69,7 @@ vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSys
       }
     }, [])
     return (
-      <div>
+      <div onContextMenu={(event) => onRemoveRoot?.('/tmp', event.currentTarget)}>
         {title}
         <div data-testid="roots">{path?.join(',')}</div>
         <div data-testid="added-files">{(addedFilePaths ?? []).join(',')}</div>
@@ -179,6 +179,7 @@ beforeEach(() => {
   lifecycle.fileTreeUnmounts = 0
   lifecycle.sessionSpaceMounts = 0
   lifecycle.sessionSpaceUnmounts = 0
+  vi.mocked(removeFromCurrentWorkspace).mockReset()
   usePageInfo.getState().clearAllData()
   usePageInfo.getState().setCurrentPageTabRouteKey(YakitRoute.AI_Agent)
   showSession('page-a', 'session-1')
@@ -187,6 +188,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   usePageInfo.getState().clearAllData()
   setCurrentWorkspace(undefined)
   globalSessionEngine.updateDraftMaterials('session-1', 'files', [])
@@ -237,20 +239,21 @@ describe('AIWorkspace', () => {
     })
   })
 
-  it('未绑定工作区不展示文件系统，只展示会话', () => {
+  it('未绑定工作区展示新建入口和会话，不展示文件系统', () => {
     render(<AIWorkspace />)
     expect(screen.getByRole('button', { name: 'AIWorkspace.unboundName' })).toBeInTheDocument()
     expect(screen.getByText('AIWorkspace.unboundCreateHint')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'AIWorkspace.unboundDropHint' })).toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.unboundDropHint')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'AIWorkspace.addWorkspace' })).toBeInTheDocument()
     expect(screen.queryByText('FileTreeSystem.fileSystem')).not.toBeInTheDocument()
     expect(screen.queryByTestId('workspace-split')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'AIWorkspace.collapseSessions' })).toBeNull()
     expect(screen.getByText('Session')).toBeInTheDocument()
   })
 
-  it.each(['AIWorkspace.unboundDropHint', 'AIWorkspace.addWorkspace'])('点击 %s 打开创建表单', async (name) => {
+  it.each(['AIWorkspace.unboundDropHint', 'AIWorkspace.unboundCreateHint'])('点击 %s 打开创建表单', async (name) => {
     render(<AIWorkspace />)
-    fireEvent.click(screen.getByRole('button', { name }))
+    fireEvent.click(screen.getByText(name))
     expect(await screen.findByRole('button', { name: 'AIWorkspace.create' })).toBeInTheDocument()
   })
 
@@ -263,13 +266,16 @@ describe('AIWorkspace', () => {
     })
     try {
       render(<AIWorkspace />)
-      const zone = screen.getByRole('button', { name: 'AIWorkspace.unboundDropHint' })
+      const zone = screen.getByRole('button', { name: 'AIWorkspace.addWorkspace' })
+      fireEvent.dragEnter(zone, { dataTransfer: { types: ['Files'] } })
+      expect(zone).toHaveAttribute('data-dragging', 'true')
       fireEvent.drop(zone, {
         dataTransfer: {
           types: ['Files'],
           files: [Object.assign(new File([], 'workspace'), { path: '/workspace' })],
         },
       })
+      expect(zone).toHaveAttribute('data-dragging', 'false')
       expect(await screen.findByText('/workspace')).toBeInTheDocument()
       expect(invoke).toHaveBeenCalledWith('fetch-file-is-dir-by-path', '/workspace')
     } finally {
@@ -283,7 +289,99 @@ describe('AIWorkspace', () => {
     render(<AIWorkspace />)
     expect(screen.getByText('FileTreeSystem.fileSystem')).toBeInTheDocument()
     expect(screen.getByText('Session')).toBeInTheDocument()
-    expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([1, 3]))
+    expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([0.7, 1.3]))
+  })
+
+  it('收起会话后文件系统保持可见，展开复用原会话面板', () => {
+    bindWorkspace()
+    render(<AIWorkspace />)
+    const session = screen.getByText('Session')
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.collapseSessions' }))
+    expect(session).not.toBeVisible()
+    expect(screen.getByText('FileTreeSystem.fileSystem')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.expandSessions' }))
+    expect(screen.getByText('Session')).toBe(session)
+    expect(session).toBeVisible()
+  })
+
+  it.each(['不支持动画', '偏好减少动态效果'])('%s 时直接移除目录', (scenario) => {
+    bindWorkspace()
+    render(<AIWorkspace />)
+    const root = screen.getByText('FileTreeSystem.fileSystem')
+    const animate = vi.fn()
+    const reduced = scenario === '偏好减少动态效果'
+    Object.defineProperty(root, 'animate', { value: reduced ? animate : undefined })
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: reduced && query === '(prefers-reduced-motion: reduce)',
+    }))
+    fireEvent.contextMenu(root)
+    expect(animate).not.toHaveBeenCalled()
+    expect(removeFromCurrentWorkspace).toHaveBeenCalledWith('/tmp')
+  })
+
+  it.each(['完成', '取消'])('动画%s 后移除成功时不恢复目录', async (state) => {
+    bindWorkspace()
+    render(<AIWorkspace />)
+    const root = screen.getByText('FileTreeSystem.fileSystem')
+    const cancel = vi.fn()
+    const finished = state === '完成' ? Promise.resolve() : Promise.reject(new DOMException('cancelled', 'AbortError'))
+    root.animate = vi.fn().mockReturnValue({ finished, cancel })
+    vi.mocked(removeFromCurrentWorkspace).mockImplementationOnce(async () => {
+      setCurrentWorkspace({ id: '11', name: 'Yak', directories: [] })
+    })
+    await act(async () => {
+      fireEvent.contextMenu(root)
+    })
+    expect(removeFromCurrentWorkspace).toHaveBeenCalledWith('/tmp')
+    expect(cancel).not.toHaveBeenCalled()
+  })
+
+  it('动画期间切换工作空间时恢复显示且不移除同名目录', async () => {
+    bindWorkspace()
+    render(<AIWorkspace />)
+    const root = screen.getByText('FileTreeSystem.fileSystem')
+    const cancel = vi.fn()
+    let finish!: () => void
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    root.animate = vi.fn().mockReturnValue({ finished, cancel })
+    fireEvent.contextMenu(root)
+    await act(async () => {
+      setCurrentWorkspace({ id: '22', name: 'Other', directories: ['/tmp'] })
+      finish()
+    })
+    expect(removeFromCurrentWorkspace).not.toHaveBeenCalled()
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('最后一个目录淡出后再移除，写入未生效时恢复显示', async () => {
+    bindWorkspace()
+    render(<AIWorkspace />)
+    const root = screen.getByText('FileTreeSystem.fileSystem')
+    const cancel = vi.fn()
+    root.animate = vi.fn().mockReturnValue({ finished: Promise.resolve(), cancel })
+    fireEvent.contextMenu(root)
+    expect(root.animate).toHaveBeenCalledOnce()
+    expect(removeFromCurrentWorkspace).not.toHaveBeenCalled()
+    await act(async () => {})
+    expect(removeFromCurrentWorkspace).toHaveBeenCalledWith('/tmp')
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('无路径时为文件系统标题和上传区预留 164px，添加首个路径后上下比例为 0.7:1.3', () => {
+    setCurrentWorkspace({ id: '11', name: 'Yak', directories: [] })
+    render(<AIWorkspace />)
+    expect(screen.getByTestId('workspace-split')).toHaveAttribute(
+      'data-default-sizes',
+      JSON.stringify([164, undefined]),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.collapseSessions' }))
+    act(() => bindWorkspace())
+    expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([0.7, 1.3]))
+    expect(screen.getByText('Session')).not.toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.expandSessions' }))
+    expect(screen.getByText('Session')).toBeVisible()
   })
 
   it('标题搜索把整个侧栏翻到内容搜索，关闭后回到工作空间', () => {

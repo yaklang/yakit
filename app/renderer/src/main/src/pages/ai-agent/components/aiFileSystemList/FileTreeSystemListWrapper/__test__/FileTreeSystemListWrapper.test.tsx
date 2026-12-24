@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEffect } from 'react'
 import type { FileTreeSystemListProps, HistoryItem } from '../../type'
 import { compileReactModule } from '@/utils/__test__/helpers/compileReactModule'
+import FileTreeDrop from '../../../../aiChatWelcome/FileTreeDrop/FileTreeDrop'
 import type * as FileTreeSystemListWrapperModule from '../FileTreeSystemListWrapper'
 
 const { default: FileTreeSystemListWrapper } = await compileReactModule<typeof FileTreeSystemListWrapperModule>(
@@ -10,10 +11,11 @@ const { default: FileTreeSystemListWrapper } = await compileReactModule<typeof F
   '../FileTreeSystemListWrapper.tsx',
 )
 
-const { treeProps, mergePaths, addToWorkspace } = vi.hoisted(() => ({
+const { treeProps, mergePaths, addToWorkspace, addPaths } = vi.hoisted(() => ({
   treeProps: new Map<string, FileTreeSystemListProps>(),
   mergePaths: vi.fn(),
   addToWorkspace: vi.fn(),
+  addPaths: vi.fn(),
 }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
@@ -26,7 +28,9 @@ vi.mock('../../utils', () => ({
 }))
 vi.mock('../../../../aiWorkspace/workspaceSelection', () => ({
   addToCurrentWorkspace: (...args: unknown[]) => addToWorkspace(...args),
+  addPathsToCurrentWorkspace: addPaths,
 }))
+vi.mock('../../../../aiChatWelcome/utils', () => ({ fetchIsFolderByPath: async () => true }))
 vi.mock('../../FileTreeSystemList/FileTreeSystemList', () => ({
   default: function MockFileTreeSystemList(props: FileTreeSystemListProps) {
     useEffect(() => {
@@ -173,6 +177,47 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     fireEvent.click(screen.getByText('文件系统'))
     expect(screen.queryByTestId('artifacts')).not.toBeInTheDocument()
     expect(within(title).getByText('1')).toBeInTheDocument()
+  })
+
+  it('工作空间没有任何路径时显示拖入文件夹的空状态并可选择文件夹', () => {
+    const onOpenFolder = vi.fn()
+    render(
+      <FileTreeSystemListWrapper
+        variant="sidebar"
+        isOpen
+        title="文件系统"
+        path={[]}
+        setSelected={vi.fn()}
+        onOpenFolder={onOpenFolder}
+      />,
+    )
+
+    const title = screen.getByText('文件系统')
+    expect(within(title.parentElement!).getByText('0')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'YakitButton.openFolder' })).not.toBeInTheDocument()
+    expect(screen.getByText('AIWorkspace.emptyPathDropHint')).toBeInTheDocument()
+    fireEvent.click(title)
+    expect(screen.queryByText('AIWorkspace.emptyPathDropHint')).not.toBeInTheDocument()
+    expect(within(title.parentElement!).getByText('0')).toBeInTheDocument()
+    fireEvent.click(title)
+    fireEvent.click(screen.getByText('AIWorkspace.uploadFolderHint'))
+    expect(onOpenFolder).toHaveBeenCalledOnce()
+  })
+
+  it('拖到空文件系统的上传提示时直接添加到当前工作区，不打开选择窗口', async () => {
+    render(
+      <FileTreeDrop>
+        {() => <FileTreeSystemListWrapper variant="sidebar" isOpen title="文件系统" path={[]} setSelected={vi.fn()} />}
+      </FileTreeDrop>,
+    )
+    fireEvent.drop(screen.getByText('AIWorkspace.emptyPathDropHint'), {
+      dataTransfer: {
+        getData: () => '',
+        files: [Object.assign(new File([], 'project'), { path: '/project' })],
+      },
+    })
+    await waitFor(() => expect(addPaths).toHaveBeenCalledWith([{ path: '/project', isFolder: true }]))
+    expect(addToWorkspace).not.toHaveBeenCalled()
   })
 
   it('切换 showFileCount 对应模式时隐藏文件计数，工作空间改显根目录数', async () => {

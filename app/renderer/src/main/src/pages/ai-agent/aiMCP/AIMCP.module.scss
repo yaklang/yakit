@@ -7,6 +7,31 @@
   flex-direction: column;
 }
 .ai-mcp-list-wrapper {
+  .ytray-start {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 12px 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--Colors-Use-Neutral-Border);
+    border-radius: 8px;
+  }
+  .ytray-start-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+    color: var(--Colors-Use-Neutral-Text-3-Secondary);
+    font-size: 12px;
+    line-height: 18px;
+
+    strong {
+      color: var(--Colors-Use-Neutral-Text-1-Title);
+      font-weight: 600;
+    }
+  }
   .ai-mcp-tool-list-name {
     min-width: 0;
     overflow: hidden;

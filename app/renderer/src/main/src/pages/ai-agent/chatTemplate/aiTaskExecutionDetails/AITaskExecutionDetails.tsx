@@ -20,11 +20,11 @@ import {
   type TodoViewMode,
 } from './type'
 import {
-  PresentationChartBarOutlined,
   TrashOutlined,
   XOutlined,
   ViewBoardsOutlined,
   SquareGanttChartOutlined,
+  ScrollTextOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import styles from './AITaskExecutionDetails.module.scss'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
@@ -114,11 +114,21 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
     setSelectedTaskId(taskId)
   }, [taskId])
 
-  const taskData = useCurrentTaskData(selectedTaskId, 3000)
+  const sessionId = useCurrentSessionId()
+  const store = useCurrentStore()
+  const questionId = useStore(store, (state) => state.currentChatStatus.questionID)
+  const taskList = useStore(store, (state) => state.sessionTaskList)
+  const selectedTask = useCreation(
+    () => taskList.find((item) => item.task_id === selectedTaskId),
+    [taskList, selectedTaskId],
+  )
+  // 历史树可能先于任务索引到达。索引缺失时只允许操作当前问题，已索引的运行中子任务仍可操作。
+  const readOnly = !questionId || (selectedTask?.is_final ?? selectedTaskId !== questionId)
+  const taskData = useCurrentTaskData(selectedTaskId, readOnly ? 0 : 3000)
   // taskDetailsMap 中的数据会原地更新，使用 uuid 作为快照变更信号，避免详情组件持有可变引用。
   const planItemDetailsData = useCreation<PlanItemDetailsData | undefined>(
     () => (taskData ? cloneDeep(taskData) : undefined),
-    [selectedTaskId, taskData?.uuid],
+    [sessionId, selectedTaskId, taskData?.uuid],
   )
 
   const perception = useCreation(() => {
@@ -292,8 +302,6 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
     planItemDetailsData?.execution?.tool_call_total,
     i18nRefresh,
   ])
-  const sessionId = useCurrentSessionId()
-  const store = useCurrentStore()
   const execute = useStore(store, (state) => state.execute)
   const pendingReply = useStore(store, (state) => state.pendingReply)
   const chatStatus = useStore(store, (state) => state.currentChatStatus?.status)
@@ -303,8 +311,10 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
       empty: t('AITaskExecutionDetails.noData'),
       running: t('AITaskExecutionDetails.executing'),
     },
-    `${sessionId}:${selectedTaskId}:${planItemDetailsData?.execution?.started_at ?? ''}:${planItemDetailsData?.execution?.execution_seconds ?? ''}`,
-    isSessionSnapshotClockActive({ execute, pendingReply, chatStatus }),
+    `${sessionId}:${selectedTaskId}:${planItemDetailsData?.execution?.started_at ?? ''}:${
+      planItemDetailsData?.execution?.execution_seconds ?? ''
+    }`,
+    !readOnly && isSessionSnapshotClockActive({ execute, pendingReply, chatStatus }),
   )
   const httpFlowCount = useCreation(() => {
     if (!planItemDetailsData?.execution) return t('AITaskExecutionDetails.noData')
@@ -349,13 +359,14 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
       <div className={styles['header']}>
         <div className={styles['header-row']}>
           <div className={styles['header-title']}>
-            <PresentationChartBarOutlined className={styles['header-icon']} color="currentColor" />
+            <ScrollTextOutlined className={styles['header-icon']} color="currentColor" />
             <span className={styles['title-text']}>{t('AITaskExecutionDetails.title')}</span>
             <AITaskSelectDropdown
               taskId={taskId}
               taskName={taskName}
               value={selectedTaskId}
               onChange={setSelectedTaskId}
+              restoreSnapshot={!!selectedTaskId && (readOnly || !taskData)}
               taskDataUuid={taskData?.uuid}
             />
           </div>
@@ -474,7 +485,7 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
         </div>
         {showBackgroundProcesses && (
           <div className={styles['section']}>
-            <AIBrowserProcesses list={planItemDetailsData?.backgroundProcesses || []} />
+            <AIBrowserProcesses list={planItemDetailsData?.backgroundProcesses || []} readOnly={readOnly} />
           </div>
         )}
         {/* 技能、工具、插件三列 */}
@@ -490,6 +501,7 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
               <AITaskDetailsCardList
                 key="tool"
                 type="tool"
+                readOnly={readOnly}
                 colTitle={t('AITaskExecutionDetails.tool')}
                 taskId={selectedTaskId}
                 fixedList={planItemDetailsData?.tool.fixed || []}
@@ -500,6 +512,7 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
               <AITaskDetailsCardList
                 key="yak_plugin"
                 type="yak_plugin"
+                readOnly={readOnly}
                 colTitle={t('AITaskExecutionDetails.plugin')}
                 taskId={selectedTaskId}
                 fixedList={planItemDetailsData?.plugins.fixed || []}
@@ -510,6 +523,7 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
               <AITaskDetailsCardList
                 key="mcp"
                 type="mcp"
+                readOnly={readOnly}
                 colTitle={t('AITaskExecutionDetails.mcp')}
                 taskId={selectedTaskId}
                 fixedList={planItemDetailsData?.mcp.fixed || []}
@@ -524,7 +538,7 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
 })
 
 const AIBrowserProcesses: React.FC<AIBrowserProcessesProps> = React.memo((props) => {
-  const { list } = props
+  const { list, readOnly } = props
   const { t } = useI18nNamespaces(['aiAgent'])
 
   const sessionId = useCurrentSessionId()
@@ -552,9 +566,16 @@ const AIBrowserProcesses: React.FC<AIBrowserProcessesProps> = React.memo((props)
             key={processes.process_id}
             title={processes.process_name}
             titleExtra={
-              <YakitPopconfirm title={t('AITaskExecutionDetails.confirmClose')} onConfirm={() => onRemove(processes)}>
-                <YakitButton isHover icon={<TrashOutlined color="currentColor" />} type="secondary2" colors="danger" />
-              </YakitPopconfirm>
+              !readOnly && (
+                <YakitPopconfirm title={t('AITaskExecutionDetails.confirmClose')} onConfirm={() => onRemove(processes)}>
+                  <YakitButton
+                    isHover
+                    icon={<TrashOutlined color="currentColor" />}
+                    type="secondary2"
+                    colors="danger"
+                  />
+                </YakitPopconfirm>
+              )
             }
           />
         )}
@@ -892,7 +913,7 @@ const getType = (value: string) => {
   return type
 }
 const AITaskDetailsCardList: React.FC<AITaskDetailsCardListProps> = React.memo((props) => {
-  const { type, colTitle, fixedList, dynamicList, taskId } = props
+  const { type, colTitle, fixedList, dynamicList, taskId, readOnly } = props
   const { t, i18nRefresh } = useI18nNamespaces(['aiAgent', 'yakitUi'])
 
   const sessionId = useCurrentSessionId()
@@ -948,7 +969,7 @@ const AITaskDetailsCardList: React.FC<AITaskDetailsCardListProps> = React.memo((
             {configType === 'dynamic' ? dynamicList.length : fixedList.length}
           </YakitTag>
         </div>
-        {configType === 'dynamic' && (
+        {!readOnly && configType === 'dynamic' && (
           <YakitPopover
             content={
               <AITaskDetailsAddPopover
@@ -987,17 +1008,19 @@ const AITaskDetailsCardList: React.FC<AITaskDetailsCardListProps> = React.memo((
               description={dynamicItem.description}
               category={dynamicItem.category}
               titleExtra={
-                <YakitPopconfirm
-                  title={t('AITaskExecutionDetails.confirmDelete')}
-                  onConfirm={() => onRemove(dynamicItem)}
-                >
-                  <YakitButton
-                    isHover
-                    icon={<TrashOutlined color="currentColor" />}
-                    type="secondary2"
-                    colors="danger"
-                  />
-                </YakitPopconfirm>
+                !readOnly && (
+                  <YakitPopconfirm
+                    title={t('AITaskExecutionDetails.confirmDelete')}
+                    onConfirm={() => onRemove(dynamicItem)}
+                  >
+                    <YakitButton
+                      isHover
+                      icon={<TrashOutlined color="currentColor" />}
+                      type="secondary2"
+                      colors="danger"
+                    />
+                  </YakitPopconfirm>
+                )
               }
             />
           )}

@@ -28,7 +28,7 @@
 }
 
 .tool-card {
-  height: 72px;
+  min-height: 72px;
 }
 
 .grid {
@@ -108,9 +108,9 @@
   justify-content: space-between;
   min-width: 0;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: 6px;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 20px;
 }
 
 .pill-success {
@@ -120,6 +120,7 @@
   span {
     color: var(--Colors-Use-Success-Primary);
     font-weight: 500;
+    font-size: 14px;
   }
 }
 
@@ -130,5 +131,6 @@
   span {
     color: var(--Colors-Use-Error-Primary);
     font-weight: 500;
+    font-size: 14px;
   }
 }

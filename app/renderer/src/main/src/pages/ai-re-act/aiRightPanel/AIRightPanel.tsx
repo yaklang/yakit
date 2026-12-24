@@ -295,7 +295,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
   // 菜单点击交互：打开工作区 tab / 导出与查看日志
   const { activeChat } = useAIAgentStore()
   const { getSetting, onSend } = useAIAgentDispatcher()
-  const { currentChatStatusQuestionID, syncCasualTaskTab } = useCasualTaskTab()
+  const { taskDetailId, syncCasualTaskTab } = useCasualTaskTab()
 
   useEffect(() => {
     // 切换会话时关闭旧会话的内容浮层
@@ -330,8 +330,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
   const aiFileCount = countPinnedFiles(grpcFolders)
   const canReview = !!onOpenReview
   const mainMenus = useCreation(() => {
-    // 无 questionID 或非 ai-agent 来源时不展示「任务详情」入口
-    const showTaskBoard = !!currentChatStatusQuestionID && getSetting().Source === AISourceEnum.aiAgent
+    const showTaskBoard = !!taskDetailId && getSetting().Source === AISourceEnum.aiAgent
     const menus = panel.isSmall ? [...MAIN_MENUS, ...SMALL_OUTPUT_MENUS] : MAIN_MENUS
     return menus.filter((item) => {
       if (item.key === 'code-review') return canReview
@@ -351,7 +350,7 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
     })
   }, [
     canReview,
-    currentChatStatusQuestionID,
+    taskDetailId,
     browserOnlineCount,
     backgroundTaskCount,
     showTaskList,

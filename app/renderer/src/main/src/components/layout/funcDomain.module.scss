@@ -293,11 +293,40 @@
         flex-wrap: wrap;
         gap: 8px;
         font-size: 12px;
+        .notice-version-title-wrap {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
         .notice-version-title {
           font-size: 14px;
           font-weight: 600;
           line-height: 20px;
           color: var(--Colors-Use-Neutral-Text-1-Title);
+        }
+        .notice-refresh {
+          display: inline-flex;
+          padding: 0;
+          border: 0;
+          background: transparent;
+          cursor: pointer;
+          color: var(--Colors-Use-Neutral-Text-3-Secondary);
+          svg {
+            width: 14px;
+            height: 14px;
+          }
+          &:hover {
+            color: var(--Colors-Use-Main-Primary);
+          }
+          &:focus-visible {
+            outline: 1px solid var(--Colors-Use-Main-Primary);
+            outline-offset: 2px;
+            border-radius: 2px;
+          }
+        }
+        .notice-refreshing {
+          pointer-events: none;
+          color: var(--Colors-Use-Main-Primary);
         }
         .switch-title {
           color: var(--Colors-Use-Neutral-Text-1-Title);

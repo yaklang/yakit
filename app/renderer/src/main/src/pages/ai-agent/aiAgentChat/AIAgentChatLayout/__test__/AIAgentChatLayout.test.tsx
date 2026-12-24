@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
+import emiter from '@/utils/eventBus/eventBus'
 import type { AIChatContentProps, AIChatContentRefProps } from '../../../aiChatContent/type'
 import { AIAgentChatLayout } from '../AIAgentChatLayout'
 import { ChatContentWidthContext } from '../ChatContentWidthContext'
@@ -18,6 +19,7 @@ const MaterialGroupingProbe = () => <output data-testid="group-materials">{useCo
 const agentStore = createStore<{ activeChat?: { Id: string; SessionID: string } }>(() => ({}))
 const taskStore = createStore(() => ({
   currentChatStatus: { questionID: 'task-1' },
+  sessionTaskList: [] as { task_id: string }[],
   currentPlan: { task_tree: [] as { task_id: string; isLeaf?: boolean }[] },
   chatElements: [],
   tasks: {},
@@ -76,9 +78,6 @@ vi.mock('@/pages/ai-agent/browserInstances/browserInstanceStore', () => ({
     historyError: '',
     autoApprovalErrors: {},
   }),
-}))
-vi.mock('@/pages/ai-agent/aiChatContent/hooks/useCasualTaskTab', () => ({
-  useCasualTaskTab: () => ({ currentChatStatusQuestionID: '', syncCasualTaskTab: vi.fn() }),
 }))
 vi.mock('@/hook/useAiChatLog/useAiChatLog.ts', () => ({ default: () => ({ onOpenLogWindow: vi.fn() }) }))
 // 布局测试保留真实右侧面板，隔离网络请求和模型用量组件的 Electron 依赖。
@@ -246,7 +245,11 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   observers.clear()
-  taskStore.setState({ currentPlan: { task_tree: [] } })
+  taskStore.setState({
+    currentChatStatus: { questionID: 'task-1' },
+    sessionTaskList: [],
+    currentPlan: { task_tree: [] },
+  })
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -461,6 +464,25 @@ describe('公共右侧面板', () => {
     layoutWidth = 900
     act(() => observers.forEach((notify) => notify()))
     expect(panel).toHaveAttribute('data-ai-right-panel-small', 'true')
+  })
+
+  it('已结束会话收到任务索引后展示看板，点击打开最近的任务', async () => {
+    taskStore.setState({ currentChatStatus: { questionID: '' } })
+    agentStore.setState({ activeChat: { Id: 'chat-1', SessionID: 'session-1' } })
+    render(<Layout />)
+    await screen.findByTestId('chat-content')
+    expect(screen.queryByLabelText('AIRightPanel.taskBoard')).not.toBeInTheDocument()
+
+    act(() => taskStore.setState({ sessionTaskList: [{ task_id: 'previous' }, { task_id: 'latest' }] }))
+    fireEvent.click(await screen.findByLabelText('AIRightPanel.taskBoard'))
+    expect(emiter.emit).toHaveBeenCalledWith(
+      'actionAITaskContentTab',
+      JSON.stringify({
+        type: 'add',
+        params: { key: 'session-1', taskId: 'latest', label: 'AIChatContent.newChatTitle', goal: '' },
+      }),
+    )
+    expect(taskStore.getState().currentChatStatus.questionID).toBe('')
   })
 
   it('会话模式浮层随聊天容器定位，切换自由对话隐藏浮层', async () => {

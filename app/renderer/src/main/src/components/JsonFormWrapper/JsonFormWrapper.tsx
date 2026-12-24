@@ -15,8 +15,9 @@ import { YakitRadioButtons } from '../yakitUI/YakitRadioButtons/YakitRadioButton
 import classNames from 'classnames'
 import ArrayFieldTemplate from './templates/ArrayFieldTemplate'
 import ObjectFieldTemplate from './templates/ObjectFieldTemplate'
+import WidgetFallbackField from './templates/WidgetFallbackField'
 import { type ColumnSchemaProps, EditTable, type UiSchemaTableProps } from './editTable/EditTable'
-import { cloneDeep } from 'lodash'
+import { cloneDeep, isPlainObject } from 'lodash'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import useGetSetState from '@/pages/pluginHub/hooks/useGetSetState'
 
@@ -34,7 +35,9 @@ const mergeUiSchemaRowFormClass = (uiSchema: UiSchema = {}): UiSchema => {
   Object.keys(result).forEach((key) => {
     if (key.startsWith('ui:')) return
     const child = result[key]
-    if (child && typeof child === 'object') {
+    if (Array.isArray(child)) {
+      result[key] = child.map((item) => (isPlainObject(item) ? mergeUiSchemaRowFormClass(item) : item))
+    } else if (isPlainObject(child)) {
       result[key] = mergeUiSchemaRowFormClass(child as UiSchema)
     }
   })
@@ -587,8 +590,7 @@ export const JsonFormWrapper: React.FC<JsonFormWrapperProps> = React.memo((props
           folder: getFolderWidget,
           table: getTableWidget,
         }}
-        // 自定义控件
-        // fields={fields}
+        fields={{ SchemaField: WidgetFallbackField }}
         uiSchema={uiSchema}
         disabled={disabled}
         formData={formData}

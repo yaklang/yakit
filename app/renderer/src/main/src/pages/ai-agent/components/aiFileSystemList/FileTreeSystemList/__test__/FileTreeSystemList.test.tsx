@@ -1,6 +1,6 @@
 import type * as Ahooks from 'ahooks'
 import type * as Antd from 'antd'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { useState, type ComponentProps, type Key } from 'react'
@@ -41,7 +41,9 @@ vi.mock('@/utils/duplex/duplex', () => ({ sendDuplexConn: vi.fn() }))
 vi.mock('@/utils/eventBus/eventBus', () => ({ default: { on: vi.fn(), off: vi.fn() } }))
 vi.mock('@/pages/ai-agent/aiChatWelcome/hooks/useAIChatDrop', () => ({ TREE_DRAG_KEY: 'tree' }))
 vi.mock('../../FileTreeSystemItem/FileTreeSystemIem', () => ({
-  default: ({ data }: { data: FileNodeProps }) => <span>{data.name}</span>,
+  default: ({ data, onRemoveRoot }: { data: FileNodeProps; onRemoveRoot?: (path: string) => void }) => (
+    <span onContextMenu={() => onRemoveRoot?.(data.path)}>{data.name}</span>
+  ),
 }))
 vi.mock('ahooks', async (importOriginal) => {
   const actual = await importOriginal<typeof Ahooks>()
@@ -98,6 +100,17 @@ const resetDirectoryTreeCapture = () => {
   directoryTreeProps.current = null
 }
 
+it('移除唯一根目录时透传路径和文件树外层元素', async () => {
+  fetchTree.mockResolvedValue([])
+  const onRemoveRoot = vi.fn()
+  const { container } = render(
+    <FileTreeSystemList path="opened" isFolder isOpen setSelected={vi.fn()} onRemoveRoot={onRemoveRoot} />,
+  )
+  fireEvent.contextMenu(await screen.findByText('opened'))
+  expect(onRemoveRoot).toHaveBeenCalledWith('opened', container.firstElementChild)
+  expect(onRemoveRoot.mock.calls[0][1]).toBe(container.firstElementChild)
+})
+
 describe('我打开的文件：文件夹展开', () => {
   it('打开文件树时已有搜索词，后台加载完成后直接显示匹配文件', async () => {
     fetchTree.mockResolvedValue([
@@ -141,12 +154,12 @@ describe('我打开的文件：文件夹展开', () => {
     })
     const user = userEvent.setup()
     render(<FileTree />)
-    await screen.findByText('opened')
+    const root = await findClickableFolder('opened')
     expect(directoryTreeProps.current?.treeData?.[0]).toMatchObject({
       path: 'opened',
       selectable: false,
     })
-    await user.click(await findClickableFolder('opened'))
+    await user.click(root)
     await waitFor(() => expect(screen.getByText('a.txt')).toBeVisible())
     const children = directoryTreeProps.current?.treeData?.[0]?.children ?? []
     expect(children.find((c) => c.path === 'opened/nested')).toMatchObject({ selectable: false })

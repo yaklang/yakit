@@ -34,6 +34,7 @@ import { defaultMITMAdvancedFilter, defaultMITMFilterData } from '@/defaultConst
 import cloneDeep from 'lodash/cloneDeep'
 import isEqual from 'lodash/isEqual'
 import { type MITMFilterUIProps, convertLocalMITMFilterRequest, convertMITMFilterUI } from './utils'
+import { isValidPortFilter, normalizePortFilterValues } from './portFilter'
 import { saveABSFileToOpen } from '@/utils/openWebsite'
 import { YakitEditor } from '@/components/yakitUI/YakitEditor/YakitEditor'
 import { RemoteMitmGV } from '@/enums/mitm'
@@ -72,10 +73,6 @@ interface SaveObjProps {
 
 type FilterSettingType = 'base-setting' | 'advanced-setting'
 
-/**判断mitm 过滤器高级配置中是否选择了 IncludeHostname/IncludeUri */
-export const getAdvancedFlag = (advancedFilters: MITMAdvancedFilter[]): boolean => {
-  return !!advancedFilters.filter((ele) => ['IncludeHostnames', 'IncludeUri'].includes(ele.Field || '')).length
-}
 // 是否配置过条件劫持
 export const getMitmHijackFilter = (baseFilter: MITMFilterSchema, advancedFilters: MITMAdvancedFilter[]): boolean => {
   return (
@@ -153,6 +150,7 @@ const MITMFiltersModal: React.FC<MITMFiltersModalProps> = React.memo((props) => 
 
   const onSetFilter = useMemoizedFn(() => {
     const params = getMITMFilterData()
+    if (!params) return
     const { baseFilter, advancedFilters } = params
 
     if (editFilterName) {
@@ -269,6 +267,8 @@ const MITMFiltersModal: React.FC<MITMFiltersModalProps> = React.memo((props) => 
 
   // 保存过滤器
   const onSaveFilter = useMemoizedFn(() => {
+    const params = getMITMFilterData()
+    if (!params) return
     const m = showYakitModal({
       // 抽屉(命令式层级)内嵌套的本 Modal 会被 zIndexContext 再抬 100，保存弹窗需再抬一层命令式偏移压过它
       zIndex: token.zIndexPopupBase + YAKIT_IMPERATIVE_MODAL_Z_INDEX_OFFSET * 2,
@@ -305,11 +305,10 @@ const MITMFiltersModal: React.FC<MITMFiltersModalProps> = React.memo((props) => 
                   warn(t('MITMFiltersModal.please_enter_name'))
                   return
                 }
-                const filter = getMITMFilterData().baseFilter
                 const saveObj: SaveObjProps = {
                   filterName: getFilterName(),
-                  filter,
-                  advancedFilters: getMITMFilterData().advancedFilters,
+                  filter: params.baseFilter,
+                  advancedFilters: params.advancedFilters,
                 }
                 getRemoteValue(removeFilterKey).then((data) => {
                   if (!data) {
@@ -348,9 +347,24 @@ const MITMFiltersModal: React.FC<MITMFiltersModalProps> = React.memo((props) => 
     })
   })
 
+  const validatePorts = (filter: MITMFilterSchema) => {
+    for (const group of ['exclude', 'include'] as const) {
+      if (!isValidPortFilter(filter[`${group}Ports`])) {
+        const label = t(group === 'include' ? 'MITMFilters.include' : 'MITMFilters.exclude')
+        yakitNotify('error', `${label} · ${t('MITMFilters.invalidPorts')}`)
+        return false
+      }
+    }
+    return true
+  }
+
   const onMenuSelect = useMemoizedFn((v: MITMFilterUIProps) => {
     setHijackToManual(!!v.baseFilter.hijackToManual)
-    filtersRef.current.setFormValue(v.baseFilter)
+    filtersRef.current.setFormValue({
+      ...v.baseFilter,
+      includePorts: normalizePortFilterValues(v.baseFilter.includePorts),
+      excludePorts: normalizePortFilterValues(v.baseFilter.excludePorts),
+    })
     setFilterData(v.advancedFilters || [])
   })
 
@@ -362,6 +376,7 @@ const MITMFiltersModal: React.FC<MITMFiltersModalProps> = React.memo((props) => 
   /**获取基础配置、高级配置去除空数据 */
   const getMITMFilterData = useMemoizedFn(() => {
     const filter: MITMFilterSchema = filtersRef.current.getFormValue()
+    if (!validatePorts(filter)) return
     const noEmptyFilterData: MITMAdvancedFilter[] = onFilterEmptyMITMAdvancedFilters(filterData)
     return {
       baseFilter: {
@@ -373,10 +388,10 @@ const MITMFiltersModal: React.FC<MITMFiltersModalProps> = React.memo((props) => 
   })
 
   const onFilterExport = useMemoizedFn(() => {
-    const baseFilter = getMITMFilterData().baseFilter
-    const advancedFilters = getMITMFilterData().advancedFilters
+    const params = getMITMFilterData()
+    if (!params) return
     const encoder = new TextEncoder()
-    const exportData = encoder.encode(JSON.stringify({ baseFilter, advancedFilters }))
+    const exportData = encoder.encode(JSON.stringify(params))
     saveABSFileToOpen('filter-config.json', exportData)
   })
 
@@ -449,6 +464,7 @@ const MITMFiltersModal: React.FC<MITMFiltersModalProps> = React.memo((props) => 
                 onOk={(value) => {
                   try {
                     const importValue = JSONParseLog(value, { page: 'MITMFiltersModal', fun: 'onOk' })
+                    if (!validatePorts(importValue.baseFilter)) return
                     onMenuSelect(importValue)
                     setImportVisibel(false)
                   } catch (error) {

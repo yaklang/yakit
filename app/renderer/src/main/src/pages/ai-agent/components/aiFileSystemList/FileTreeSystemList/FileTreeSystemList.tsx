@@ -71,7 +71,6 @@ const FileTreeSystemList = forwardRef<FileTreeSystemListRef, FileTreeSystemListP
     onTreeNodeDelFun,
     onRemoveRoot,
     removeRootLabel,
-    canRemoveRoot,
   } = props
 
   useImperativeHandle(ref, () => ({
@@ -209,6 +208,8 @@ const FileTreeSystemList = forwardRef<FileTreeSystemListRef, FileTreeSystemListP
 
   const treeHeight = fillHeight && size?.height ? size.height : undefined
 
+  const handleRemoveRoot = useMemoizedFn((rootPath: string) => onRemoveRoot?.(rootPath, wrapperRef.current))
+
   const titleRender = useMemoizedFn((nodeData: FileNodeProps) => {
     return (
       <FileTreeSystemItem
@@ -228,9 +229,8 @@ const FileTreeSystemList = forwardRef<FileTreeSystemListRef, FileTreeSystemListP
         onRootSearch={onRootSearch}
         addedFilePaths={addedFilePaths}
         onRemoveAddedFile={onRemoveAddedFile}
-        onRemoveRoot={onRemoveRoot}
+        onRemoveRoot={onRemoveRoot && handleRemoveRoot}
         removeRootLabel={removeRootLabel}
-        canRemoveRoot={canRemoveRoot}
       />
     )
   })

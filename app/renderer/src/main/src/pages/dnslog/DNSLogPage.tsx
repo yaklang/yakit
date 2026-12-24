@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Select, Form, Space, Divider, Row, Col } from 'antd'
 import { useCreation, useDebounceFn, useGetState, useMemoizedFn } from 'ahooks'
 import { failed, warn } from '../../utils/notification'
@@ -29,6 +29,19 @@ import { QuitIcon } from '@yakit-libs/yakit-ui-icons/oldicon/QuitIcon'
 export interface DNSLogPageProp {}
 
 const { ipcRenderer } = window.require('electron')
+
+const getCustomDetailType = (raw: string) => {
+  if (/^[A-Za-z][A-Za-z0-9_-]* \S+ HTTP\/\d+\.\d+\r?(?:\n|$)/.test(raw)) return 'http'
+  // 引擎已格式化事件对象，直接展示原文，避免重新序列化损失大整数精度。
+  const trimmed = raw.trim()
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      JSON.parse(trimmed)
+      return 'json'
+    } catch {}
+  }
+  return 'plaintext'
+}
 
 /*
 * message DNSLogEvent {
@@ -437,6 +450,10 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
   }, [dnsLogType, token, autoQuery])
 
   const { selectCurDnss, setSelectCurDns } = current
+  const detailType = useMemo(
+    () => (dnsLogType === 'custom' && selectCurDnss ? getCustomDetailType(selectCurDnss.RawStr) : undefined),
+    [dnsLogType, selectCurDnss],
+  )
   const { run: onSetCurrentRow, cancel } = useDebounceFn(
     (rowDate: DNSLogEvent | undefined) => {
       setSelectCurDns(rowDate ? { ...rowDate, RawStr: Uint8ArrayToString(rowDate.Raw) } : undefined)
@@ -711,7 +728,9 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
           </div>
         </YakitCard>
       }
-      secondNode={<>{selectCurDnss && <YakitEditor readOnly={true} value={selectCurDnss.RawStr} />}</>}
+      secondNode={
+        <>{selectCurDnss && <YakitEditor key={detailType} type={detailType} readOnly value={selectCurDnss.RawStr} />}</>
+      }
       firstMinSize={80}
       secondMinSize={200}
       lineDirection="top"

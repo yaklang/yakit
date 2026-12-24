@@ -54,6 +54,7 @@ import type { StoreApi } from 'zustand/vanilla'
 
 interface MockTaskStoreState {
   currentChatStatus: { questionID: string; status?: string }
+  sessionTaskList: { task_id: string }[]
   execute: boolean
   initLoading: boolean
   pendingReply: boolean
@@ -116,6 +117,7 @@ const mockRunningTaskStore = createStore<{ total: number; running: number | unde
 const mockAgentStore = createStore<{ activeChat?: { Id: number; SessionID: string } }>(() => ({}))
 const mockTaskStore: StoreApi<MockTaskStoreState> = createStore<MockTaskStoreState>(() => ({
   currentChatStatus: { questionID: '' },
+  sessionTaskList: [],
   execute: false,
   initLoading: false,
   pendingReply: false,
@@ -129,11 +131,11 @@ const mockTaskStore: StoreApi<MockTaskStoreState> = createStore<MockTaskStoreSta
 }))
 const setMockQuestionID = (questionID: string) => {
   mockTaskStore.setState((state) => ({ currentChatStatus: { ...state.currentChatStatus, questionID } }))
-  casualTaskState.questionID = questionID
 }
 const resetMockStore = () => {
   mockTaskStore.setState({
     currentChatStatus: { questionID: '' },
+    sessionTaskList: [],
     execute: false,
     initLoading: false,
     pendingReply: false,
@@ -151,7 +153,6 @@ const resetMockStore = () => {
   mockRawData.contents.clear()
   mockRawData.loadedSkills = { skills: [], total: 0 }
   mockTaskDetailsMap.clear()
-  casualTaskState.questionID = ''
 }
 vi.mock('../../hooks/useCurrentDataBySession', () => ({
   useCurrentStore: () => mockTaskStore,
@@ -198,8 +199,6 @@ vi.mock('@/pages/ai-agent/useContext/useStore', async () => {
 // 菜单点击交互依赖（vi.hoisted：vi.mock 工厂引用的变量需先于 mock 提升初始化）
 const {
   mockEmit,
-  casualTaskState,
-  mockSyncCasualTaskTab,
   mockOpenLogWindow,
   mockUseAiChatLogCount,
   mockExportModalState,
@@ -209,8 +208,6 @@ const {
   mockIsCommunityEdition,
 } = vi.hoisted(() => ({
   mockEmit: vi.fn(),
-  casualTaskState: { questionID: '' },
-  mockSyncCasualTaskTab: vi.fn(),
   mockOpenLogWindow: vi.fn(),
   mockUseAiChatLogCount: { current: 0 },
   mockExportModalState: { lastVisible: undefined as boolean | undefined },
@@ -250,13 +247,7 @@ vi.mock('@/utils/envfile', async () => {
   }
 })
 
-// useCasualTaskTab / useAiChatLog / useDispatcher 的模块链含 electron IPC，统一 mock
-vi.mock('@/pages/ai-agent/aiChatContent/hooks/useCasualTaskTab', () => ({
-  useCasualTaskTab: () => ({
-    currentChatStatusQuestionID: casualTaskState.questionID,
-    syncCasualTaskTab: mockSyncCasualTaskTab,
-  }),
-}))
+// 隔离日志窗口和消息发送的 IPC，保留真实的任务详情入口。
 vi.mock('@/hook/useAiChatLog/useAiChatLog.ts', () => ({
   default: function useMockAiChatLog() {
     useEffect(() => {
@@ -1165,7 +1156,7 @@ describe('AIRightPanel', () => {
 
   describe('首页模式', () => {
     it.each([false, true])('welcome 模式不渲染右侧菜单与数据卡（小屏：%s）', async (small) => {
-      casualTaskState.questionID = 'existing-task'
+      setMockQuestionID('existing-task')
       try {
         const { container } = render(<AIRightPanel welcome small={small} layoutRef={{ current: null }} />)
         expect(container.querySelector('[data-ai-right-panel]')).toBeInTheDocument()
@@ -1585,8 +1576,6 @@ describe('AIRightPanel', () => {
 
   it('正常态渲染数据卡片、主菜单含时间线，不展示「更多」', async () => {
     setMockQuestionID('task-normal')
-    // 「任务详情」入口需要 questionID 与 ai-agent 来源同时满足
-    casualTaskState.questionID = 'task-normal'
     mockTaskDetailsMap.set('task-normal', {
       execution: { started_at: 1000, ended_at: 7000, tool_call_success: 1, tool_call_failed: 2, tool_call_total: 3 },
     })
@@ -1605,7 +1594,6 @@ describe('AIRightPanel', () => {
     } finally {
       result.unmount()
       resetMockStore()
-      casualTaskState.questionID = ''
     }
   })
 
@@ -1636,14 +1624,16 @@ describe('AIRightPanel', () => {
   })
 
   it('大屏点击任务详情看板后切为小屏，提示保持关闭直到鼠标移出再移入', async () => {
-    casualTaskState.questionID = 'q-1'
+    setMockQuestionID('q-1')
+    mockAgentStore.setState({ activeChat: { Id: 1, SessionID: 'session-1' } })
+    mockEmit.mockClear()
     try {
       const { rerender } = render(<AIRightPanel small={false} />)
       const button = screen.getByLabelText('任务详情看板')
       fireEvent.mouseEnter(button)
       expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
       fireEvent.click(button)
-      expect(mockSyncCasualTaskTab).toHaveBeenCalled()
+      expect(mockEmit).toHaveBeenCalledWith('actionAITaskContentTab', expect.stringContaining('"taskId":"q-1"'))
       // 左侧工作区展开后切为小屏，新入口接收到鼠标进入事件。
       rerender(<AIRightPanel small />)
       const smallButton = screen.getByLabelText('任务详情看板')
@@ -1654,8 +1644,6 @@ describe('AIRightPanel', () => {
       expect(smallButton).toHaveClass('ant-tooltip-open')
       await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('任务详情看板'))
     } finally {
-      casualTaskState.questionID = ''
-      mockSyncCasualTaskTab.mockClear()
       mockEmit.mockClear()
       resetMockStore()
       cleanup()
@@ -2451,34 +2439,41 @@ describe('AIRightPanel', () => {
     }
   })
 
-  it('菜单点击：任务详情入口按条件渲染，点击同步任务 tab', async () => {
-    // questionID + ai-agent 来源均满足：入口展示，点击同步
-    casualTaskState.questionID = 'q-1'
+  it('恢复后可打开最近的任务，有当前问题时优先打开当前任务，查看历史不修改运行态', async () => {
+    mockAgentStore.setState({ activeChat: { Id: 1, SessionID: 'session-1' } })
+    mockEmit.mockClear()
     try {
       await renderPanel(<AIRightPanel />)
+      expect(screen.queryByText('任务详情看板')).not.toBeInTheDocument()
+
+      act(() => mockTaskStore.setState({ sessionTaskList: [{ task_id: 'old' }, { task_id: 'latest' }] }))
       fireEvent.click(screen.getByText('任务详情看板'))
-      expect(mockSyncCasualTaskTab).toHaveBeenCalledTimes(1)
+      expect(mockEmit).toHaveBeenCalledWith(
+        'actionAITaskContentTab',
+        expect.stringContaining('"key":"session-1","taskId":"latest"'),
+      )
+      expect(mockTaskStore.getState().currentChatStatus.questionID).toBe('')
+
+      act(() => setMockQuestionID('running'))
+      mockEmit.mockClear()
+      fireEvent.click(screen.getByText('任务详情看板'))
+      expect(mockEmit).toHaveBeenCalledWith('actionAITaskContentTab', expect.stringContaining('"taskId":"running"'))
     } finally {
-      casualTaskState.questionID = ''
       cleanup()
+      resetMockStore()
     }
+  })
 
-    // 无 questionID：入口不渲染
-    mockSyncCasualTaskTab.mockClear()
-    await renderPanel(<AIRightPanel />)
-    expect(screen.queryByText('任务详情看板')).not.toBeInTheDocument()
-    cleanup()
-
-    // 非 ai-agent 来源（如 history）：入口不渲染
-    casualTaskState.questionID = 'q-2'
+  it('非 ai-agent 来源有历史任务也不展示工作区看板入口', async () => {
+    mockTaskStore.setState({ sessionTaskList: [{ task_id: 'history-task' }] })
     dispatcherState.setting = { Source: 'history' }
     try {
       await renderPanel(<AIRightPanel />)
       expect(screen.queryByText('任务详情看板')).not.toBeInTheDocument()
-      expect(mockSyncCasualTaskTab).not.toHaveBeenCalled()
     } finally {
       dispatcherState.setting = { Source: 'ai' }
-      casualTaskState.questionID = ''
+      cleanup()
+      resetMockStore()
     }
   })
 

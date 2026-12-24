@@ -3521,6 +3521,7 @@ message GlobalNetworkConfig {
   repeated ThirdPartyApplicationConfig LightweightAIModelConfig = 27;
   bool DisableHTTPFlowSlowQueryNotification = 28;
   repeated ThirdPartyApplicationConfig VisionAIModelConfig = 29;
+  SecvecAutoTagConfig SecvecAutoTagConfig = 30;
 }
 
 message TieredAIModelConfigDescriptor {
@@ -8079,6 +8080,13 @@ message MITMFilterData {
   // Conditional hijack only: switch the session to manual hijacking on a match.
   // False (default) intercepts matching requests only.
   bool HijackToManual = 10;
+
+  // Port filters for MITM request filtering and conditional hijacking.
+  // Each entry supports "*" (all ports), a single port ("80"), a comma
+  // separated list ("80,443"), or a port range ("8000-9000").
+  // Empty IncludePorts means all ports are allowed.
+  repeated string IncludePorts = 11;
+  repeated string ExcludePorts = 12;
 }
 
 message Certificate {
@@ -11366,4 +11374,15 @@ message AICodingReviewHunk {
   int32 BeforeCount = 2;
   int32 AfterOffset = 3;
   int32 AfterCount = 4;
+}
+
+message SecvecAutoTagConfig {
+  // 是否开启 HTTPFlow 入库自动 secvec 打标（默认关闭）
+  bool Enabled = 1;
+  // 打标模式: "fast" / "balanced" / "full"（默认 "balanced"）
+  string Mode = 2;
+  // 攻击标签最低水位: "T0_Benign" / "T1_LowNoise" / "T2_Review" / "T3_High" / "T4_Critical"（默认 "T2_Review"）
+  string MinAttackTier = 3;
+  // T4_Critical 命中时是否自动追加 YAKIT_COLOR_RED（默认 false）
+  bool IncludeColorTags = 4;
 }

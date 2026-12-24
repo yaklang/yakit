@@ -10,6 +10,7 @@ import type {
 import { YakitEditor } from './YakitEditor'
 import { failed, info, yakitNotify } from '@/utils/notification'
 import { type ShareValueProps, newWebFuzzerTab } from '@/pages/fuzzer/HTTPFuzzerPage'
+import { sendToWebFuzzer } from '@/pages/fuzzer/sendToWebFuzzer'
 import { generateCSRFPocByRequest } from '@/pages/invoker/fromPacketToYakCode'
 import { StringToUint8Array } from '@/utils/str'
 import { showResponseViaResponseRaw } from '@/components/ShowInBrowser'
@@ -48,6 +49,7 @@ interface HTTPPacketYakitEditor extends Omit<YakitEditorProps, 'menuType'> {
   isWebSocket?: boolean
   webSocketValue?: string
   webFuzzerValue?: string
+  requestHeadersHidden?: boolean
   webSocketToServer?: string
   webFuzzerCallBack?: () => void
   downstreamProxyStr?: string
@@ -80,6 +82,7 @@ export const HTTPPacketYakitEditor: React.FC<HTTPPacketYakitEditor> = React.memo
     isWebSocket = false,
     webSocketValue,
     webFuzzerValue,
+    requestHeadersHidden,
     webSocketToServer,
     webFuzzerCallBack,
     downstreamProxyStr = '',
@@ -582,7 +585,11 @@ export const HTTPPacketYakitEditor: React.FC<HTTPPacketYakitEditor> = React.memo
           if (pageId) {
             const pageInfo: PageNodeItemProps | undefined = queryPagesDataById(YakitRoute.HTTPFuzzer, pageId)
             if (pageInfo && pageInfo.pageParamsInfo.webFuzzerPageInfo) {
-              const { advancedConfigValue, request } = pageInfo.pageParamsInfo.webFuzzerPageInfo
+              const {
+                advancedConfigValue,
+                request,
+                requestHeadersHidden: tabHidden,
+              } = pageInfo.pageParamsInfo.webFuzzerPageInfo
               let advancedConfigShow = defaultAdvancedConfigShow
               try {
                 const resShow = await getRemoteValue(FuzzerRemoteGV.WebFuzzerAdvancedConfigShow)
@@ -594,20 +601,16 @@ export const HTTPPacketYakitEditor: React.FC<HTTPPacketYakitEditor> = React.memo
                 advancedConfiguration: advancedConfigValue,
               }
               const openFlag = key === 'send-and-redirect'
-              ipcRenderer
-                .invoke('send-to-tab', {
-                  type: 'fuzzer',
-                  data: {
-                    shareContent: JSON.stringify(params),
-                    openFlag,
-                  },
-                })
-                .then(() => {
-                  if (!openFlag) {
-                    info(t('YakitNotification.sendSuccess'))
-                  }
-                  webFuzzerCallBack && webFuzzerCallBack()
-                })
+              sendToWebFuzzer({
+                shareContent: JSON.stringify(params),
+                requestHeadersHidden: requestHeadersHidden ?? tabHidden,
+                openFlag,
+              }).then(() => {
+                if (!openFlag) {
+                  info(t('YakitNotification.sendSuccess'))
+                }
+                webFuzzerCallBack && webFuzzerCallBack()
+              })
             }
           } else {
             try {
@@ -620,6 +623,7 @@ export const HTTPPacketYakitEditor: React.FC<HTTPPacketYakitEditor> = React.memo
                 newWebFuzzerTab({
                   isHttps: defaultHttps || false,
                   request: text,
+                  requestHeadersHidden,
                   downstreamProxyStr,
                   openFlag: true,
                   fromMITM,
@@ -630,6 +634,7 @@ export const HTTPPacketYakitEditor: React.FC<HTTPPacketYakitEditor> = React.memo
                 newWebFuzzerTab({
                   isHttps: defaultHttps || false,
                   request: text,
+                  requestHeadersHidden,
                   downstreamProxyStr,
                   openFlag: false,
                   fromMITM,
@@ -706,6 +711,8 @@ export const HTTPPacketYakitEditor: React.FC<HTTPPacketYakitEditor> = React.memo
     isWebSocket,
     webSocketValue,
     webFuzzerValue,
+    requestHeadersHidden,
+    pageId,
     webSocketToServer,
     downstreamProxyStr,
     disableUnicodeDecode,

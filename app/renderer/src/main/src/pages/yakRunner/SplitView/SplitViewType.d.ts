@@ -10,6 +10,12 @@ export interface SplitViewProp {
   minHeight?: number
   /** 是否隐藏最后一块 */
   isLastHidden?: boolean
+  /** 仅适用于上下两栏。由调用方通过 isLastHidden 控制下栏，展开时保留拖动后的尺寸。 */
+  lastPaneToggle?: {
+    collapseLabel: string
+    expandLabel: string
+    onChange: (hidden: boolean) => void
+  }
   /** 每个分屏的默认尺寸配置（横向时为宽度，纵向时为高度）
    * undefined 表示该分屏自适应剩余空间 */
   defaultSizes?: (number | undefined)[]

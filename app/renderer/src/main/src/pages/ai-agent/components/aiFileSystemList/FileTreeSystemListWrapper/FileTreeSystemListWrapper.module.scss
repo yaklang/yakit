@@ -62,13 +62,6 @@
       align-items: center;
       gap: 4px;
     }
-    &-btn {
-      margin-top: 8px;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      justify-content: center;
-    }
     &-icon svg {
       width: 16px;
       height: 16px;
@@ -123,4 +116,8 @@
       }
     }
   }
+}
+
+.file-tree-system-sidebar .file-tree-system-empty {
+  padding: 0 12px 8px;
 }

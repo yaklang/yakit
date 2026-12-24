@@ -49,14 +49,16 @@ import { omit } from 'lodash'
 import { AIMCPServerTypeEnum } from '../defaultConstant'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
-import { yakitNotify } from '@/utils/notification'
+import { failed, yakitNotify } from '@/utils/notification'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { yakitManagedBrowser } from '@/services/electronBridge'
 import emiter from '@/utils/eventBus/eventBus'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { ToolSolid } from '@yakit-libs/yakit-ui-icons/solid'
 import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
 import { isMemfit } from '@/utils/envfile'
 import { YTrayMCPPanel } from '../ytray/YTrayMCPPanel'
+import { useYTrayStatus } from '../ytray/YTraySetup'
 import { AIMCPAddModal } from './aiMCPForm/AIMCPAddModal'
 
 const AIMCP: React.FC<AIMCPProps> = React.memo((props) => {
@@ -298,11 +300,27 @@ const AIMCPToolItemPopoverContent: React.FC<AIMCPToolItemPopoverContentProps> = 
 const AIMCPList: React.FC<AIMCPListProps> = React.memo((props) => {
   const { setCurrentMCP } = props
   const { t, i18nRefresh } = useI18nNamespaces(['aiAgent', 'setting', 'yakitUi'])
+  const memfit = isMemfit()
+  const ytrayStatus = useYTrayStatus(memfit)
+  const { data: ytray, refresh: refreshYTray } = ytrayStatus
+  const [startingYTray, setStartingYTray] = useState(false)
   const [keyWord, setKeyWord] = useState<string>('')
   const [addOpen, setAddOpen] = useState(false)
   const queryKeyword = useDebounce(keyWord.trim(), { wait: 300 })
   const [loading, setLoading] = useState<boolean>(false)
   const [collapsed, setCollapsed] = useState<string[]>([])
+  const startYTray = async () => {
+    if (startingYTray) return
+    setStartingYTray(true)
+    try {
+      await yakitManagedBrowser.startYTray()
+    } catch (error) {
+      failed(t('YTray.actionFailed', { error: String(error) }))
+    } finally {
+      setStartingYTray(false)
+      refreshYTray()
+    }
+  }
   const [response, setResponse] = useState<GetAllMCPServersResponse>({
     MCPServers: [],
     Pagination: genDefaultPagination(20),
@@ -434,7 +452,18 @@ const AIMCPList: React.FC<AIMCPListProps> = React.memo((props) => {
         </>
       }
     >
-      {isMemfit() && <YTrayMCPPanel onRefresh={getList} />}
+      {memfit && ytray?.state === 'stopped' && (
+        <div className={styles['ytray-start']}>
+          <div className={styles['ytray-start-info']} role="status">
+            <strong>{t('YTray.localYTray')}</strong>
+            <span>{t('YTray.stopped')}</span>
+          </div>
+          <YakitButton size="small" loading={startingYTray} disabled={startingYTray} onClick={() => void startYTray()}>
+            {t('YTray.start')}
+          </YakitButton>
+        </div>
+      )}
+      {memfit && ytray?.state !== 'stopped' && <YTrayMCPPanel onRefresh={getList} status={ytrayStatus} />}
       <div className={styles['ai-mcp-list-search']}>
         <YakitInput
           prefix={<SearchOutlined className={styles['search-icon']} color="currentColor" />}

@@ -85,7 +85,6 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
   onRemoveAddedFile,
   onRemoveRoot,
   removeRootLabel,
-  canRemoveRoot = true,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const directories = useContext(CodingDirectoryContext)
@@ -286,7 +285,7 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
         label: (
           <span style={{ color: 'var(--Colors-Use-Error-Primary)' }}>{removeRootLabel || t('YakitButton.remove')}</span>
         ),
-        isHide: !(showRootActions && canRemoveRoot) || !!directories?.paths,
+        isHide: !showRootActions || !!directories?.paths,
       },
     ]
 
@@ -310,7 +309,6 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
     if (directories?.open(key, data.path)) return
     switch (key) {
       case 'closeFolder':
-        if (!canRemoveRoot) break
         if (onRemoveRoot) onRemoveRoot(data.path)
         else removeFromCurrentWorkspace(data.path)
         break

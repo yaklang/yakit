@@ -10,6 +10,7 @@ import { showDrawer } from '../utils/showModal'
 import ReactResizeDetector from 'react-resize-detector'
 import { useDebounceFn, useInViewport } from 'ahooks'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { sendToWebFuzzer } from '@/pages/fuzzer/sendToWebFuzzer'
 
 const { ipcRenderer } = window.require('electron')
 
@@ -196,12 +197,9 @@ export const HTTPFlowMiniTable: React.FC<HTTPFlowMiniTableProp> = React.memo((pr
                           onClick={() => {
                             const req = findHTTPFlowById(i)
                             if (req) {
-                              ipcRenderer.invoke('send-to-tab', {
-                                type: 'fuzzer',
-                                data: {
-                                  isHttps: req.IsHTTPS,
-                                  request: Buffer.from(req.Request).toString(),
-                                },
+                              sendToWebFuzzer({
+                                isHttps: req.IsHTTPS,
+                                request: Buffer.from(req.Request).toString(),
                               })
                             }
                           }}

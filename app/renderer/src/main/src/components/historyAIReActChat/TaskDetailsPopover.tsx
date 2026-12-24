@@ -12,6 +12,7 @@ import { yakitNotify } from '@/utils/notification'
 
 import styles from './historyAIReActChat.module.scss'
 import { useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
+import { selectTaskDetailId } from '@/pages/ai-re-act/hooks/useCurrentTaskData/useCurrentTaskData'
 
 export interface TaskDetailsPopoverProps {
   taskLabel?: string
@@ -25,7 +26,7 @@ const TaskDetailsPopover: React.FC<TaskDetailsPopoverProps> = ({ taskLabel = '�
   const store = useCurrentStore()
   const handleOpen = useMemoizedFn(() => {
     if (visible) return
-    const taskId = store.getState().currentChatStatus.questionID
+    const taskId = selectTaskDetailId(store.getState())
     if (!taskId) {
       yakitNotify('error', 'taskId不存在')
       return

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  applyFilterURL,
   buildAISelectedHTTPFlowQuery,
   buildHTTPFlowDeleteAllQuery,
   buildHTTPFlowProjectKey,
@@ -624,5 +625,26 @@ describe('buildHTTPFlowDeleteAllQuery', () => {
     const query = { Id: [1, 2], URLPrefix: 'a' }
     buildHTTPFlowDeleteAllQuery(query)
     expect(query).toEqual({ Id: [1, 2], URLPrefix: 'a' })
+  })
+})
+
+describe('applyFilterURL', () => {
+  it.each(['https://example.com/api/user', 'https://example.com/api/user?_=123'])(
+    'removes history and appends excludeUri with the chosen URL %s',
+    (filterUrl) => {
+      const onRemoveHttpHistory = vi.fn()
+      const appendMITMFilterItem = vi.fn()
+      applyFilterURL(filterUrl, 'empty tip', { onRemoveHttpHistory, appendMITMFilterItem })
+      expect(onRemoveHttpHistory.mock.calls).toEqual([[{ URLPrefix: filterUrl }]])
+      expect(appendMITMFilterItem.mock.calls).toEqual([['excludeUri', filterUrl, 'empty tip']])
+    },
+  )
+
+  it('skips history removal for an empty URL but still reports the empty tip', () => {
+    const onRemoveHttpHistory = vi.fn()
+    const appendMITMFilterItem = vi.fn()
+    applyFilterURL('', 'empty tip', { onRemoveHttpHistory, appendMITMFilterItem })
+    expect(onRemoveHttpHistory).not.toHaveBeenCalled()
+    expect(appendMITMFilterItem.mock.calls).toEqual([['excludeUri', '', 'empty tip']])
   })
 })

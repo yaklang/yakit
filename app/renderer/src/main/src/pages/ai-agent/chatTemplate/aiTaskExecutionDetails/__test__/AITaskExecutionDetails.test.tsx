@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import type { VirtuosoProps } from 'react-virtuoso'
 import type * as OutlineIcons from '@yakit-libs/yakit-ui-icons/outline'
+import type * as Popconfirm from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
+import type { YakitPopconfirmProp } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirmTypr'
 import type { AISkillListProps } from '@/pages/ai-re-act/aiRightPanel/AISkillLoadingPane/aiSkillList/type'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,7 +10,8 @@ import { createStore } from 'zustand/vanilla'
 import cloneDeep from 'lodash/cloneDeep'
 import type { PlanItemDetailsData, TodoListCardData } from '@/pages/ai-re-act/hooks/aiRender'
 import type { AIAgentGrpcApi } from '@/pages/ai-re-act/hooks/grpcApi'
-import { AIInputEventSyncTypeEnum } from '@/pages/ai-re-act/hooks/grpcApi'
+import { AIInputEventHotPatchTypeEnum, AIInputEventSyncTypeEnum, AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
+import { clearSessionSnapshotExecutionClocks } from '@/pages/ai-re-act/hooks/sessionSnapshotExecution'
 import { DefaultPlanItemDetailsData } from '@/pages/ai-re-act/hooks/defaultConstant'
 import { AITaskExecutionDetails } from '../AITaskExecutionDetails'
 import { reorderFilterKeys, sortTodoItemsByStatusOrder, TODO_STATUS_FILTER_KEYS } from '../type'
@@ -20,10 +23,15 @@ const todoDetail = vi.fn(({ todoData }: { todoData: TodoListCardData }) => (
 const onSend = vi.fn((..._args: unknown[]) => true)
 const meta = { syncIDMap: new Map<string, boolean>() }
 const sessionStore = createStore(() => ({
+  currentChatStatus: { questionID: 'task-a' } as { questionID: string; status?: AITaskStatus },
+  execute: false,
+  initLoading: false,
+  grpcLoadMoreLoading: false,
   sessionTaskList: [] as AIAgentGrpcApi.SessionSnapshotTaskSummary[],
   syncIDUpdate: 0,
   taskDetailsUpdate: 0,
 }))
+const initialState = sessionStore.getState()
 
 /** 可变 i18n 状态：模拟语言切换时 t 结果变、i18nRefresh 抬升（t 引用本身稳定） */
 const { i18nState } = vi.hoisted(() => ({
@@ -31,7 +39,7 @@ const { i18nState } = vi.hoisted(() => ({
     refresh: 0,
     prefix: '',
     translate(key: string, options?: Record<string, unknown>) {
-      let text = `${this.prefix}${key}`
+      const text = `${this.prefix}${key}`
       if (!options) return text
       return Object.entries(options).reduce((acc, [k, v]) => {
         if (typeof v === 'string' || typeof v === 'number') {
@@ -67,6 +75,17 @@ vi.mock('@/pages/ai-re-act/hooks/useCurrentDataBySession', () => ({
 }))
 vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: () => 'session-1' }))
 vi.mock('../../../useContext/useDispatcher', () => ({ default: () => ({ onSend }) }))
+// 保留真实确认流程，同时区分「确认框尚未展开」与「只读时没有挂载确认框」。
+vi.mock('@/components/yakitUI/YakitPopconfirm/YakitPopconfirm', async (importOriginal) => {
+  const { YakitPopconfirm } = await importOriginal<typeof Popconfirm>()
+  return {
+    YakitPopconfirm: (props: YakitPopconfirmProp) => (
+      <div data-testid={String(props.title)}>
+        <YakitPopconfirm {...props} />
+      </div>
+    ),
+  }
+})
 vi.mock('@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu', () => ({
   YakitDropdownMenu: ({
     menu,
@@ -160,7 +179,7 @@ beforeEach(() => {
   taskDetailsMap.clear()
   todoDetail.mockClear()
   onSend.mockClear()
-  sessionStore.setState({ sessionTaskList: [], syncIDUpdate: 0, taskDetailsUpdate: 0 }, true)
+  sessionStore.setState(initialState, true)
   meta.syncIDMap.clear()
   i18nState.refresh = 0
   i18nState.prefix = ''
@@ -168,6 +187,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  clearSessionSnapshotExecutionClocks()
   vi.clearAllTimers()
   vi.useRealTimers()
 })
@@ -175,6 +195,7 @@ afterEach(() => {
 describe('AITaskExecutionDetails 技能列表', () => {
   it('技能合并固定和动态来源后按加载状态分类，显示当前数量并排除 forges', () => {
     const data = createTask('task-skills', '技能感知')
+    sessionStore.setState({ currentChatStatus: { questionID: data.taskId } })
     data.skills.fixed = [
       {
         name: 'fixed-skill',
@@ -245,6 +266,9 @@ describe('AITaskExecutionDetails 技能列表', () => {
   it('任务详情切换任务后技能保持只读，不发送添加或回执刷新请求', () => {
     const first = createTask('task-a', '任务甲')
     const second = createTask('task-b', '任务乙')
+    sessionStore.setState({
+      sessionTaskList: [{ task_id: second.taskId, status: 'processing', is_final: false, attempt: 1, updated_at: 1 }],
+    })
     first.skills.dynamic = [{ name: 'skill-a', description: '', category: 'skill', skill_load_state: 'metadata' }]
     second.skills.dynamic = [{ name: 'skill-b', description: '', category: 'skill', skill_load_state: 'metadata' }]
     const { rerender } = render(<AITaskExecutionDetails taskId="task-a" />)
@@ -263,6 +287,7 @@ describe('AITaskExecutionDetails 技能列表', () => {
 
   it.each(['tool', 'plugins', 'mcp'] as const)('%s 保留固定/动态页签、当前数量和头部添加', (category) => {
     const data = createTask('task-capabilities', '工具')
+    sessionStore.setState({ currentChatStatus: { questionID: data.taskId } })
     data[category].fixed = [{ name: 'fixed-item', verbose_name: 'fixed-item', description: '', category: 'tool' }]
     data[category].dynamic = [
       { name: 'dynamic-one', verbose_name: 'dynamic-one', description: '', category: 'tool' },
@@ -278,6 +303,7 @@ describe('AITaskExecutionDetails 技能列表', () => {
 
   it('技能头部仅在已加载时提供排序按钮，不提供手动刷新', () => {
     const data = createTask('task-refresh', '刷新')
+    sessionStore.setState({ currentChatStatus: { questionID: data.taskId } })
     data.skills.dynamic = [{ name: 'skill', description: '', category: 'skill', skill_load_state: 'metadata' }]
     render(<AITaskExecutionDetails taskId="task-refresh" />)
     expect(onSend).not.toHaveBeenCalled()
@@ -661,6 +687,193 @@ describe('AITaskExecutionDetails 任务统计视图切换', () => {
     expect(screen.getByText('en:AITaskExecutionDetails.columnDoing')).toBeInTheDocument()
     expect(screen.getByText('en:AITaskExecutionDetails.columnSkippedOrDeleted')).toBeInTheDocument()
     expect(screen.queryByText('AITaskExecutionDetails.statusCreated')).not.toBeInTheDocument()
+  })
+})
+
+describe('AITaskExecutionDetails 历史恢复', () => {
+  const historyTask = {
+    task_id: 'task-history',
+    task_name: '历史任务',
+    attempt: 1,
+    status: 'completed',
+    is_final: true,
+    updated_at: 10,
+  }
+
+  it.each([
+    { label: '只读历史任务', taskId: historyTask.task_id, expected: '10s' },
+    { label: '当前任务', taskId: 'task-a', expected: '12s' },
+  ])('会话执行中，$label 的 processing 快照经过 2 秒后显示 $expected', ({ taskId, expected }) => {
+    sessionStore.setState({
+      execute: true,
+      currentChatStatus: { questionID: 'task-a', status: AITaskStatus.inProgress },
+      sessionTaskList: [historyTask, { ...historyTask, task_id: 'task-a', status: 'processing', is_final: false }],
+    })
+    const task = createTask(taskId, '任务感知')
+    task.execution.status = 'processing'
+    task.execution.execution_seconds = 10
+    render(<AITaskExecutionDetails taskId={taskId} />)
+
+    const duration = () => screen.getByText('AITaskExecutionDetails.executionDuration').nextElementSibling?.textContent
+    expect(duration()).toBe('10s')
+    act(() => vi.advanceTimersByTime(2000))
+    expect(duration()).toBe(expected)
+  })
+
+  it('只有一个任务时首次打开就请求快照，回包后显示该任务的统计、感知和待办', () => {
+    sessionStore.setState({ currentChatStatus: { questionID: '' }, sessionTaskList: [historyTask] })
+    render(<AITaskExecutionDetails taskId={historyTask.task_id} />)
+    expect(onSend).toHaveBeenCalledWith({
+      token: 'session-1',
+      type: '',
+      params: {
+        IsSyncMessage: true,
+        SyncType: AIInputEventSyncTypeEnum.SYNC_TYPE_TASK_SNAPSHOT,
+        SyncID: expect.any(String),
+        SyncJsonInput: JSON.stringify({ task_id: historyTask.task_id }),
+      },
+    })
+    const task = createTask(historyTask.task_id, '历史感知')
+    task.execution.tool_call_total = 17
+    act(() => sessionStore.setState({ taskDetailsUpdate: 1, sessionTaskList: [{ ...historyTask }] }))
+    act(() => vi.advanceTimersByTime(0))
+    expect(screen.getByText('历史感知')).toBeInTheDocument()
+    expect(screen.getByTestId('todo-detail')).toHaveTextContent('历史感知待办')
+    expect(screen.getByTestId('summary-multiple-AITaskExecutionDetails.toolCallStats')).toHaveTextContent('17')
+    expect(onSend).toHaveBeenCalledTimes(1)
+  })
+
+  const renderWithActions = (taskId: string) => {
+    const data = createTask(taskId, '已回放')
+    data.tool.dynamic = [{ name: 'demo-tool', verbose_name: 'demo-tool', description: '', category: 'tool' }]
+    data.backgroundProcesses = [
+      { type: 'browser', process_id: 'process-1', process_name: '浏览器进程', status: 'running', started_at: 1 },
+    ]
+    render(<AITaskExecutionDetails taskId={taskId} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'AITaskExecutionDetails.dynamicLoad' }))
+    expect(screen.getByText('demo-tool')).toBeInTheDocument()
+    expect(screen.getByText('浏览器进程')).toBeInTheDocument()
+  }
+
+  const expectReadOnly = () => {
+    expect(screen.queryByRole('button', { name: 'YakitButton.add' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('AITaskExecutionDetails.confirmDelete')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('AITaskExecutionDetails.confirmClose')).not.toBeInTheDocument()
+    for (const name of ['demo-tool', '浏览器进程']) {
+      const itemHeader = screen.getByTitle(name).parentElement!.parentElement!
+      expect(within(itemHeader).queryByRole('button')).not.toBeInTheDocument()
+    }
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(onSend).toHaveBeenCalledWith({
+      token: 'session-1',
+      type: '',
+      params: {
+        IsSyncMessage: true,
+        SyncType: AIInputEventSyncTypeEnum.SYNC_TYPE_TASK_SNAPSHOT,
+        SyncID: expect.any(String),
+        SyncJsonInput: JSON.stringify({ task_id: historyTask.task_id }),
+      },
+    })
+    expect(sessionStore.getState().currentChatStatus.questionID).toBe('task-a')
+  }
+
+  it('历史任务未进入索引时已只读且补拉一次快照，索引到达后不重复请求', () => {
+    renderWithActions(historyTask.task_id)
+    expectReadOnly()
+    act(() => sessionStore.setState({ sessionTaskList: [{ ...historyTask, task_id: 'other' }] }))
+    expectReadOnly()
+    act(() => sessionStore.setState({ sessionTaskList: [historyTask] }))
+    expectReadOnly()
+  })
+
+  it('索引已标记结束的任务不挂载进程关闭和能力删除操作，只发送快照查询', () => {
+    sessionStore.setState({ sessionTaskList: [historyTask] })
+    renderWithActions(historyTask.task_id)
+    expectReadOnly()
+  })
+
+  it('当前任务未进入索引时仍可操作，确认后才发送关闭进程和移除能力请求', () => {
+    renderWithActions('task-a')
+    expect(screen.getByRole('button', { name: 'YakitButton.add' })).toBeInTheDocument()
+    const confirm = (key: string, requestCount: number) => {
+      const title = `AITaskExecutionDetails.${key}`
+      fireEvent.click(within(screen.getByTestId(title)).getByRole('button'))
+      expect(onSend).toHaveBeenCalledTimes(requestCount)
+      const dialog = screen.getByText(title)
+      fireEvent.click(within(dialog).getByRole('button', { name: 'YakitButton.ok' }))
+    }
+    confirm('confirmClose', 0)
+    expect(onSend).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          SyncType: AIInputEventSyncTypeEnum.SYNC_CLOSE_BROWSER,
+          SyncJsonInput: JSON.stringify({ process_id: 'process-1' }),
+        }),
+      }),
+    )
+    confirm('confirmDelete', 1)
+    expect(onSend).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: {
+          IsConfigHotpatch: true,
+          HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_DisabledCapabilities,
+          Params: { EnabledCapabilities: [{ Name: 'demo-tool', Type: 'tool' }] },
+          TaskId: 'task-a',
+        },
+      }),
+    )
+  })
+
+  it('从正在运行的任务切换到历史任务，只请求一次并立即展示回包，当前任务仍可继续刷新', () => {
+    createTask('task-a', '执行中')
+    sessionStore.setState({
+      sessionTaskList: [historyTask, { ...historyTask, task_id: 'task-a', task_name: '当前任务', is_final: false }],
+    })
+    render(<AITaskExecutionDetails taskId="task-a" />)
+    const menu = within(screen.getByTestId('task-dropdown-menu'))
+    fireEvent.click(menu.getByText('历史任务'))
+    expect(screen.queryByText('执行中')).not.toBeInTheDocument()
+    createTask(historyTask.task_id, '历史感知')
+    act(() => sessionStore.setState({ taskDetailsUpdate: 1 }))
+    act(() => vi.advanceTimersByTime(0))
+    expect(screen.getByText('历史感知')).toBeInTheDocument()
+    expect(onSend).toHaveBeenCalledTimes(1)
+    fireEvent.click(menu.getByText('当前任务'))
+    expect(screen.getByText('执行中')).toBeInTheDocument()
+    createTask('task-a', '新进度').uuid = 'running-2'
+    act(() => sessionStore.setState({ taskDetailsUpdate: 2 }))
+    act(() => vi.advanceTimersByTime(100))
+    expect(screen.queryByText('新进度')).not.toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(2900))
+    expect(screen.getByText('新进度')).toBeInTheDocument()
+    expect(onSend).toHaveBeenCalledTimes(2)
+  })
+
+  it('等待历史加载结束再补拉，翻页不会重复请求，重连后同一任务可以重新恢复', () => {
+    sessionStore.setState({ sessionTaskList: [historyTask], initLoading: true })
+    render(<AITaskExecutionDetails taskId={historyTask.task_id} />)
+    expect(onSend).not.toHaveBeenCalled()
+    act(() => sessionStore.setState({ initLoading: false, grpcLoadMoreLoading: true }))
+    expect(onSend).not.toHaveBeenCalled()
+    act(() => sessionStore.setState({ grpcLoadMoreLoading: false }))
+    expect(onSend).toHaveBeenCalledTimes(1)
+    act(() => sessionStore.setState({ grpcLoadMoreLoading: true }))
+    act(() => sessionStore.setState({ grpcLoadMoreLoading: false }))
+    expect(onSend).toHaveBeenCalledTimes(1)
+    act(() => sessionStore.setState({ initLoading: true, sessionTaskList: [] }))
+    act(() => sessionStore.setState({ initLoading: false, sessionTaskList: [historyTask] }))
+    expect(onSend).toHaveBeenCalledTimes(2)
+  })
+
+  it('首次请求被拒绝时可以点击唯一的任务重试，发送成功后再次点击不重复发送', () => {
+    sessionStore.setState({ sessionTaskList: [historyTask] })
+    onSend.mockReturnValueOnce(false)
+    render(<AITaskExecutionDetails taskId={historyTask.task_id} />)
+    expect(onSend).toHaveBeenCalledTimes(1)
+    const item = within(screen.getByTestId('task-dropdown-menu')).getByText('历史任务')
+    fireEvent.click(item)
+    fireEvent.click(item)
+    expect(onSend).toHaveBeenCalledTimes(2)
   })
 })
 

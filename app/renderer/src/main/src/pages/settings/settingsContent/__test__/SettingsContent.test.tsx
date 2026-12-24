@@ -53,9 +53,9 @@ describe('SettingsContent', () => {
     expect(screen.getByTestId('panel-general')).toBeInTheDocument()
   })
 
-  it('HTTP 头部隐藏是全局设置中的内嵌面板', () => {
+  it('HTTP 头部隐藏面板自带标题和操作栏，不重复渲染外层标题', () => {
     render(<SettingsContent anchor="http-header-visibility" />)
-    expect(screen.getByText('HTTP 头部隐藏')).toBeInTheDocument()
+    expect(screen.queryByText('HTTP 头部隐藏')).not.toBeInTheDocument()
     expect(screen.getByText('header-visibility-panel')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })

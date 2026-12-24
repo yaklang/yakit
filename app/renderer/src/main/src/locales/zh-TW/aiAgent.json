@@ -615,6 +615,8 @@
     "browser": "瀏覽器例項"
   },
   "AIWorkspace": {
+    "collapseSessions": "收起會話",
+    "expandSessions": "展開會話",
     "addGuideTitle": "工作空間快捷操作",
     "addGuideContent": "點此可建立新的工作區，建立時可新增資料夾",
     "empty": "暫無工作空間",
@@ -632,7 +634,8 @@
     "create": "建立",
     "editWorkspace": "編輯工作空間",
     "unboundName": "未綁定工作區",
-    "unboundCreateHint": "拖入檔案即可新建工作區，或點擊",
+    "or": "或",
+    "unboundCreateHint": "點擊建立工作區",
     "unboundDropHint": "將資料夾拖曳至此處建立工作區",
     "deleteWorkspace": "刪除工作空間",
     "deleteConfirm": "確定刪除工作空間「{{name}}」嗎？該空間下的會話也會一併刪除，且無法恢復。",
@@ -643,6 +646,8 @@
     "imageClearFailed": "工作空間已刪除，部分會話圖片未能清理：{{error}}",
     "addFolder": "新增資料夾",
     "sourceFolders": "來源資料夾",
+    "emptyPathDropHint": "將本機資料夾拖曳至此處上傳",
+    "uploadFolderHint": "點擊上傳資料夾",
     "localFolderTip": "將本機資料夾拖曳至此，或點擊選擇。",
     "dropFolders": "放開以新增資料夾",
     "dropMoreFolders": "或拖入更多資料夾",

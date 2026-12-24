@@ -1,5 +1,6 @@
 import classNames from 'classnames'
 import isObject from 'lodash/isObject'
+import isPlainObject from 'lodash/isPlainObject'
 import isNumber from 'lodash/isNumber'
 import isString from 'lodash/isString'
 import {
@@ -106,6 +107,36 @@ export default function ObjectFieldTemplate<
     return defaultColSpan
   }
 
+  const grid = uiSchema?.['ui:grid']
+  const visibleFields = properties.filter((field) => !field.hidden)
+  const remaining = new Map(visibleFields.map((field) => [field.name, field]))
+  type GridColumn = { field: ObjectFieldTemplatePropertyType; span: number }
+  const rows: GridColumn[][] = []
+  if (Array.isArray(grid)) {
+    for (const row of grid) {
+      if (!isPlainObject(row)) continue
+      const columns: GridColumn[] = []
+      for (const [name, width] of Object.entries(row)) {
+        const field = remaining.get(name)
+        if (!field) continue
+        remaining.delete(name)
+        const span = typeof width === 'string' && width.trim() ? Number(width) : width
+        columns.push({
+          field,
+          span:
+            typeof span === 'number' && Number.isInteger(span) && span >= 0 && span <= 24
+              ? span
+              : calculateColSpan(field),
+        })
+      }
+      if (columns.length) rows.push(columns)
+    }
+  }
+
+  // 整个布局不可见时回退到默认布局，混合布局仅恢复零宽的必填字段。
+  const useGrid = rows.some((row) => row.some(({ span }) => span !== 0))
+  const defaultFields = useGrid ? Array.from(remaining.values()) : visibleFields
+
   const { getPrefixCls } = useContext(ConfigProvider.ConfigContext)
   const prefixCls = getPrefixCls('form')
   const labelClsBasic = `${prefixCls}-item-label`
@@ -139,34 +170,26 @@ export default function ObjectFieldTemplate<
             />
           </Col>
         )}
-        {uiSchema?.['ui:grid'] && Array.isArray(uiSchema['ui:grid'])
-          ? uiSchema['ui:grid'].map((ui_row) => {
-              return (
-                <Col span={24}>
-                  <Row gutter={rowGutter}>
-                    {Object.keys(ui_row).map((row_item) => {
-                      const element = properties.find((p) => p.name === row_item)
-                      if (element) {
-                        return (
-                          <Col key={element.name} span={ui_row[row_item]}>
-                            {element.content}
-                          </Col>
-                        )
-                      } else {
-                        return <></>
-                      }
-                    })}
-                  </Row>
-                </Col>
-              )
-            })
-          : properties
-              .filter((e) => !e.hidden)
-              .map((element: ObjectFieldTemplatePropertyType) => (
-                <Col key={element.name} span={calculateColSpan(element)}>
-                  {element.content}
-                </Col>
-              ))}
+        {useGrid &&
+          rows.map((row) => (
+            <Col key={row[0].field.name} span={24}>
+              <Row gutter={rowGutter}>
+                {row.map(({ field, span }) => (
+                  <Col
+                    key={field.name}
+                    span={span === 0 && schema.required?.includes(field.name) ? calculateColSpan(field) : span}
+                  >
+                    {field.content}
+                  </Col>
+                ))}
+              </Row>
+            </Col>
+          ))}
+        {defaultFields.map((field) => (
+          <Col key={field.name} span={calculateColSpan(field)}>
+            {field.content}
+          </Col>
+        ))}
       </Row>
 
       {canExpand(schema, uiSchema, formData) && (

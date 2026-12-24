@@ -35,11 +35,12 @@ vi.mock('@/pages/yakitStore/network', () => ({
     callback([{ ScriptName: 'scriptA' }, { ScriptName: 'scriptB' }], 2)
   }),
 }))
-// 重组件隔离：表格只暴露记录数与加载态，ResizeBox/Card 透传子节点，编辑器与图标直接 stub
+// 重组件隔离：表格保留选行操作，编辑器暴露详情内容和语言
 vi.mock('@/components/TableVirtualResize/TableVirtualResize', () => ({
   TableVirtualResize: (props: any) => (
     <div data-testid="record-table" data-count={props.data?.length ?? 0} data-loading={String(Boolean(props.loading))}>
       {props.renderTitle}
+      {props.data?.length > 0 && <button onClick={() => props.onSetCurrentRow(props.data[0])}>查看首条详情</button>}
     </div>
   ),
 }))
@@ -59,7 +60,13 @@ vi.mock('@/components/yakitUI/YakitCard/YakitCard', () => ({
     </div>
   ),
 }))
-vi.mock('@/components/yakitUI/YakitEditor/YakitEditor', () => ({ YakitEditor: () => null }))
+vi.mock('@/components/yakitUI/YakitEditor/YakitEditor', () => ({
+  YakitEditor: ({ type, value }: { type?: string; value: string }) => (
+    <pre data-testid="detail" data-language={type}>
+      {value}
+    </pre>
+  ),
+}))
 vi.mock('@yakit-libs/yakit-ui-icons/oldicon/QuitIcon', () => ({
   QuitIcon: () => <svg data-testid="quit-icon" />,
 }))
@@ -180,6 +187,30 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
   afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['custom', 'json', '{\n  "Raw": {"id": 9007199254740993, "path": "/回调"}\n}'],
+    ['custom', 'json', '  {"Raw":{"id":9007199254740993}}\n'],
+    ['custom', 'http', 'POST /callback HTTP/1.1\r\nHost: example.test\r\n\r\nhello'],
+    ['custom', 'plaintext', '(map[string]interface {}) (len=1) {}'],
+    ['custom', 'plaintext', '{DNSType:A Token:abc Domain:example.test}'],
+    ['builtIn', undefined, 'GET / HTTP/1.1\r\nHost: example.test\r\n\r\n'],
+  ] as const)('%s 事件详情保留原文并使用 %s 语言', async (tab, language, raw) => {
+    await renderPage()
+    if (tab === 'custom') switchTab(tab)
+    await clickGenerate()
+    await screen.findByText(tab === 'custom' ? CUSTOM_DOMAIN.Domain : BUILTIN_DOMAIN.Domain)
+    const channel = tab === 'custom' ? 'QueryDNSLogTokenByScript' : 'QueryDNSLogByToken'
+    mockInvoke({
+      [channel]: () =>
+        Promise.resolve({ Events: [{ ...makeEvent('example.test', 1), Raw: new TextEncoder().encode(raw) }] }),
+    })
+    clickRefresh()
+    fireEvent.click(await screen.findByText('查看首条详情'))
+    const detail = await screen.findByTestId('detail')
+    expect(detail.textContent).toBe(raw)
+    expect(detail.dataset.language).toBe(language)
   })
 
   it('仅切换页签保留记录，生成成功后关闭另一侧', async () => {

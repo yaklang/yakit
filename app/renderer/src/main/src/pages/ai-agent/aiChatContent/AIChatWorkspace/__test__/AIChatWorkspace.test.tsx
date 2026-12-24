@@ -145,6 +145,7 @@ vi.mock('@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu', () => ({
 
 const store = createStore(() => ({
   currentChatStatus: { questionID: 'task-1' },
+  sessionTaskList: [] as { task_id: string }[],
   currentPlan: { task_tree: [] },
   chatElements: [],
   tasks: {},
@@ -193,7 +194,8 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 }))
 
 // 保留真实菜单、任务入口 hook、事件总线和工作区，仅隔离内容页面及 IPC 依赖。
-vi.mock('@/pages/ai-re-act/hooks/useCurrentTaskData/useCurrentTaskData', () => ({
+vi.mock('@/pages/ai-re-act/hooks/useCurrentTaskData/useCurrentTaskData', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   default: () => ({
     uuid: 'snapshot-1',
     execution: {
@@ -732,6 +734,27 @@ describe('AIChatWorkspace 菜单切换', () => {
     }
   })
 
+  it('恢复空闲会话的任务索引后，点击看板打开最近的历史任务，切换会话时清空', () => {
+    store.setState({ currentChatStatus: { questionID: '' } })
+    render(
+      <>
+        <AIChatWorkspace setFilePreviewData={vi.fn()} />
+        <AIRightPanel small />
+      </>,
+    )
+    expect(screen.queryByLabelText('AIRightPanel.taskBoard')).not.toBeInTheDocument()
+    act(() => store.setState({ sessionTaskList: [{ task_id: 'history-1' }, { task_id: 'history-2' }] }))
+    fireEvent.click(screen.getByLabelText('AIRightPanel.taskBoard'))
+    expect(screen.getByTestId('task-detail')).toHaveTextContent('history-2')
+    expect(store.getState().currentChatStatus.questionID).toBe('')
+    act(() => {
+      agentStore.setState({ activeChat: { SessionID: 'session-2', Title: '新会话', RelatedRuntimeIDs: [] } })
+      store.setState({ sessionTaskList: [] })
+    })
+    expect(screen.queryByTestId('task-detail')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('AIRightPanel.taskBoard')).not.toBeInTheDocument()
+  })
+
   it.each([true, false])('small=%s：先打开任务详情，有计数时点击流量、漏洞打开空 tab', (small) => {
     const onTabsChange = vi.fn()
     render(
@@ -763,7 +786,10 @@ describe('AIChatWorkspace 菜单切换', () => {
     fireEvent.click(screen.getByText('AIRightPanel.trafficStats'))
     expect(screen.getAllByText(AITabs.http.label)).toHaveLength(1)
     expect(onTabsChange).toHaveBeenLastCalledWith(3)
-    fireEvent.click(screen.getByText('当前任务'))
+    const taskTab = screen.getByTestId('workspace-tab-bar').querySelector('[data-tab-key="task:session-1"]')!
+    expect(taskTab).toHaveTextContent('AIRightPanel.taskBoard')
+    expect(taskTab).not.toHaveTextContent('当前任务')
+    fireEvent.click(taskTab)
     expect(screen.getByTestId('task-detail')).toHaveTextContent('task-1')
   })
 

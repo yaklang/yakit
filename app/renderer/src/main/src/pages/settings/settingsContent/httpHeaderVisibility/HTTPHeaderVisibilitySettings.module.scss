@@ -1,3 +1,25 @@
+.pageHeader,
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pageHeader {
+  flex-wrap: wrap;
+  margin: 20px 0;
+
+  h2 {
+    margin: 0;
+    color: var(--Colors-Use-Neutral-Text-1-Title);
+    font-family: var(--Typeface-Font-PingFang-SC);
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 28px;
+  }
+}
+
 .description {
   margin: 0 0 20px;
   color: var(--Colors-Use-Neutral-Text-3-Secondary);
@@ -19,11 +41,6 @@
 }
 
 .heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-
   h3 {
     margin: 0;
     font-size: 14px;

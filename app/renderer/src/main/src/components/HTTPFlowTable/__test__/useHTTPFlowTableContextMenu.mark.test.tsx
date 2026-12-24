@@ -112,9 +112,32 @@ const makeOptions = (overrides: Partial<Parameters<typeof useHTTPFlowTableContex
   ...overrides,
 })
 
-describe('useHTTPFlowTableContextMenu modify mark', () => {
+describe('useHTTPFlowTableContextMenu', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('keeps the original MITM record and passes the chosen URL to the filter', async () => {
+    const path = 'https://example.com/api/user'
+    const record = { ...makeFlow(7), Url: path + '?_=123' }
+    const onFilterURL = vi.fn()
+    const options = makeOptions({ pageType: 'MITM', onFilterURL, getUrlWithoutQuery: () => path })
+    const { result } = renderHook(() => useHTTPFlowTableContextMenu(options))
+
+    result.current.onRowContextMenu(record, undefined, { clientX: 0, clientY: 0 } as React.MouseEvent)
+    const menu = contextMenuMocks.showByRightContext.mock.calls[0][0]
+    const filter = menu.data.find((item: { key: string }) => item.key === 'filter')
+    expect(filter.children.map((item: { key: string }) => item.key)).toEqual([
+      'filterURLWithoutQuery',
+      'filterURL',
+      'filterDomain',
+    ])
+    await menu.onClick({ key: 'filterURLWithoutQuery', keyPath: ['filterURLWithoutQuery', 'filter'] })
+    await menu.onClick({ key: 'filterURL', keyPath: ['filterURL', 'filter'] })
+    expect(onFilterURL.mock.calls).toEqual([
+      [record, path],
+      [record, record.Url],
+    ])
   })
 
   it('dispatches the current record through the single-row menu', async () => {

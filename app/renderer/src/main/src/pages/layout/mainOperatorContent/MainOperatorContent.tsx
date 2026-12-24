@@ -1818,6 +1818,7 @@ export const MainOperatorContent: React.FC<MainOperatorContentProps> = React.mem
           selectSubItem,
           pageParams: {
             request: newRequest,
+            requestHeadersHidden: res.requestHeadersHidden,
             system: systemRef.current,
             advancedConfigValue: {
               ...newAdvancedConfigValue,

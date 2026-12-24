@@ -39,3 +39,17 @@
   position: relative;
   z-index: 2;
 }
+
+.container:has(> [data-empty-folder-drop]) {
+  border-width: 0;
+  background-color: transparent;
+
+  &.dragging::after {
+    content: none;
+  }
+
+  &.dragging [data-empty-folder-drop] button {
+    border-color: var(--Colors-Use-Main-Primary);
+    background-color: var(--Colors-Use-Main-Bg);
+  }
+}
