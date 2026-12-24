@@ -29,14 +29,21 @@
 }
 
 .illustration {
+  display: flex;
+  align-items: center;
   width: 180px;
   max-width: 100%;
   aspect-ratio: 180 / 49;
   margin-bottom: 4px;
-  background:
-    url('./folder.svg') left center / auto 92% no-repeat,
-    url('./rocket.svg') center top / auto 90% no-repeat,
-    url('./file-tree.svg') right center / auto 100% no-repeat;
+
+  > svg {
+    min-width: 0;
+    height: auto;
+  }
+}
+
+.rocket {
+  align-self: flex-start;
 }
 
 .action {

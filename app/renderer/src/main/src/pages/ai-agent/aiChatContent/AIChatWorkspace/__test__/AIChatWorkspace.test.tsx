@@ -763,7 +763,10 @@ describe('AIChatWorkspace 菜单切换', () => {
     fireEvent.click(screen.getByText('AIRightPanel.trafficStats'))
     expect(screen.getAllByText(AITabs.http.label)).toHaveLength(1)
     expect(onTabsChange).toHaveBeenLastCalledWith(3)
-    fireEvent.click(screen.getByTestId('workspace-tab-bar').querySelector('[data-tab-key="task:session-1"]')!)
+    const taskTab = screen.getByTestId('workspace-tab-bar').querySelector('[data-tab-key="task:session-1"]')!
+    expect(taskTab).toHaveTextContent('AIRightPanel.taskBoard')
+    expect(taskTab).not.toHaveTextContent('当前任务')
+    fireEvent.click(taskTab)
     expect(screen.getByTestId('task-detail')).toHaveTextContent('task-1')
   })
 

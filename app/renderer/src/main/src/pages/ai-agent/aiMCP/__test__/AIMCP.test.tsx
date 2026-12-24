@@ -528,6 +528,26 @@ describe('AIMCP 服务器列表', () => {
     expect(screen.queryByText('YTray.stopped')).not.toBeInTheDocument()
   })
 
+  it.each([false, true])('YTray 从运行转为停止后只保留启动卡片（携带 services=%s）', async (withServices) => {
+    vi.stubEnv('YAKIT_EDITION', 'memfit')
+    const services: YTrayMcpService[] = [{ id: 'browser', enabled: false, ready: false }]
+    const status = { refresh: vi.fn(), mutate: vi.fn() }
+    ytray.useStatus.mockReturnValue({ ...status, data: { state: 'running', canInstall: true, services } })
+    render(<AIMCP />)
+    await screen.findByText(server.Name)
+    expect(screen.getByRole('button', { name: /^YTray.localYTray/ })).toBeInTheDocument()
+
+    ytray.useStatus.mockReturnValue({
+      ...status,
+      data: { state: 'stopped', canInstall: true, services: withServices ? services : undefined },
+    })
+    // 通过输入触发列表原地更新，保留面板已缓存的服务。
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'sse' } })
+    expect(screen.getByText('YTray.localYTray')).toBeVisible()
+    expect(screen.getByText('YTray.stopped')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'YTray.start' })).toBeEnabled()
+  })
+
   it('启动失败时显示错误并允许重试', async () => {
     vi.stubEnv('YAKIT_EDITION', 'memfit')
     const refresh = vi.fn()

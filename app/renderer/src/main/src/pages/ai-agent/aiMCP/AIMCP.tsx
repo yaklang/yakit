@@ -463,7 +463,7 @@ const AIMCPList: React.FC<AIMCPListProps> = React.memo((props) => {
           </YakitButton>
         </div>
       )}
-      {memfit && <YTrayMCPPanel onRefresh={getList} status={ytrayStatus} />}
+      {memfit && ytray?.state !== 'stopped' && <YTrayMCPPanel onRefresh={getList} status={ytrayStatus} />}
       <div className={styles['ai-mcp-list-search']}>
         <YakitInput
           prefix={<SearchOutlined className={styles['search-icon']} color="currentColor" />}
