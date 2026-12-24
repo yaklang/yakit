@@ -174,13 +174,83 @@ const removePrefixV = (version: string) => {
   return version.startsWith('v') || version.startsWith('V') ? version.substring(1) : version
 }
 
-/** 仅当线上版本比当前版本新时才提示更新 */
-const hasNewerVersion = (latest: string, current: string) => {
+type ComparableVersion = {
+  major: number
+  minor: number
+  patch: number
+  /** MMDD 日期；无日期的正式版 / beta / rc 为 null。日期后的 -beta/-alpha 不进入比较 */
+  date: number | null
+}
+
+const MAX_DAY_OF_MONTH = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+const parseMonthDay = (mmdd: number): { month: number; day: number } | null => {
+  const month = Math.floor(mmdd / 100)
+  const day = mmdd % 100
+  const maxDay = MAX_DAY_OF_MONTH[month]
+  if (!maxDay || day < 1 || day > maxDay) return null
+  return { month, day }
+}
+
+/**
+ * 版本日期是不含年份的 MMDD，单看数字无法区分「同年旧版」和「次年新版」。
+ * 例如 1219 对 0310：既可能是同年 3 月旧于 12 月，也可能是次年 3 月新于 12 月。
+ * 更新检查按下面的启发式处理，无法 100% 还原真实年份：
+ * 1. 线上日期更大：视为同年更新，如 0109 → 1219
+ * 2. 线上日期回退，且月份回退不足 4 个月：视为同年旧版，不更新，如 1219 → 1030、1222 → 1219
+ * 3. 线上日期回退，且月份回退达到 4 个月：视为跨年更新，如 1219 → 次年 0310、0924 → 次年 0109
+ * 月份回退刚好 3 个月的跨年组合（如 0924 → 次年 0610）仍可能漏判；要消除歧义需要版本号带年份。
+ */
+const isNewerDate = (latest: number, current: number): boolean => {
+  if (latest === current) return false
+  const latestMd = parseMonthDay(latest)
+  const currentMd = parseMonthDay(current)
+  if (!latestMd || !currentMd) return latest > current
+  if (latest > current) return true
+  return currentMd.month - latestMd.month >= 4
+}
+
+const parseComparableVersion = (version: string): ComparableVersion | null => {
+  const raw = removePrefixV(version).trim()
+  const matched = raw.match(/^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/)
+  if (!matched) return null
+  const major = Number(matched[1])
+  const minor = Number(matched[2])
+  const patch = Number(matched[3])
+  const rest = matched[4]
+  if (!rest) return { major, minor, patch, date: null }
+
+  const first = rest.split('-')[0]
+  if (/^\d+$/.test(first)) {
+    return { major, minor, patch, date: Number(first) }
+  }
+
+  // 兼容历史 tag：1.4.9-alpha1217d 中的 1217 视为日期
+  const embedded = first.toLowerCase().match(/(\d{3,5})/)
+  if (embedded) {
+    return { major, minor, patch, date: Number(embedded[1]) }
+  }
+  return { major, minor, patch, date: null }
+}
+
+/** 仅当线上版本比当前版本新时才提示更新。只比较 major.minor.patch 与日期，忽略日期后的预发后缀 */
+export const hasNewerVersion = (latest: string, current: string) => {
   if (!latest) return false
   const next = removePrefixV(latest)
   const curr = removePrefixV(current)
   if (!curr || curr === 'dev') return next !== curr
-  return next.localeCompare(curr, undefined, { numeric: true, sensitivity: 'base' }) > 0
+
+  const nextVer = parseComparableVersion(next)
+  const currVer = parseComparableVersion(curr)
+  if (!nextVer || !currVer) return false
+
+  if (nextVer.major !== currVer.major) return nextVer.major > currVer.major
+  if (nextVer.minor !== currVer.minor) return nextVer.minor > currVer.minor
+  if (nextVer.patch !== currVer.patch) return nextVer.patch > currVer.patch
+
+  if (nextVer.date !== null && currVer.date !== null) return isNewerDate(nextVer.date, currVer.date)
+  if (nextVer.date !== null) return true
+  return false
 }
 
 export interface FuncDomainProp {

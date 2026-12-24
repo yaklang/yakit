@@ -391,7 +391,7 @@ vi.mock('@/utils/logCollection', () => ({
   grpcOpenPrintLogFolder: vi.fn(),
 }))
 
-import { FuncDomain, MoreYaklangVersion, UIOpNotice } from '../FuncDomain'
+import { FuncDomain, hasNewerVersion, MoreYaklangVersion, UIOpNotice } from '../FuncDomain'
 import type { FuncDomainProp } from '../FuncDomain'
 import { yakitUILayout } from '@/services/electronBridge'
 import emiter from '@/utils/eventBus/eventBus'
@@ -1217,6 +1217,20 @@ describe('UIOpNotice 更新按钮状态与文案', () => {
     expect(await screen.findByRole('button', { name: 'FuncDomain.update' }, { timeout: 3000 })).toBeInTheDocument()
   }, 15000)
 
+  it('同日期仅后缀不同时不显示更新', async () => {
+    versionSlots.localYakit = '1.4.9-1223-beta1'
+    versionSlots.latestYakit = { version: 'v1.4.9-1223-beta2', ok: true }
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(await screen.findByRole('button', { name: 'v1.4.9-1223-beta1' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  it('alpha 日期版落后于后续日期版时显示更新', async () => {
+    versionSlots.localYakit = '1.4.9-alpha1217d'
+    versionSlots.latestYakit = { version: 'v1.4.9-1219', ok: true }
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(await screen.findByRole('button', { name: 'FuncDomain.update' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
   it('更新通知里的版本号不带 v 前缀', async () => {
     versionSlots.localYakit = '1.4.9-1222-beta2'
     versionSlots.latestYakit = { version: 'v1.4.9-1219', ok: true }
@@ -1444,4 +1458,61 @@ describe('UIOpNotice 更新按钮状态与文案', () => {
     expect(clearSpy).toHaveBeenCalled()
     clearSpy.mockRestore()
   }, 15000)
+})
+
+describe('hasNewerVersion 只比较日期前缀', () => {
+  it.each([
+    ['v1.4.9-1224-beta2', '1.4.9-1223-beta1', true],
+    ['v1.4.9-1222', '1.4.9-1219', true],
+    ['v1.4.10', '1.4.9-1219', true],
+    ['v1.5.0-0109', '1.4.9-1219', true],
+    ['v1.4.9-1219', '1.4.9', true],
+    ['v1.4.9-1218', '1.4.9-alpha1217d', true],
+    ['v1.4.9-1219', '1.4.9-alpha1217d', true],
+    ['v1.4.9-0109', '1.4.9-1219', true],
+    ['v1.4.9-0109', '1.4.9-1030', true],
+    ['v1.4.9-0109', '1.4.9-0924', true],
+    ['v1.4.9-0109', '1.4.9-0711', true],
+    ['v1.4.9-0310', '1.4.9-1219', true],
+    ['v1.4.9-0310', '1.4.9-0924', true],
+    ['v1.4.9-1219', '1.4.9-0109', true],
+    ['v1.4.9-0711', '1.4.9-0109', true],
+    ['v1.4.9-0301', '1.4.9-0229', true],
+    ['v2.0.0', '1.4.9-1219', true],
+    // 非法 MMDD（月份 13）回退按数字比较
+    ['v1.4.9-1301', '1.4.9-1219', true],
+    ['v1.4.9', 'dev', true],
+    ['v1.4.9', 'vdev', true],
+  ] as const)('线上 %s 相对当前 %s 需要更新', (latest, current, expected) => {
+    expect(hasNewerVersion(latest, current)).toBe(expected)
+  })
+
+  it.each([
+    ['v1.4.9-1223-beta2', '1.4.9-1223-beta1', false],
+    ['v1.4.9-1223', '1.4.9-1223-beta1', false],
+    ['v1.4.9-1223-beta1', '1.4.9-1223', false],
+    ['v1.4.9-1222', '1.4.9-1222-beta2', false],
+    ['v1.4.9', '1.4.9-beta1', false],
+    ['v1.4.9-beta1', '1.4.9', false],
+    ['v1.4.9-beta1', '1.4.9-beta2', false],
+    ['v1.4.9-1219', '1.4.9-1222-beta2', false],
+    ['v1.4.9-1030', '1.4.9-1219', false],
+    ['v1.4.9-0924', '1.4.9-1219', false],
+    ['v1.4.9', '1.4.9-1219', false],
+    ['v1.4.9-0229', '1.4.9-0301', false],
+    ['v1.4.9-alpha1217d', '1.4.9-alpha1217c', false],
+    ['v1.4.9', '1.4.9', false],
+    ['V1.4.9-1223', 'v1.4.9-1223-beta9', false],
+    ['v1.4.9-1219', '2.0.0', false],
+    // 非法 MMDD（日期 99 / 月份 13）回退按数字比较
+    ['v1.4.9-0999', '1.4.9-1219', false],
+    ['v1.4.9-1219', '1.4.9-1301', false],
+    // 版本号无法解析为 major.minor.patch
+    ['v1.4', '1.4.9', false],
+    ['foo', '1.4.9', false],
+    ['v1.4.9', '1.4.9.1', false],
+    ['', '1.4.9', false],
+  ] as const)('线上 %s 相对当前 %s 无需更新', (latest, current, expected) => {
+    expect(hasNewerVersion(latest, current)).toBe(expected)
+  })
 })
