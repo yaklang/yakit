@@ -18,6 +18,7 @@ import {
   waitNotarization,
   zipAppForNotarization,
 } from './engine.mjs'
+import { buildGitLabDmg } from './dmg.mjs'
 import { setVersion } from './prepare.mjs'
 
 const require = createRequire(import.meta.url)
@@ -493,17 +494,23 @@ export async function finishFinalizedApp(context, { acquireUplinkLock, notarizat
       const { build, Platform, Arch } = require('electron-builder')
       const platform = { win32: Platform.WINDOWS, linux: Platform.LINUX, darwin: Platform.MAC }[target.platform]
       const format = { win32: 'nsis', linux: 'AppImage', darwin: 'dmg' }[target.platform]
-      // Scope 7-Zip normal level (-mx=5) strictly to win32 so macOS DMG stays UDBZ maximum.
+      // Scope the 7-Zip compression level to Windows. DMG format is selected independently.
       const prevCompressionLevel = process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL
       const overrideWinCompression = target.platform === 'win32' && prevCompressionLevel == null
       if (overrideWinCompression) process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL = '5'
       try {
-        await build({
-          targets: platform.createTarget([format], Arch[target.arch]),
-          config,
-          prepackaged: path.resolve(paths.app),
-          publish: 'never',
-        })
+        const packageApp = (options) =>
+          build({
+            targets: platform.createTarget([format], Arch[target.arch]),
+            config: options,
+            prepackaged: path.resolve(paths.app),
+            publish: 'never',
+          })
+        if (target.platform === 'darwin' && process.env.GITLAB_CI === 'true') {
+          await buildGitLabDmg(config, packageApp)
+        } else {
+          await packageApp(config)
+        }
       } finally {
         if (overrideWinCompression) delete process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL
       }

@@ -15,6 +15,7 @@ export default defineConfig({
       'e2e/fixtures/__test__/release-io.test.mjs',
       'e2e/fixtures/__test__/release-engine-cache.test.mjs',
       'e2e/fixtures/__test__/release-notarize.test.mjs',
+      'e2e/fixtures/__test__/release-dmg.test.mjs',
       'e2e/fixtures/__test__/release-oss.test.mjs',
       'e2e/fixtures/__test__/electron-build.test.mjs',
       'e2e/fixtures/__test__/cli-build.test.mjs',
