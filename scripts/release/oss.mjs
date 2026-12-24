@@ -453,7 +453,11 @@ export async function uploadOss(file, object, options = {}) {
       }
 
       const encodedUploadId = encodeURIComponent(uploadId)
-      const partFile = path.join(temporary, 'part.bin')
+      // The outer upload lock still covers a single object. Keep large custom
+      // parts sequential to avoid multiplying the working set on shared runners.
+      const parallelism =
+        partSizeBytes > 32 * 1024 * 1024 ? 1 : Math.min(2, parsePositiveInt(env.OSS_PART_CONCURRENCY, 1))
+      let completedParts = 0
       const parts = []
       const fileCrc64 = createCrc64Ecma()
       const startedAt = now().getTime()
@@ -461,18 +465,27 @@ export async function uploadOss(file, object, options = {}) {
       let lastLogAt = 0
 
       handle = await open(file, 'r')
-      for (let partNumber = 1; partNumber <= totalParts; partNumber++) {
-        const offset = (partNumber - 1) * partSizeBytes
-        const length = Math.min(partSizeBytes, fileSize - offset)
-        const slice = Buffer.allocUnsafe(length)
-        await readExact(handle, slice, offset, length)
-        fileCrc64.update(slice)
+      // One ordered reader keeps CRC64 deterministic even if PUTs finish out of order.
+      async function* readParts() {
+        for (let partNumber = 1; partNumber <= totalParts; partNumber++) {
+          const offset = (partNumber - 1) * partSizeBytes
+          const length = Math.min(partSizeBytes, fileSize - offset)
+          const slice = Buffer.allocUnsafe(length)
+          await readExact(handle, slice, offset, length)
+          fileCrc64.update(slice)
+          yield { partNumber, length, slice }
+        }
+      }
+      const source = readParts()
+      const sendPart = async (workspace, { partNumber, length, slice }) => {
+        const partFile = path.join(workspace, 'part.bin')
         const partMd5Buf = createHash('md5').update(slice).digest()
         const partMd5Base64 = partMd5Buf.toString('base64')
         await writeFile(partFile, slice)
 
         const partResp = await requestSignedOss({
           ...common,
+          temporary: workspace,
           method: 'PUT',
           subresource: `partNumber=${partNumber}&uploadId=${uploadId}`,
           query: `partNumber=${partNumber}&uploadId=${encodedUploadId}`,
@@ -488,13 +501,14 @@ export async function uploadOss(file, object, options = {}) {
           },
         })
 
-        parts.push({ partNumber, etag: partResp.verified })
+        parts[partNumber - 1] = { partNumber, etag: partResp.verified }
+        completedParts++
         uploadedBytes += length
 
         const currentMs = now().getTime()
         if (
-          partNumber === 1 ||
-          partNumber === totalParts ||
+          completedParts === 1 ||
+          completedParts === totalParts ||
           totalParts <= 5 ||
           currentMs - lastLogAt >= logIntervalMs
         ) {
@@ -502,11 +516,31 @@ export async function uploadOss(file, object, options = {}) {
           const pct = Math.round((uploadedBytes / fileSize) * 100)
           const avgMBs = (uploadedBytes / 1048576 / elapsedSec).toFixed(2)
           log(
-            `[OSS UPLOAD] Multipart ${baseName} (${totalMB} MB, ${totalParts} parts): part ${partNumber}/${totalParts} (${pct}%, avg ${avgMBs} MB/s)`,
+            `[OSS UPLOAD] Multipart ${baseName} (${totalMB} MB, ${totalParts} parts): part ${completedParts}/${totalParts} (${pct}%, avg ${avgMBs} MB/s)`,
           )
           lastLogAt = currentMs
         }
       }
+
+      // Each lane owns its request headers, retry payload and response files.
+      // Drain active requests before aborting the multipart upload or deleting
+      // their workspaces. Never schedule a new part after a permanent error.
+      let failure
+      const worker = async (_, lane) => {
+        try {
+          const workspace = path.join(temporary, 'lane-' + lane)
+          await mkdir(workspace)
+          while (!failure) {
+            const next = await source.next()
+            if (next.done || failure) break
+            await sendPart(workspace, next.value)
+          }
+        } catch (error) {
+          failure ??= error || new Error('OSS part upload failed')
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(parallelism, totalParts) }, worker))
+      if (failure) throw failure
 
       const expectedCrc64 = fileCrc64.digest()
       const xmlParts = parts

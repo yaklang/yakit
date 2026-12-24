@@ -251,7 +251,7 @@ describe('uploadOss single PUT and Multipart Upload', () => {
     expect(logs.some((m) => m.includes('[OSS UPLOAD RETRY]') && m.includes('low-speed circuit breaker'))).toBe(true)
   })
 
-  it('uploads large files via 3-part Multipart Upload with non-S3 Aliyun OSS ETag and CRC64 verification', async () => {
+  it.each([1, 2, 8])('keeps part order and checksums with OSS_PART_CONCURRENCY=%i', async (requested) => {
     const dir = await makeWorkspace()
     const file = path.join(dir, 'Yakit-1.4.9.dmg')
     const partSize = 100
@@ -266,6 +266,13 @@ describe('uploadOss single PUT and Multipart Upload', () => {
     // Intentionally NOT equal to S3's double-MD5 formula, mirroring real Aliyun OSS behavior.
     const ossFinalEtag = '685260aa113451a01acd17d334523dd2-3'
     const calls = []
+    let inFlight = 0
+    let peak = 0
+    const finished = []
+    let unblock
+    const laterPartSent = new Promise((resolve) => {
+      unblock = resolve
+    })
     const logs = []
     let clock = Date.parse('2026-12-21T06:00:00.000Z')
 
@@ -285,7 +292,14 @@ describe('uploadOss single PUT and Multipart Upload', () => {
         const match = req.url.match(/partNumber=(\d+)&uploadId=UP123/)
         expect(match).not.toBeNull()
         const idx = Number(match[1]) - 1
+        inFlight++
+        peak = Math.max(peak, inFlight)
+        if (requested > 1 && idx === 0) await laterPartSent
+        expect(md5Buf(req.payload)).toEqual(partBufs[idx])
         expect(req.headers['content-md5']).toBe(partBufs[idx].toString('base64'))
+        finished.push(idx + 1)
+        inFlight--
+        if (idx === 2) unblock()
         // Real Aliyun OSS UploadPart returns uppercase hex ETags.
         await writeFile(
           req.dumpFile,
@@ -295,6 +309,9 @@ describe('uploadOss single PUT and Multipart Upload', () => {
         return '200'
       }
       if (req.method === 'POST' && req.url.includes('?uploadId=UP123')) {
+        expect(finished).toEqual(requested > 1 ? [2, 3, 1] : [1, 2, 3])
+        expect(peak).toBe(Math.min(requested, 2))
+        expect(req.body.match(/<PartNumber>\d+/g)).toEqual(['<PartNumber>1', '<PartNumber>2', '<PartNumber>3'])
         for (let i = 0; i < 3; i++) {
           const expectedUpper = partBufs[i].toString('hex').toUpperCase()
           if (!req.body.includes(`<PartNumber>${i + 1}</PartNumber><ETag>"${expectedUpper}"</ETag>`)) {
@@ -325,7 +342,7 @@ describe('uploadOss single PUT and Multipart Upload', () => {
     })
 
     const etag = await uploadOss(file, 'yak/1.4.9/Yakit-1.4.9.dmg', {
-      env: { OSS_KEY_ID: 'ak', OSS_KEY_SECRET: 'sk' },
+      env: { OSS_KEY_ID: 'ak', OSS_KEY_SECRET: 'sk', OSS_PART_CONCURRENCY: String(requested) },
       partSizeBytes: partSize,
       execute,
       wait: vi.fn().mockResolvedValue(),
@@ -495,7 +512,7 @@ describe('uploadOss single PUT and Multipart Upload', () => {
     })
 
     const etag = await uploadOss(file, 'yak/1.4.9/retry.dmg', {
-      env: { OSS_KEY_ID: 'ak', OSS_KEY_SECRET: 'sk' },
+      env: { OSS_KEY_ID: 'ak', OSS_KEY_SECRET: 'sk', OSS_PART_CONCURRENCY: '2' },
       partSizeBytes: partSize,
       execute,
       wait: vi.fn().mockResolvedValue(),
@@ -514,13 +531,19 @@ describe('uploadOss single PUT and Multipart Upload', () => {
     expect(logs.some((m) => m.includes('RequestTimeTooSkewed'))).toBe(true)
   })
 
-  it('aborts multipart upload on non-retryable 403 AccessDenied without burning retries', async () => {
+  it.each([1, 2])('drains %i active lanes before aborting on 403 AccessDenied', async (lanes) => {
     const dir = await makeWorkspace()
     const file = path.join(dir, 'denied.dmg')
     await writeFile(file, Buffer.alloc(120, 9))
 
     const methods = []
     let putCalls = 0
+    let active = 0
+    let activeAtAbort
+    let started
+    const bothStarted = new Promise((resolve) => {
+      started = resolve
+    })
     const execute = vi.fn(async (_cmd, args) => {
       const req = await readCurlRequestMeta(args)
       methods.push(req.method)
@@ -534,11 +557,19 @@ describe('uploadOss single PUT and Multipart Upload', () => {
       }
       if (req.method === 'PUT') {
         putCalls += 1
+        active++
+        if (lanes === 2) {
+          if (putCalls === 2) started()
+          await bothStarted
+          if (req.url.includes('partNumber=2')) await new Promise((resolve) => setTimeout(resolve, 35))
+        }
+        active--
         await writeFile(req.dumpFile, 'HTTP/1.1 403 Forbidden\r\n\r\n')
         await writeFile(req.outFile, '<Error><Code>AccessDenied</Code><Message>Denied</Message></Error>')
         return '403'
       }
       if (req.method === 'DELETE') {
+        activeAtAbort = active
         expect(req.url).toContain('?uploadId=UPDEL')
         expect(req.headers['content-type']).toBeUndefined()
         await writeFile(req.dumpFile, 'HTTP/1.1 204 No Content\r\n\r\n')
@@ -550,7 +581,7 @@ describe('uploadOss single PUT and Multipart Upload', () => {
 
     await expect(
       uploadOss(file, 'yak/1.4.9/denied.dmg', {
-        env: { OSS_KEY_ID: 'ak', OSS_KEY_SECRET: 'sk' },
+        env: { OSS_KEY_ID: 'ak', OSS_KEY_SECRET: 'sk', OSS_PART_CONCURRENCY: String(lanes) },
         partSizeBytes: 50,
         maxAttempts: 5,
         execute,
@@ -559,7 +590,8 @@ describe('uploadOss single PUT and Multipart Upload', () => {
       }),
     ).rejects.toThrow('AccessDenied')
 
-    expect(putCalls).toBe(1)
-    expect(methods).toEqual(['POST', 'PUT', 'DELETE'])
+    expect(activeAtAbort).toBe(0)
+    expect(putCalls).toBe(lanes)
+    expect(methods).toEqual(['POST', ...Array(lanes).fill('PUT'), 'DELETE'])
   })
 })
