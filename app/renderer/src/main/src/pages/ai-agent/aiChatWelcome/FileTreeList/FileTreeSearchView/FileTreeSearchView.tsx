@@ -1,4 +1,6 @@
-import { startTransition, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CodingDirectoryContext } from '../../../coding/directoryMenu'
+import { useCodingSessionRoots } from '@/pages/ai-agent/coding/useCodingSessionRoots'
+import { startTransition, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { useStore } from 'zustand'
 import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
@@ -91,7 +93,9 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
   const { t } = useI18nNamespaces(['aiAgent'])
   const { currentTab, renderStore } = useSidebarSession()
   const grpcFolders = useStore(renderStore, (state) => state.grpcFolders)
-  const customFolder = useWorkspaceDirectories()
+  const directories = useContext(CodingDirectoryContext)
+  const sessionRoots = useCodingSessionRoots()
+  const customFolder = useWorkspaceDirectories(directories?.paths ?? sessionRoots)
   const previewOpenFiles = usePreviewOpenFiles(currentTab.pageId)
   const prevActiveRef = useRef(active)
   const [scopeOpen, setScopeOpen] = useState(false)
@@ -173,13 +177,13 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
 
   const currentScopeLabel = useMemo(() => {
     if (scope === FileTreeSearchScope.UserFolder && userScopePath) {
-      return getPathBaseName(userScopePath)
+      return directories?.pathLabel(userScopePath) ?? getPathBaseName(userScopePath)
     }
     if (scope === FileTreeSearchScope.CurrentOpen && currentOpenPath) {
       return getPathBaseName(currentOpenPath)
     }
     return scopeOptions.find((item) => item.value === scope)?.label || t('FileTreeSearch.all')
-  }, [scope, userScopePath, currentOpenPath, scopeOptions, t])
+  }, [scope, userScopePath, currentOpenPath, scopeOptions, directories, t])
 
   const selectedScopeKey =
     scope === FileTreeSearchScope.UserFolder && userScopePath
@@ -230,7 +234,7 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
         items.push(
           ...customFolder.map((folder) => ({
             key: toUserScopeMenuKey(folder.path),
-            label: getPathBaseName(folder.path),
+            label: directories?.pathLabel(folder.path) ?? getPathBaseName(folder.path),
             title: folder.path,
           })),
         )
@@ -251,7 +255,7 @@ const FileTreeSearchView: React.FC<FileTreeSearchViewProps> = ({
       items.push({ key: item.value, label: item.label })
     }
     return items
-  }, [scopeOptions, customFolder, previewOpenFiles])
+  }, [scopeOptions, customFolder, previewOpenFiles, directories])
 
   const scopeMenu = useCreation(
     () => ({

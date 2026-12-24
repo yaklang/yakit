@@ -1,7 +1,8 @@
+import { isCodingAgent } from '@/pages/ai-agent/agentMode'
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import useAIAgentStore from '../useContext/useStore'
 import useAIAgentDispatcher from '../useContext/useDispatcher'
-import { ReActChatEventEnum } from '../defaultConstant'
+import { createWelcomeChat, ReActChatEventEnum } from '../defaultConstant'
 import { DesktopComputerOutlined, MessageCirclePlusOutlined, SearchOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { DingTalkSocialColorful, FeishuSocialColorful } from '@yakit-libs/yakit-ui-icons/colorful'
 import { Tooltip } from 'antd'
@@ -35,6 +36,9 @@ import { syncAIAgentPageInfo } from '../utils/syncAIAgentPageInfo'
 import { isChatSession } from '../utils/isChatSession'
 import { alignCurrentWorkspace } from '../aiWorkspace/alignCurrentWorkspace'
 import { mergeAISessionUpdate } from './mergeAISessionUpdate'
+import { getCurrentWorkspace } from '../aiWorkspace/currentWorkspace'
+import { draftForWorkspace, newCodingSessionDraft } from '../coding/binding'
+import type { AIAgentSetting } from '../aiAgentType'
 
 const HISTORY_SOURCE_FILTER_OPTIONS: {
   key: HistorySourceFilter
@@ -89,9 +93,17 @@ export const takePendingOpenForge = () => {
   return next
 }
 
-export const onNewChat = (openNewTab?: boolean, pageId?: string) => {
+export const onNewChat = (openNewTab?: boolean, pageId?: string, setting?: AIAgentSetting) => {
   if (openNewTab) {
-    openAIAgentChatTab()
+    const workspace = getCurrentWorkspace()
+    openAIAgentChatTab(
+      setting && isCodingAgent(setting)
+        ? {
+            ...createWelcomeChat(),
+            StartParams: { ...setting, ...(workspace ? draftForWorkspace(workspace) : newCodingSessionDraft(setting)) },
+          }
+        : undefined,
+    )
     return
   }
   emiter.emit('onReActChatEvent', JSON.stringify({ type: ReActChatEventEnum.NEW_CHAT, pageId }))
@@ -129,7 +141,7 @@ const HistoryChat = memo(({ aiSource, embedded, openChatInNewTab, title, classNa
     return getHistorySourceQueryPlatform(historySourceFilter)
   }, [enableHistorySourceFilter, historySourceFilter])
   const [{ sessions }, dispatcher] = useSessionList(historyQuerySources, historyQueryPlatform)
-  const { openChatInNewTab: pageOpensChatInNewTab, activeChat, pageId } = useAIAgentStore()
+  const { openChatInNewTab: pageOpensChatInNewTab, activeChat, pageId, setting } = useAIAgentStore()
   const shouldOpenChatInNewTab = openChatInNewTab ?? pageOpensChatInNewTab
 
   const getPopupContainer = useMemoizedFn(() => getMainOperatorPageBodyContainer() || document.body)
@@ -349,7 +361,7 @@ const HistoryChat = memo(({ aiSource, embedded, openChatInNewTab, title, classNa
                 type="text2"
                 icon={<MessageCirclePlusOutlined color="currentColor" size={16} />}
                 aria-label={t('HistoryChat.newChat')}
-                onClick={() => onNewChat(shouldOpenChatInNewTab, pageId)}
+                onClick={() => onNewChat(shouldOpenChatInNewTab, pageId, setting)}
               />
             </Tooltip>
           )}

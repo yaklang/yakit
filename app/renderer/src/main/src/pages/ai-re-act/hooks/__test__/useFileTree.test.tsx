@@ -110,6 +110,30 @@ describe('useFileTree', () => {
       expect(watchToken.current).toBe('test-uuid-fixed')
     })
 
+    it('侧栏空闲时只请求根目录，展开时才加载相应子目录', async () => {
+      vi.useFakeTimers()
+      try {
+        const sub = ROOT_PATH + '\\src'
+        const nested = sub + '\\deep'
+        mockGrpcFetchFileTree
+          .mockResolvedValueOnce([makeNode(sub, true)])
+          .mockResolvedValueOnce([makeNode(nested, true)])
+        const { result, unmount } = renderHook(() =>
+          useFileTree({ target: { path: ROOT_PATH, isFolder: true }, loadOnExpand: true }),
+        )
+        await act(() => vi.advanceTimersByTimeAsync(5000))
+        expect(mockGrpcFetchFileTree.mock.calls).toEqual([[ROOT_PATH]])
+        expect(result.current[0].treeData.current?.children?.[0].isLeaf).toBe(false)
+        await act(() => result.current[1].onLoadFolderChildren(sub))
+        await act(() => vi.advanceTimersByTimeAsync(5000))
+        expect(mockGrpcFetchFileTree.mock.calls).toEqual([[ROOT_PATH], [sub]])
+        expect(result.current[1].getDetailMap(nested)?.path).toBe(nested)
+        unmount()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('文件 target 应初始化为叶子节点', async () => {
       const filePath = ROOT_PATH + '\\readme.md'
       const result = await renderFileTree({ path: filePath, isFolder: false })

@@ -81,6 +81,29 @@ it.each([undefined, { TimelineSessionID: 'stale-settings', UserQuery: '' }])(
   },
 )
 
+it.each(['coding', 'security'])('恢复 %s 历史会话时仅清除编程会话的旧连接限制', (AgentMode) => {
+  const onStart = vi.fn()
+  const StartParams = {
+    AgentMode,
+    Attach: true,
+    CodingWorktreeID: 'tree',
+    CodingCreateWorktree: true,
+    CodingWorktreeBaseRef: 'main',
+  }
+  onReStart({ activeChat: { SessionID: 'existing', StartParams } as AISession, onStart })
+  const { params, sessionId, kind } = onStart.mock.calls[0][0]
+  expect({ sessionId, kind }).toEqual({ sessionId: 'existing', kind: 'resume' })
+  expect(params.Params).toMatchObject({
+    Attach: AgentMode !== 'coding',
+    PreferSessionCachedConfig: true,
+    UserQuery: '',
+    CodingWorktreeID: 'tree',
+    CodingCreateWorktree: AgentMode !== 'coding',
+    CodingWorktreeBaseRef: AgentMode === 'coding' ? '' : 'main',
+  })
+  expect(StartParams.Attach).toBe(true)
+})
+
 it('does not open another connection for an executing session or an empty selection', () => {
   const onStart = vi.fn()
   onReStart({ activeChat: { SessionID: '' } as AISession, onStart })

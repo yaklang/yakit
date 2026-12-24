@@ -13,6 +13,7 @@ import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitRoute } from '@/enums/yakitRoute'
 import FirstTabRouteMenu from '../FirstTabRouteMenu/FirstTabRouteMenu'
+import { setExperimentalCoding } from '@/pages/ai-agent/coding/experimentalCodingStore'
 import type { PublicRouteMenuProps } from '@/routes/newRoute'
 import emiter from '@/utils/eventBus/eventBus'
 import { useConfigManagementTab } from '@/store'
@@ -731,6 +732,32 @@ describe('MainOperatorContent route picker', () => {
     } finally {
       view.unmount()
       vi.useRealTimers()
+    }
+  })
+
+  it('hides AI_Worktrees until experimental Coding Agent is enabled', () => {
+    const app = setupPicker()
+    app.getPublicRouteMenu.mockReturnValue([
+      {
+        page: undefined,
+        label: 'AI',
+        children: [
+          { page: YakitRoute.AI_Agent, label: '智能助手', labelUi: 'YakitRoute.agent' },
+          { page: YakitRoute.AI_Worktrees, label: '工作树', labelUi: 'YakitRoute.ai-worktrees' },
+        ],
+      },
+    ])
+    setExperimentalCoding(false)
+    const view = render(<FirstTabRouteMenu softMode={undefined} />)
+    try {
+      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).not.toContain('YakitRoute.ai-worktrees')
+      act(() => setExperimentalCoding(true))
+      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toContain('YakitRoute.ai-worktrees')
+      act(() => setExperimentalCoding(false))
+      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).not.toContain('YakitRoute.ai-worktrees')
+    } finally {
+      setExperimentalCoding(false)
+      view.unmount()
     }
   })
 
@@ -1677,6 +1704,40 @@ describe('MainOperatorContent initial cache loading', () => {
     )
     app.open()
     expect(app.bindings.onSetPageInfoDataOfSingle).toHaveBeenCalledOnce()
+    app.dispose()
+  })
+
+  it('同一批打开请求复用已写入但尚未渲染的会话标签', async () => {
+    const app = setup()
+    app.mount()
+    app.ai.resolve('[]')
+    app.wf.resolve('[]')
+    await settle()
+    const params = { aiAgentPageInfo: { session: { SessionID: 'same-session', isDraftSession: false } } }
+    app.bindings.usePageInfo.getState().pages.set('ai', {
+      pageList: [{ pageId: 'just-opened', pageParamsInfo: params }],
+    })
+    app.open(params)
+    expect(app.bindings.setCurrentTabKey).toHaveBeenLastCalledWith('just-opened')
+    expect(app.bindings.onSetPageInfoDataOfSingle).not.toHaveBeenCalled()
+    app.dispose()
+  })
+
+  it('恢复时同一会话只保留最后一个标签，同名的不同会话和空白页互不影响', async () => {
+    const app = setup()
+    const tab = (pageId: string, sessionId?: string) => ({
+      pageId,
+      pageName: '相同标题',
+      pageParamsInfo: sessionId ? { aiAgentPageInfo: { session: { SessionID: sessionId } } } : {},
+      sortFieId: 1,
+    })
+    const pageList = [tab('old', 's1'), tab('blank1'), tab('other', 's2'), tab('blank2'), tab('latest', 's1')]
+    app.mount()
+    app.ai.resolve(JSON.stringify({ version: 1, pageList }))
+    app.wf.resolve('[]')
+    await settle()
+    expect(app.bindings.setPagesData.mock.calls[0][1].pageList.slice(1)).toEqual(pageList.slice(1))
+    expect(app.bindings.setCurrentTabKey).toHaveBeenLastCalledWith('latest')
     app.dispose()
   })
 

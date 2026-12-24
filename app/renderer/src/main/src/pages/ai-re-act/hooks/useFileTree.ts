@@ -13,6 +13,8 @@ import { v4 as uuidv4 } from 'uuid'
 export interface UseFileTreeParams {
   /** 需要加载的(文件夹|文件)路径 */
   target: { path: string; isFolder: boolean }
+  /** 仅预取根目录，子目录由展开和定位操作加载。 */
+  loadOnExpand?: boolean
   /** 文件树的初始化完成的回调 */
   onInitComplete?: () => void
   /** 触发文件树数据重渲染的事件 */
@@ -39,7 +41,7 @@ export interface UseFileTreeEvents {
 function useFileTree(params: UseFileTreeParams): [UseFileTreeState, UseFileTreeEvents]
 
 function useFileTree(params: UseFileTreeParams) {
-  const { target, onInitComplete, onRefreshTreeData, onTreeNodeDel } = params || {}
+  const { target, loadOnExpand, onInitComplete, onRefreshTreeData, onTreeNodeDel } = params || {}
 
   // 主动触发UI文件树更新
   const onTriggerUIUpdate = useThrottleFn(
@@ -140,8 +142,12 @@ function useFileTree(params: UseFileTreeParams) {
       setNodeDetailMap(node)
       treeData.current = node
       if (isFolder) {
-        pendingFolderList.current.push(path)
-        startPolling()
+        if (loadOnExpand) {
+          fetchFolderChildren(path)
+        } else {
+          pendingFolderList.current.push(path)
+          startPolling()
+        }
         startWatchFolder(path)
       }
       onInitComplete && onInitComplete()
@@ -275,7 +281,7 @@ function useFileTree(params: UseFileTreeParams) {
         isLeaf: false,
       }
       setNodeDetailMap(newNode)
-      pendingFolderList.current.push(folderPath)
+      if (!loadOnExpand) pendingFolderList.current.push(folderPath)
       parentNode.children = (parentNode.children || []).concat([newNode])
       parentNode.isLeaf = false
       setNodeDetailMap(parentNode)
@@ -333,7 +339,7 @@ function useFileTree(params: UseFileTreeParams) {
       }
       nodeDetailMap.current.delete(oldPath)
       setNodeDetailMap(newNode)
-      pendingFolderList.current.push(newPath)
+      if (!loadOnExpand) pendingFolderList.current.push(newPath)
       if (parentNode) {
         parentNode.children = parentNode.children?.map((item) => (item.path === oldPath ? newNode : item))
         updateTreeNodeData(parentNode)
@@ -595,7 +601,7 @@ function useFileTree(params: UseFileTreeParams) {
       isReadOnly: prev?.isReadOnly,
     }
     if (!item.isFolder) childNode.isLeaf = true
-    if (item.isFolder && !prev?.children?.length && !isFolderChildrenPending(item.path)) {
+    if (!loadOnExpand && item.isFolder && !prev?.children?.length && !isFolderChildrenPending(item.path)) {
       pendingFolderList.current.push(item.path)
     }
     setNodeDetailMap(childNode)

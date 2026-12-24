@@ -18,6 +18,7 @@ export type AILoadedResourceKey = 'tools' | 'skills' | 'knowledge' | 'files' | '
 /** 右侧面板菜单项标识 */
 export type AIRightPanelMenuKey =
   | 'task-board'
+  | 'code-review'
   | 'workspace'
   | 'load-skills'
   | 'browser'
@@ -41,6 +42,8 @@ export interface AIRightPanelRiskCounts {
 }
 
 export interface AIRightPanelProps {
+  /** 仅已建立的 Coding 会话可评审。 */
+  onOpenReview?: () => void
   /** 首页模式：不渲染会话右侧菜单 */
   welcome?: boolean
   /** AI 聊天外层容器 ref：用于计算扣除正常态面板槽位后的列表可用宽度 */

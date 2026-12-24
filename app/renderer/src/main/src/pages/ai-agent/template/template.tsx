@@ -804,6 +804,7 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
                 onClick={handleSetTextareaFocus}
                 onKeyDown={waitingReview ? undefined : handleTextareaKeyDown}
               >
+                {props.inputHeader}
                 <AIMilkdownInput
                   ref={aiMilkdownInputRef}
                   hidden={waitingReview}

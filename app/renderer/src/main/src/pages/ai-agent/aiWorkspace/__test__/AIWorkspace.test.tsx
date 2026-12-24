@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { YakitRoute } from '@/enums/yakitRoute'
 import type * as SplitViewModule from '@/pages/yakRunner/SplitView/SplitView'
@@ -14,6 +14,15 @@ import { removeFromCurrentWorkspace } from '../workspaceSelection'
 import { setCurrentWorkspace } from '../currentWorkspace'
 import { UNBOUND_WORKSPACE } from '../defaultWorkspace'
 import AIWorkspace from '../AIWorkspace'
+import { useRegisterCodingSidebar } from '../../coding/sidebar'
+import AIAgentContext from '../../useContext/AIAgentContext'
+
+const lifecycle = vi.hoisted(() => ({
+  fileTreeMounts: 0,
+  fileTreeUnmounts: 0,
+  sessionSpaceMounts: 0,
+  sessionSpaceUnmounts: 0,
+}))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
@@ -36,8 +45,9 @@ vi.mock('../../aiChatWelcome/FileTreeDrop/FileTreeDrop', () => ({
     children({ setDragSource: vi.fn() }),
 }))
 vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper', () => ({
-  default: ({
+  default: function MockFileTreeSystemListWrapper({
     title,
+    path,
     onRemoveRoot,
     onTitleSearch,
     addedFilePaths,
@@ -45,33 +55,43 @@ vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSys
     setSelected,
   }: {
     title: string
+    path?: string[]
     onRemoveRoot?: (path: string, element: HTMLDivElement) => void
     onTitleSearch?: () => void
     addedFilePaths?: string[]
     onRemoveAddedFile?: (path: string) => void
     setSelected?: (node: { parent: null; name: string; path: string; isFolder: boolean; icon: string }) => void
-  }) => (
-    <div onContextMenu={(event) => onRemoveRoot?.('/tmp', event.currentTarget)}>
-      {title}
-      <div data-testid="added-files">{(addedFilePaths ?? []).join(',')}</div>
-      <button
-        type="button"
-        onClick={() => setSelected?.({ parent: null, name: 'a.ts', path: '/tmp/a.ts', isFolder: false, icon: '' })}
-      >
-        open-file
-      </button>
-      {addedFilePaths?.[0] && (
-        <button type="button" onClick={() => onRemoveAddedFile?.(addedFilePaths[0])}>
-          remove-file
+  }) {
+    useEffect(() => {
+      lifecycle.fileTreeMounts += 1
+      return () => {
+        lifecycle.fileTreeUnmounts += 1
+      }
+    }, [])
+    return (
+      <div onContextMenu={(event) => onRemoveRoot?.('/tmp', event.currentTarget)}>
+        {title}
+        <div data-testid="roots">{path?.join(',')}</div>
+        <div data-testid="added-files">{(addedFilePaths ?? []).join(',')}</div>
+        <button
+          type="button"
+          onClick={() => setSelected?.({ parent: null, name: 'a.ts', path: '/tmp/a.ts', isFolder: false, icon: '' })}
+        >
+          open-file
         </button>
-      )}
-      {onTitleSearch && (
-        <button type="button" onClick={onTitleSearch}>
-          title-search
-        </button>
-      )}
-    </div>
-  ),
+        {addedFilePaths?.[0] && (
+          <button type="button" onClick={() => onRemoveAddedFile?.(addedFilePaths[0])}>
+            remove-file
+          </button>
+        )}
+        {onTitleSearch && (
+          <button type="button" onClick={onTitleSearch}>
+            title-search
+          </button>
+        )}
+      </div>
+    )
+  },
 }))
 vi.mock('../../aiChatWelcome/FileTreeList/FileTreeSearchView/FileTreeSearchView', () => ({
   default: ({
@@ -92,7 +112,7 @@ vi.mock('../../aiChatWelcome/FileTreeList/FileTreeSearchView/FileTreeSearchView'
   ),
 }))
 vi.mock('../workspaceSelection', () => ({
-  useWorkspaceDirectories: () => [],
+  useWorkspaceDirectories: (snapshot?: string[]) => snapshot || ['/tmp'],
   addToCurrentWorkspace: vi.fn(),
   appendWorkspaceDirectories: (current: string[], incoming: string[]) => [
     ...current,
@@ -129,7 +149,15 @@ vi.mock('zustand', async (importOriginal) => {
   }
 })
 vi.mock('../SessionSpace/SessionSpace', () => ({
-  default: () => <div>Session</div>,
+  default: function MockSessionSpace() {
+    useEffect(() => {
+      lifecycle.sessionSpaceMounts += 1
+      return () => {
+        lifecycle.sessionSpaceUnmounts += 1
+      }
+    }, [])
+    return <div>Session</div>
+  },
 }))
 
 const showSession = (pageId: string, sessionId: string) => {
@@ -147,6 +175,10 @@ const showSession = (pageId: string, sessionId: string) => {
 const bindWorkspace = () => setCurrentWorkspace({ id: '11', name: 'Yak 联调开发', directories: ['/tmp'] })
 
 beforeEach(() => {
+  lifecycle.fileTreeMounts = 0
+  lifecycle.fileTreeUnmounts = 0
+  lifecycle.sessionSpaceMounts = 0
+  lifecycle.sessionSpaceUnmounts = 0
   vi.mocked(removeFromCurrentWorkspace).mockReset()
   usePageInfo.getState().clearAllData()
   usePageInfo.getState().setCurrentPageTabRouteKey(YakitRoute.AI_Agent)
@@ -164,6 +196,49 @@ afterEach(() => {
 })
 
 describe('AIWorkspace', () => {
+  it('独立侧栏随当前页签切换编程项目，安全页保留工作区，卸载后清除项目', () => {
+    const CodingPage = () => {
+      const { store, dispatcher } = useContext(AIAgentContext)
+      useRegisterCodingSidebar(
+        'page-b',
+        {
+          ...store,
+          activeChat: { SessionID: 'session-2' } as AISession,
+          setting: {
+            ...store.setting,
+            AgentMode: 'coding',
+            CodingWorkspaceID: '11',
+            CodingWorktreeID: 'checkout',
+            CodingSourceRoots: ['/front', '/back'],
+            CodingWorkspaceRoots: ['/checkout', '/back'],
+          },
+        },
+        dispatcher,
+      )
+      return null
+    }
+    showSession('page-b', 'session-2')
+    bindWorkspace()
+    const page = render(<CodingPage />)
+    render(<AIWorkspace />)
+    expect(screen.getByText('Session')).toBeInTheDocument()
+    act(() => usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-b'))
+    expect(screen.getByTestId('roots')).toHaveTextContent('/checkout,/front,/back')
+    expect(screen.getByTestId('workspace-split')).toBeInTheDocument()
+    act(() => usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-a'))
+    expect(screen.getByTestId('workspace-split')).toBeInTheDocument()
+    act(() => usePageInfo.getState().setCurrentSelectPageId(YakitRoute.AI_Agent, 'page-b'))
+    page.unmount()
+    expect(screen.getByText('Session')).toBeInTheDocument()
+    expect(screen.getByTestId('roots')).toHaveTextContent('/tmp')
+    expect(lifecycle).toEqual({
+      fileTreeMounts: 1,
+      fileTreeUnmounts: 0,
+      sessionSpaceMounts: 1,
+      sessionSpaceUnmounts: 0,
+    })
+  })
+
   it('未绑定工作区展示新建入口和会话，不展示文件系统', () => {
     render(<AIWorkspace />)
     expect(screen.getByRole('button', { name: 'AIWorkspace.unboundName' })).toBeInTheDocument()

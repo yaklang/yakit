@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type FC } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type DragEvent, type FC } from 'react'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { useStore } from 'zustand'
 import { XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -10,6 +10,11 @@ import emiter from '@/utils/eventBus/eventBus'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import { useSidebarSession } from '../hooks/useSidebarSession'
+import { draftForWorkspace } from '../coding/binding'
+import { isChatSession } from '../utils/isChatSession'
+import { CodingDirectoryContext, useDirectoryMenu } from '../coding/directoryMenu'
+import { useCodingSidebar } from '../coding/sidebar'
+import AIAgentContext from '../useContext/AIAgentContext'
 import AIAgentSideBox from '../components/aiAgentSideBox/AIAgentSideBox'
 import FolderDropZone from '../components/FolderDropZone/FolderDropZone'
 import FileTreeSystemListWrapper from '../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper'
@@ -59,11 +64,38 @@ const AIWorkspace: FC = () => {
   const [searchScopePath, setSearchScopePath] = useState<string>()
   const dragDepth = useRef(0)
   const createRequestId = useRef(0)
-  const { sessionId, sessionStore, renderStore } = useSidebarSession()
+  const parentAgentContext = useContext(AIAgentContext)
+  const { pageId, sessionId, sessionStore, renderStore } = useSidebarSession()
+  const codingTab = useCodingSidebar(pageId)
+  const agentContext = useMemo(
+    () => (codingTab ? { ...codingTab, store: { ...codingTab.store, openChatInNewTab: true } } : parentAgentContext),
+    [codingTab, parentAgentContext],
+  )
   const currentWorkspace = useCurrentWorkspace()
   const isUnboundWorkspace = (currentWorkspace?.id ?? UNBOUND_WORKSPACE_ID) === UNBOUND_WORKSPACE_ID
-  const workspaceDirectories = useWorkspaceDirectories()
-  const hasPaths = !!currentWorkspace?.directories?.length
+  const coding = codingTab?.store
+  const locked = isChatSession(coding?.activeChat) || !!coding?.pendingChat
+  const directoryMenu = useDirectoryMenu(
+    locked && coding?.setting.CodingWorkspaceID === currentWorkspace?.id ? coding?.setting : undefined,
+    !!coding,
+  )
+  const snapshot = directoryMenu.paths
+  const workspaceDirectories = useWorkspaceDirectories(snapshot)
+  const hasPaths = !!(snapshot?.length || currentWorkspace?.directories?.length)
+
+  // Only the visible, unsent draft follows the sidebar. Changing projects clears one-shot Git options.
+  useEffect(() => {
+    if (!codingTab || locked || !currentWorkspace) return
+    const { setting } = codingTab.store
+    const draft = draftForWorkspace(currentWorkspace)
+    if (
+      (setting.CodingWorkspaceID || '') === draft.CodingWorkspaceID &&
+      (setting.CodingWorktreeID ||
+        JSON.stringify(setting.CodingSourceRoots || []) === JSON.stringify(draft.CodingSourceRoots))
+    )
+      return
+    codingTab.dispatcher.setSetting((old) => ({ ...old, ...draft }))
+  }, [codingTab, locked, currentWorkspace])
   const draftMaterialsUpdate = useStore(renderStore, (state) => state.draftMaterialsUpdate)
   const addedFilePaths = useCreation(() => {
     if (!sessionStore || !sessionId) return []
@@ -96,7 +128,7 @@ const AIWorkspace: FC = () => {
     if (paths.length) openCreate(paths)
   })
 
-  return (
+  const pane = (
     <AIAgentSideBox
       {...(isSearchView
         ? {
@@ -180,7 +212,8 @@ const AIWorkspace: FC = () => {
                             onOpenFolder={() => addToCurrentWorkspace(true)}
                             onTitleSearch={() => openSearch(FileTreeSearchScope.All)}
                             onRootSearch={(path) => openSearch(FileTreeSearchScope.UserFolder, path)}
-                            onRemoveRoot={removeWorkspaceRoot}
+                            showTitleActions={!snapshot}
+                            onRemoveRoot={snapshot ? undefined : removeWorkspaceRoot}
                             removeRootLabel={t('AIWorkspace.removeFromWorkspace')}
                             selected={selected}
                             setSelected={onSelect}
@@ -211,6 +244,13 @@ const AIWorkspace: FC = () => {
         }
       />
     </AIAgentSideBox>
+  )
+  return (
+    <AIAgentContext.Provider value={agentContext}>
+      <CodingDirectoryContext.Provider value={codingTab ? directoryMenu : undefined}>
+        {pane}
+      </CodingDirectoryContext.Provider>
+    </AIAgentContext.Provider>
   )
 }
 

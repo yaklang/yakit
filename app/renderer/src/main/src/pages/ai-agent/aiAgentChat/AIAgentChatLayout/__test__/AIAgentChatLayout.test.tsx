@@ -38,14 +38,19 @@ const { queryFlows, queryRisks } = vi.hoisted(() => ({
   queryRisks: vi.fn(async () => ({ RiskLevelGroup: [] })),
 }))
 
-const viewport = vi.hoisted(() => ({ visible: true }))
+const viewport = vi.hoisted(() => ({ visible: true, coding: false }))
+vi.mock('../../../coding/review/CodingReviewPage', () => ({
+  default: ({ sessionID, onClose }: { sessionID: string; onClose: () => void }) => (
+    <button onClick={onClose}>review-{sessionID}</button>
+  ),
+}))
 vi.mock('ahooks', async () => ({ ...(await vi.importActual('ahooks')), useInViewport: () => [viewport.visible] }))
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
 }))
 vi.mock('@/pages/ai-agent/useContext/useStore', () => ({
   default: function useAgentStore() {
-    return useStore(agentStore)
+    return { ...useStore(agentStore), setting: { AgentMode: viewport.coding ? 'coding' : 'security' } }
   },
 }))
 vi.mock('@/pages/ai-re-act/hooks/useCurrentDataBySession', () => ({
@@ -199,6 +204,7 @@ let chatTop = 120
 const observers = new Set<() => void>()
 beforeEach(() => {
   viewport.visible = true
+  viewport.coding = false
   agentStore.setState({ activeChat: undefined })
   vi.clearAllMocks()
   submit.mockReturnValue(true)
@@ -553,4 +559,36 @@ describe('公共右侧面板', () => {
     act(() => vi.advanceTimersByTime(3000))
     expect(readTask.mock.calls.length).toBe(welcomeReads)
   })
+})
+
+it('编程评审在窗口内容区打开，切换标签时隐藏，返回后复用原会话', async () => {
+  viewport.coding = true
+  agentStore.setState({ activeChat: { Id: 'chat-1', SessionID: 'session-1' } })
+  const host = document.createElement('div')
+  host.id = 'yakit-uilayout-body'
+  document.body.appendChild(host)
+  try {
+    const { rerender } = render(<Layout />)
+    const chat = await screen.findByTestId('chat-content')
+    const open = await screen.findByLabelText('CodingReview.title')
+    fireEvent.click(open)
+    const back = await screen.findByText('review-session-1')
+    expect(host).toContainElement(back)
+    expect(chat).not.toBeVisible()
+    viewport.visible = false
+    rerender(<Layout />)
+    expect(back).not.toBeVisible()
+    viewport.visible = true
+    rerender(<Layout />)
+    expect(back).toBeVisible()
+    fireEvent.click(back)
+    expect(host).toBeEmptyDOMElement()
+    expect(chat).toBeVisible()
+    fireEvent.click(open)
+    await screen.findByText('review-session-1')
+    act(() => agentStore.setState({ activeChat: { Id: 'chat-2', SessionID: 'session-2' } }))
+    expect(host).toBeEmptyDOMElement()
+  } finally {
+    host.remove()
+  }
 })

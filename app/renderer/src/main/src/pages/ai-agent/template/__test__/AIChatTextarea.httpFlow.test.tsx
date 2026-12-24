@@ -586,6 +586,18 @@ const codeReview = {
 }
 
 describe('输入框资料栏', () => {
+  it('宽屏时编程项目栏与输入框底栏同列，不占用侧边资料列', () => {
+    const { container } = render(
+      <ChatContentWidthContext.Provider value="wide">
+        <AIChatTextarea chatDataStoreKey="test" inputHeader={<div data-coding-session-controls />} />
+      </ChatContentWidthContext.Provider>,
+    )
+    const header = container.querySelector('[data-coding-session-controls]')
+    const footer = container.querySelector('[data-ai-input-footer]')
+    expect(header).toBeInTheDocument()
+    expect(header?.parentElement).toBe(footer?.parentElement)
+  })
+
   it('宽屏侧边和底栏的添加按钮共用资料弹窗开关', async () => {
     const { container } = render(
       <ChatContentWidthContext.Provider value="wide">

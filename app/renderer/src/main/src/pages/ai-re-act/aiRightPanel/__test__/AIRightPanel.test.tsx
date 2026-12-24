@@ -350,6 +350,7 @@ vi.mock('i18next-resources-to-backend', () => {
         },
       },
       aiAgent: {
+        CodingReview: { title: '代码评审' },
         AIContextToken: { dataDetails: '数据详情' },
         AIContextHeader: {
           title: '本次上下文',
@@ -522,6 +523,21 @@ describe('AIRightPanel', () => {
   afterEach(() => {
     clearSessionSnapshotExecutionClocks()
     vi.useRealTimers()
+  })
+
+  it.each([true, false])('仅正式 Coding 会话在工作空间旁提供代码评审入口 (small=%s)', async (small) => {
+    const onOpenReview = vi.fn()
+    const view = render(<AIRightPanel small={small} />)
+    expect(screen.queryByLabelText('代码评审')).toBeNull()
+    view.rerender(<AIRightPanel small={small} onOpenReview={onOpenReview} />)
+    const action = await screen.findByLabelText('代码评审')
+    expect(screen.getByLabelText('工作空间').nextElementSibling).toBe(action)
+    expect(action.querySelector('svg')).not.toBeNull()
+    expect(action.textContent).toBe(small ? '' : '代码评审')
+    fireEvent.click(action)
+    expect(onOpenReview).toHaveBeenCalledOnce()
+    view.rerender(<AIRightPanel welcome small={small} onOpenReview={onOpenReview} />)
+    expect(screen.queryByLabelText('代码评审')).toBeNull()
   })
 
   it('窄版菜单没有工作空间项时也能展示上下文详情入口', async () => {

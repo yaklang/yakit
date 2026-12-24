@@ -133,6 +133,16 @@ describe('model vision gRPC contract', () => {
       ModelContextKey: 55,
       DisableContextAutoAdjust: 56,
       WorkSpaceId: 57,
+      DisableBuiltinSyntaxFlowRules: 58,
+      DisableCommandSecurityRules: 59,
+      CodingWorkspaceRoots: 69,
+      CodingSourceRoots: 61,
+      AgentMode: 62,
+      CodingWorkspaceID: 63,
+      CodingWorkingDirectory: 64,
+      CodingCreateWorktree: 65,
+      CodingWorktreeBaseRef: 66,
+      CodingWorktreeID: 67,
     })
   })
 
@@ -182,4 +192,165 @@ describe('model vision gRPC contract', () => {
     expect(response.Models[2]).not.toHaveProperty('SupportsImageInput')
     expect(response.Models[2]).not.toHaveProperty('SupportsImageToolCalling')
   })
+})
+
+describe('experimental coding gRPC contract', () => {
+  it('decodes workspace-scoped lookup and deletion using backend field numbers', () => {
+    const lookup = ypb.Yak.service.GetAICodingWorktree
+    expect(lookup.requestDeserialize(Buffer.from('0a01741a0177', 'hex'))).toMatchObject({
+      WorktreeID: 't',
+      WorkspaceID: 'w',
+    })
+    const remove = ypb.Yak.service.DeleteAICodingWorktree
+    const wire = Buffer.from('0a0177120174', 'hex')
+    expect(remove.requestDeserialize(wire)).toEqual({ WorkspaceID: 'w', WorktreeID: 't', DiscardChanges: false })
+    expect(remove.requestSerialize({ WorkspaceID: 'w', WorktreeID: 't' })).toEqual(wire)
+    expect(lookup.responseDeserialize(Buffer.from('a201056469727479', 'hex')).ChangeState).toBe('dirty')
+    expect(remove.requestSerialize({ WorkspaceID: 'w', WorktreeID: 't', DiscardChanges: true })).toEqual(
+      Buffer.from('0a01771201741801', 'hex'),
+    )
+  })
+
+  it('round-trips mode and workspace binding in starts and history', () => {
+    const binding = {
+      AgentMode: 'coding',
+      ImageInput: { Mode: 'native' },
+      ModelContextKey: 'coding-model',
+      DisableContextAutoAdjust: false,
+      CodingWorkspaceID: '42',
+      CodingWorkingDirectory: '/source/tree',
+      CodingCreateWorktree: true,
+      CodingWorktreeBaseRef: 'main',
+      CodingWorktreeID: 'tree-id',
+      CodingWorkspaceRoots: ['/tree', '/back'],
+      CodingSourceRoots: ['/front', '/back'],
+    }
+    const start = ypb.Yak.service.StartAIReAct
+    const params = { ...binding, WorkSpaceId: '42', EnableFunctionCallMode: false }
+    expect(start.requestDeserialize(start.requestSerialize({ IsStart: true, Params: params })).Params).toMatchObject(
+      params,
+    )
+    const history = ypb.Yak.service.QueryAISession
+    const result = history.responseDeserialize(
+      history.responseSerialize({ Data: [{ SessionID: 'coding', StartParams: binding }] }),
+    )
+    expect(result.Data[0].StartParams).toMatchObject(binding)
+  })
+  it('round-trips branch refs and checkout status', () => {
+    const method = ypb.Yak.service.ListAICodingBranches
+    const payload = {
+      Data: [{ Name: 'origin/main', Ref: 'refs/remotes/origin/main', Commit: 'abc', Remote: true }],
+      CurrentBranch: 'main',
+      CurrentCommit: 'abc',
+      DefaultRef: 'refs/remotes/origin/main',
+      HasLocalChanges: true,
+    }
+    expect(method.requestDeserialize(method.requestSerialize({ WorkspaceID: 'one' }))).toEqual({ WorkspaceID: 'one' })
+    expect(method.responseDeserialize(method.responseSerialize(payload))).toEqual(payload)
+  })
+  it('exposes workspace and worktree RPC payloads', () => {
+    expect(ypb.Yak.service.CreateAICodingWorkspace).toBeUndefined()
+    const method = ypb.Yak.service.CreateAIWorkSpace
+    expect(
+      method.requestDeserialize(method.requestSerialize({ Name: 'Project', Directories: ['/front', '/back'] })),
+    ).toMatchObject({
+      Name: 'Project',
+      Directories: ['/front', '/back'],
+    })
+    const list = ypb.Yak.service.ListAICodingWorktrees
+    expect(
+      list.responseDeserialize(
+        list.responseSerialize({
+          Data: [
+            {
+              ID: 'tree',
+              WorkspaceID: 'workspace',
+              OwnerSessionID: 'owner',
+              SessionIDs: ['owner', 'linked'],
+              Path: '/source/tree',
+              WorkingDirectory: '/source/tree/app',
+              State: 'ready',
+              SourceDirectory: '/source/app',
+              Detached: true,
+              Locked: true,
+            },
+          ],
+        }),
+      ).Data[0],
+    ).toMatchObject({
+      ID: 'tree',
+      WorkspaceID: 'workspace',
+      OwnerSessionID: 'owner',
+      SessionIDs: ['owner', 'linked'],
+      Path: '/source/tree',
+      WorkingDirectory: '/source/tree/app',
+      State: 'ready',
+      SourceDirectory: '/source/app',
+      Detached: true,
+      Locked: true,
+    })
+  })
+})
+
+describe('coding review comparison contract', () => {
+  it('passes the resolved branch and zero-based Git hunk offsets through Electron', () => {
+    const method = ypb.Yak.service.GetAICodingReview
+    const request = { SessionID: 'session', ProjectIndex: 0, Range: 'auto' }
+    expect(method.requestDeserialize(method.requestSerialize(request))).toMatchObject(request)
+    const response = {
+      Range: 'branch',
+      BaseRef: 'refs/remotes/origin/main',
+      Base: 'merge-base',
+      Head: 'pr-tip',
+      Files: [
+        {
+          Path: 'a.ts',
+          Hunks: [{ BeforeOffset: 0, BeforeCount: 0, AfterOffset: 0, AfterCount: 2 }],
+        },
+      ],
+    }
+    expect(method.responseDeserialize(method.responseSerialize(response))).toMatchObject(response)
+  })
+
+  it('preserves snapshot identity, ranges and before/after file content', () => {
+    const method = ypb.Yak.service.GetAICodingReview
+    const request = { SessionID: 'session', ProjectIndex: 1, Range: 'commit', Commit: 'abc' }
+    expect(method.requestDeserialize(method.requestSerialize(request))).toMatchObject(request)
+    const response = {
+      SessionID: 'session',
+      Version: 'snapshot',
+      InitialDirty: true,
+      Files: [{ Path: 'a.ts', OldPath: 'b.ts', Status: 'R', Before: 'apple', After: 'pear', Notice: '' }],
+    }
+    expect(method.responseDeserialize(method.responseSerialize(response))).toMatchObject(response)
+  })
+})
+
+it('round-trips review persistence and feedback submission receipts', () => {
+  const review = { SessionID: 'session', ProjectIndex: 1, Range: 'working' }
+  const save = ypb.Yak.service.SaveAICodingReviewState
+  expect(
+    save.requestDeserialize(save.requestSerialize({ Review: review, ExpectedRevision: 2, StateJSON: '{}' })),
+  ).toMatchObject({ Review: review, ExpectedRevision: '2', StateJSON: '{}' })
+  const submit = ypb.Yak.service.SubmitAICodingReview
+  expect(
+    submit.requestDeserialize(
+      submit.requestSerialize({
+        Review: review,
+        Revision: 3,
+        ComparisonVersion: 'snapshot',
+        SuggestionIDs: ['a', 'b'],
+        SubmissionID: 'intent',
+      }),
+    ),
+  ).toMatchObject({
+    Review: review,
+    Revision: '3',
+    ComparisonVersion: 'snapshot',
+    SuggestionIDs: ['a', 'b'],
+    SubmissionID: 'intent',
+  })
+  expect(
+    submit.responseDeserialize(submit.responseSerialize({ SubmissionID: 'intent', Status: 'queued', Message: '' })),
+  ).toMatchObject({ SubmissionID: 'intent', Status: 'queued' })
 })

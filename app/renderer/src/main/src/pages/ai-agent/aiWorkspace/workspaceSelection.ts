@@ -103,9 +103,9 @@ export const removeFromCurrentWorkspace = async (path: string) => {
   })
 }
 
-export const useWorkspaceDirectories = () => {
+export const useWorkspaceDirectories = (snapshot?: string[]) => {
   const current = useCurrentWorkspace()
-  const directories = current?.directories
+  const directories = snapshot ?? current?.directories
   const [items, setItems] = useState<HistoryItem[]>([])
 
   useEffect(() => {

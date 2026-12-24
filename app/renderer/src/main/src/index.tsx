@@ -8,7 +8,7 @@ import { YakitAntdProvider } from './theme/antdTheme'
 import { NotificationProvider } from './utils/notification'
 import { HTML5Backend } from 'react-dnd-html5-backend'
 import { DndProvider } from 'react-dnd'
-import { createRoot } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
 import './theme/yakit.scss'
 import './assets/global.scss'
 import './theme/scrollbar.scss'
@@ -22,6 +22,13 @@ import { useTheme } from './hook/useTheme'
 import { applyYakitThemeColors } from './utils/applyYakitThemeColors'
 import { registerAppSyncHandlers } from '@/auxWindow/utils/messaging'
 import { debugToPrintLogs } from './utils/logCollection'
+
+import { observeReactDevTiming } from './utils/reactDevTiming'
+
+if (import.meta.env.DEV && typeof PerformanceObserver !== 'undefined') {
+  const disconnect = observeReactDevTiming()
+  import.meta.hot?.dispose(disconnect)
+}
 
 // 延迟加载并发流桥接，避免首屏同步拉入 AI-agent 会话机制
 import('@/pages/ai-agent/components/ConcurrentStreamCard/concurrentStream/concurrentStreamMainBridge')
@@ -98,7 +105,8 @@ if (window.location.search.includes('window=child') || window.location.search.in
   }
 }
 
-registerAppSyncHandlers()
+const disposeAppSync = registerAppSyncHandlers()
+import.meta.hot?.dispose(disposeAppSync)
 
 // antd 5 静态 Modal.confirm / info / error 不吃 React 树上的 ConfigProvider
 ConfigProvider.config({
@@ -106,7 +114,10 @@ ConfigProvider.config({
 })
 
 const rootEl = document.getElementById('root')
-createRoot(rootEl ?? document.body).render(
+// 入口模块热更新时复用 React 根，避免脱离 DOM 的旧组件继续响应全局事件。
+const root: Root = import.meta.hot?.data.root ?? createRoot(rootEl ?? document.body)
+if (import.meta.hot) import.meta.hot.data.root = root
+root.render(
   <DndProvider backend={HTML5Backend}>
     <YakitAntdProvider>
       <NotificationProvider>

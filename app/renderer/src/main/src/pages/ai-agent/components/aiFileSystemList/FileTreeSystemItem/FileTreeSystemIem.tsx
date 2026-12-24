@@ -1,3 +1,4 @@
+import { CodingDirectoryContext } from '../../../coding/directoryMenu'
 import { KeyToIcon } from '@/pages/yakRunner/FileTree/icon'
 import {
   CheckCheckOutlined,
@@ -6,7 +7,7 @@ import {
   FolderOutlined,
   SearchOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { FC, MouseEvent } from 'react'
 import styles from './FileTreeSystemItem.module.scss'
 import { onOpenLocalFileByPath } from '@/pages/notepadManage/notepadManage/utils'
@@ -86,6 +87,8 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
   removeRootLabel,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
+  const directories = useContext(CodingDirectoryContext)
+  const root = data.depth === 1 ? directories?.find(data.path) : undefined
   const inputRef = useRef<InputRef>(null)
   const editingRequested = !!(data.isCreate || data.isRename)
   const [editTarget, setEditTarget] = useState({ isCreate: data.isCreate, isRename: data.isRename, name: data.name })
@@ -282,11 +285,19 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
         label: (
           <span style={{ color: 'var(--Colors-Use-Error-Primary)' }}>{removeRootLabel || t('YakitButton.remove')}</span>
         ),
-        isHide: !showRootActions,
+        isHide: !showRootActions || !!directories?.paths,
       },
     ]
 
-    return menu.filter((item) => !item.isHide) as YakitMenuItemType[]
+    const items = menu.filter((item) => !item.isHide) as YakitMenuItemType[]
+    const openWith = data.isFolder && directories?.item(data.path)
+    if (openWith)
+      items.splice(
+        items.findIndex((item) => 'key' in item && item.key === 'openFolder'),
+        0,
+        openWith,
+      )
+    return items
   }
 
   // 菜单点击事件
@@ -295,6 +306,7 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
       handleTreeDropdown(data, key)
       return
     }
+    if (directories?.open(key, data.path)) return
     switch (key) {
       case 'closeFolder':
         if (onRemoveRoot) onRemoveRoot(data.path)
@@ -388,7 +400,16 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
           />
         </div>
       ) : (
-        <span className={styles['file-tree-name']}>{data.name}</span>
+        <>
+          <span className={styles['file-tree-name']} title={root ? data.path : undefined}>
+            {root?.name || data.name}
+          </span>
+          {root?.tag && (
+            <span className={styles['root-tag']} data-kind={root.kind} title={root.path}>
+              {root.tag}
+            </span>
+          )}
+        </>
       )}
       {showRootSearch ? (
         <YakitButton

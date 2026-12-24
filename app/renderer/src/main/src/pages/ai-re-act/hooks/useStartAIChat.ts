@@ -1,4 +1,9 @@
+import { codingResumeParams } from '@/pages/ai-agent/coding/binding'
 import { useEffect, useRef } from 'react'
+import { isCodingAgent } from '@/pages/ai-agent/agentMode'
+import { isExperimentalCodingEnabled } from '@/pages/ai-agent/coding/experimentalCodingStore'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { yakitNotify } from '@/utils/notification'
 import { useMemoizedFn } from 'ahooks'
 import omit from 'lodash/omit'
 import type { HandleStartParams } from '@/pages/ai-agent/aiAgentChat/type'
@@ -40,6 +45,7 @@ export function useStartAIChat({
 } = {}) {
   const { activeChat } = useAIAgentStore()
   const { getSetting, onStart, setActiveChat } = useAIAgentDispatcher()
+  const { t } = useI18nNamespaces(['aiAgent'])
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -55,6 +61,21 @@ export function useStartAIChat({
     // 提交时读取最新配置并组装本次请求，避免后续切换页面改变请求参数的取值来源。
     const source = getSetting().Source ?? AISourceEnum.aiAgent
     const formattedSetting = omitCommandRulesParams(formatAIAgentSetting(getSetting()))
+    if (isNew && isCodingAgent(formattedSetting)) {
+      if (!isExperimentalCodingEnabled()) {
+        yakitNotify('info', t('CodingAgent.disabled'))
+        return false
+      }
+      const workspaceId = Number(formattedSetting.CodingWorkspaceID)
+      if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0) {
+        yakitNotify('info', t('CodingAgent.selectRequired'))
+        return false
+      }
+      if (!formattedSetting.CodingSourceRoots?.length) {
+        yakitNotify('info', t('CodingAgent.folderRequired'))
+        return false
+      }
+    }
     const request: AIStartParams = {
       ...formattedSetting,
       UserQuery: qs,
@@ -67,9 +88,20 @@ export function useStartAIChat({
 
     request.TimelineSessionID = sessionID
     request.PreferSessionCachedConfig = !isNew
-    if (isNew) request.Attach = false
+    if (isNew) {
+      request.Attach = false
+      if (isCodingAgent(request)) {
+        // The engine resolves directories at startup. Draft paths are display-only.
+        request.WorkSpaceId = Number(request.CodingWorkspaceID)
+        request.CodingWorkingDirectory = ''
+        request.CodingWorkspaceRoots = []
+        request.CodingSourceRoots = []
+      }
+    } else if (isCodingAgent(request)) {
+      Object.assign(request, codingResumeParams)
+    }
     const workSpaceId = Number(getCurrentWorkspace()?.id)
-    if (isNew && isAIAgentWorkspaceSource(source)) {
+    if (isNew && !isCodingAgent(request) && isAIAgentWorkspaceSource(source)) {
       request.WorkSpaceId = Number.isInteger(workSpaceId) && workSpaceId > 0 ? workSpaceId : 0
     }
     if (!isNew && activeChat?.SessionID === sessionID) rememberSessionWorkSpaces([activeChat])

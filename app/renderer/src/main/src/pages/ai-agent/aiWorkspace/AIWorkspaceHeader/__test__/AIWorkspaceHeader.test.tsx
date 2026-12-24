@@ -41,6 +41,7 @@ const mocks = vi.hoisted(() => ({
   workspaceSessionIds: { 'session-a': 1, 'session-b': 2 } as Record<string, number>,
   activeCounts: {} as Record<string, number>,
   openChatInNewTab: false as boolean | undefined,
+  setting: { AgentMode: 'security' },
 }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
@@ -105,7 +106,7 @@ vi.mock('@/pages/ai-agent/grpc', () => ({
   grpcWorkspaceHasRunningSession: (workSpaceId: number) => mocks.workspaceHasRunningSession(workSpaceId),
 }))
 vi.mock('../../../useContext/useStore', () => ({
-  default: () => ({ openChatInNewTab: mocks.openChatInNewTab, pageId: 'page-1' }),
+  default: () => ({ openChatInNewTab: mocks.openChatInNewTab, pageId: 'page-1', setting: mocks.setting }),
 }))
 
 beforeAll(() => {
@@ -132,6 +133,7 @@ beforeEach(() => {
   guideState.visible = false
   guideState.cache.clear()
   resetWorkspaceCatalogLoadState()
+  mocks.setting = { AgentMode: 'security' }
   mocks.openChatInNewTab = false
   mocks.activeCounts = {}
   mocks.workspaceHasRunningSession.mockResolvedValue(false)
@@ -581,6 +583,41 @@ describe('AIWorkspaceHeader', () => {
     expect(screen.queryByRole('button', { name: 'AIWorkspace.setPrimary' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.create' }))
     await waitFor(() => expect(mocks.createAIWorkSpace).toHaveBeenCalledWith({ Name: '移除目录测试', Directories: [] }))
+  })
+
+  it('编程模式只显示统一工作区选择器、添加和固定，新建会话保留编程模式', async () => {
+    mocks.setting = { AgentMode: 'coding' }
+    render(<AIWorkspaceHeader />)
+    expect(screen.getAllByRole('button')).toHaveLength(3)
+    expect(screen.getByRole('button', { name: 'pin' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
+    fireEvent.click(await screen.findByRole('option', { name: /Yak 联调开发/ }))
+    expect(screen.getByRole('button', { name: 'Yak 联调开发' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.add' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'HistoryChat.newChat' }))
+    expect(mocks.onNewChat).toHaveBeenCalledWith(true, 'page-1', mocks.setting)
+  })
+
+  it('编程模式通过工作区选择器编辑项目，保存失败后可原样重试', async () => {
+    mocks.setting = { AgentMode: 'coding' }
+    mocks.updateAIWorkSpace.mockRejectedValueOnce(new Error('Engine unavailable'))
+    render(<AIWorkspaceHeader />)
+    fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
+    const option = await screen.findByRole('option', { name: /Yak 联调开发/ })
+    fireEvent.click(within(option).getByRole('button', { name: 'AIWorkspace.editWorkspace' }))
+    const input = await screen.findByRole('textbox', { name: 'AIWorkspace.name' })
+    fireEvent.change(input, { target: { value: 'Yak 项目' } })
+    const save = screen.getByRole('button', { name: 'YakitButton.save' })
+    fireEvent.click(save)
+    expect(await screen.findByText('Error: Engine unavailable')).toBeInTheDocument()
+    expect(input).toHaveValue('Yak 项目')
+    fireEvent.click(save)
+    await waitFor(() => expect(mocks.updateAIWorkSpace).toHaveBeenCalledTimes(2))
+    expect(mocks.updateAIWorkSpace).toHaveBeenLastCalledWith({
+      Id: 2,
+      Name: 'Yak 项目',
+      Directories: ['/a', '/b', '/c'],
+    })
   })
 
   it('工作区在 Provider 外时新建会话打开新 Tab', async () => {

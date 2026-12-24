@@ -84,6 +84,7 @@ export const SettingsSections = {
     workspace: 'workspace',
     screenshot: 'screenshot',
     pluginSource: 'plugin-source',
+    experimentalFeatures: 'experimental-features',
   },
   appearance: {
     theme: 'theme',

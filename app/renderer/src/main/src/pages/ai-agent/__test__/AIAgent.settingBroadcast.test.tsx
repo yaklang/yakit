@@ -20,6 +20,8 @@ import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { YakitRouteToPageInfo } from '@/routes/newRoute'
 import { globalSessionEngine } from '../../ai-re-act/hooks/ChatMultiSessionController'
+import { setExperimentalCoding } from '../coding/experimentalCodingStore'
+import { emptyCodingBinding } from '../coding/binding'
 
 const ipc = vi.hoisted(() => ({
   useChatIPC: vi.fn(),
@@ -34,6 +36,9 @@ const ipc = vi.hoisted(() => ({
   updatePagesDataCacheById: vi.fn(),
   pages: new Map(),
   sessions: new Map(),
+  showHistory: false,
+  showModeControls: false,
+  pendingChat: undefined as undefined | { status: string; streamToken: string },
   prepareWelcomeStore: false,
   chatMounted: vi.fn(),
   chatUnmounted: vi.fn(),
@@ -119,6 +124,7 @@ vi.mock('../../yakRunner/SplitView/SplitView', () => ({
 vi.mock('../aiAgentChat/AIAgentChat', async (importOriginal) => {
   const { AIAgentChat: RealChat } = await importOriginal<typeof AIAgentChatModule>()
   const { useContext, useEffect } = await import('react')
+  const { CodingAgentControls } = await import('../coding/CodingAgentControls')
   const { default: AIAgentContext } = await import('../useContext/AIAgentContext')
   return {
     AIAgentChat: (props: AIAgentChatProps) => {
@@ -145,6 +151,7 @@ vi.mock('../aiAgentChat/AIAgentChat', async (importOriginal) => {
       return (
         <div>
           {ipc.renderRealChat && <RealChat {...props} />}
+          {ipc.showModeControls && <CodingAgentControls />}
           <button
             onClick={() => {
               dispatcher.setActiveChat((current) =>
@@ -213,6 +220,7 @@ vi.mock('../../ai-re-act/hooks/useChatIPC', () => ({
   useChatIPC: (...args: unknown[]) => {
     ipc.useChatIPC(...args)
     return {
+      pendingChat: ipc.pendingChat,
       onStart: ipc.onStart,
       onSend: ipc.onSend,
       onClose: ipc.onClose,
@@ -309,6 +317,10 @@ describe('AIAgent 配置广播', () => {
       configSavePending: false,
     })
     ipc.setSettingForSessionBySession.clear()
+    ipc.showHistory = false
+    ipc.showModeControls = false
+    ipc.pendingChat = undefined
+    setExperimentalCoding(false)
     ipc.prepareWelcomeStore = false
     ipc.renderRealChat = false
     ipc.pages.clear()
@@ -647,6 +659,54 @@ describe('AIAgent 配置广播', () => {
     })
     expect(screen.getByTestId('review-policy')).toHaveTextContent('manual')
   })
+  it.each([false, true])(
+    '项目草稿保留路由中的编程配置，仅继承全局审核偏好（StrictMode=%s）',
+    async (reactStrictMode) => {
+      ipc.prepareWelcomeStore = true
+      const setting = {
+        ...AIAgentSettingDefault,
+        AgentMode: 'coding',
+        CodingWorkspaceID: 'project',
+        CodingWorkingDirectory: '/frontend',
+        CodingSourceRoots: ['/frontend', '/backend'],
+        CodingWorkspaceRoots: ['/frontend', '/backend'],
+        CodingCreateWorktree: false,
+      }
+      const draft = { ...createWelcomeChat(), StartParams: setting }
+      render(<AIAgent pageId="project-tab" initialSession={draft} />, { reactStrictMode })
+
+      const expected = { ...setting, ReviewPolicy: 'yolo' }
+      await waitFor(() => expect(JSON.parse(screen.getByTestId('setting').textContent!)).toEqual(expected))
+      expect(globalSessionEngine.ensureSession(draft.SessionID).request).toEqual(expected)
+      expect(getRemoteValueMock).toHaveBeenCalledWith(RemoteAIAgentGV.AIAgentChatSetting)
+      expect(querySessionMock).not.toHaveBeenCalled()
+      expect(screen.getByTestId('welcome-session')).toHaveTextContent(draft.SessionID)
+    },
+  )
+
+  it.each([true, false])('恢复 Coding 会话时保留模式，草稿：%s', async (draft) => {
+    const saved = {
+      AgentMode: 'coding',
+      CodingWorkspaceID: 'saved-project',
+      CodingWorkingDirectory: '/saved',
+    }
+    const session = {
+      ...createWelcomeChat(),
+      SessionID: 'saved-coding',
+      isDraftSession: draft,
+      ...(draft ? { StartParams: saved } : {}),
+    }
+    querySessionMock.mockResolvedValue(sessionResponse([{ ...session, StartParams: saved }]))
+    render(<AIAgent pageId="saved-tab" initialSession={session} />)
+    await waitFor(() =>
+      expect(JSON.parse(screen.getByTestId('setting').textContent!)).toMatchObject({
+        AgentMode: 'coding',
+        CodingWorkspaceID: 'saved-project',
+      }),
+    )
+    expect(saved.AgentMode).toBe('coding')
+  })
+
   it.each([false, true])('子组件创建默认会话后欢迎页仍读取缓存（StrictMode=%s）', async (reactStrictMode) => {
     ipc.prepareWelcomeStore = true
     const session = createWelcomeChat()
@@ -938,6 +998,31 @@ describe('AIAgent 配置广播', () => {
     expect(ipc.updatePagesDataCacheById).not.toHaveBeenCalled()
     expect(session.StartParams?.AICallTokenLimit).toBe(300)
     expect(session.StartParams?.Strategy?.MaxSubAgents).toBe(4)
+  })
+
+  it.each([true, false])('历史会话在设置广播后仍使用原工作树，标签缓存有启动参数：%s', async (cached) => {
+    const pending = deferred<QueryAISessionResponse>()
+    const binding = {
+      AgentMode: 'coding',
+      CodingWorkspaceID: 'project',
+      CodingWorktreeID: 'tree',
+      CodingWorkingDirectory: '/tree',
+      CodingWorkspaceRoots: ['/tree', '/web'],
+      CodingSourceRoots: ['/api', '/web'],
+    }
+    const session = { SessionID: 'slow-coding', StartParams: cached ? binding : undefined } as AISession
+    querySessionMock.mockReturnValueOnce(pending.promise)
+    render(<AIAgent pageId="test" initialSession={session} />)
+    if (cached) expect(JSON.parse(screen.getByTestId('setting').textContent!)).toMatchObject(binding)
+
+    act(() => emiter.emit('onAIAgentChatSettingChange', JSON.stringify({ AICallTokenLimit: 700 })))
+    await act(async () =>
+      pending.resolve(
+        sessionResponse([{ ...session, StartParams: { ...binding, AICallTokenLimit: 300 } } as AISession]),
+      ),
+    )
+    expect(JSON.parse(screen.getByTestId('setting').textContent!)).toMatchObject({ ...binding, AICallTokenLimit: 700 })
+    expect(setRemoteValueMock).not.toHaveBeenCalled()
   })
 
   it('历史加载期间收到共享配置，仍恢复该会话自己的审核参数', async () => {
@@ -1744,6 +1829,46 @@ describe('AIAgent 配置广播', () => {
     render(<AIAgent pageId="test" initialSession={restored.pageParamsInfo.aiAgentPageInfo.session} />)
     expect(screen.getByTestId('active-session')).toHaveTextContent('created')
     expect(querySessionMock).toHaveBeenCalledWith(expect.objectContaining({ Filter: { SessionID: ['created'] } }))
+  })
+
+  it.each([false, true])('切换模式保留原请求和后台任务，pending：%s', async (pending) => {
+    setExperimentalCoding(true)
+    ipc.showModeControls = true
+    if (pending) ipc.pendingChat = { status: 'connecting', streamToken: 'coding-stream' }
+    const original = {
+      ...AIAgentSettingDefault,
+      AgentMode: 'coding',
+      CodingWorkspaceID: 'project',
+      CodingWorktreeID: 'worktree',
+      CodingWorkingDirectory: '/trees/project',
+      CodingSourceRoots: ['/source'],
+      CodingWorkspaceRoots: ['/trees/project'],
+    }
+    const session = { ...createWelcomeChat(), SessionID: 'coding', isDraftSession: pending, StartParams: original }
+    querySessionMock.mockResolvedValue(sessionResponse([session]))
+    const data = globalSessionEngine.ensureSession('coding')
+    data.request = cloneDeep(original)
+    data.store.setState({ execute: true })
+    render(<AIAgent pageId="test" initialSession={session} />)
+    await waitFor(() => expect(JSON.parse(screen.getByTestId('setting').textContent!).AgentMode).toBe('coding'))
+    vi.mocked(globalSessionEngine.updateSessionConfig).mockClear()
+    const open = vi.fn()
+    emiter.on('openPage', open)
+    fireEvent.click(screen.getByRole('button', { name: 'Coding Agent' }))
+    fireEvent.click(await screen.findByText('CodingAgent.securityDescription'))
+    emiter.off('openPage', open)
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    const draft = JSON.parse(open.mock.calls[0][0]).params.aiAgentPageInfo.session
+    expect(draft.SessionID).not.toBe('coding')
+    expect(draft).toMatchObject({ isDraftSession: true, StartParams: emptyCodingBinding })
+    expect(JSON.parse(screen.getByTestId('setting').textContent!)).toMatchObject(original)
+    expect(JSON.parse(screen.getByTestId('active-chat').textContent!).SessionID).toBe('coding')
+    expect(ipc.detachPendingChat).not.toHaveBeenCalled()
+    expect(ipc.cancelPendingChat).not.toHaveBeenCalled()
+    expect(ipc.onClose).not.toHaveBeenCalled()
+    expect(data.store.getState().execute).toBe(true)
+    expect(data.request).toEqual(original)
+    expect(globalSessionEngine.updateSessionConfig).not.toHaveBeenCalledWith('coding', expect.anything())
   })
 
   it('切历史和欢迎页只脱离 pending 视图，提交继续在后台运行', async () => {

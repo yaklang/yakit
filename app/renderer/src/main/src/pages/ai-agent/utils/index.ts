@@ -1,3 +1,5 @@
+import { getAgentMode, isCodingAgent } from '../agentMode'
+import { codingResumeParams } from '../coding/binding'
 import type { AIAgentSetting } from '../aiAgentType'
 import isNil from 'lodash/isNil'
 import { AIAgentSettingDefault, AttachedResourceKeyEnum, AttachedResourceTypeEnum } from '../defaultConstant'
@@ -162,6 +164,15 @@ export const formatAIAgentSetting = (setting: AIAgentSetting): AIAgentSetting =>
       data.EnableFunctionCallMode = setting.EnableFunctionCallMode
     }
     data.SingleModelMode = setting.SingleModelMode ?? AIAgentSettingDefault.SingleModelMode
+    data.AgentMode = getAgentMode(setting)
+    const coding = data.AgentMode === 'coding'
+    data.CodingWorkspaceID = coding ? setting.CodingWorkspaceID || '' : ''
+    data.CodingWorkingDirectory = coding ? setting.CodingWorkingDirectory || '' : ''
+    data.CodingCreateWorktree = coding && !!setting.CodingCreateWorktree
+    data.CodingWorktreeBaseRef = data.CodingCreateWorktree ? setting.CodingWorktreeBaseRef?.trim() || '' : ''
+    data.CodingWorktreeID = coding && !data.CodingCreateWorktree ? setting.CodingWorktreeID || '' : ''
+    data.CodingWorkspaceRoots = coding ? [...(setting.CodingWorkspaceRoots || [])] : []
+    data.CodingSourceRoots = coding ? [...(setting.CodingSourceRoots || [])] : []
   } catch (error) {}
   return data
 }
@@ -395,6 +406,7 @@ export const onReStart = (props: ReStartParams) => {
               IsStart: true,
               Params: {
                 ...baseParams,
+                ...(isCodingAgent(request) ? codingResumeParams : {}),
                 ...commandRules,
                 // 调用模式按全局配置状态生效：无论是否传入 setting，均以确认后的全局配置为准。
                 ...(enableFunctionCallMode === undefined ? {} : { EnableFunctionCallMode: enableFunctionCallMode }),

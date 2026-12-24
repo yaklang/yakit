@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { RefObject } from 'react'
 import { useInViewport, useMemoizedFn } from 'ahooks'
 import { FlagOutlined, ViewListOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -30,9 +31,13 @@ import { AIRightPanel } from '@/pages/ai-re-act/aiRightPanel/AIRightPanel'
 import { useRiskSelection } from './useRiskSelection'
 import { ChatContentWidthContext } from './ChatContentWidthContext'
 import type { ChatContentWidthMode } from './ChatContentWidthContext'
+import { CodingAgentControls } from '../../coding/CodingAgentControls'
+import { isChatSession } from '../../utils/isChatSession'
+import { isCodingAgent } from '../../agentMode'
 import styles from './AIAgentChatLayout.module.scss'
 
 const AIChatWelcome = React.lazy(() => import('../../aiChatWelcome/AIChatWelcome'))
+const CodingReviewPage = React.lazy(() => import('../../coding/review/CodingReviewPage'))
 
 // 多功能面板停靠时占用的宽度（px）。
 const MULTI_FUNC_PANE_WIDTH = 320
@@ -99,7 +104,21 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
   const [chatLayoutElement, setChatLayoutElement] = useState<HTMLDivElement | null>(null)
   const [panelFrame, setPanelFrame] = useState<React.CSSProperties>()
   const panelVisible = welcome || showFreeChat
-  const { activeChat } = useAIAgentStore()
+  const { activeChat, setting } = useAIAgentStore()
+  const coding = isCodingAgent(setting)
+  const reviewSessionID = coding && isChatSession(activeChat) ? activeChat.SessionID : undefined
+  const [reviewOpen, setReviewOpen] = useState(false)
+  useEffect(() => setReviewOpen(false), [reviewSessionID])
+  const reviewing = !!reviewSessionID && reviewOpen
+  const reviewRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!reviewing || !inViewPort) return
+    const previous = document.activeElement
+    reviewRef.current?.focus({ preventScroll: true })
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
+    }
+  }, [reviewing, inViewPort])
   const { selectionScope, selectedHttpFlowIds, onSetSelectedHttpFlowIds, clearHttpFlowSelection, onHttpFlowRemove } =
     useHttpFlowSelection(inViewPort, activeChat?.SessionID)
   const { selectedRiskIds, onRiskSelectionChange, clearRiskSelection, setSelectedRiskIds } = useRiskSelection(
@@ -194,124 +213,153 @@ export const AIAgentChatLayout: React.FC<AIAgentChatLayoutProps> = memo((props) 
   })
 
   return (
-    <div ref={chatWrapperRef} className={styles['chat-wrapper']}>
-      <div className={styles['chat-content-wrapper']}>
-        <YakitResizeBox
-          freeze={workspaceVisible}
-          lineSize={1}
-          firstRatio={workspaceVisible ? '70%' : '0px'}
-          firstMinSize={workspaceVisible ? 280 : 0}
-          secondRatio={workspaceVisible ? '30%' : '100%'}
-          secondMinSize={MIN_CHAT_CONTENT_WIDTH}
-          firstNodeStyle={workspaceVisible ? undefined : { display: 'none', padding: 0 }}
-          secondNodeStyle={workspaceVisible ? { padding: 0 } : { padding: 0, flex: 1, width: '100%', minWidth: 0 }}
-          lineStyle={workspaceVisible ? undefined : { display: 'none' }}
-          lineDirection="right"
-          firstNode={
-            <div className={styles['chat-workspace']}>
-              <AIChatWorkspace
-                inViewPort={inViewPort}
-                welcome={mode === 'welcome'}
-                filePreviewData={filePreviewData}
-                setFilePreviewData={setFilePreviewData}
-                onTabsChange={onTabsChange}
-                selectionScope={selectionScope}
-                selectedHttpFlowIds={selectedHttpFlowIds}
-                onSetSelectedHttpFlowIds={onSetSelectedHttpFlowIds}
-                riskSelection={{
-                  ids: selectedRiskIds,
-                  onChange: onRiskSelectionChange,
-                }}
+    <div ref={chatWrapperRef} className={styles['chat-wrapper']} data-review-active={reviewing && inViewPort}>
+      <CodingAgentControls />
+      {reviewing &&
+        createPortal(
+          <div
+            className={styles['review-preview']}
+            ref={reviewRef}
+            tabIndex={-1}
+            hidden={!inViewPort}
+            onKeyDown={(event) => {
+              if (event.target === event.currentTarget && event.key === 'Escape') setReviewOpen(false)
+            }}
+          >
+            <React.Suspense fallback={<div>{t('CodingReview.loading')}</div>}>
+              <CodingReviewPage
+                key={reviewSessionID}
+                sessionID={reviewSessionID}
+                sourceDirs={setting.CodingSourceRoots}
+                onClose={() => setReviewOpen(false)}
               />
-            </div>
-          }
-          secondNode={
-            <div ref={chatContentRef} className={styles['chat-content']} data-ai-shared-right-panel={panelVisible}>
-              <ChatContentWidthContext.Provider value={chatContentWidthMode}>
-                {mode === 'welcome' ? (
-                  <React.Suspense fallback={<div>loading...</div>}>
-                    <AIChatWelcome
-                      key={`${activeChat?.SessionID ?? ''}:${initialDraft ? 'recovered' : 'welcome'}`}
-                      initialDraft={initialDraft}
-                      onTriageSubmit={(data, draft) => {
-                        if (!onTriageSubmit(data, draft)) return false
-                        clearDraftSelection()
-                        return true
-                      }}
+            </React.Suspense>
+          </div>,
+          document.getElementById('yakit-uilayout-body') ?? document.body,
+        )}
+      <div className={styles['chat-body']} hidden={reviewing}>
+        <div className={styles['chat-content-wrapper']}>
+          <YakitResizeBox
+            freeze={workspaceVisible}
+            lineSize={1}
+            firstRatio={workspaceVisible ? '70%' : '0px'}
+            firstMinSize={workspaceVisible ? 280 : 0}
+            secondRatio={workspaceVisible ? '30%' : '100%'}
+            secondMinSize={MIN_CHAT_CONTENT_WIDTH}
+            firstNodeStyle={workspaceVisible ? undefined : { display: 'none', padding: 0 }}
+            secondNodeStyle={workspaceVisible ? { padding: 0 } : { padding: 0, flex: 1, width: '100%', minWidth: 0 }}
+            lineStyle={workspaceVisible ? undefined : { display: 'none' }}
+            lineDirection="right"
+            firstNode={
+              <div className={styles['chat-workspace']}>
+                <AIChatWorkspace
+                  inViewPort={inViewPort}
+                  welcome={mode === 'welcome'}
+                  filePreviewData={filePreviewData}
+                  setFilePreviewData={setFilePreviewData}
+                  onTabsChange={onTabsChange}
+                  selectionScope={selectionScope}
+                  selectedHttpFlowIds={selectedHttpFlowIds}
+                  onSetSelectedHttpFlowIds={onSetSelectedHttpFlowIds}
+                  riskSelection={{
+                    ids: selectedRiskIds,
+                    onChange: onRiskSelectionChange,
+                  }}
+                />
+              </div>
+            }
+            secondNode={
+              <div ref={chatContentRef} className={styles['chat-content']} data-ai-shared-right-panel={panelVisible}>
+                <ChatContentWidthContext.Provider value={chatContentWidthMode}>
+                  {mode === 'welcome' ? (
+                    <React.Suspense fallback={<div>loading...</div>}>
+                      <AIChatWelcome
+                        key={`${activeChat?.SessionID ?? ''}:${initialDraft ? 'recovered' : 'welcome'}`}
+                        initialDraft={initialDraft}
+                        onTriageSubmit={(data, draft) => {
+                          if (!onTriageSubmit(data, draft)) return false
+                          clearDraftSelection()
+                          return true
+                        }}
+                        onHttpFlowRemove={onHttpFlowRemove}
+                        onClearSelectedResources={clearDraftSelection}
+                        selectedHttpFlowIds={selectedHttpFlowIds}
+                        selectedRiskIds={selectedRiskIds}
+                        onSetReAct={onSetReAct}
+                        ref={aiChatWelcomeRef}
+                      />
+                    </React.Suspense>
+                  ) : (
+                    <AIChatContent
+                      ref={aiReActChatRef}
+                      onChat={onChat}
+                      showFreeChat={showFreeChat}
+                      setShowFreeChat={setShowFreeChat}
+                      rightPanelLayoutRef={setChatLayoutElement}
                       onHttpFlowRemove={onHttpFlowRemove}
-                      onClearSelectedResources={clearDraftSelection}
                       selectedHttpFlowIds={selectedHttpFlowIds}
                       selectedRiskIds={selectedRiskIds}
-                      onSetReAct={onSetReAct}
-                      ref={aiChatWelcomeRef}
+                      onAfterSubmit={clearDraftSelection}
+                      onClearSelectedResources={clearDraftSelection}
                     />
-                  </React.Suspense>
-                ) : (
-                  <AIChatContent
-                    ref={aiReActChatRef}
-                    onChat={onChat}
-                    showFreeChat={showFreeChat}
-                    setShowFreeChat={setShowFreeChat}
-                    rightPanelLayoutRef={setChatLayoutElement}
-                    onHttpFlowRemove={onHttpFlowRemove}
-                    selectedHttpFlowIds={selectedHttpFlowIds}
-                    selectedRiskIds={selectedRiskIds}
-                    onAfterSubmit={clearDraftSelection}
-                    onClearSelectedResources={clearDraftSelection}
+                  )}
+                </ChatContentWidthContext.Provider>
+                <div
+                  ref={panelLayoutRef}
+                  className={styles['right-panel-frame']}
+                  style={panelFrame}
+                  hidden={!panelVisible}
+                >
+                  <AIRightPanel
+                    welcome={welcome}
+                    layoutRef={panelLayoutRef}
+                    onOpenReview={reviewSessionID ? () => setReviewOpen(true) : undefined}
                   />
-                )}
-              </ChatContentWidthContext.Provider>
-              <div
-                ref={panelLayoutRef}
-                className={styles['right-panel-frame']}
-                style={panelFrame}
-                hidden={!panelVisible}
-              >
-                <AIRightPanel welcome={welcome} layoutRef={panelLayoutRef} />
+                </div>
               </div>
-            </div>
-          }
-        />
-      </div>
-      <YakitDockablePane
-        open={multiFuncVisible}
-        onClose={() => setMultiFuncVisible(false)}
-        width={MULTI_FUNC_PANE_WIDTH}
-        dockDisabled={dockDisabled}
-        dockDisabledTip={t('AIAgentChatLayout.dockDisabledTip')}
-        getContainer={() => document.getElementById(YakitAIAgentPageID)}
-        style={{ height: '100%' }}
-        overlayStyle={{ top: 8, bottom: 35, right: 10, left: 'auto' }}
-        header={
-          <YakitSegmented
-            value={multiFuncTab}
-            onChange={(v) => setMultiFuncTab(v as 'task-list' | 'timeline')}
-            options={[
-              {
-                label: (
-                  <span className={yakitDockablePaneSegmentedLabel}>
-                    <FlagOutlined color="currentColor" />
-                    {t('AIAgentChatTemplate.tasklist')}
-                  </span>
-                ),
-                value: 'task-list',
-                disabled: !hasTaskTree,
-              },
-              {
-                label: (
-                  <span className={yakitDockablePaneSegmentedLabel}>
-                    <ViewListOutlined color="currentColor" />
-                    {t('AIAgentChatTemplate.timeline')}
-                  </span>
-                ),
-                value: 'timeline',
-              },
-            ]}
+            }
           />
-        }
-      >
-        {multiFuncTab === 'task-list' ? <TaskListPane /> : <TimelineCard />}
-      </YakitDockablePane>
+        </div>
+        <YakitDockablePane
+          open={multiFuncVisible}
+          onClose={() => setMultiFuncVisible(false)}
+          width={MULTI_FUNC_PANE_WIDTH}
+          dockDisabled={dockDisabled}
+          dockDisabledTip={t('AIAgentChatLayout.dockDisabledTip')}
+          getContainer={() => document.getElementById(YakitAIAgentPageID)}
+          style={{ height: '100%' }}
+          overlayStyle={{ top: 8, bottom: 35, right: 10, left: 'auto' }}
+          header={
+            <YakitSegmented
+              value={multiFuncTab}
+              onChange={(v) => setMultiFuncTab(v as 'task-list' | 'timeline')}
+              options={[
+                {
+                  label: (
+                    <span className={yakitDockablePaneSegmentedLabel}>
+                      <FlagOutlined color="currentColor" />
+                      {t('AIAgentChatTemplate.tasklist')}
+                    </span>
+                  ),
+                  value: 'task-list',
+                  disabled: !hasTaskTree,
+                },
+                {
+                  label: (
+                    <span className={yakitDockablePaneSegmentedLabel}>
+                      <ViewListOutlined color="currentColor" />
+                      {t('AIAgentChatTemplate.timeline')}
+                    </span>
+                  ),
+                  value: 'timeline',
+                },
+              ]}
+            />
+          }
+        >
+          {multiFuncTab === 'task-list' ? <TaskListPane /> : <TimelineCard />}
+        </YakitDockablePane>
+      </div>
       <div className={styles['footer-forge-form']}>
         {activeForge && (
           <AIForgeForm

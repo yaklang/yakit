@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Form } from 'antd'
 import { useGetState, useMemoizedFn } from 'ahooks'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { YakitSwitch } from '@/components/yakitUI/YakitSwitch/YakitSwitch'
 import { YakitAutoComplete, defYakitAutoCompleteRef } from '@/components/yakitUI/YakitAutoComplete/YakitAutoComplete'
 import type { YakitAutoCompleteRefProps } from '@/components/yakitUI/YakitAutoComplete/YakitAutoCompleteType'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
@@ -14,6 +15,7 @@ import { CacheDropDownGV } from '@/yakitGV'
 import emiter from '@/utils/eventBus/eventBus'
 import { useUploadInfoByEnpriTrace } from '@/components/layout/utils'
 import useAIGlobalConfig from '@/pages/ai-re-act/hooks/useAIGlobalConfig'
+import { setExperimentalCoding, useExperimentalCoding } from '@/pages/ai-agent/coding/experimentalCodingStore'
 import { yakitApp, yakitAuth, yakitCodec, yakitProfile, yakitShell, yakitUILayout } from '@/services/electronBridge'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { SettingsSections } from '../../constants'
@@ -42,6 +44,7 @@ export const GeneralSettings: React.FC = () => {
   const pluginSourceLocked = dynamicStatus.isDynamicStatus
   const [uploadProjectEvent] = useUploadInfoByEnpriTrace()
   const [, aiGlobalConfigEvent] = useAIGlobalConfig()
+  const codingEnabled = useExperimentalCoding()
 
   const [workspacePath, setWorkspacePath] = useState('')
   const [usedSpace, setUsedSpace] = useState('')
@@ -311,6 +314,23 @@ export const GeneralSettings: React.FC = () => {
             </div>
           </div>
         </Form>
+      </div>
+
+      <div className={styles['general-section']} data-settings-section={SettingsSections.general.experimentalFeatures}>
+        <div className={styles['section-title']}>{t('SettingsPage.general.experimentalFeatures')}</div>
+        <div className={styles['list-panel']}>
+          <div className={`${styles['setting-row']} ${styles['toggle-row']}`}>
+            <div className={styles['setting-row-text']}>
+              <div className={styles['setting-row-title']}>{t('SettingsPage.general.codingAgent')}</div>
+              <div className={styles['setting-row-desc']}>{t('SettingsPage.general.codingAgentHint')}</div>
+            </div>
+            <YakitSwitch
+              aria-label={t('SettingsPage.general.codingAgent')}
+              checked={codingEnabled}
+              onChange={setExperimentalCoding}
+            />
+          </div>
+        </div>
       </div>
     </div>
   )

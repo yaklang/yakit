@@ -70,6 +70,8 @@ export const placeholderPlugin = $prose((ctx) => {
     key: new PluginKey('CREPE_PLACEHOLDER'),
     props: {
       decorations: (state) => {
+        // A pending view update can run after the plugin context was removed on remount.
+        if (!ctx.isInjected(placeholderConfig.key)) return null
         const config = ctx.get(placeholderConfig.key)
         if (config.mode === 'doc' && !isDocEmpty(state.doc)) return null
 

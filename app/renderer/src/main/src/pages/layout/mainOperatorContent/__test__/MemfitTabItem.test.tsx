@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  GitMergeOutlined,
   LogoOutlined,
   MessageCircleTextOutlined,
   MessageCircleWarningOutlined,
@@ -246,6 +247,13 @@ describe('MemfitTabItem', () => {
     expect(iconPaths(container)).toEqual(expected)
     rerender(<MemfitTabItem {...props} currentTabKey="other-tab" />)
     expect(iconPaths(container)).toEqual(expected)
+  })
+
+  it('工作树路由页签显示 GitMergeOutlined 路由图标', () => {
+    const { container } = setup(false, YakitRoute.AI_Worktrees)
+    const iconPaths = (root: HTMLElement) =>
+      Array.from(root.querySelector('svg')!.querySelectorAll('path'), (path) => path.getAttribute('d'))
+    expect(iconPaths(container)).toEqual(iconPaths(render(<GitMergeOutlined />).container))
   })
 
   it('只订阅绑定会话，场景优先于工作区，场景清空后恢复最新工作区名', async () => {

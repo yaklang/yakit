@@ -32,7 +32,14 @@ const chat = vi.hoisted(() => ({
   activeChat: undefined as { SessionID: string; isDraftSession?: boolean } | undefined,
   setValue: vi.fn(),
   prepare: vi.fn<() => { attachedResourceInfo: undefined } | undefined>(() => ({ attachedResourceInfo: undefined })),
-  pendingChat: undefined as { status: 'connecting' | 'failed'; error?: string; retry?: () => void } | undefined,
+  pendingChat: undefined as
+    | {
+        status: 'connecting' | 'failed'
+        error?: string
+        retry?: () => void
+        data?: { request: { TimelineSessionID: string }; rawData: { contents: Map<string, unknown> } }
+      }
+    | undefined,
   onStart: vi.fn(),
   onSend: vi.fn(),
 }))
@@ -809,6 +816,20 @@ describe('AIReActChat', () => {
       sessionId: 'draft',
       params: { Params: { TimelineSessionID: 'draft', UserQuery: 'original' } },
     })
+  })
+
+  it.each([false, true])('工作树卡片负责展示失败时不重复显示通用重试入口 hasCard=%s', (hasCard) => {
+    chat.pendingChat = {
+      status: 'failed',
+      error: 'worktree failed',
+      data: {
+        request: { TimelineSessionID: 'pending-coding-session' },
+        rawData: { contents: new Map(hasCard ? [['coding-worktree:pending-coding-session', {}]] : []) },
+      },
+    }
+    render(<AIReActChat {...baseProps} />)
+    expect(screen.queryByRole('button', { name: '重试' }) !== null).toBe(!hasCard)
+    expect(screen.queryByText('worktree failed') !== null).toBe(!hasCard)
   })
 
   it('已连接会话的自由输入继续经过 sendRequest，不重新建联', async () => {

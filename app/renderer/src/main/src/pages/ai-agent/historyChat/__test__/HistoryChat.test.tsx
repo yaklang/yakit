@@ -1,11 +1,13 @@
+import { setCurrentWorkspace } from '../../aiWorkspace/currentWorkspace'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import HistoryChat from '../HistoryChat'
+import HistoryChat, { onNewChat } from '../HistoryChat'
 import emiter from '@/utils/eventBus/eventBus'
 import { ReActChatEventEnum } from '../../defaultConstant'
 import type { AISession } from '../../type/aiChat'
 import type { AISource } from '@/pages/ai-re-act/hooks/grpcApi'
 import { YakitRoute } from '@/enums/yakitRoute'
+import { setExperimentalCoding } from '../../coding/experimentalCodingStore'
 
 const mocks = vi.hoisted(() => ({
   dispatcher: {
@@ -18,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   pages: new Map(),
   updatePagesDataCacheById: vi.fn(),
   ctx: {
+    setting: { AgentMode: 'security' },
     activeChat: undefined as { SessionID: string } | undefined,
     sessions: [] as { SessionID: string; UpdatedAt: number }[],
   },
@@ -25,7 +28,9 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('ahooks', async () => ({ ...(await vi.importActual('ahooks')), useInViewport: () => [mocks.viewport.visible] }))
-vi.mock('../../useContext/useStore', () => ({ default: () => ({ activeChat: mocks.ctx.activeChat }) }))
+vi.mock('../../useContext/useStore', () => ({
+  default: () => ({ activeChat: mocks.ctx.activeChat, setting: mocks.ctx.setting }),
+}))
 vi.mock('../../useContext/useDispatcher', () => ({
   default: () => ({ getSetting: () => ({ Source: 'ai' }), setActiveChat: mocks.setActiveChat }),
 }))
@@ -62,6 +67,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.dispatcher.setSessions.mockReset()
   mocks.setActiveChat.mockReset()
+  mocks.ctx.setting = { AgentMode: 'security' }
+  setExperimentalCoding(false)
   mocks.ctx.activeChat = undefined
   mocks.ctx.sessions = []
   mocks.viewport.visible = true
@@ -70,6 +77,80 @@ beforeEach(() => {
 })
 
 describe('HistoryChat 会话参数增量更新', () => {
+  it('两种模式共用工作区侧栏，不在历史列表重复显示项目分组', () => {
+    setExperimentalCoding(true)
+    const { rerender } = render(<HistoryChat aiSource={['ai', '', 'im']} />)
+    expect(screen.getByText('历史会话内容')).toBeInTheDocument()
+    expect(screen.queryByText('CodingAgent.recentSessions')).toBeNull()
+    mocks.ctx.setting.AgentMode = 'coding'
+    rerender(<HistoryChat aiSource={['ai', '', 'im']} />)
+    expect(screen.getByText('历史会话内容')).toBeInTheDocument()
+    expect(screen.queryByText('CodingAgent.recentSessions')).toBeNull()
+    mocks.ctx.setting.AgentMode = 'security'
+    rerender(<HistoryChat aiSource={['ai', '', 'im']} />)
+    expect(screen.getByText('历史会话内容')).toBeInTheDocument()
+    expect(screen.queryByText('CodingAgent.recentSessions')).toBeNull()
+  })
+
+  it('新会话跟随已切换的工作区，不能复用上一会话的工作树或目录', () => {
+    const open = vi.fn()
+    emiter.on('openPage', open)
+    try {
+      setCurrentWorkspace({ id: '22', name: 'other', directories: ['/new', '/extra'] })
+      onNewChat(true, 'coding-tab', {
+        AgentMode: 'coding',
+        CodingWorkspaceID: '11',
+        CodingWorktreeID: 'old',
+        CodingSourceRoots: ['/old'],
+        CodingWorkspaceRoots: ['/checkout'],
+        CodingCreateWorktree: true,
+      })
+      expect(JSON.parse(open.mock.calls[0][0]).params.aiAgentPageInfo.session.StartParams).toMatchObject({
+        AgentMode: 'coding',
+        CodingWorkspaceID: '22',
+        CodingWorkingDirectory: '/new',
+        CodingSourceRoots: ['/new', '/extra'],
+        CodingWorkspaceRoots: ['/new', '/extra'],
+        CodingWorktreeID: '',
+        CodingCreateWorktree: false,
+      })
+    } finally {
+      setCurrentWorkspace(undefined)
+      emiter.off('openPage', open)
+    }
+  })
+
+  it('coding 新标签保留项目并回到源目录，不复用已有工作树或再次创建', () => {
+    const open = vi.fn()
+    emiter.on('openPage', open)
+    try {
+      onNewChat(true, 'coding-tab', {
+        AgentMode: 'coding',
+        CodingWorkspaceID: 'project',
+        CodingSourceRoots: ['/front', '/back'],
+        CodingWorkspaceRoots: ['/worktrees/front', '/back'],
+        CodingWorkingDirectory: '/worktrees/front',
+        CodingWorktreeID: 'old-tree',
+        CodingCreateWorktree: true,
+        CodingWorktreeBaseRef: 'main',
+      })
+      expect(JSON.parse(open.mock.calls[0][0]).params.aiAgentPageInfo.session).toMatchObject({
+        isDraftSession: true,
+        StartParams: {
+          AgentMode: 'coding',
+          CodingWorkspaceID: 'project',
+          CodingWorkingDirectory: '/front',
+          CodingWorkspaceRoots: ['/front', '/back'],
+          CodingCreateWorktree: false,
+          CodingWorktreeID: '',
+          CodingWorktreeBaseRef: '',
+        },
+      })
+    } finally {
+      emiter.off('openPage', open)
+    }
+  })
+
   const original = {
     SessionID: 'current',
     Title: 'original',

@@ -268,10 +268,10 @@ const PaneSlot: React.FC<{
 type PanelState = ReturnType<typeof usePanelShared>
 
 // #region 会话模式：数据卡片 + 主菜单 + 任务、导出日志等会话相关交互
-type ChatRightPanelProps = { panel: PanelState }
+type ChatRightPanelProps = { panel: PanelState } & Pick<AIRightPanelProps, 'onOpenReview'>
 
 const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
-  const { panel } = props
+  const { panel, onOpenReview } = props
   const store = useCurrentStore()
   const rawData = useCurrentRawData()
   useStore(store, (state) => state.asyncExecutionUpdate)
@@ -328,10 +328,12 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
   const showTraffic = trafficCount > 0
   const showRisks = riskTotal > 0
   const aiFileCount = countPinnedFiles(grpcFolders)
+  const canReview = !!onOpenReview
   const mainMenus = useCreation(() => {
     const showTaskBoard = !!taskDetailId && getSetting().Source === AISourceEnum.aiAgent
     const menus = panel.isSmall ? [...MAIN_MENUS, ...SMALL_OUTPUT_MENUS] : MAIN_MENUS
     return menus.filter((item) => {
+      if (item.key === 'code-review') return canReview
       if (item.key === 'context-detail') return panel.isSmall
       if (!showTaskBoard && item.key === 'task-board') return false
       // 宽屏已加载资源卡片可进技能面板 / 浏览器列表，菜单不再重复入口
@@ -346,7 +348,16 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
       if (item.key === 'risk') return showRisks
       return true
     })
-  }, [taskDetailId, browserOnlineCount, backgroundTaskCount, showTaskList, showTraffic, showRisks, panel.isSmall])
+  }, [
+    canReview,
+    taskDetailId,
+    browserOnlineCount,
+    backgroundTaskCount,
+    showTaskList,
+    showTraffic,
+    showRisks,
+    panel.isSmall,
+  ])
   const totals: Partial<Record<AIRightPanelMenuKey, number | undefined>> = {
     browser: browserOnlineCount,
     'background-tasks': backgroundTaskCount,
@@ -373,6 +384,10 @@ const ChatRightPanel: React.FC<ChatRightPanelProps> = React.memo((props) => {
         break
       case 'task-board':
         syncCasualTaskTab()
+        break
+      case 'code-review':
+        panel.closePane()
+        onOpenReview?.()
         break
       case 'workspace':
         emitToggleAIAgentTab(AIAgentTabListEnum.Workspace)
@@ -492,7 +507,7 @@ export const AIRightPanel: React.FC<AIRightPanelProps> = React.memo((props) => {
   }, [welcome])
   return (
     <div className={styles['right-panel-wrapper']} data-ai-right-panel data-ai-right-panel-small={panel.isSmall}>
-      {!welcome && <ChatRightPanel panel={panel} />}
+      {!welcome && <ChatRightPanel panel={panel} onOpenReview={props.onOpenReview} />}
       {panel.activePane && <PaneSlot pane={panel.activePane} small={panel.isSmall} onClose={panel.closePane} />}
     </div>
   )
