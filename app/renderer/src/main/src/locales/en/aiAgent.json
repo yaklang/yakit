@@ -1199,6 +1199,8 @@
     "serverChanged": "The existing configuration has changed. Select this server again to confirm."
   },
   "AIMarkdown": {
+    "source": "Source",
+    "body": "Plain text",
     "openFromNotepad": "Open from Notepad",
     "downloadMd": "Download md file",
     "switchToPreview": "Switch to preview mode",

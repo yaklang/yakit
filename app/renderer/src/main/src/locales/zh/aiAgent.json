@@ -1199,6 +1199,8 @@
     "serverChanged": "现有配置已变化，请重新勾选确认。"
   },
   "AIMarkdown": {
+    "source": "源码",
+    "body": "正文",
     "openFromNotepad": "从记事本中打开",
     "downloadMd": "下载md文件",
     "switchToPreview": "切换预览模式",

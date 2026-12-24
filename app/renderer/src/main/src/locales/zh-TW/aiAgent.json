@@ -1199,6 +1199,8 @@
     "serverChanged": "現有設定已變更，請重新勾選確認。"
   },
   "AIMarkdown": {
+    "source": "原始碼",
+    "body": "正文",
     "openFromNotepad": "從記事本中開啟",
     "downloadMd": "下載md檔案",
     "switchToPreview": "切換預覽模式",

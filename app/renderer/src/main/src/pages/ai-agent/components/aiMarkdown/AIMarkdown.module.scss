@@ -27,7 +27,8 @@
     transition: opacity 0.15s ease;
   }
 
-  .ai-milkdown-body:hover > .hover-actions {
+  .ai-milkdown-body:hover > .hover-actions,
+  .hover-actions:has([aria-expanded='true']) {
     opacity: 1;
     pointer-events: auto;
   }
