@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { it, expect, vi, afterEach } from 'vitest'
 import { buildGitLabDmg } from '../../../scripts/release/dmg.mjs'
 import assert from 'node:assert/strict'
