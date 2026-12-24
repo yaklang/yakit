@@ -62,7 +62,7 @@ export const MITMFilters: React.FC<MITMFiltersProp> = React.forwardRef((props, r
     () => ({
       getFormValue: () => params,
       clearFormValue: () => setParams(cloneDeep(defaultMITMBaseFilter)),
-      setFormValue: (v) => setParams(v),
+      setFormValue: (value?: MITMFilterSchema | null) => setParams(value ?? cloneDeep(defaultMITMBaseFilter)),
     }),
     [params],
   )
@@ -71,6 +71,15 @@ export const MITMFilters: React.FC<MITMFiltersProp> = React.forwardRef((props, r
   }, [props.filter])
 
   const { t } = useI18nNamespaces(['mitm'])
+
+  const groupLabel = (mode: 'include' | 'exclude') => {
+    const label = t(mode === 'include' ? 'MITMFilters.include' : 'MITMFilters.exclude')
+    const fields = [params[`${mode}Hostname`], params[`${mode}Ports`], params[`${mode}Uri`], params[`${mode}Suffix`]]
+    if (mode === 'exclude') fields.push(params.excludeContentTypes, params.excludeMethod)
+    let count = fields.filter((values) => values?.length).length
+    if (mode === 'exclude' && props.filterType === 'filter' && params.filterBundledStaticJS) count++
+    return count ? `${label} (${count})` : label
+  }
 
   const renderTags = (
     field: Extract<keyof MITMFilterSchema, `include${string}` | `exclude${string}`>,
@@ -93,7 +102,8 @@ export const MITMFilters: React.FC<MITMFiltersProp> = React.forwardRef((props, r
           value={params[field] || []}
           placeholder={placeholder}
           onChange={(value) => {
-            setParams({ ...params, [field]: isPort ? normalizePortFilterValues(value) : value })
+            const values = isPort ? normalizePortFilterValues(value) : value
+            setParams((prev) => ({ ...prev, [field]: values }))
           }}
         />
       </Form.Item>
@@ -115,8 +125,8 @@ export const MITMFilters: React.FC<MITMFiltersProp> = React.forwardRef((props, r
             onChange={(event) => setGroup(event.target.value)}
             buttonStyle="solid"
             options={[
-              { value: 'exclude', label: t('MITMFilters.exclude') },
-              { value: 'include', label: t('MITMFilters.include') },
+              { value: 'exclude', label: groupLabel('exclude') },
+              { value: 'include', label: groupLabel('include') },
             ]}
           />
         </Form.Item>
@@ -140,7 +150,7 @@ export const MITMFilters: React.FC<MITMFiltersProp> = React.forwardRef((props, r
               <Form.Item label={t('MITMFilters.filterJS')} help={t('MITMFilters.filterJSHelp')}>
                 <YakitSwitch
                   checked={!!params.filterBundledStaticJS}
-                  onChange={(checked) => setParams({ ...params, filterBundledStaticJS: checked })}
+                  onChange={(checked) => setParams((prev) => ({ ...prev, filterBundledStaticJS: checked }))}
                 />
               </Form.Item>
             )}

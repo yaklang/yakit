@@ -1,6 +1,6 @@
 import React from 'react'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MITMFilters, type MITMFilterSchema } from '../MITMFilters'
 
@@ -13,10 +13,44 @@ vi.stubGlobal('matchMedia', () => ({ matches: false, addListener: vi.fn(), remov
 afterAll(() => vi.unstubAllGlobals())
 afterEach(cleanup)
 
-const tab = (group: string) => screen.getByText(`MITMFilters.${group}`)
+const tab = (group: string) => screen.getByText(new RegExp(`^MITMFilters\\.${group}\\b`))
 const input = (field: string) => screen.getByRole('combobox', { name: `MITMFilters.${field}` })
 
 describe('MITM basic filter tabs', () => {
+  it('counts configured fields in both groups without counting hidden JS settings', () => {
+    const filter = {
+      includePorts: ['80', '443'],
+      includeUri: ['/app'],
+      excludeSuffix: ['.png'],
+      filterBundledStaticJS: true,
+    }
+    render(<MITMFilters filterType="hijackFilter" filter={filter} />)
+    expect(tab('include')).toHaveTextContent('MITMFilters.include (2)')
+    expect(tab('exclude')).toHaveTextContent('MITMFilters.exclude (1)')
+  })
+
+  it('resets safely on empty form data', () => {
+    const ref = React.createRef<{ setFormValue: (value: MITMFilterSchema | null) => void }>()
+    render(<MITMFilters ref={ref} filterType="hijackFilter" filter={{ includePorts: ['443'] }} />)
+    act(() => ref.current?.setFormValue(null))
+    expect(tab('include')).toHaveTextContent(/^MITMFilters\.include$/)
+    expect(tab('exclude')).toHaveTextContent(/^MITMFilters\.exclude$/)
+  })
+
+  it('preserves newly loaded fields when toggling JS in the same update', () => {
+    const ref = React.createRef<{
+      getFormValue: () => MITMFilterSchema
+      setFormValue: (value: MITMFilterSchema) => void
+    }>()
+    render(<MITMFilters ref={ref} filterType="filter" />)
+    const toggle = screen.getByRole('switch')
+    act(() => {
+      ref.current?.setFormValue({ includePorts: ['443'], filterBundledStaticJS: true })
+      fireEvent.click(toggle)
+    })
+    expect(ref.current?.getFormValue()).toMatchObject({ includePorts: ['443'], filterBundledStaticJS: false })
+  })
+
   it('switches the entire form and retains both groups when saving', { timeout: 10000 }, async () => {
     const user = userEvent.setup()
     const enterTag = async (field: string, value: string) => {
@@ -27,7 +61,7 @@ describe('MITM basic filter tabs', () => {
     const ref = React.createRef<{ getFormValue: () => MITMFilterSchema }>()
     render(<MITMFilters ref={ref} filterType="filter" />)
 
-    expect(screen.getByRole('radio', { name: 'MITMFilters.exclude' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'MITMFilters.exclude (1)' })).toBeChecked()
     await user.click(tab('include'))
     expect(screen.getByRole('radio', { name: 'MITMFilters.include' })).toBeChecked()
     expect(screen.getAllByRole('combobox')).toHaveLength(4)
@@ -36,7 +70,8 @@ describe('MITM basic filter tabs', () => {
     await enterTag('ports', '8000-9000')
     await user.click(tab('exclude'))
 
-    expect(screen.getByRole('radio', { name: 'MITMFilters.exclude' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'MITMFilters.exclude (1)' })).toBeChecked()
+    expect(tab('include')).toHaveTextContent('MITMFilters.include (2)')
     expect(screen.getAllByRole('combobox')).toHaveLength(6)
     expect(screen.queryByText('app.test')).not.toBeInTheDocument()
     expect(screen.queryByText('8000-9000')).not.toBeInTheDocument()
