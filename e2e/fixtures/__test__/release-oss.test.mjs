@@ -287,7 +287,10 @@ describe('uploadOss single PUT and Multipart Upload', () => {
         const idx = Number(match[1]) - 1
         expect(req.headers['content-md5']).toBe(partBufs[idx].toString('base64'))
         // Real Aliyun OSS UploadPart returns uppercase hex ETags.
-        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${partBufs[idx].toString('hex').toUpperCase()}"\r\n\r\n`)
+        await writeFile(
+          req.dumpFile,
+          `HTTP/1.1 200 OK\r\nETag: "${partBufs[idx].toString('hex').toUpperCase()}"\r\n\r\n`,
+        )
         await writeFile(req.outFile, '')
         return '200'
       }
@@ -337,8 +340,14 @@ describe('uploadOss single PUT and Multipart Upload', () => {
     expect(etag).toBe(ossFinalEtag)
     expect(calls.map((c) => c.method)).toEqual(['POST', 'PUT', 'PUT', 'PUT', 'POST', 'HEAD'])
     expect(logs.some((m) => m.includes('[OSS UPLOAD] Multipart Yakit-1.4.9.dmg') && m.includes('part 1/3'))).toBe(true)
-    expect(logs.some((m) => m.includes('[OSS UPLOAD] Multipart Yakit-1.4.9.dmg') && m.includes('part 3/3 (100%'))).toBe(true)
-    expect(logs.some((m) => m.includes('complete') && m.includes(`etag=${ossFinalEtag}`) && m.includes(`crc64=${expectedCrc64}`))).toBe(true)
+    expect(logs.some((m) => m.includes('[OSS UPLOAD] Multipart Yakit-1.4.9.dmg') && m.includes('part 3/3 (100%'))).toBe(
+      true,
+    )
+    expect(
+      logs.some(
+        (m) => m.includes('complete') && m.includes(`etag=${ossFinalEtag}`) && m.includes(`crc64=${expectedCrc64}`),
+      ),
+    ).toBe(true)
   })
 
   it('recovers when CompleteMultipartUpload drops after server completion and retry gets 404 NoSuchUpload', async () => {
@@ -360,12 +369,18 @@ describe('uploadOss single PUT and Multipart Upload', () => {
       const req = await readCurlRequestMeta(args)
       if (req.method === 'POST' && req.url.endsWith('?uploads')) {
         await writeFile(req.dumpFile, 'HTTP/1.1 200 OK\r\n\r\n')
-        await writeFile(req.outFile, '<InitiateMultipartUploadResult><UploadId>UPREC</UploadId></InitiateMultipartUploadResult>')
+        await writeFile(
+          req.outFile,
+          '<InitiateMultipartUploadResult><UploadId>UPREC</UploadId></InitiateMultipartUploadResult>',
+        )
         return '200'
       }
       if (req.method === 'PUT') {
         const pn = Number(req.url.match(/partNumber=(\d+)/)[1])
-        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${partBufs[pn - 1].toString('hex').toUpperCase()}"\r\n\r\n`)
+        await writeFile(
+          req.dumpFile,
+          `HTTP/1.1 200 OK\r\nETag: "${partBufs[pn - 1].toString('hex').toUpperCase()}"\r\n\r\n`,
+        )
         await writeFile(req.outFile, '')
         return '200'
       }
@@ -375,7 +390,10 @@ describe('uploadOss single PUT and Multipart Upload', () => {
           throw Object.assign(new Error('Recv failure: Connection reset by peer'), { code: 56 })
         }
         await writeFile(req.dumpFile, 'HTTP/1.1 404 Not Found\r\n\r\n')
-        await writeFile(req.outFile, '<Error><Code>NoSuchUpload</Code><Message>The specified upload does not exist.</Message></Error>')
+        await writeFile(
+          req.outFile,
+          '<Error><Code>NoSuchUpload</Code><Message>The specified upload does not exist.</Message></Error>',
+        )
         return '404'
       }
       if (req.method === 'HEAD') {
@@ -424,7 +442,10 @@ describe('uploadOss single PUT and Multipart Upload', () => {
       const req = await readCurlRequestMeta(args)
       if (req.method === 'POST' && req.url.endsWith('?uploads')) {
         await writeFile(req.dumpFile, 'HTTP/1.1 200 OK\r\n\r\n')
-        await writeFile(req.outFile, '<InitiateMultipartUploadResult><UploadId>UPR</UploadId></InitiateMultipartUploadResult>')
+        await writeFile(
+          req.outFile,
+          '<InitiateMultipartUploadResult><UploadId>UPR</UploadId></InitiateMultipartUploadResult>',
+        )
         return '200'
       }
       if (req.method === 'PUT') {
@@ -444,7 +465,10 @@ describe('uploadOss single PUT and Multipart Upload', () => {
             return '403'
           }
         }
-        await writeFile(req.dumpFile, `HTTP/1.1 200 OK\r\nETag: "${partBufs[pn - 1].toString('hex').toUpperCase()}"\r\n\r\n`)
+        await writeFile(
+          req.dumpFile,
+          `HTTP/1.1 200 OK\r\nETag: "${partBufs[pn - 1].toString('hex').toUpperCase()}"\r\n\r\n`,
+        )
         await writeFile(req.outFile, '')
         return '200'
       }
@@ -502,7 +526,10 @@ describe('uploadOss single PUT and Multipart Upload', () => {
       methods.push(req.method)
       if (req.method === 'POST' && req.url.endsWith('?uploads')) {
         await writeFile(req.dumpFile, 'HTTP/1.1 200 OK\r\n\r\n')
-        await writeFile(req.outFile, '<InitiateMultipartUploadResult><UploadId>UPDEL</UploadId></InitiateMultipartUploadResult>')
+        await writeFile(
+          req.outFile,
+          '<InitiateMultipartUploadResult><UploadId>UPDEL</UploadId></InitiateMultipartUploadResult>',
+        )
         return '200'
       }
       if (req.method === 'PUT') {

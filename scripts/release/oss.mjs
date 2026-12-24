@@ -119,17 +119,15 @@ export function verifyMultipartOssEtag(
 ) {
   const etag = extractMultipartOssEtag(headers)
   if (!etag) {
-    throw new Error(`Uploaded OSS multipart ETag missing or invalid (expected=${expectedEtag || '*-N'}, actual=missing)`)
+    throw new Error(
+      `Uploaded OSS multipart ETag missing or invalid (expected=${expectedEtag || '*-N'}, actual=missing)`,
+    )
   }
   if (typeof expectedPartCount === 'number' && !etag.endsWith(`-${expectedPartCount}`)) {
-    throw new Error(
-      `Uploaded OSS multipart part count differs (expected=*-${expectedPartCount}, actual=${etag})`,
-    )
+    throw new Error(`Uploaded OSS multipart part count differs (expected=*-${expectedPartCount}, actual=${etag})`)
   }
   if (expectedEtag && etag !== expectedEtag.toLowerCase()) {
-    throw new Error(
-      `Uploaded OSS multipart checksum differs (expected=${expectedEtag.toLowerCase()}, actual=${etag})`,
-    )
+    throw new Error(`Uploaded OSS multipart checksum differs (expected=${expectedEtag.toLowerCase()}, actual=${etag})`)
   }
   if (typeof expectedSizeBytes === 'number') {
     const lengthMatch = headers.match(/^content-length:\s*(\d+)\s*$/im)
@@ -145,9 +143,7 @@ export function verifyMultipartOssEtag(
       throw new Error(`Uploaded OSS multipart CRC64 missing (expected=${expectedCrc64}, actual=missing)`)
     }
     if (actualCrc64 && actualCrc64 !== expectedCrc64) {
-      throw new Error(
-        `Uploaded OSS multipart CRC64 differs (expected=${expectedCrc64}, actual=${actualCrc64})`,
-      )
+      throw new Error(`Uploaded OSS multipart CRC64 differs (expected=${expectedCrc64}, actual=${actualCrc64})`)
     }
   }
   return etag
@@ -544,9 +540,7 @@ export async function uploadOss(file, object, options = {}) {
             }
             const actualCrc64 = extractOssCrc64(resp.headers)
             if (actualCrc64 && actualCrc64 !== expectedCrc64) {
-              throw new Error(
-                `Uploaded OSS multipart CRC64 differs (expected=${expectedCrc64}, actual=${actualCrc64})`,
-              )
+              throw new Error(`Uploaded OSS multipart CRC64 differs (expected=${expectedCrc64}, actual=${actualCrc64})`)
             }
             return etag
           },

@@ -160,16 +160,26 @@ describe('engine cache', () => {
     })
 
     await Promise.all([
-      ensureEngineCached({ edition: 'yakitEE', platform: 'linux', arch: 'arm64', legacy: false }, '1.4.9-beta24', cacheDir, {
-        fetch,
-        log: () => {},
-        lockOptions: { pollMs: 20 },
-      }),
-      ensureEngineCached({ edition: 'yakitEE', platform: 'linux', arch: 'x64', legacy: false }, '1.4.9-beta24', cacheDir, {
-        fetch,
-        log: () => {},
-        lockOptions: { pollMs: 20 },
-      }),
+      ensureEngineCached(
+        { edition: 'yakitEE', platform: 'linux', arch: 'arm64', legacy: false },
+        '1.4.9-beta24',
+        cacheDir,
+        {
+          fetch,
+          log: () => {},
+          lockOptions: { pollMs: 20 },
+        },
+      ),
+      ensureEngineCached(
+        { edition: 'yakitEE', platform: 'linux', arch: 'x64', legacy: false },
+        '1.4.9-beta24',
+        cacheDir,
+        {
+          fetch,
+          log: () => {},
+          lockOptions: { pollMs: 20 },
+        },
+      ),
     ])
 
     expect(maxActive).toBe(2)
@@ -235,10 +245,12 @@ describe('engine cache', () => {
       'Timestamp=Dec 22, 2026 at 12:00:00',
       'TeamIdentifier=TEAM12345',
     ].join('\n')
-    const mockExec = (details, verifyCode = 0) => async (_cmd, args) =>
-      args.includes('--verify')
-        ? { code: verifyCode, stdout: '', stderr: '', output: '' }
-        : { code: 0, stdout: '', stderr: details, output: details }
+    const mockExec =
+      (details, verifyCode = 0) =>
+      async (_cmd, args) =>
+        args.includes('--verify')
+          ? { code: verifyCode, stdout: '', stderr: '', output: '' }
+          : { code: 0, stdout: '', stderr: details, output: details }
 
     expect(
       await verifyPresignedMacEngine('yak', {
@@ -262,14 +274,24 @@ describe('engine cache', () => {
     ).toBe(false)
 
     expect(
-      (await verifyPresignedMacEngine('yak', { teamId: 'TEAM12345', execute: mockExec(validDetails.replace('runtime', 'adhoc')) })).ok,
+      (
+        await verifyPresignedMacEngine('yak', {
+          teamId: 'TEAM12345',
+          execute: mockExec(validDetails.replace('runtime', 'adhoc')),
+        })
+      ).ok,
     ).toBe(false)
     expect(
-      (await verifyPresignedMacEngine('yak', { teamId: 'TEAM12345', execute: mockExec(validDetails.replace(/^Timestamp=.*\n/m, '')) })).ok,
+      (
+        await verifyPresignedMacEngine('yak', {
+          teamId: 'TEAM12345',
+          execute: mockExec(validDetails.replace(/^Timestamp=.*\n/m, '')),
+        })
+      ).ok,
     ).toBe(false)
-    expect(
-      (await verifyPresignedMacEngine('yak', { teamId: 'WRONGTM', execute: mockExec(validDetails) })).ok,
-    ).toBe(false)
+    expect((await verifyPresignedMacEngine('yak', { teamId: 'WRONGTM', execute: mockExec(validDetails) })).ok).toBe(
+      false,
+    )
   })
 
   it('prunes only stale versions outside keepVersions and protectMinutes window', async () => {

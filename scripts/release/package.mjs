@@ -67,7 +67,9 @@ async function runEngineVerify(binaryPath) {
     const first = parsed?.results?.[0]
     if (first) {
       const auth = Array.isArray(first.auth) ? first.auth : []
-      const passed = auth.filter((entry) => entry.credential === 'correct' ? entry.code === 0 : entry.code !== 0).length
+      const passed = auth.filter((entry) =>
+        entry.credential === 'correct' ? entry.code === 0 : entry.code !== 0,
+      ).length
       const sha = typeof first.sha256 === 'string' ? first.sha256.slice(0, 16) : 'n/a'
       console.log(
         `[ENGINE VERIFY OK] ${path.basename(binaryPath)} (sha256=${sha}, auth=${passed}/${auth.length} passed, ${dur}s)`,
@@ -282,12 +284,7 @@ export async function prepareSignedApp(
 
   const keychain = process.env.MAC_SIGN_KEYCHAIN || 'build.keychain'
   const certFile = process.env.MAC_SIGN_CERT_FILE || 'cert.p12'
-  stepStart = beginStep(
-    2,
-    totalSteps,
-    label,
-    macSigning ? 'Import cert & sign engine / app' : 'Inject & verify engine',
-  )
+  stepStart = beginStep(2, totalSteps, label, macSigning ? 'Import cert & sign engine / app' : 'Inject & verify engine')
   let receipt
   let signingSucceeded = false
   try {

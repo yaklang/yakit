@@ -1,6 +1,20 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { access, chmod, constants, copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import {
+  access,
+  chmod,
+  constants,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -80,7 +94,13 @@ function runCombinedOutput(command, args, { timeout = 30000 } = {}) {
       resolve({ code, stdout, stderr, output: `${stdout}\n${stderr}`.trim() })
     }
     const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
-    const timer = timeout > 0 ? setTimeout(() => { child.kill(); finish(-1) }, timeout) : null
+    const timer =
+      timeout > 0
+        ? setTimeout(() => {
+            child.kill()
+            finish(-1)
+          }, timeout)
+        : null
     child.stdout?.on('data', (chunk) => (stdout += chunk))
     child.stderr?.on('data', (chunk) => (stderr += chunk))
     child.once('error', (error) => {
@@ -460,15 +480,23 @@ export async function ensureEngineCached(
 
   if (target.edition === 'yakit') {
     const slimSource = engineFile(target, true)
-    const slimResult = await downloadToCacheWithLock(target, version, path.resolve(cacheDir), versionDir, slimSource, 'slim', {
-      base,
-      fetch,
-      optional: true,
-      keepVersions,
-      protectMinutes,
-      log,
-      lockOptions,
-    })
+    const slimResult = await downloadToCacheWithLock(
+      target,
+      version,
+      path.resolve(cacheDir),
+      versionDir,
+      slimSource,
+      'slim',
+      {
+        base,
+        fetch,
+        optional: true,
+        keepVersions,
+        protectMinutes,
+        log,
+        lockOptions,
+      },
+    )
     if (slimResult.status !== 'absent') return slimResult
   }
 
@@ -599,7 +627,9 @@ export async function downloadEngine(
       await access(trimmedCacheDir, constants.R_OK | constants.W_OK)
       cacheUsable = true
     } catch (error) {
-      log(`[ENGINE CACHE WARN] Cache dir ${trimmedCacheDir} unavailable (${error.message}); falling back to direct download`)
+      log(
+        `[ENGINE CACHE WARN] Cache dir ${trimmedCacheDir} unavailable (${error.message}); falling back to direct download`,
+      )
     }
     if (cacheUsable) {
       const cached = await ensureEngineCached(target, version, trimmedCacheDir, {
@@ -733,7 +763,9 @@ function summarizeNotarizeLog(rawLog) {
     const suffix = parsed.issues.length > 5 ? `\n  ... (+${parsed.issues.length - 5} more issues)` : ''
     return `status=${parsed.status || 'Invalid'}, issues=${parsed.issues.length}\n${items.join('\n')}${suffix}`
   }
-  return String(rawLog ?? '').trim().slice(0, 1500)
+  return String(rawLog ?? '')
+    .trim()
+    .slice(0, 1500)
 }
 
 // Retry only the Apple ticket operation that lost its connection. Neither an invalid
@@ -816,9 +848,7 @@ export async function submitNotarization(
       }
       const durationSec = elapsedSec(startedAt)
       const rate = sizeBytes > 0 && durationSec > 0 ? (sizeBytes / 1048576 / durationSec).toFixed(2) : 'n/a'
-      log(
-        `[NOTARIZE SUBMIT OK]${tag} submissionId=${submissionId} (${sizeMB} MB in ${durationSec}s, avg ${rate} MB/s)`,
-      )
+      log(`[NOTARIZE SUBMIT OK]${tag} submissionId=${submissionId} (${sizeMB} MB in ${durationSec}s, avg ${rate} MB/s)`)
       return { submissionId, durationSec, sizeBytes }
     }
   }
@@ -905,17 +935,7 @@ export async function waitNotarization(
     try {
       const logOutput = await execute(
         'xcrun',
-        [
-          'notarytool',
-          'log',
-          submissionId,
-          '--apple-id',
-          appleId,
-          '--password',
-          appleIdPassword,
-          '--team-id',
-          teamId,
-        ],
+        ['notarytool', 'log', submissionId, '--apple-id', appleId, '--password', appleIdPassword, '--team-id', teamId],
         { capture: true, timeout: 30000 },
       )
       log(`[NOTARIZE LOG]${tag} ${summarizeNotarizeLog(redactSecrets(logOutput, secrets))}`)

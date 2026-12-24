@@ -97,9 +97,7 @@ describe('white-box macOS notarization helpers', () => {
 
     const authError = vi
       .fn()
-      .mockRejectedValue(
-        new Error(`xcrun --password ${auth.appleIdPassword} failed: 401 Invalid credentials`),
-      )
+      .mockRejectedValue(new Error(`xcrun --password ${auth.appleIdPassword} failed: 401 Invalid credentials`))
     await expect(
       submitNotarization('/tmp/Yakit.app.zip', auth, { execute: authError, wait, log: () => {} }),
     ).rejects.toSatisfy((error) => {
@@ -235,7 +233,9 @@ describe('isolated multi-edition prepareSignedApp & finishFinalizedApp', () => {
     }))
     vi.spyOn(engineMod, 'verifyEngineVersion').mockResolvedValue()
     vi.spyOn(engineMod, 'injectEngine').mockImplementation(async (engine) => ({ ...engine, sha256: 'd'.repeat(64) }))
-    vi.spyOn(ioMod, 'run').mockResolvedValue('{"results":[{"sha256":"abcd","auth":[{"credential":"correct","code":0}]}]}')
+    vi.spyOn(ioMod, 'run').mockResolvedValue(
+      '{"results":[{"sha256":"abcd","auth":[{"credential":"correct","code":0}]}]}',
+    )
     vi.spyOn(require('electron-builder'), 'build').mockImplementation(async ({ config }) => {
       await mkdir('.release/output', { recursive: true })
       const key = config.mac.artifactName
