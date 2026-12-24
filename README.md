@@ -5,11 +5,11 @@
 <p align="center">
 <img src="https://img.shields.io/github/issues-pr/yaklang/yakit">
 <a href="https://github.com/yaklang/yakit/releases"><img src="https://img.shields.io/github/downloads/yaklang/yakit/total">
-<a href="https://github.com/yaklang/yakkit/graphs/contributors"><img src="https://img.shields.io/github/contributors-anon/yaklang/yakit">
+<a href="https://github.com/yaklang/yakit/graphs/contributors"><img src="https://img.shields.io/github/contributors-anon/yaklang/yakit">
 <a href="https://github.com/yaklang/yakit/releases/"><img src="https://img.shields.io/github/release/yaklang/yakit">
 <a href="https://github.com/yaklang/yakit/issues"><img src="https://img.shields.io/github/issues-raw/yaklang/yakit">
 <a href="https://github.com/yaklang/yakit/discussions"><img src="https://img.shields.io/github/stars/yaklang/yakit">
-<a href="https://github.com/yaklang/yakit/blob/main/LICENSE.md"><img src="https://img.shields.io/github/license/yaklang/yakit">
+<a href="https://github.com/yaklang/yakit/blob/master/LICENSE.md"><img src="https://img.shields.io/github/license/yaklang/yakit">
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 
 <p align="center">
  :book:语言选择： <a href="https://github.com/yaklang/yakit/blob/master/README-EN.md">English</a> •
-  <a href="https://github.com/yaklang/yakit/blob/main/README.md">中文</a>
+  <a href="https://github.com/yaklang/yakit/blob/master/README.md">中文</a>
 </p>
 
 ---
