@@ -111,7 +111,7 @@ export interface UseHTTPFlowTableContextMenuOptions {
   onShieldRecord: (flow: HTTPFlow) => void
   onShieldURL: (flow: HTTPFlow) => void
   onShieldDomain: (flow: HTTPFlow) => void
-  onFilterURL?: (flow: HTTPFlow) => void
+  onFilterURL?: (flow: HTTPFlow, filterUrl: string) => void
   onFilterDomain?: (flow: HTTPFlow) => void
   onBatch: (f: (element: HTTPFlow) => void, number: number, all?: boolean, rows?: HTTPFlow[]) => void
   onViewAttachmentDataRefresh: (id: number) => void
@@ -478,6 +478,10 @@ export const useHTTPFlowTableContextMenu = (options: UseHTTPFlowTableContextMenu
               default: true,
               onClickSingle: () => {},
               children: [
+                {
+                  key: 'filterURLWithoutQuery',
+                  label: t('HTTPFlowTable.RowContextMenu.filterURLWithoutQuery'),
+                },
                 {
                   key: 'filterURL',
                   label: t('HTTPFlowTable.RowContextMenu.filterURL'),
@@ -916,8 +920,11 @@ export const useHTTPFlowTableContextMenu = (options: UseHTTPFlowTableContextMenu
             case 'blockDomain':
               onShieldDomain(rowData)
               break
+            case 'filterURLWithoutQuery':
+              onFilterURL?.(rowData, getUrlWithoutQuery(rowData.Url))
+              break
             case 'filterURL':
-              onFilterURL?.(rowData)
+              onFilterURL?.(rowData, rowData.Url)
               break
             case 'filterDomain':
               onFilterDomain?.(rowData)
