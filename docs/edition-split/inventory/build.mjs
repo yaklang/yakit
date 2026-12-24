@@ -102,7 +102,9 @@ function reviewIndex(p) {
   for (const rule of p.splitReview) {
     for (const target of rule.targets) {
       const matches = subjects.filter(
-        (x) => (x.route || (x.entries ? x.identifier : x.name)) === target && (!rule.component || rule.component === x.component),
+        (x) =>
+          (x.route || (x.entries ? x.identifier : x.name)) === target &&
+          (!rule.component || rule.component === x.component),
       )
       if (matches.length !== 1) throw new Error('无法唯一定位拆版对照项 ' + target)
       const cells = index.get(matches[0])
@@ -348,7 +350,7 @@ function app(reviewIndex) {
   const groups = ['实际运行', '账号权限', '旧版数据', '开发排查', '产品确认']
   const isEdition = () => E.includes(page)
   const choosePage = () => location.hash.slice(1)
-  const reviewPage = () => edition ? 'review-' + edition : 'review'
+  const reviewPage = () => (edition ? 'review-' + edition : 'review')
   let page = 'all',
     edition = '',
     left = 'yakit',
@@ -425,12 +427,16 @@ function app(reviewIndex) {
       .join('') +
     '</div>'
   const pendingEdition = (u) => !edition || u.editions.includes(edition)
-  const startupGaps = (editions) =>
-    p.startup.flatMap((x) => editions.filter((e) => status(x, e) === wait).map(() => x))
+  const startupGaps = (editions) => p.startup.flatMap((x) => editions.filter((e) => status(x, e) === wait).map(() => x))
   function toolbar() {
     const name = titles[page] || p.editions[page].name
     const statuses = [['', '全部状态'], yes, wait, no]
-    const owners = select('owner', [['', '全部归属'], '单版独有', '部分共用', '六版共有', '六版均排除', '未定'], owner, '实现归属')
+    const owners = select(
+      'owner',
+      [['', '全部归属'], '单版独有', '部分共用', '六版共有', '六版均排除', '未定'],
+      owner,
+      '实现归属',
+    )
     const triggers = select('type', [['', '全部入口'], '仅菜单', '仅非菜单', '两者都有', '入口未定'], type, '触发方式')
     let intro = '',
       controls = ''
@@ -441,14 +447,19 @@ function app(reviewIndex) {
         counts([['', p.routes.length, '全部页面'], ...[yes, wait, no].map((s) => [s, byStatus(p.routes, s, page), s])])
       controls = bar(owners + triggers)
     } else if (page === 'review') {
-      intro = title(name, '按功能和版本逐项核对。当前源码基于 ' + p.baseline.projectCommit + '，实际运行及安装包需另行验证。')
+      intro = title(
+        name,
+        '按功能和版本逐项核对。当前源码基于 ' + p.baseline.projectCommit + '，实际运行及安装包需另行验证。',
+      )
       controls = bar(
-        editionPick() +
-          select('type', [['', '全部类型'], '独立页面', '直接视图', '启动与工作区'], type, '记录类型'),
+        editionPick() + select('type', [['', '全部类型'], '独立页面', '直接视图', '启动与工作区'], type, '记录类型'),
       )
     } else if (page === 'all') {
       intro =
-        title('六版页面对照', '按拆版目标展示归属。点击版本名看打开方式，点击单元格对照产品要求、当前源码和拆版处理。') +
+        title(
+          '六版页面对照',
+          '按拆版目标展示归属。点击版本名看打开方式，点击单元格对照产品要求、当前源码和拆版处理。',
+        ) +
         '<div class="spread row"><span class="row">' +
         badge(yes) +
         ' 范围内有入口　' +
@@ -489,13 +500,18 @@ function app(reviewIndex) {
         title('页面待核实', '这里统计路由、直接视图和打开路径。启动与工作区行为单独核对。') +
         (!us.length && !ps.length
           ? '<div class="report"><strong>页面归属和打开路径已全部判定</strong><p>已确认的范围仍可能需要改代码。查看拆版对照可筛选这些差异。</p>' +
-            btn('go', 'review', '查看拆版对照 →') + '</div>'
+            btn('go', 'review', '查看拆版对照 →') +
+            '</div>'
           : '<div class="report"><strong>当前处理建议</strong><p>按下方原因分别确认产品范围或核查入口。</p></div>')
       controls =
         '<div class="row compact">' +
         btn('action', 'main', '功能归属 ' + us.length, !side) +
         btn('action', 'extra', '待查路径 ' + ps.length, side) +
-        btn('go', 'startup', startupGaps(E).length ? '启动与工作区待核实 · ' + startupGaps(E).length + ' 格' : '启动与工作区已全部核实') +
+        btn(
+          'go',
+          'startup',
+          startupGaps(E).length ? '启动与工作区待核实 · ' + startupGaps(E).length + ' 格' : '启动与工作区已全部核实',
+        ) +
         '</div>' +
         (!side
           ? counts([
@@ -530,8 +546,16 @@ function app(reviewIndex) {
       intro = title(
         name,
         gaps.length
-          ? '当前版本范围有 ' + new Set(gaps).size + ' 项行为、' + gaps.length + ' 个版本格待核实。缺少记录不能推断为不可达。'
-          : '当前范围共 ' + p.startup.length + ' 项行为、' + p.startup.length * (edition ? 1 : E.length) + ' 个版本格，已全部核实。各版是否提供入口及适用条件见下方说明。',
+          ? '当前版本范围有 ' +
+              new Set(gaps).size +
+              ' 项行为、' +
+              gaps.length +
+              ' 个版本格待核实。缺少记录不能推断为不可达。'
+          : '当前范围共 ' +
+              p.startup.length +
+              ' 项行为、' +
+              p.startup.length * (edition ? 1 : E.length) +
+              ' 个版本格，已全部核实。各版是否提供入口及适用条件见下方说明。',
       )
       controls = bar(editionPick() + select('state', [['', '全部行为'], '行为已核实', wait], state, '行为状态'))
     } else if (page === 'windows') {
@@ -562,8 +586,19 @@ function app(reviewIndex) {
     else if (rule) text = '随上游移除'
     const hint = [displayName(x), short(e), c.status, rule?.requirement, rule?.current].filter(Boolean).join(' · ')
     const tone = c.status === yes ? 'yes' : c.status === wait || rule?.kind === '仍有入口' ? 'maybe' : ''
-    return '<button title="' + esc(hint) + '" class="pill ' + tone + '" data-open="' + id(x) +
-      '" data-e="' + e + '">' + text + '</button>'
+    return (
+      '<button title="' +
+      esc(hint) +
+      '" class="pill ' +
+      tone +
+      '" data-open="' +
+      id(x) +
+      '" data-e="' +
+      e +
+      '">' +
+      text +
+      '</button>'
+    )
   }
   const rowName = (x, e = '') =>
     openButton(x, e) + '<br><code>' + esc(key(x)) + '</code>' + (source ? '<br><code>' + esc(x.path) + '</code>' : '')
@@ -592,7 +627,6 @@ function app(reviewIndex) {
               irify: 'IRify',
               irifyEE: 'IRify',
               memfit: 'Memfit',
-
             })[e],
         ),
       ),
@@ -634,75 +668,125 @@ function app(reviewIndex) {
       '<div class="hint">' + esc(summary(x, e)) + (n > 1 ? '　' + openButton(x, e, '共 ' + n + ' 条') : '') + '</div>'
     )
   }
-  const recordType = (x) => x.route ? '独立页面' : x.entries ? '直接视图' : '启动与工作区'
+  const recordType = (x) => (x.route ? '独立页面' : x.entries ? '直接视图' : '启动与工作区')
   const behavior = (c) => c.review?.description || c.review?.gap || c.original?.description || '缺少行为证据'
   function comparison(x, e) {
     const c = x.editions[e]
     const rule = rules.get(x)[e]
     const kind = kindOf(x, e)
     const pending = kind === '需要确认'
-    const current = rule?.current || (p.startup.includes(x) ? behavior(c)
-      : c.status === no ? '未发现正常入口。' : summary(x, e))
+    const current =
+      rule?.current || (p.startup.includes(x) ? behavior(c) : c.status === no ? '未发现正常入口。' : summary(x, e))
     return {
       kind,
       basis: rule?.basis,
       requirement: rule?.requirement || (pending && todo(x)?.category === '产品确认' ? '待产品确认' : '未单独约定'),
       current,
-      action: pending ? todo(x)?.nextStep || rule?.action || '补查行为和入口证据。'
+      action: pending
+        ? todo(x)?.nextStep || rule?.action || '补查行为和入口证据。'
         : rule?.action || (c.status === yes ? '按原入口回归。' : '沿用盘点结论，变更时复核。'),
     }
   }
   function reviewNote(x, e) {
     const v = comparison(x, e)
-    const row = (label, text) => '<div class="context"><strong>' + label + '</strong><span>' + esc(text) + '</span></div>'
-    return '<div class="report">' +
-      pill(v.kind, needsWork.includes(v.kind) ? 'maybe' : 'blue') + ' <small>' + esc(v.basis) + '</small>' +
-      row('产品要求', v.requirement) + row('当前源码', v.current) + row('拆版处理', v.action) + '</div>'
+    const row = (label, text) =>
+      '<div class="context"><strong>' + label + '</strong><span>' + esc(text) + '</span></div>'
+    return (
+      '<div class="report">' +
+      pill(v.kind, needsWork.includes(v.kind) ? 'maybe' : 'blue') +
+      ' <small>' +
+      esc(v.basis) +
+      '</small>' +
+      row('产品要求', v.requirement) +
+      row('当前源码', v.current) +
+      row('拆版处理', v.action) +
+      '</div>'
+    )
   }
   function checklist() {
     const groups = [
-      ['', '全部记录'], ['待处理', '待处理合计'], ['仍有入口', '已排除但仍有入口'],
-      ['缺少入口', '已要求但缺入口'], ['其他调整', '其他调整'], ['需要确认', '需要确认'],
+      ['', '全部记录'],
+      ['待处理', '待处理合计'],
+      ['仍有入口', '已排除但仍有入口'],
+      ['缺少入口', '已要求但缺入口'],
+      ['其他调整', '其他调整'],
+      ['需要确认', '需要确认'],
     ]
     const filtered = checks.filter(({ x, e }) => {
       if ((edition && edition !== e) || (type && type !== recordType(x))) return false
       if (!query.trim()) return true
       const v = comparison(x, e)
-      return match(x.name, displayName(x), key(x), x.component, x.path, p.editions[e].name, short(e), e,
-        e === 'yakitSE' ? '简易版 便携版' : '', ...Object.values(v)) || (!p.startup.includes(x) &&
-          verified(x, e).some((z) => match(z.from, z.action, z.via, z.condition)))
+      return (
+        match(
+          x.name,
+          displayName(x),
+          key(x),
+          x.component,
+          x.path,
+          p.editions[e].name,
+          short(e),
+          e,
+          e === 'yakitSE' ? '简易版 便携版' : '',
+          ...Object.values(v),
+        ) ||
+        (!p.startup.includes(x) && verified(x, e).some((z) => match(z.from, z.action, z.via, z.condition)))
+      )
     })
     const count = (k) => filtered.filter((item) => inGroup(item, k)).length
-    const cards = groups.map(([k, text]) =>
-      btn('state', k, '<b>' + count(k) + '</b>' + text, state === k),
-    ).join('')
+    const cards = groups.map(([k, text]) => btn('state', k, '<b>' + count(k) + '</b>' + text, state === k)).join('')
     const ordered = ['缺少入口', '仍有入口', '其他调整', '需要确认', '回归验证', '沿用盘点']
-    const items = filtered.filter((item) => inGroup(item, state))
+    const items = filtered
+      .filter((item) => inGroup(item, state))
       .sort((a, b) => ordered.indexOf(a.kind) - ordered.indexOf(b.kind))
-    const body = items.map(({ x, e, kind }) => {
-      const v = comparison(x, e)
-      return '<tr class="data" data-open="' + id(x) + '" data-e="' + e + '"><td>' +
-        '<div class="row">' + dot(e) + esc(p.editions[e].name) + '</div>' +
-        openButton(x, e) + '<small>' + recordType(x) + '</small>' +
-        (source ? '<code>' + esc(key(x)) + '</code>' : '') +
-        '</td><td data-label="产品要求">' + esc(v.requirement) +
-        (v.basis ? '<small>' + esc(v.basis) + '</small>' : '') +
-        '</td><td data-label="当前源码">' + esc(v.current) +
-        (source ? '<small>点开查看源码依据</small>' : '') +
-        '</td><td data-label="拆版处理">' + pill(kind, needsWork.includes(kind) ? 'maybe' : kind === '需要确认' ? 'violet' : 'blue') +
-        '<p>' + esc(v.action) + '</p></td></tr>'
-    }).join('')
-    return '<div class="filters">' + cards + '</div>' +
+    const body = items
+      .map(({ x, e, kind }) => {
+        const v = comparison(x, e)
+        return (
+          '<tr class="data" data-open="' +
+          id(x) +
+          '" data-e="' +
+          e +
+          '"><td>' +
+          '<div class="row">' +
+          dot(e) +
+          esc(p.editions[e].name) +
+          '</div>' +
+          openButton(x, e) +
+          '<small>' +
+          recordType(x) +
+          '</small>' +
+          (source ? '<code>' + esc(key(x)) + '</code>' : '') +
+          '</td><td data-label="产品要求">' +
+          esc(v.requirement) +
+          (v.basis ? '<small>' + esc(v.basis) + '</small>' : '') +
+          '</td><td data-label="当前源码">' +
+          esc(v.current) +
+          (source ? '<small>点开查看源码依据</small>' : '') +
+          '</td><td data-label="拆版处理">' +
+          pill(kind, needsWork.includes(kind) ? 'maybe' : kind === '需要确认' ? 'violet' : 'blue') +
+          '<p>' +
+          esc(v.action) +
+          '</p></td></tr>'
+        )
+      })
+      .join('')
+    return (
+      '<div class="filters">' +
+      cards +
+      '</div>' +
       '<p class="sub">每个功能在一个版本计一条。待处理合计包含仍有入口、缺少入口和其他调整。' +
       '仅需回归的记录单列，未单独约定的功能沿用盘点。</p>' +
-      '<div class="row compact">' + btn('state', '回归验证', '回归验证 ' + count('回归验证'), state === '回归验证') +
-      btn('state', '沿用盘点', '沿用盘点 ' + count('沿用盘点'), state === '沿用盘点') + '</div>' +
+      '<div class="row compact">' +
+      btn('state', '回归验证', '回归验证 ' + count('回归验证'), state === '回归验证') +
+      btn('state', '沿用盘点', '沿用盘点 ' + count('沿用盘点'), state === '沿用盘点') +
+      '</div>' +
       resultCount(items.length, '点击记录查看原判定与依据') +
       (!body && state === '需要确认'
         ? '<div class="empty">当前筛选范围没有需要确认的记录。已确认的差异请看“待处理合计”。</div>'
         : !body && filtered.length
           ? '<div class="empty">当前分类无匹配记录。' + btn('state', '', '查看全部匹配 · ' + filtered.length) + '</div>'
-        : table(['版本 / 功能', '产品要求', '当前源码', '拆版处理'], body, 'checklist'))
+          : table(['版本 / 功能', '产品要求', '当前源码', '拆版处理'], body, 'checklist'))
+    )
   }
   function results() {
     if (page === 'review') {
@@ -891,7 +975,10 @@ function app(reviewIndex) {
             const lines = (edition ? [edition] : E)
               .map((k) => {
                 const c = x.editions[k],
-                  s = c.review?.description || c.review?.gap || c.original?.description ||
+                  s =
+                    c.review?.description ||
+                    c.review?.gap ||
+                    c.original?.description ||
                     (c.status === wait ? '原清单未登记，需核对该版的入口和显示条件。' : '')
                 return (!state || c.status === state) && s && match(x.name, x.identifier, s)
                   ? '<div class="item">' +
@@ -1027,28 +1114,47 @@ function app(reviewIndex) {
       '<header><strong>' +
       title +
       '</strong><button data-action="close" aria-label="关闭详情">关闭 ×</button></header><section>' +
-      (startup ? '<p>启动与工作区</p>' : '<p><code>' +
-      esc(key(x)) +
-      '　' +
-      esc(x.component) +
-      '</code></p><div class="row">' +
-      pill(ownership(x), 'blue') +
-      ' 可达家族　' +
-      esc(family(x, keys(x, yes))) +
-      '</div>') +
+      (startup
+        ? '<p>启动与工作区</p>'
+        : '<p><code>' +
+          esc(key(x)) +
+          '　' +
+          esc(x.component) +
+          '</code></p><div class="row">' +
+          pill(ownership(x), 'blue') +
+          ' 可达家族　' +
+          esc(family(x, keys(x, yes))) +
+          '</div>') +
       '<p class="sub">点击版本切换依据</p><div class="row compact">' +
       E.map((k) =>
-        btn('pick', k, short(k) + ' ' + { 可达: '✓', 待核实: '?', 不可达: '—', 行为已核实: '✓' }[status(x, k)], version === k),
+        btn(
+          'pick',
+          k,
+          short(k) + ' ' + { 可达: '✓', 待核实: '?', 不可达: '—', 行为已核实: '✓' }[status(x, k)],
+          version === k,
+        ),
       ).join('') +
       btn('pick', '*', '全部', !version) +
       '</div>' +
-      (startup ? '' : source ? '<code>' + esc(x.path) + '</code>' : fold('实现文件', '<code>' + esc(x.path) + '</code>')) +
+      (startup
+        ? ''
+        : source
+          ? '<code>' + esc(x.path) + '</code>'
+          : fold('实现文件', '<code>' + esc(x.path) + '</code>')) +
       choices
         .map((k) => {
           const c = x.editions[k]
           if (startup) {
-            return '<h2>' + esc(p.editions[k].name) + '　' + badge(c.status) + '</h2>' +
-              reviewNote(x, k) + fold('原盘点说明', esc(behavior(c))) + evidence(c.review?.sources)
+            return (
+              '<h2>' +
+              esc(p.editions[k].name) +
+              '　' +
+              badge(c.status) +
+              '</h2>' +
+              reviewNote(x, k) +
+              fold('原盘点说明', esc(behavior(c))) +
+              evidence(c.review?.sources)
+            )
           }
           const ps = verified(x, k),
             ls = unresolved(x, k)
@@ -1086,7 +1192,9 @@ function app(reviewIndex) {
               : '') +
             (c.reason ? '<p>' + esc(c.reason) + '</p>' : '') +
             (c.review?.condition ? '<p>' + esc(c.review.condition) + '</p>' : '') +
-            (c.status !== yes || rules.get(x)[k] ? evidence([...(c.review?.sources || []), ...(c.sources || [])]) : '') +
+            (c.status !== yes || rules.get(x)[k]
+              ? evidence([...(c.review?.sources || []), ...(c.sources || [])])
+              : '') +
             (example
               ? '<h3>其他版本的已知入口</h3>' +
                 openButton(x, example.editions[0], short(example.editions[0]) + ' → ' + example.action) +
