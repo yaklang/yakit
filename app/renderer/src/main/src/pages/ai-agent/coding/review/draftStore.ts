@@ -15,6 +15,7 @@ export class ReviewDraftStore {
   private generation = 0
   private savedGeneration = 0
   private running?: Promise<void>
+  private loading?: Promise<void>
   private timer?: ReturnType<typeof setTimeout>
   constructor(
     private read: () => Promise<StoredDraft>,
@@ -31,26 +32,37 @@ export class ReviewDraftStore {
     this.snapshot = next
     this.listeners.forEach((fn) => fn())
   }
-  async load() {
-    try {
-      const result = await this.read()
-      this.revision = Number(result.Revision)
-      this.generation = this.savedGeneration = 0
-      this.publish({ draft: JSON.parse(result.StateJSON), status: 'saved', loaded: true })
-    } catch (error) {
-      this.publish({ ...this.snapshot, status: 'error', error: String(error) })
+  load = (): Promise<void> => {
+    if (this.loading) return this.loading
+    if (!this.snapshot.loaded && this.snapshot.status !== 'loading') {
+      this.publish({ ...this.snapshot, status: 'loading', error: undefined })
     }
+    this.loading = (async () => {
+      try {
+        const result = await this.read()
+        this.revision = Number(result.Revision)
+        this.generation = this.savedGeneration = 0
+        this.publish({ draft: JSON.parse(result.StateJSON), status: 'saved', loaded: true })
+      } catch (error) {
+        this.publish({ ...this.snapshot, status: 'error', error: String(error) })
+      } finally {
+        this.loading = undefined
+      }
+    })()
+    return this.loading
   }
   update = (change: (draft: ReviewDraft) => ReviewDraft) => {
     this.generation++
     this.publish({ ...this.snapshot, draft: change(this.snapshot.draft), status: 'saving' })
     clearTimeout(this.timer)
     this.timer = setTimeout(() => {
+      this.timer = undefined
       void this.flush().catch(() => {})
     }, 400)
   }
   flush = (): Promise<void> => {
     clearTimeout(this.timer)
+    this.timer = undefined
     if (this.running) return this.running
     this.running = this.save().finally(() => {
       this.running = undefined
@@ -76,5 +88,6 @@ export class ReviewDraftStore {
       }
     }
   }
+  canEvict = () => !this.running && !this.loading && !this.timer && this.savedGeneration === this.generation
   getRevision = () => this.revision
 }

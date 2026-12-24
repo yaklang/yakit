@@ -13,6 +13,7 @@ import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitRoute } from '@/enums/yakitRoute'
 import FirstTabRouteMenu from '../FirstTabRouteMenu/FirstTabRouteMenu'
+import { setExperimentalCoding } from '@/pages/ai-agent/coding/experimentalCodingStore'
 import type { PublicRouteMenuProps } from '@/routes/newRoute'
 import emiter from '@/utils/eventBus/eventBus'
 import { useConfigManagementTab } from '@/store'
@@ -731,6 +732,32 @@ describe('MainOperatorContent route picker', () => {
     } finally {
       view.unmount()
       vi.useRealTimers()
+    }
+  })
+
+  it('hides AI_Worktrees until experimental Coding Agent is enabled', () => {
+    const app = setupPicker()
+    app.getPublicRouteMenu.mockReturnValue([
+      {
+        page: undefined,
+        label: 'AI',
+        children: [
+          { page: YakitRoute.AI_Agent, label: '智能助手', labelUi: 'YakitRoute.agent' },
+          { page: YakitRoute.AI_Worktrees, label: '工作树', labelUi: 'YakitRoute.ai-worktrees' },
+        ],
+      },
+    ])
+    setExperimentalCoding(false)
+    const view = render(<FirstTabRouteMenu softMode={undefined} />)
+    try {
+      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).not.toContain('YakitRoute.ai-worktrees')
+      act(() => setExperimentalCoding(true))
+      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toContain('YakitRoute.ai-worktrees')
+      act(() => setExperimentalCoding(false))
+      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).not.toContain('YakitRoute.ai-worktrees')
+    } finally {
+      setExperimentalCoding(false)
+      view.unmount()
     }
   })
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type FC } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type DragEvent, type FC } from 'react'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { useStore } from 'zustand'
 import { XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -41,8 +41,13 @@ const AIWorkspace: FC = () => {
   const [searchScopePath, setSearchScopePath] = useState<string>()
   const dragDepth = useRef(0)
   const createRequestId = useRef(0)
+  const parentAgentContext = useContext(AIAgentContext)
   const { pageId, sessionId, sessionStore, renderStore } = useSidebarSession()
   const codingTab = useCodingSidebar(pageId)
+  const agentContext = useMemo(
+    () => (codingTab ? { ...codingTab, store: { ...codingTab.store, openChatInNewTab: true } } : parentAgentContext),
+    [codingTab, parentAgentContext],
+  )
   const currentWorkspace = useCurrentWorkspace()
   const isUnboundWorkspace = (currentWorkspace?.id ?? UNBOUND_WORKSPACE_ID) === UNBOUND_WORKSPACE_ID
   const coding = codingTab?.store
@@ -219,10 +224,11 @@ const AIWorkspace: FC = () => {
       />
     </AIAgentSideBox>
   )
-  if (!codingTab) return pane
   return (
-    <AIAgentContext.Provider value={{ ...codingTab, store: { ...codingTab.store, openChatInNewTab: true } }}>
-      <CodingDirectoryContext.Provider value={directoryMenu}>{pane}</CodingDirectoryContext.Provider>
+    <AIAgentContext.Provider value={agentContext}>
+      <CodingDirectoryContext.Provider value={codingTab ? directoryMenu : undefined}>
+        {pane}
+      </CodingDirectoryContext.Provider>
     </AIAgentContext.Provider>
   )
 }

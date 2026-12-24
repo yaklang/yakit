@@ -347,9 +347,6 @@
   flex-grow: 1;
   text-align: right;
 }
-.code {
-  padding: 8px 0;
-}
 .codeRow {
   display: grid;
   grid-template-columns: 33px 33px 18px minmax(0, 1fr) 27px;
@@ -442,12 +439,6 @@
 .splitRow {
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) 25px;
-}
-.sideLabel {
-  color: var(--Colors-Use-Neutral-Text-3-Secondary);
-  font-size: 12px;
-  padding: 7px 12px;
-  border-bottom: 1px solid var(--Colors-Use-Neutral-Border);
 }
 .rangeBar {
   margin: 10px 14px;

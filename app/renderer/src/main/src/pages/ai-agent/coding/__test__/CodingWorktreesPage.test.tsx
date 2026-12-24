@@ -97,6 +97,19 @@ describe('worktree management page', () => {
     expect(screen.getByRole('button', { name: 'CodingAgent.openDirectory' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'CodingAgent.newSessionInWorktree' })).toBeDisabled()
   })
+  it.each([{ Prunable: true }, { Bare: true }])(
+    'State 为 ready 但 %j 时显示不可用状态徽章并禁用全部操作',
+    async (flags) => {
+      mocks.sessions.mockResolvedValue({ Data: [] })
+      mocks.trees.mockResolvedValue({ Data: [{ ...tree, State: 'ready', ...flags }] })
+      render(<CodingWorktreesPage />)
+      await screen.findByText('CodingAgent.state_unavailable')
+      expect(screen.queryByText('CodingAgent.state_ready')).toBeNull()
+      expect(screen.getByRole('button', { name: 'CodingAgent.openDirectory' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'CodingAgent.newSessionInWorktree' })).toBeDisabled()
+      expect(screen.queryByRole('button', { name: 'CodingAgent.deleteWorktree' })).toBeNull()
+    },
+  )
   it('shows the actual branch, opens linked chats and the worktree directory', async () => {
     render(<CodingWorktreesPage />)
     await screen.findByText('feature/workspaces')

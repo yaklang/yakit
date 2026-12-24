@@ -90,4 +90,26 @@ describe('review autosave', () => {
     expect(write.mock.calls[1][0]).toBe(3)
     expect(store.getRevision()).toBe(4)
   })
+  it('only marks idle saved or failed-load stores as evictable', async () => {
+    const read = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(initial)
+    const write = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('conflict'))
+      .mockResolvedValueOnce({ ...initial, Revision: 1 })
+    const store = new ReviewDraftStore(read, write)
+    await store.load()
+    expect(store.canEvict()).toBe(true)
+
+    await store.load()
+    expect(store.canEvict()).toBe(true)
+
+    store.update((d) => ({ ...d, viewedHunks: ['pending'] }))
+    expect(store.canEvict()).toBe(false)
+
+    await expect(store.flush()).rejects.toThrow('conflict')
+    expect(store.canEvict()).toBe(false)
+
+    await store.flush()
+    expect(store.canEvict()).toBe(true)
+  })
 })

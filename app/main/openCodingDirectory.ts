@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
-import { access, readdir, stat } from 'node:fs/promises'
+import { access, lstat, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { delimiter, isAbsolute, join } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { app, nativeImage, shell } from 'electron'
@@ -76,13 +76,27 @@ const applications: Application[] = [
 
 type Target = { id: string; name: string; location: string; icon?: string }
 
-async function subdirectories(root: string) {
+async function subdirectories(root: string, joinPath: (...paths: string[]) => string) {
   const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
   return entries
     .filter((entry) => entry.isDirectory())
-    .map((entry) => join(root, entry.name))
+    .map((entry) => joinPath(root, entry.name))
     .sort()
     .reverse()
+}
+
+async function isValidTarget(path: string, mac: boolean, win: boolean) {
+  await access(path, constants.X_OK)
+  try {
+    const info = await stat(path)
+    return mac ? info.isDirectory() : info.isFile()
+  } catch (error) {
+    // Windows MSIX execution aliases (such as wt.exe under WindowsApps) pass
+    // access(X_OK) but fail stat() with EACCES; fall back to lstat().
+    if (!win || (error as NodeJS.ErrnoException)?.code !== 'EACCES') return false
+    const info = await lstat(path)
+    return !info.isDirectory() && (info.isFile() || info.isSymbolicLink())
+  }
 }
 
 // Keep command discovery and launch arguments in the main process. Only IDs,
@@ -90,36 +104,41 @@ async function subdirectories(root: string) {
 async function discover(): Promise<Target[]> {
   const mac = process.platform === 'darwin'
   const win = process.platform === 'win32'
+  const targetPath = win ? win32 : posix
   const programRoots = [
-    process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs'),
+    process.env.LOCALAPPDATA && targetPath.join(process.env.LOCALAPPDATA, 'Programs'),
     process.env.ProgramFiles,
     process.env['ProgramFiles(x86)'],
-  ].filter((dir): dir is string => !!dir && isAbsolute(dir))
+  ].filter((dir): dir is string => !!dir && targetPath.isAbsolute(dir))
   const jetBrains = win
-    ? (await Promise.all(programRoots.map((root) => subdirectories(join(root, 'JetBrains'))))).flat()
+    ? (
+        await Promise.all(
+          programRoots.map((root) => subdirectories(targetPath.join(root, 'JetBrains'), targetPath.join)),
+        )
+      ).flat()
     : []
-  const paths = (process.env.PATH || '').split(delimiter).filter(isAbsolute)
+  const paths = (process.env.PATH || '').split(targetPath.delimiter).filter(targetPath.isAbsolute)
   const macRoots = [
     '/Applications',
-    join(homedir(), 'Applications'),
-    join(homedir(), 'Library/Application Support/JetBrains/Toolbox/apps'),
+    targetPath.join(homedir(), 'Applications'),
+    targetPath.join(homedir(), 'Library/Application Support/JetBrains/Toolbox/apps'),
   ]
   const candidates = (target: Application) => {
     if (mac)
       return (target.mac || []).flatMap((name) =>
-        isAbsolute(name) ? [name] : macRoots.map((root) => join(root, name + '.app')),
+        targetPath.isAbsolute(name) ? [name] : macRoots.map((root) => targetPath.join(root, name + '.app')),
       )
     if (!target.command) return []
     const names = win ? [target.command + '.exe'] : [target.command]
     return [
-      ...(win && target.windows ? programRoots.map((root) => join(root, target.windows!)) : []),
+      ...(win && target.windows ? programRoots.map((root) => targetPath.join(root, target.windows!)) : []),
       ...(win && target.jetbrains
         ? jetBrains.flatMap((root) => [
-            join(root, 'bin', target.command + '64.exe'),
-            join(root, 'bin', target.command + '.exe'),
+            targetPath.join(root, 'bin', target.command + '64.exe'),
+            targetPath.join(root, 'bin', target.command + '.exe'),
           ])
         : []),
-      ...paths.flatMap((root) => names.map((name) => join(root, name))),
+      ...paths.flatMap((root) => names.map((name) => targetPath.join(root, name))),
     ]
   }
   const results = await Promise.all(
@@ -129,14 +148,12 @@ async function discover(): Promise<Target[]> {
         location = mac
           ? '/System/Library/CoreServices/Finder.app'
           : win
-            ? join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe')
+            ? targetPath.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe')
             : ''
       } else {
         for (const path of candidates(target)) {
           try {
-            await access(path, constants.X_OK)
-            const info = await stat(path)
-            if (mac ? info.isDirectory() : info.isFile()) {
+            if (await isValidTarget(path, mac, win)) {
               location = path
               break
             }

@@ -3,7 +3,9 @@ import type { FC } from 'react'
 import { useCreation, useDebounce } from 'ahooks'
 import { SearchOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
+import { YakitRoute } from '@/enums/yakitRoute'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { useExperimentalCoding } from '@/pages/ai-agent/coding/experimentalCodingStore'
 import { getPublicRouteMenu } from '@/routes/newRoute'
 import { useConfigManagementTab } from '@/store'
 import { YakitModeEnum } from '@/store/softMode'
@@ -16,11 +18,13 @@ const FirstTabRouteMenu: FC<FirstTabRouteMenuProps> = ({ softMode, onSelect }) =
   const { t } = useI18nNamespaces(['yakitUi', 'yakitRoute', 'layout'])
   const [searchValue, setSearchValue] = useState('')
   const searchKeyword = useDebounce(searchValue, { wait: 300, leading: true })
+  const codingEnabled = useExperimentalCoding()
   const routeMode = softMode === YakitModeEnum.SecurityExpert ? YakitModeEnum.Classic : softMode
-  const routeMenus = useCreation(
+  const baseMenus = useCreation(
     () => appendFirstTabExtraRoutes(flattenFirstTabRouteMenus(getPublicRouteMenu(routeMode))),
     [routeMode],
   )
+  const routeMenus = codingEnabled ? baseMenus : baseMenus.filter((route) => route.page !== YakitRoute.AI_Worktrees)
   const routeMenuOptions = buildFirstTabRouteOptions(routeMenus, (key) => t(key), searchKeyword)
 
   const onOpenRoute = (option: FirstTabRouteItem & { displayLabel: string }) => {

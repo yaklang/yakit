@@ -130,3 +130,118 @@ it('保存冲突时不发送，确认重新加载后使用服务端草稿和新�
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
   expect(submit.mock.calls[0][0].Revision).toBe(8)
 })
+
+it('Revision 为 0 且仅有已读标记改动时，保存失败后点击重试应重试保存而不重载丢弃已读状态', async () => {
+  load.mockResolvedValue({ Revision: 0, StateJSON: JSON.stringify(emptyReviewDraft()) })
+  save.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ Revision: 1 })
+  ipcRendererMock.invoke.mockImplementation(async (method, request) => {
+    switch (method) {
+      case 'GetAICodingReview':
+        return {
+          Range: 'branch',
+          Version: 'v1',
+          ProjectDirs: ['/project/'],
+          Head: 'abc',
+          IsGit: true,
+          Files: [{ Path: 'src/a.ts', Status: 'M', Before: 'a\n', After: 'b\n', Version: 'f1' }],
+        }
+      case 'GetAICodingReviewState':
+        return load(request)
+      case 'SaveAICodingReviewState':
+        return save(request)
+      case 'SubmitAICodingReview':
+        return submit(request)
+      default:
+        throw new Error(method)
+    }
+  })
+
+  render(<CodingReviewPage sessionID="viewed-only-retry" onClose={vi.fn()} />)
+  const viewedCheckbox = await screen.findByRole('checkbox', { name: 'CodingReview.viewed' })
+  fireEvent.click(screen.getByRole('button', { name: /CodingReview\.suggestions/ }))
+  fireEvent.click(viewedCheckbox)
+  expect(viewedCheckbox).toBeChecked()
+
+  const retryButton = await screen.findByRole('button', { name: 'CodingReview.retry' })
+  expect(save).toHaveBeenCalledTimes(1)
+  expect(load).toHaveBeenCalledTimes(1)
+
+  fireEvent.click(retryButton)
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+  expect(load).toHaveBeenCalledTimes(1)
+  expect(save.mock.calls[1][0].ExpectedRevision).toBe(0)
+  expect(JSON.parse(save.mock.calls[1][0].StateJSON).viewedVersions).toEqual({ 'src/a.ts': 'f1' })
+  expect(viewedCheckbox).toBeChecked()
+  await screen.findByText('CodingReview.draftStatus.saved')
+})
+
+it('项目目录路径以分隔符结尾时，仍正确展示去尾斜杠后的目录名称', async () => {
+  ipcRendererMock.invoke.mockImplementation(async (method, request) => {
+    switch (method) {
+      case 'GetAICodingReview':
+        return {
+          Range: 'branch',
+          Version: 'v1',
+          Files: [],
+          ProjectDirs: ['/workspace/demo/'],
+          Head: 'abc',
+          IsGit: true,
+        }
+      case 'GetAICodingReviewState':
+        return load(request)
+      case 'SaveAICodingReviewState':
+        return save(request)
+      case 'SubmitAICodingReview':
+        return submit(request)
+      default:
+        throw new Error(method)
+    }
+  })
+
+  render(<CodingReviewPage sessionID="trailing-slash" sourceDirs={['C:\\work\\my-app\\']} onClose={vi.fn()} />)
+  await screen.findByText('original', { selector: 'article p' })
+  expect(screen.getByText('my-app')).toBeInTheDocument()
+})
+
+it('outcome-unknown 旧回执确认已被接收但当前草稿已改动时，留在评审页提示并可继续发送新建议', async () => {
+  submit.mockRejectedValueOnce(new Error('timeout'))
+  const { onClose } = await open('unknown-then-edit')
+  const firstPreview = await previewAndSend()
+  await firstPreview.findByText('CodingReview.deliveryStatus.outcome-unknown')
+  fireEvent.click(firstPreview.getByText('CodingReview.back'))
+
+  fireEvent.click(screen.getByRole('button', { name: 'CodingReview.addOverall' }))
+  fireEvent.change(screen.getByLabelText('CodingReview.suggestionContent'), { target: { value: 'second' } })
+  fireEvent.click(screen.getByRole('button', { name: 'CodingReview.save' }))
+
+  submit.mockResolvedValueOnce({ SubmissionID: submit.mock.calls[0][0].SubmissionID, Status: 'accepted' })
+  const secondPreview = await previewAndSend()
+  await secondPreview.findByText('CodingReview.previousSubmissionConfirmed')
+  expect(onClose).not.toHaveBeenCalled()
+  expect(submit).toHaveBeenCalledTimes(2)
+  expect(submit.mock.calls[1][0]).toEqual(submit.mock.calls[0][0])
+
+  const secondArticle = within(screen.getByText('second', { selector: 'aside article p' }).closest('article')!)
+  const firstArticle = within(screen.getByText('original', { selector: 'aside article p' }).closest('article')!)
+  await waitFor(() => expect(firstArticle.getByRole('checkbox')).not.toBeChecked())
+  expect(secondArticle.getByRole('checkbox')).toBeChecked()
+
+  submit.mockImplementationOnce(async ({ SubmissionID }) => ({ SubmissionID, Status: 'accepted' }))
+  const sendButton = secondPreview.getByRole('button', { name: 'CodingReview.send' })
+  await waitFor(() => expect(sendButton).not.toHaveClass('ant-btn-loading'))
+  fireEvent.click(sendButton)
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+  expect(submit).toHaveBeenCalledTimes(3)
+  expect(submit.mock.calls[2][0].SuggestionIDs).not.toEqual(['one'])
+})
+
+it('首次草稿加载失败后重新打开评审页时自动重试拉取', async () => {
+  load.mockRejectedValueOnce(new Error('network error')).mockResolvedValueOnce(saved(2, 'recovered'))
+  const first = render(<CodingReviewPage sessionID="retry-after-remount" onClose={vi.fn()} />)
+  await screen.findByText('Error: network error')
+  first.unmount()
+
+  render(<CodingReviewPage sessionID="retry-after-remount" onClose={vi.fn()} />)
+  await screen.findByText('recovered', { selector: 'article p' })
+  expect(load).toHaveBeenCalledTimes(2)
+})

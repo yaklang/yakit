@@ -7,6 +7,8 @@ import type { FileNodeProps } from '@/pages/yakRunner/FileTree/FileTreeType'
 import emiter from '@/utils/eventBus/eventBus'
 import { yakitNotify } from '@/utils/notification'
 import { showByRightContext } from '@/components/yakitUI/YakitMenu/showByRightContext'
+import { CodingDirectoryContext } from '@/pages/ai-agent/coding/directoryMenu'
+import { onOpenLocalFileByPath } from '@/pages/notepadManage/notepadManage/utils'
 import { setClipboardText } from '@/utils/clipboard'
 import { YakitRoute } from '@/enums/yakitRoute'
 import {
@@ -370,6 +372,111 @@ describe('FileTreeSystemItem（启用 React Compiler）', () => {
       fireEvent.contextMenu(screen.getByText('old.txt'))
 
       expect(showByRightContext).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('CodingDirectoryContext 目录标签与右键菜单', () => {
+    const createDirectoryContext = (
+      overrides?: Partial<NonNullable<React.ContextType<typeof CodingDirectoryContext>>>,
+    ) => ({
+      item: vi.fn((path?: string) => ({
+        key: 'open-directory',
+        label: 'CodingAgent.directory.openWith',
+        children: [{ key: 'open-directory:0:vscode', label: 'VS Code', title: path }],
+      })),
+      open: vi.fn((key: string) => key.startsWith('open-directory:')),
+      paths: ['/trees/worktree', '/src/repo'],
+      find: vi.fn((path: string) =>
+        path === '/trees/worktree'
+          ? { path: '/trees/worktree', name: 'repo', kind: 'worktree' as const, tag: '工作树' }
+          : undefined,
+      ),
+      pathLabel: vi.fn(),
+      ...overrides,
+    })
+
+    it('根目录展示 CodingDirectoryContext 别称和标签，非根目录不展示标签', () => {
+      const directories = createDirectoryContext()
+      const rootFolder: FileNodeProps = {
+        name: 'worktree',
+        path: '/trees/worktree',
+        parent: null,
+        isFolder: true,
+        icon: 'folder',
+        depth: 1,
+      }
+      const { rerender } = render(
+        <CodingDirectoryContext.Provider value={directories}>
+          <FileTreeSystemItem watchToken="watch" isOpen data={rootFolder} setSelected={vi.fn()} />
+        </CodingDirectoryContext.Provider>,
+      )
+
+      const nameEl = screen.getByText('repo')
+      expect(nameEl).toHaveAttribute('title', '/trees/worktree')
+      const tagEl = screen.getByText('工作树')
+      expect(tagEl).toHaveAttribute('data-kind', 'worktree')
+      expect(tagEl).toHaveAttribute('title', '/trees/worktree')
+
+      rerender(
+        <CodingDirectoryContext.Provider value={directories}>
+          <FileTreeSystemItem watchToken="watch" isOpen data={{ ...rootFolder, depth: 2 }} setSelected={vi.fn()} />
+        </CodingDirectoryContext.Provider>,
+      )
+      expect(screen.getByText('worktree')).toBeInTheDocument()
+      expect(screen.queryByText('工作树')).not.toBeInTheDocument()
+    })
+
+    it('快照模式下隐藏移除入口，并在文件夹右键菜单的 openFolder 前插入外部打开子菜单并派发 open', () => {
+      const directories = createDirectoryContext()
+      const folderNode: FileNodeProps = {
+        name: 'worktree',
+        path: '/trees/worktree',
+        parent: null,
+        isFolder: true,
+        icon: 'folder',
+        depth: 1,
+      }
+      render(
+        <CodingDirectoryContext.Provider value={directories}>
+          <FileTreeSystemItem watchToken="watch" isOpen canRemoveRoot data={folderNode} setSelected={vi.fn()} />
+        </CodingDirectoryContext.Provider>,
+      )
+
+      fireEvent.contextMenu(screen.getByText('repo'))
+      expect(directories.item).toHaveBeenCalledWith('/trees/worktree')
+      const menuProps = vi.mocked(showByRightContext).mock.lastCall?.[0] as unknown as {
+        data: Array<{ key?: string }>
+        onClick: (info: { key: string }) => void
+      }
+      const keys = menuProps.data.map((entry) => entry.key).filter(Boolean)
+      expect(keys).not.toContain('closeFolder')
+      expect(keys.indexOf('open-directory')).toBeGreaterThanOrEqual(0)
+      expect(keys.indexOf('open-directory')).toBe(keys.indexOf('openFolder') - 1)
+
+      menuProps.onClick({ key: 'open-directory:0:vscode' })
+      expect(directories.open).toHaveBeenCalledWith('open-directory:0:vscode', '/trees/worktree')
+      expect(onOpenLocalFileByPath).not.toHaveBeenCalled()
+
+      menuProps.onClick({ key: 'openFolder' })
+      expect(directories.open).toHaveBeenCalledWith('openFolder', '/trees/worktree')
+      expect(onOpenLocalFileByPath).toHaveBeenCalledWith('/trees/worktree')
+    })
+
+    it('非快照模式保留 closeFolder，文件节点不插入外部打开目录菜单', () => {
+      const directories = createDirectoryContext({ paths: undefined })
+      render(
+        <CodingDirectoryContext.Provider value={directories}>
+          <FileTreeSystemItem watchToken="watch" isOpen canRemoveRoot data={base} setSelected={vi.fn()} />
+        </CodingDirectoryContext.Provider>,
+      )
+
+      fireEvent.contextMenu(screen.getByText('old.txt'))
+      expect(directories.item).not.toHaveBeenCalled()
+      const keys = getLastMenuData()
+        .map((entry) => entry.key)
+        .filter(Boolean)
+      expect(keys).toContain('closeFolder')
+      expect(keys).not.toContain('open-directory')
     })
   })
 })

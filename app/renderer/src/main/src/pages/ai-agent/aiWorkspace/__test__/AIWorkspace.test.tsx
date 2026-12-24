@@ -14,6 +14,13 @@ import AIWorkspace from '../AIWorkspace'
 import { useRegisterCodingSidebar } from '../../coding/sidebar'
 import AIAgentContext from '../../useContext/AIAgentContext'
 
+const lifecycle = vi.hoisted(() => ({
+  fileTreeMounts: 0,
+  fileTreeUnmounts: 0,
+  sessionSpaceMounts: 0,
+  sessionSpaceUnmounts: 0,
+}))
+
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key }),
 }))
@@ -40,7 +47,7 @@ vi.mock('../../aiChatWelcome/FileTreeDrop/FileTreeDrop', () => ({
     children({ setDragSource: vi.fn() }),
 }))
 vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper', () => ({
-  default: ({
+  default: function MockFileTreeSystemListWrapper({
     title,
     path,
     onTitleSearch,
@@ -54,29 +61,37 @@ vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSys
     addedFilePaths?: string[]
     onRemoveAddedFile?: (path: string) => void
     setSelected?: (node: { parent: null; name: string; path: string; isFolder: boolean; icon: string }) => void
-  }) => (
-    <div>
-      {title}
-      <div data-testid="roots">{path?.join(',')}</div>
-      <div data-testid="added-files">{(addedFilePaths ?? []).join(',')}</div>
-      <button
-        type="button"
-        onClick={() => setSelected?.({ parent: null, name: 'a.ts', path: '/tmp/a.ts', isFolder: false, icon: '' })}
-      >
-        open-file
-      </button>
-      {addedFilePaths?.[0] && (
-        <button type="button" onClick={() => onRemoveAddedFile?.(addedFilePaths[0])}>
-          remove-file
+  }) {
+    useEffect(() => {
+      lifecycle.fileTreeMounts += 1
+      return () => {
+        lifecycle.fileTreeUnmounts += 1
+      }
+    }, [])
+    return (
+      <div>
+        {title}
+        <div data-testid="roots">{path?.join(',')}</div>
+        <div data-testid="added-files">{(addedFilePaths ?? []).join(',')}</div>
+        <button
+          type="button"
+          onClick={() => setSelected?.({ parent: null, name: 'a.ts', path: '/tmp/a.ts', isFolder: false, icon: '' })}
+        >
+          open-file
         </button>
-      )}
-      {onTitleSearch && (
-        <button type="button" onClick={onTitleSearch}>
-          title-search
-        </button>
-      )}
-    </div>
-  ),
+        {addedFilePaths?.[0] && (
+          <button type="button" onClick={() => onRemoveAddedFile?.(addedFilePaths[0])}>
+            remove-file
+          </button>
+        )}
+        {onTitleSearch && (
+          <button type="button" onClick={onTitleSearch}>
+            title-search
+          </button>
+        )}
+      </div>
+    )
+  },
 }))
 vi.mock('../../aiChatWelcome/FileTreeList/FileTreeSearchView/FileTreeSearchView', () => ({
   default: ({
@@ -134,7 +149,15 @@ vi.mock('zustand', async (importOriginal) => {
   }
 })
 vi.mock('../SessionSpace/SessionSpace', () => ({
-  default: () => <div>Session</div>,
+  default: function MockSessionSpace() {
+    useEffect(() => {
+      lifecycle.sessionSpaceMounts += 1
+      return () => {
+        lifecycle.sessionSpaceUnmounts += 1
+      }
+    }, [])
+    return <div>Session</div>
+  },
 }))
 
 const showSession = (pageId: string, sessionId: string) => {
@@ -152,6 +175,10 @@ const showSession = (pageId: string, sessionId: string) => {
 const bindWorkspace = () => setCurrentWorkspace({ id: '11', name: 'Yak 联调开发', directories: ['/tmp'] })
 
 beforeEach(() => {
+  lifecycle.fileTreeMounts = 0
+  lifecycle.fileTreeUnmounts = 0
+  lifecycle.sessionSpaceMounts = 0
+  lifecycle.sessionSpaceUnmounts = 0
   usePageInfo.getState().clearAllData()
   usePageInfo.getState().setCurrentPageTabRouteKey(YakitRoute.AI_Agent)
   showSession('page-a', 'session-1')
@@ -202,6 +229,12 @@ describe('AIWorkspace', () => {
     page.unmount()
     expect(screen.getByText('Session')).toBeInTheDocument()
     expect(screen.getByTestId('roots')).toHaveTextContent('/tmp')
+    expect(lifecycle).toEqual({
+      fileTreeMounts: 1,
+      fileTreeUnmounts: 0,
+      sessionSpaceMounts: 1,
+      sessionSpaceUnmounts: 0,
+    })
   })
 
   it('未绑定工作区不展示文件系统，只展示会话', () => {

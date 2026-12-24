@@ -91,3 +91,34 @@ it('does not insert a phantom empty row after adding the first line to a new fil
   })
   expect(rows).toEqual([{ kind: 'added', text: 'package main', after: 1 }])
 })
+
+it('returns no rows for notice files and falls back to diffLines when hunks are out of bounds or misaligned', () => {
+  expect(
+    reviewRows({
+      path: 'bin.dat',
+      notice: 'binary-file',
+      before: 'a\n',
+      after: 'b\n',
+      hunks: [{ BeforeOffset: 0, BeforeCount: 5, AfterOffset: 0, AfterCount: 5 }],
+    }),
+  ).toEqual([])
+
+  for (const invalidHunks of [
+    [{ BeforeOffset: 0, BeforeCount: 5, AfterOffset: 0, AfterCount: 1 }],
+    [{ BeforeOffset: 0, BeforeCount: 1, AfterOffset: 10, AfterCount: 1 }],
+    [{ BeforeOffset: -1, BeforeCount: 1, AfterOffset: 0, AfterCount: 1 }],
+    [{ BeforeOffset: 0, BeforeCount: 0, AfterOffset: 1, AfterCount: 0 }],
+  ]) {
+    const rows = reviewRows({
+      path: 'fallback.ts',
+      before: 'old\n',
+      after: 'new\n',
+      hunks: invalidHunks,
+    })
+    expect(rows.every((row) => typeof row.text === 'string')).toBe(true)
+    expect(rows).toEqual([
+      { kind: 'removed', before: 1, after: undefined, text: 'old' },
+      { kind: 'added', before: undefined, after: 1, text: 'new' },
+    ])
+  }
+})

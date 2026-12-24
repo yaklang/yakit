@@ -359,7 +359,9 @@ export default function CodingReviewPanel({
     )
   }
   const renderFileComments = (file: ReviewFile) => {
-    const fileSuggestions = suggestions.filter((item) => item.path === file.path && item.scope === 'file')
+    const fileSuggestions = suggestions.filter(
+      (item) => item.path === file.path && item.scope === 'file' && !isStale(item),
+    )
     if (!fileSuggestions.length) return null
     return (
       <div className={styles.fileComments}>
@@ -368,11 +370,17 @@ export default function CodingReviewPanel({
           <span>{fileSuggestions.length}</span>
         </div>
         {fileSuggestions.map((item) => (
-          <article key={item.id} className={styles.inlineSuggestion}>
+          <article
+            key={item.id}
+            className={classNames(styles.inlineSuggestion, { [styles.resolvedSuggestion]: item.resolved })}
+          >
             <div className={styles.commentHeading}>
               <span>{describe(item)}</span>
               <YakitButton type="text2" size="small" onClick={() => openEditor(item, item.text)}>
                 {t('CodingReview.edit')}
+              </YakitButton>
+              <YakitButton type="text2" size="small" onClick={() => toggleResolved(item.id)}>
+                {t(item.resolved ? 'CodingReview.reopen' : 'CodingReview.resolve')}
               </YakitButton>
             </div>
             <p>{item.text}</p>

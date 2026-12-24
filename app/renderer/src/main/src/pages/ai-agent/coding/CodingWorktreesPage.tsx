@@ -155,6 +155,7 @@ const CodingWorktreesPage = () => {
               {trees.map((tree) => {
                 const related = sessions.filter((session) => session.WorktreeID === tree.ID)
                 const available = tree.State === 'ready' && !tree.Prunable && !tree.Bare
+                const displayState = tree.State === 'ready' && (tree.Prunable || tree.Bare) ? 'unavailable' : tree.State
                 const unbound =
                   !tree.SessionIDs?.length && related.every((session) => Number(session.SessionDeletedAt) > 0)
                 return (
@@ -166,7 +167,7 @@ const CodingWorktreesPage = () => {
                           {tree.Branch ? shortRef(tree.Branch) : t('CodingAgent.detachedHead')}
                         </strong>
                         {!tree.Branch && <code>{(tree.Head || tree.BaseCommit).slice(0, 8)}</code>}
-                        {!available && <span className={styles.state}>{t(`CodingAgent.state_${tree.State}`)}</span>}
+                        {!available && <span className={styles.state}>{t(`CodingAgent.state_${displayState}`)}</span>}
                       </div>
                       <span className={styles.base}>
                         {t('CodingAgent.basedOn', { ref: shortRef(tree.BaseRef || 'HEAD') })}

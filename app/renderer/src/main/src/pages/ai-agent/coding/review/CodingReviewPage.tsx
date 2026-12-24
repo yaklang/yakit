@@ -12,12 +12,15 @@ import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { getPathBaseName } from '@/utils/str'
 import CodingReviewPanel, { type CodingReviewPanelProps } from './CodingReviewPanel'
 import { comparisonFiles, submitReview } from './api'
 import type { ComparisonRequest, ReviewRequest } from './api'
 import { useReviewComparison } from './useReviewComparison'
 import { useReviewDraft } from './useReviewDraft'
 import styles from './CodingReviewPreview.module.scss'
+
+const directoryLabel = (path: string) => getPathBaseName(path.replace(/[\\/]+$/, '') || path)
 
 export default function CodingReviewPage({
   sessionID,
@@ -46,7 +49,7 @@ export default function CodingReviewPage({
         wrapperStyle={{ width: 'clamp(110px, 14cqw, 190px)' }}
         options={(data?.ProjectDirs ?? []).map((dir, index) => ({
           value: index,
-          label: (sourceDirs?.[index] || dir).split(/[\\/]/).pop(),
+          label: directoryLabel(sourceDirs?.[index] || dir),
           title: dir,
         }))}
         onChange={(index) => {
@@ -156,6 +159,7 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
   useEffect(() => () => submission.current?.abort(), [])
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
+  const [sendNotice, setSendNotice] = useState('')
   const persistReceipt = (value: ReviewSubmissionReceipt) => {
     localStorage.setItem(receiptKey, JSON.stringify(value))
     setReceipt(value)
@@ -166,6 +170,7 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
     submission.current = controller
     setSending(true)
     setSendError('')
+    setSendNotice('')
     try {
       await store.flush()
       if (store.snapshot.status !== 'saved') throw new Error(t('CodingReview.saveBeforeSend'))
@@ -186,12 +191,23 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
         throw new Error(t('CodingReview.draftChanged'))
       const result = await deliverReview(intent, persistReceipt, submitReview)
       if (result.result?.Status === 'accepted' || result.result?.Status === 'queued') {
+        const requestedIds = [...ids].sort()
+        const matchesCurrent =
+          result.request.Revision === revision &&
+          result.request.ComparisonVersion === props.comparisonVersion &&
+          result.request.SuggestionIDs.length === requestedIds.length &&
+          result.request.SuggestionIDs.every((id, index) => id === requestedIds[index])
         store.update((d) => ({
           ...d,
           suggestions: d.suggestions.map((item) =>
             result.request.SuggestionIDs.includes(item.id) ? { ...item, selected: false } : item,
           ),
         }))
+        if (!matchesCurrent) {
+          await store.flush()
+          if (!controller.signal.aborted) setSendNotice(t('CodingReview.previousSubmissionConfirmed'))
+          return
+        }
         // The receipt is durable. A slow draft save must not keep the user away
         // from a running response or close a different review after navigation.
         if (!controller.signal.aborted) props.onClose?.()
@@ -250,9 +266,7 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
                 <span>{error}</span>
                 <YakitButton
                   onClick={() => {
-                    void (store.getRevision() === 0 && !draft.suggestions.length ? store.load() : store.flush()).catch(
-                      () => {},
-                    )
+                    void store.flush().catch(() => {})
                   }}
                 >
                   {t('CodingReview.retry')}
@@ -261,6 +275,7 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
                   title={t('CodingReview.reloadConfirm')}
                   onConfirm={() => {
                     setSendError('')
+                    setSendNotice('')
                     return store.load()
                   }}
                 >
@@ -274,7 +289,12 @@ function SavedReviewContent({ request, ...props }: CodingReviewPanelProps & { re
               {sendError}
             </div>
           )}
-          {receipt && retryCurrentDraft && !sendError && (
+          {sendNotice && !sendError && (
+            <div role="status" className={styles.reviewNotice}>
+              {sendNotice}
+            </div>
+          )}
+          {receipt && retryCurrentDraft && !sendError && !sendNotice && (
             <div role="status" className={styles.delivery}>
               <span>
                 {disconnected

@@ -103,6 +103,7 @@ it.each([
   const comment = article('keep this comment')
   expect(comment.getByText('CodingReview.stale')).toBeVisible()
   expect(comment.getByRole('checkbox')).toBeDisabled()
+  expect(screen.queryByText('keep this comment', { selector: 'main article p' })).toBeNull()
   expect(button('previewFeedback')).toBeDisabled()
   fireEvent.click(comment.getByText('CodingReview.reconfirm'))
   expect(comment.getByRole('checkbox', { name: 'CodingReview.overall' })).toBeChecked()
@@ -124,4 +125,20 @@ it('先选行再刷新，旧代码片段不会被记到更新后的版本', () =
   fireEvent.click(button('save'))
   expect(article('old selection').getByText('CodingReview.stale')).toBeVisible()
   expect(button('previewFeedback')).toBeDisabled()
+})
+
+it('有效的文件级建议在文件底部支持标记已解决和重新打开', () => {
+  render(<CodingReviewPanel files={[file]} comparisonVersion="v1" onClose={vi.fn()} />)
+  fireEvent.click(button('addFile'))
+  typeSuggestion('file level note')
+  fireEvent.click(button('save'))
+  const inlineFileComment = within(
+    screen.getByText('file level note', { selector: 'main article p' }).closest('article')!,
+  )
+  fireEvent.click(inlineFileComment.getByText('CodingReview.resolve'))
+  expect(inlineFileComment.getByText('CodingReview.reopen')).toBeInTheDocument()
+  expect(article('file level note').getByRole('checkbox')).toBeDisabled()
+  fireEvent.click(inlineFileComment.getByText('CodingReview.reopen'))
+  expect(inlineFileComment.getByText('CodingReview.resolve')).toBeInTheDocument()
+  expect(article('file level note').getByRole('checkbox')).toBeChecked()
 })
