@@ -16,15 +16,49 @@ vi.mock('@streamdown/math', () => ({ math: undefined }))
 vi.mock('@/hook/useTheme', () => ({ useTheme: () => ({ theme: 'light' }) }))
 vi.mock('@/components/yakitUI/YakitTag/YakitTag', () => ({ CopyComponents: () => null }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: notify }))
+vi.mock('@/utils/clipboard', () => ({ setClipboardText: vi.fn() }))
+vi.mock('@/i18n/useI18nNamespaces', () => ({ useI18nNamespaces: () => ({ t: (key: string) => key }) }))
 
+import { setClipboardText } from '@/utils/clipboard'
 import { StreamMarkdown } from '../markdownRender'
 
 beforeEach(() => {
   invoke.mockReset().mockResolvedValue(undefined)
   openSpecifiedFile.mockReset().mockResolvedValue(undefined)
   notify.mockClear()
+  vi.mocked(setClipboardText).mockClear()
 })
 afterEach(cleanup)
+
+describe('StreamMarkdown table copy', () => {
+  const table = '| URL | 说明 |\n| :--- | ---: |\n| `/tmp/a.md` | **文本** \\| [链接](https://example.com) |'
+
+  it.each(['static', 'streaming'] as const)('copies only the selected table source in %s mode', async (mode) => {
+    const content = ['前文', '| A |\n| --- |\n| 1 |', table, '后文'].join('\n\n')
+    render(<StreamMarkdown content={content} mode={mode} />)
+    fireEvent.click((await screen.findAllByTitle('Copy table'))[1])
+    const source = await screen.findByText('AIMarkdown.source')
+    expect(source.nextElementSibling).toHaveTextContent('CSV')
+    expect(source.nextElementSibling?.nextElementSibling).toHaveTextContent('TSV')
+    fireEvent.click(source)
+    expect(setClipboardText).toHaveBeenCalledExactlyOnceWith(table)
+    expect(source).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByTitle('Download table')[1])
+    expect(screen.getByTitle('Download table as Markdown')).toBeInTheDocument()
+    expect(screen.queryByText('AIMarkdown.source')).not.toBeInTheDocument()
+  })
+
+  it('copies the latest rows after a streaming update', async () => {
+    const { rerender } = render(<StreamMarkdown content={table} />)
+    const updated = table + '\n| 2 | 新内容 |'
+    rerender(<StreamMarkdown content={updated} />)
+    await screen.findByText('新内容')
+    fireEvent.click(screen.getByTitle('Copy table'))
+    fireEvent.click(await screen.findByText('AIMarkdown.source'))
+    expect(setClipboardText).toHaveBeenCalledExactlyOnceWith(updated)
+  })
+})
 
 describe('StreamMarkdown file paths', () => {
   it.each([

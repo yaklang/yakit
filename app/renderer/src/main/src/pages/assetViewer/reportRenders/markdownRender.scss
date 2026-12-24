@@ -1568,6 +1568,10 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
     overflow: hidden !important;
     border: 1px solid var(--Colors-Use-Neutral-Border);
 
+    &:has([data-copy-table-source]) {
+      overflow: visible !important;
+    }
+
     table {
       border-width: 0;
       border-top-width: 1px;

@@ -25,6 +25,11 @@
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.15s ease;
+
+    button:enabled:hover svg {
+      --Colors-Use-Neutral-Text-3-Secondary: var(--Colors-Use-Main-Primary);
+      --Colors-Use-Neutral-Disable: var(--Colors-Use-Main-Border);
+    }
   }
 
   .ai-milkdown-body:hover > .hover-actions,
