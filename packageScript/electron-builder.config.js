@@ -199,7 +199,7 @@ const configOption = {
     '!node_modules/**/*.{md,markdown,d.ts,d.cts,d.mts,map}',
     '!node_modules/**/{test,tests,__tests__,docs,doc,example,examples,coverage}/**/*',
   ],
-  compression: 'maximum',
+  compression: 'normal',
   electronLanguages: ['zh-CN', 'zh-TW', 'zh_CN', 'zh_TW', 'en-US', 'en'],
   asar: true,
   asarUnpack: ['dist/electron/resources/screenshots/*.node', 'dist/electron/resources/vendor/extVendor/**/*'],
@@ -211,6 +211,7 @@ const configOption = {
   ],
   mac: {
     // category: "public.app-category.developer-tools",
+    compression: 'maximum',
     hardenedRuntime: true,
     gatekeeperAssess: false,
     entitlements: 'packageScript/plist/entitlements.mac.plist',
@@ -219,10 +220,16 @@ const configOption = {
     icon: macIcon,
   },
   linux: {
+    compression: 'normal',
     target: [{ target: 'AppImage', arch: ['x64', 'arm64'] }],
     icon: linuxIcon,
   },
+  appImage: {
+    // Static runtime (1.0.3) maps both normal/maximum to heavy zstd-15; use gzip for faster builds.
+    compression: 'gzip',
+  },
   win: {
+    compression: 'normal',
     target: [{ target: 'nsis', arch: ['x64'] }],
     icon: winIcon,
   },

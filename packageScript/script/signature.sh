@@ -7,8 +7,6 @@ MODE="$1"
 KEYCHAIN="${MAC_SIGN_KEYCHAIN:-build.keychain}"
 CERT_FILE="${MAC_SIGN_CERT_FILE:-cert.p12}"
 
-echo "Run mode: ${MODE:-default}"
-
 # 只在创建成功后接管清理，避免路径冲突时删除其他任务的文件。
 cleanup_signing_files() {
   if [ "$cert_created" = true ]; then
@@ -26,10 +24,10 @@ if [ -z "${MAC_SIGN_KEYCHAIN:-}" ]; then
   security default-keychain -s "$KEYCHAIN"
 fi
 security unlock-keychain -p "" "$KEYCHAIN"
-security import "$CERT_FILE" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+security import "$CERT_FILE" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign >/dev/null
 
 # 设置钥匙链分区列表; 允许这些工具访问: apple-tool:,apple:,codesign:
-security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "" "$KEYCHAIN"
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "" "$KEYCHAIN" >/dev/null
 
 # 设置超时时间为一小时
 security set-keychain-settings -t 3600 -u "$KEYCHAIN"
@@ -45,13 +43,12 @@ if [ -z "${CERT_ID:-}" ]; then
   echo "Error: no codesigning identity found matching APPLE_TEAM_ID: $APPLE_TEAM_ID" >&2
   exit 1
 fi
-echo "Using certificate: $CERT_ID"
+echo "[MAC SIGN] Keychain ready (cert=${CERT_ID})"
 
 # ===============================
 # build 模式：到此结束
 # ===============================
 if [ "$MODE" = "build" ]; then
-  echo "build mode detected, skip codesign engine"
   trap - EXIT
   exit 0
 fi
