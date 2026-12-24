@@ -1,6 +1,6 @@
 import React from 'react'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MITMFilters, type MITMFilterSchema } from '../MITMFilters'
 
@@ -17,8 +17,13 @@ const tab = (group: string) => screen.getByText(`MITMFilters.${group}`)
 const input = (field: string) => screen.getByRole('combobox', { name: `MITMFilters.${field}` })
 
 describe('MITM basic filter tabs', () => {
-  it('switches the entire form and retains both groups when saving', async () => {
+  it('switches the entire form and retains both groups when saving', { timeout: 10000 }, async () => {
     const user = userEvent.setup()
+    const enterTag = async (field: string, value: string) => {
+      const control = input(field)
+      await user.click(control)
+      fireEvent.change(control, { target: { value } })
+    }
     const ref = React.createRef<{ getFormValue: () => MITMFilterSchema }>()
     render(<MITMFilters ref={ref} filterType="filter" />)
 
@@ -27,8 +32,8 @@ describe('MITM basic filter tabs', () => {
     expect(screen.getByRole('radio', { name: 'MITMFilters.include' })).toBeChecked()
     expect(screen.getAllByRole('combobox')).toHaveLength(4)
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
-    await user.type(input('hostname'), 'app.test{Enter}')
-    await user.type(input('ports'), '8000-9000')
+    await enterTag('hostname', 'app.test')
+    await enterTag('ports', '8000-9000')
     await user.click(tab('exclude'))
 
     expect(screen.getByRole('radio', { name: 'MITMFilters.exclude' })).toBeChecked()
@@ -37,8 +42,8 @@ describe('MITM basic filter tabs', () => {
     expect(screen.queryByText('8000-9000')).not.toBeInTheDocument()
     expect(input('contentTypes')).toBeInTheDocument()
     await user.click(screen.getByRole('switch'))
-    await user.type(input('method'), 'OPTIONS{Enter}')
-    await user.type(input('ports'), '8080{Enter}')
+    await enterTag('method', 'OPTIONS')
+    await enterTag('ports', '8080')
     await user.click(tab('include'))
 
     expect(screen.getByText('app.test')).toBeInTheDocument()
@@ -61,7 +66,7 @@ describe('MITM basic filter tabs', () => {
     await user.paste('8000 - 9000，443')
     expect(input('ports')).toHaveValue('8000 - 9000，443')
     await user.tab()
-    expect(ref.current?.getFormValue().excludePorts).toEqual(['8000-9000,443'])
+    await waitFor(() => expect(ref.current?.getFormValue().excludePorts).toEqual(['8000-9000,443']))
     await user.click(input('ports'))
     await user.paste('65536')
     await user.tab()

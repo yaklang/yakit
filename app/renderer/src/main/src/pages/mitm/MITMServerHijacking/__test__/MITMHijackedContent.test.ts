@@ -10,6 +10,24 @@ import {
 } from '../conditionalHijackV1'
 
 describe('MITM whitelist alert', () => {
+  it.each([
+    ['IncludeHostnames', 'word', 'app.test'],
+    ['IncludeSuffix', 'suffix', '.html'],
+  ] as const)('warns for %s alone and clears it without changing exclusions', (field, MatcherType, value) => {
+    const filter = {
+      ...defaultMITMFilterData,
+      [field]: [{ MatcherType, Group: [value] }],
+      ExcludeHostnames: [{ MatcherType: 'word' as const, Group: ['other.test'] }],
+      ExcludeSuffix: [{ MatcherType: 'suffix' as const, Group: ['.png'] }],
+      ExcludePorts: ['443'],
+    }
+    expect(hasMITMWhitelist(filter)).toBe(true)
+    const cleared = clearMITMWhitelist(filter)
+    expect(cleared).toEqual({ ...filter, [field]: [] })
+    expect(hasMITMWhitelist(cleared)).toBe(false)
+    expect(filter[field]).toEqual([{ MatcherType, Group: [value] }])
+  })
+
   it('warns for restrictive include ports but not exclusions, invalid entries or wildcards', () => {
     const filter = { ...defaultMITMFilterData, ExcludePorts: ['443'] }
     expect(hasMITMWhitelist(filter)).toBe(false)
