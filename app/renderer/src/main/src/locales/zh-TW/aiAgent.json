@@ -1050,12 +1050,12 @@
     "thinkingLevel": "思考強度",
     "thinkingLevels": {
       "auto": "預設",
-      "none": "無思考",
-      "low": "低",
-      "medium": "中",
-      "high": "高",
-      "xhigh": "極高",
-      "max": "最高"
+      "none": "關閉",
+      "low": "輕度",
+      "medium": "適中",
+      "high": "深度",
+      "xhigh": "極深",
+      "max": "極限"
     },
     "noCallRecords": "暫無調用記錄",
     "unknownModel": "未知模型",
@@ -1100,10 +1100,10 @@
   "AIReasoningEffort": {
     "probeUnsupported": "此模型不支援該檔位",
     "selectQuality": "思考強度",
-    "effortDefault": "默認",
-    "effortLow": "低 (快)",
-    "effortMax": "最高 (最慢)",
-    "tooltip": "關閉不進行思考；默認則跟隨模型默認；極高 / 最高 為擴展檔位，僅探測確認支援後展示",
+    "effortDefault": "預設",
+    "effortLow": "輕度",
+    "effortMax": "極限",
+    "tooltip": "關閉思考回應最快；預設跟隨模型預設；輕度、適中、深度、極深、極限依推理深度遞增，實際可用檔位由探測確認",
     "probing": "探測中..."
   },
   "HistoryChat": {

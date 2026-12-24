@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createRef } from 'react'
 import type { FormInstance } from 'antd'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -87,7 +87,7 @@ vi.mock('@/pages/ai-agent/aiModelList/utils', async () => {
 beforeEach(() => {
   mocks.invoke.mockReset().mockResolvedValue({ ModelName: ['remote-model'] })
   mocks.healthCheck.mockReset().mockResolvedValue({ Success: true })
-  mocks.probe.mockReset().mockResolvedValue({ MaxSupported: false, XhighSupported: true })
+  mocks.probe.mockReset().mockResolvedValue({ Probed: false, SupportedEfforts: [], ErrorMessage: '' })
   mocks.visionProbe.mockReset().mockResolvedValue({})
   mocks.save.mockReset().mockResolvedValue(undefined)
   mocks.config = { IntelligentModels: [], LightweightModels: [], VisionModels: [] } as unknown as AIGlobalConfig
@@ -180,7 +180,7 @@ describe('Yak script model configuration', () => {
       />,
     )
     expect(await screen.findByLabelText('yak-model-script')).toHaveValue(script)
-    expect(screen.queryByLabelText('Reasoning Effort')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('ConfigNetworkPage.effortLabel')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('ConfigNetworkPage.APItype')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'ConfigNetworkPage.modelNameRefreshBtn' })).not.toBeInTheDocument()
     let values: any
@@ -347,7 +347,7 @@ describe('Yak script model configuration', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'ConfigNetworkPage.typeLabel' }), {
       target: { value: 'openai' },
     })
-    await screen.findByText('Reasoning Effort')
+    await screen.findByText('ConfigNetworkPage.effortLabel')
     expect(screen.queryByLabelText('yak-model-script')).not.toBeInTheDocument()
     expect(formValueToAIConfigProvider(ref.current!.form.getFieldsValue()).ExtraParams).toEqual([])
     fireEvent.change(screen.getByRole('combobox', { name: 'ConfigNetworkPage.typeLabel' }), {
@@ -439,17 +439,28 @@ describe('Saved reasoning effort results', () => {
         ProbedExtendedEfforts: ['max'],
       }
       mocks.config.IntelligentModels = [item]
+      mocks.probe.mockImplementation((params: any) => {
+        if (params.CacheOnly) return Promise.resolve({ Probed: false, SupportedEfforts: [], ErrorMessage: '' })
+        return Promise.resolve({
+          Probed: true,
+          SupportedEfforts: ['off', 'low', 'medium', 'high', 'xhigh'],
+        })
+      })
       render(<AIModelForm item={item} aiModelType={AIModelTypeEnum.TierIntelligent} onClose={vi.fn()} />)
       const baseURL = await screen.findByLabelText('BaseURL')
       if (changeBaseURL) fireEvent.change(baseURL, { target: { value: 'https://new-gateway.example/v1' } })
       if (reprobe) {
         fireEvent.click(screen.getByText('ConfigNetworkPage.modelConfigTitle'))
-        fireEvent.mouseDown(screen.getByText('ConfigNetworkPage.effortDefault'))
-        expect(await screen.findByTitle('ConfigNetworkPage.effortXhigh')).toBeInTheDocument()
-        expect(mocks.probe).toHaveBeenCalledExactlyOnceWith({
+        expect(
+          await screen.findByRole('button', { name: 'ConfigNetworkPage.effortXhigh' }, { timeout: 2000 }),
+        ).toBeInTheDocument()
+        const defaultProbeCalls = mocks.probe.mock.calls.filter(([params]) => !params.CacheOnly && !params.ForceRefresh)
+        expect(defaultProbeCalls).toHaveLength(1)
+        expect(defaultProbeCalls[0][0]).toEqual({
           Config: expect.objectContaining({ BaseURL: 'https://new-gateway.example/v1' }),
           Model: item.ModelName,
         })
+        expect(defaultProbeCalls[0][1]).toBe(true)
       }
       fireEvent.click(screen.getByRole('button', { name: 'AIModelList.testAndAddBtn' }))
       await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce())
@@ -462,6 +473,240 @@ describe('Saved reasoning effort results', () => {
       )
     },
   )
+
+  it('挂载用 CacheOnly 读取缓存，展开模型配置面板自动缓存优先探测，重新探测传 ForceRefresh', async () => {
+    mocks.probe.mockImplementation((params: any) => {
+      if (params.ForceRefresh) {
+        return Promise.resolve({ Probed: true, SupportedEfforts: ['low', 'medium', 'high', 'xhigh'] })
+      }
+      if (params.CacheOnly) return Promise.resolve({ Probed: false, SupportedEfforts: [], ErrorMessage: '' })
+      return Promise.resolve({ Probed: true, SupportedEfforts: ['low', 'medium', 'high'] })
+    })
+    render(
+      <NewAIThirdPartyApplicationConfigBase
+        formValues={{
+          Type: 'custom',
+          api_key: 'fixture-key',
+          api_type: 'chat_completions',
+          model: 'current-model',
+          model_type: AIModelTypeEnum.TierIntelligent,
+          ReasoningEffort: 'low',
+        }}
+      />,
+    )
+    await waitFor(() =>
+      expect(mocks.probe).toHaveBeenCalledWith(
+        expect.objectContaining({ CacheOnly: true, Model: 'current-model' }),
+        true,
+      ),
+    )
+    const cacheCalls = mocks.probe.mock.calls.filter(([params]) => params.CacheOnly)
+    expect(cacheCalls).toHaveLength(1)
+
+    fireEvent.click(screen.getByText('ConfigNetworkPage.modelConfigTitle'))
+    await waitFor(
+      () => expect(mocks.probe.mock.calls.filter(([p]) => !p.CacheOnly && !p.ForceRefresh)).toHaveLength(1),
+      { timeout: 2000 },
+    )
+    const defaultCall = mocks.probe.mock.calls.find(([p]) => !p.CacheOnly && !p.ForceRefresh)
+    expect(defaultCall?.[0]).toEqual({ Config: expect.objectContaining({ Type: 'custom' }), Model: 'current-model' })
+    expect(defaultCall?.[0]).not.toHaveProperty('CacheOnly')
+    expect(defaultCall?.[0]).not.toHaveProperty('ForceRefresh')
+
+    const group = await screen.findByRole('group', { name: 'ConfigNetworkPage.effortLabel' })
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual([
+      'ConfigNetworkPage.effortDefault',
+      'ConfigNetworkPage.effortLow',
+      'ConfigNetworkPage.effortMedium',
+      'ConfigNetworkPage.effortHigh',
+    ])
+    expect(within(group).queryByRole('button', { name: 'ConfigNetworkPage.effortOff' })).not.toBeInTheDocument()
+
+    const reprobeButton = screen.getByRole('button', { name: 'ConfigNetworkPage.effortReprobe' })
+    await waitFor(() => expect(reprobeButton).toBeEnabled())
+    await waitFor(() => expect(reprobeButton).not.toHaveClass('ant-btn-loading'))
+    fireEvent.click(reprobeButton)
+    await waitFor(() => expect(mocks.probe.mock.calls.some(([p]) => p.ForceRefresh)).toBe(true))
+    const forceCall = mocks.probe.mock.calls.find(([p]) => p.ForceRefresh)
+    expect(forceCall?.[0]).toEqual({
+      Config: expect.objectContaining({ Type: 'custom' }),
+      Model: 'current-model',
+      ForceRefresh: true,
+    })
+    expect(await screen.findByRole('button', { name: 'ConfigNetworkPage.effortXhigh' })).toBeInTheDocument()
+  })
+
+  it('全局配置展示分段选择器、无配置提示且只在可探测时启用刷新', async () => {
+    const ref = createRef<{ form: FormInstance }>()
+    mocks.probe.mockImplementation((params: any) =>
+      Promise.resolve(
+        params.CacheOnly
+          ? { Probed: true, SupportedEfforts: ['low', 'medium', 'high'] }
+          : { Probed: true, SupportedEfforts: ['low', 'medium', 'high', 'xhigh'] },
+      ),
+    )
+    const { unmount } = render(
+      <NewAIThirdPartyApplicationConfigBase
+        ref={ref}
+        formValues={{
+          Type: 'custom',
+          api_key: 'fixture-key',
+          api_type: 'chat_completions',
+          model: 'current-model',
+          model_type: AIModelTypeEnum.TierIntelligent,
+          ReasoningEffort: 'low',
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByText('ConfigNetworkPage.modelConfigTitle'))
+    const group = await screen.findByRole('group', { name: 'ConfigNetworkPage.effortLabel' })
+    const refresh = screen.getByRole('button', { name: 'ConfigNetworkPage.effortReprobe' })
+    await waitFor(() => expect(refresh).toBeEnabled())
+    fireEvent.click(within(group).getByRole('button', { name: 'ConfigNetworkPage.effortHigh' }))
+    expect(ref.current!.form.getFieldValue('ReasoningEffort')).toBe('high')
+    fireEvent.mouseEnter(refresh)
+    expect(await screen.findByText('ConfigNetworkPage.effortReprobe')).toBeInTheDocument()
+    unmount()
+
+    render(
+      <NewAIThirdPartyApplicationConfigBase
+        formValues={{
+          Type: 'custom',
+          api_key: 'fixture-key',
+          api_type: 'chat_completions',
+          model: '',
+          model_type: AIModelTypeEnum.TierIntelligent,
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByText('ConfigNetworkPage.modelConfigTitle'))
+    expect(screen.getByText('ConfigNetworkPage.effortSelectModelFirst')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'ConfigNetworkPage.effortLabel' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'ConfigNetworkPage.effortReprobe' })).toBeDisabled()
+  })
+
+  it('全部档位不支持时仍可点击刷新重探并更新选项', async () => {
+    mocks.probe.mockImplementation((params: any) =>
+      Promise.resolve(
+        params.ForceRefresh
+          ? { Probed: true, SupportedEfforts: ['low', 'high'] }
+          : { Probed: true, SupportedEfforts: [] },
+      ),
+    )
+    render(
+      <NewAIThirdPartyApplicationConfigBase
+        formValues={{
+          Type: 'custom',
+          api_key: 'fixture-key',
+          api_type: 'chat_completions',
+          model: 'current-model',
+          model_type: AIModelTypeEnum.TierIntelligent,
+          ReasoningEffort: 'high',
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByText('ConfigNetworkPage.modelConfigTitle'))
+    expect(await screen.findByText('ConfigNetworkPage.effortUnsupportedAll')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'ConfigNetworkPage.effortHigh' })).not.toBeInTheDocument()
+    const refresh = screen.getByRole('button', { name: 'ConfigNetworkPage.effortReprobe' })
+    await waitFor(() => expect(refresh).toBeEnabled())
+    await waitFor(() => expect(refresh).not.toHaveClass('ant-btn-loading'))
+    fireEvent.click(refresh)
+    expect(await screen.findByRole('button', { name: 'ConfigNetworkPage.effortHigh' }, { timeout: 2000 })).toBeEnabled()
+  })
+
+  it('模型变化且面板打开时防抖合并自动探测，只探测最终模型', async () => {
+    const ref = createRef<{ form: FormInstance }>()
+    mocks.probe.mockImplementation((params: any) => {
+      if (params.CacheOnly) return Promise.resolve({ Probed: false, SupportedEfforts: [], ErrorMessage: '' })
+      return Promise.resolve({ Probed: true, SupportedEfforts: ['low', 'medium', 'high'] })
+    })
+    render(
+      <NewAIThirdPartyApplicationConfigBase
+        ref={ref}
+        formValues={{
+          Type: 'custom',
+          api_key: 'fixture-key',
+          api_type: 'chat_completions',
+          model: 'first-model',
+          model_type: AIModelTypeEnum.TierIntelligent,
+        }}
+      />,
+    )
+    await waitFor(() =>
+      expect(mocks.probe.mock.calls.filter(([p]) => p.CacheOnly && p.Model === 'first-model')).toHaveLength(1),
+    )
+    fireEvent.click(screen.getByText('ConfigNetworkPage.modelConfigTitle'))
+    act(() => {
+      ref.current!.form.setFieldsValue({ model: 'second-model' })
+    })
+    await waitFor(() =>
+      expect(mocks.probe.mock.calls.some(([p]) => p.CacheOnly && p.Model === 'second-model')).toBe(true),
+    )
+    await waitFor(
+      () => expect(mocks.probe.mock.calls.filter(([p]) => !p.CacheOnly && !p.ForceRefresh)).toHaveLength(1),
+      { timeout: 2000 },
+    )
+    const defaultCalls = mocks.probe.mock.calls.filter(([p]) => !p.CacheOnly && !p.ForceRefresh)
+    expect(defaultCalls[0][0]).toEqual({ Config: expect.objectContaining({ Type: 'custom' }), Model: 'second-model' })
+  })
+
+  it('刷新探测期间仅刷新按钮保持单一 loading 状态', async () => {
+    mocks.probe.mockImplementation((params: any) => {
+      if (params.ForceRefresh) return new Promise(() => {})
+      return Promise.resolve({ Probed: true, SupportedEfforts: ['low', 'medium', 'high'] })
+    })
+    render(
+      <NewAIThirdPartyApplicationConfigBase
+        formValues={{
+          Type: 'custom',
+          api_key: 'fixture-key',
+          api_type: 'chat_completions',
+          model: 'current-model',
+          model_type: AIModelTypeEnum.TierIntelligent,
+          ReasoningEffort: 'low',
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByText('ConfigNetworkPage.modelConfigTitle'))
+    const refresh = screen.getByRole('button', { name: 'ConfigNetworkPage.effortReprobe' })
+    await waitFor(() => expect(refresh).toBeEnabled())
+    await waitFor(() => expect(refresh).not.toHaveClass('ant-btn-loading'))
+    fireEvent.click(refresh)
+    await waitFor(() => expect(refresh).toHaveClass('ant-btn-loading'))
+    expect(document.querySelectorAll('.ant-btn-loading')).toHaveLength(1)
+  })
+
+  it('ForceRefresh 瞬时失败保留旧能力并展示诊断错误', async () => {
+    mocks.probe.mockImplementation((params: any) => {
+      if (params.ForceRefresh) {
+        return Promise.resolve({ Probed: false, SupportedEfforts: [], ErrorMessage: 'upstream 429' })
+      }
+      return Promise.resolve({ Probed: true, SupportedEfforts: ['low', 'medium', 'high'] })
+    })
+    render(
+      <NewAIThirdPartyApplicationConfigBase
+        formValues={{
+          Type: 'custom',
+          api_key: 'fixture-key',
+          api_type: 'chat_completions',
+          model: 'current-model',
+          model_type: AIModelTypeEnum.TierIntelligent,
+          ReasoningEffort: 'low',
+        }}
+      />,
+    )
+    await waitFor(() => expect(mocks.probe).toHaveBeenCalled())
+    fireEvent.click(screen.getByText('ConfigNetworkPage.modelConfigTitle'))
+    const refresh = screen.getByRole('button', { name: 'ConfigNetworkPage.effortReprobe' })
+    await waitFor(() => expect(refresh).not.toHaveClass('ant-btn-loading'))
+    fireEvent.click(refresh)
+    expect(await screen.findByText('upstream 429')).toBeInTheDocument()
+  })
 })
 
 describe('Ordinary provider extension parameters', () => {
@@ -537,7 +782,7 @@ describe('Ordinary provider extension parameters', () => {
     await screen.findByLabelText('yak-model-script')
     expect(ref.current!.form.getFieldValue('ExtraParams')).toEqual([])
     fireEvent.change(type, { target: { value: 'openai' } })
-    await screen.findByText('Reasoning Effort')
+    await screen.findByText('ConfigNetworkPage.effortLabel')
     const values = ref.current!.form.getFieldsValue()
     expect(values.ExtraParams).toEqual([])
     expect(formValueToAIConfigProvider(values).ExtraParams).toEqual([])

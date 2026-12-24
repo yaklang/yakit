@@ -1050,12 +1050,12 @@
     "thinkingLevel": "思考强度",
     "thinkingLevels": {
       "auto": "默认",
-      "none": "无思考",
-      "low": "低",
-      "medium": "中",
-      "high": "高",
-      "xhigh": "极高",
-      "max": "最高"
+      "none": "关闭",
+      "low": "轻度",
+      "medium": "适中",
+      "high": "深度",
+      "xhigh": "极深",
+      "max": "极限"
     },
     "noCallRecords": "暂无调用记录",
     "unknownModel": "未知模型",
@@ -1101,9 +1101,9 @@
     "probeUnsupported": "此模型不支持该档位",
     "selectQuality": "思考强度",
     "effortDefault": "默认",
-    "effortLow": "低 (快)",
-    "effortMax": "最高 (最慢)",
-    "tooltip": "关闭不进行思考；默认则跟随模型默认；极高 / 最高 为扩展档位，仅探测确认支持后展示",
+    "effortLow": "轻度",
+    "effortMax": "极限",
+    "tooltip": "关闭思考响应最快；默认跟随模型默认；轻度、适中、深度、极深、极限按推理深度递增，实际可用档位由探测确认",
     "probing": "探测中..."
   },
   "HistoryChat": {

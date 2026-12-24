@@ -2,7 +2,7 @@
  * AI 专用第三方应用配置表单组件。
  */
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { Form, type FormInstance, type FormProps } from 'antd'
+import { Form, Tooltip, type FormInstance, type FormProps } from 'antd'
 
 type FormLayout = NonNullable<FormProps['layout']>
 import type { KVPair } from '@/models/kv'
@@ -10,7 +10,7 @@ import { YakitAutoComGroupSearchWithAll } from '../yakitUI/YakitAutoComplete/Yak
 import { YakitSelect } from '../yakitUI/YakitSelect/YakitSelect'
 import type { SelectOptionsProps } from '@/demoComponents/itemSelect/ItemSelectType'
 import { useCreation, useDebounceEffect, useDebounceFn, useMemoizedFn, useUpdateEffect } from 'ahooks'
-import { InformationCircleOutlined, ClipboardCopyOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { InformationCircleOutlined, ClipboardCopyOutlined, RefreshOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitInput } from '../yakitUI/YakitInput/YakitInput'
 import { YakitSwitch } from '../yakitUI/YakitSwitch/YakitSwitch'
 import { YakitButton } from '../yakitUI/YakitButton/YakitButton'
@@ -34,19 +34,25 @@ import {
 import { YakScriptModelFields } from './YakScriptModelFields'
 import providerExample from './yakProviderExample.yak?raw'
 import {
-  buildReasoningEffortOptions,
+  capabilityFromPersistedEfforts,
+  effortCapabilityFromResponse,
+  effortProbeErrorsFromCapability,
   effortProbeResultFromResponse,
+  formatEffortProbeErrorMessage,
+  mergeEffortCapability,
+  resolveReasoningEffortView,
+  type EffortCapability,
+  type EffortProbeErrorDisplay,
+  type ReasoningEffortView,
 } from '@/pages/ai-agent/aiModelList/aiModelForm/reasoningEffort'
+import { ReasoningEffortControl } from '@/pages/ai-re-act/aiReasoningEffortSelect/ReasoningEffortSegmentedControl'
+import { useReasoningEffortProbe } from '@/pages/ai-agent/aiModelList/aiModelForm/useReasoningEffortProbe'
 import {
   AI_API_TYPE_OPTIONS,
   DEFAULT_AI_API_TYPE,
   normalizeAIAPIType,
 } from '@/pages/ai-agent/aiModelList/aiApiTypeOptions'
-import {
-  grpcGetAIThirdPartyAppConfigTemplate,
-  grpcProbeReasoningEffort,
-  sortMemfitNameFirst,
-} from '@/pages/ai-agent/aiModelList/utils'
+import { grpcGetAIThirdPartyAppConfigTemplate, sortMemfitNameFirst } from '@/pages/ai-agent/aiModelList/utils'
 import { cloneDeep } from 'lodash'
 import { InputHTTPHeaderForm } from '@/pages/mitm/MITMRule/MITMRuleFromModal'
 import { YakitTag } from '../yakitUI/YakitTag/YakitTag'
@@ -57,7 +63,6 @@ import { type TFunction, useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 
 import { setClipboardText } from '@/utils/clipboard'
 import { YakitInputNumber } from '../yakitUI/YakitInputNumber/YakitInputNumber'
-import { YakitSolidLoading } from '../yakitUI/YakitSolidLoading/YakitSolidLoading'
 import type {
   GetThirdPartyAppConfigTemplateResponse,
   ThirdPartyAppConfigItemTemplate,
@@ -68,40 +73,72 @@ const { ipcRenderer } = window.require('electron')
 /**隐藏字段载体：仅用于注册 Form.Item 字段（如探测缓存），不渲染任何 UI */
 const HiddenFormField: React.FC<{ value?: unknown }> = () => null
 
-/**思考强度选择器：下拉列表底部展示探测进度（不阻断选项点击）；下拉收起且仍在探测时，控件右侧同行展示 loading */
+/**思考强度选择器：统一分段选择器 + 右侧强制重新探测按钮 */
 const ReasoningEffortSelect: React.FC<{
-  value?: string
   onChange?: (v: string) => void
-  options: SelectOptionsProps[]
-  loading?: boolean
-  onDropdownVisibleChange?: (open: boolean) => void
-}> = ({ value, onChange, options, loading, onDropdownVisibleChange }) => {
-  const { t } = useI18nNamespaces(['configNetwork'])
-  const [open, setOpen] = useState<boolean>(false)
+  view: ReasoningEffortView
+  capability: EffortCapability
+  probing?: boolean
+  unconfigured?: boolean
+  readOnly?: boolean
+  refreshDisabled?: boolean
+  selectDisabled?: boolean
+  errors?: EffortProbeErrorDisplay[]
+  onRetry?: () => void
+  onRefresh?: () => void
+}> = ({
+  onChange,
+  view,
+  capability,
+  probing,
+  unconfigured,
+  readOnly,
+  refreshDisabled,
+  selectDisabled,
+  errors,
+  onRetry,
+  onRefresh,
+}) => {
+  const { t } = useI18nNamespaces(['configNetwork', 'aiAgent'])
   return (
-    <div className={styles['reasoning-effort-wrapper']}>
-      <YakitSelect
-        wrapperClassName={styles['reasoning-effort-select']}
-        value={value}
-        onChange={onChange}
-        options={options}
-        onOpenChange={(nextOpen) => {
-          setOpen(nextOpen)
-          onDropdownVisibleChange?.(nextOpen)
-        }}
-        popupRender={(menu) => (
-          <div>
-            {menu}
-            {loading && (
-              <div className={styles['reasoning-effort-dropdown-loading']}>
-                <YakitSolidLoading size={14} inline />
-                {t('ConfigNetworkPage.reasoningEffortProbing')}
-              </div>
-            )}
-          </div>
+    <div className={styles['reasoning-effort-field']}>
+      <div className={styles['reasoning-effort-wrapper']}>
+        <ReasoningEffortControl
+          className={styles['reasoning-effort-control']}
+          view={view}
+          capability={capability}
+          probing={probing}
+          unconfigured={unconfigured}
+          readOnly={readOnly}
+          selectDisabled={selectDisabled}
+          retryDisabled={refreshDisabled}
+          onSelect={(next) => onChange?.(next)}
+          onRetry={refreshDisabled ? undefined : onRetry}
+        />
+        {onRefresh && (
+          <Tooltip title={t('ConfigNetworkPage.effortReprobe')}>
+            <YakitButton
+              className={styles['reasoning-effort-refresh']}
+              type="text2"
+              size="small"
+              aria-label={t('ConfigNetworkPage.effortReprobe')}
+              icon={<RefreshOutlined color="currentColor" />}
+              loading={probing}
+              disabled={refreshDisabled}
+              onClick={onRefresh}
+            />
+          </Tooltip>
         )}
-      />
-      {loading && !open && <YakitSolidLoading size={14} inline className={styles['reasoning-effort-loading-icon']} />}
+      </div>
+      {!!errors?.length && (
+        <div className={styles['reasoning-effort-error']}>
+          {errors
+            .map(({ message }) =>
+              message ? formatEffortProbeErrorMessage(message) : t('AIReasoningEffort.probeUnsupported'),
+            )
+            .join('; ')}
+        </div>
+      )}
     </div>
   )
 }
@@ -424,6 +461,8 @@ export interface AIThirdPartyApplicationConfig {
   ExtraParams?: KVPair[]
   script?: string
   enable_native_tool_calling?: boolean
+  /** 思考强度档位（保存时 no-set 转为 undefined） */
+  ReasoningEffort?: string
   /** 探测到的扩展思考强度（表单内部字段，由 NewAIThirdPartyApplicationConfigBase 自动写入） */
   _ProbedExtendedEfforts?: string[]
   /** 是否已对 xhigh/max 做过探测（表单内部字段） */
@@ -477,16 +516,15 @@ export const NewAIThirdPartyApplicationConfigBase: React.FC<NewAIThirdPartyAppli
     const currentVisionProbeKey = Form.useWatch(getAIModelFormVisionKey, { form, preserve: true })
     const footerContent = typeof footer === 'function' ? footer(currentVisionProbeKey) : footer
     const savedEffortProbeKey = Form.useWatch('_EffortProbeKey', form)
-    const [effortProbing, setEffortProbing] = useState<boolean>(false)
-    // 扩展思考强度探测结果：undefined=未探测；[]=探测过但不支持；非空=探测到支持的档位
-    const [probedExtendedEfforts, setProbedExtendedEfforts] = useState<string[] | undefined>(undefined)
-    // model/Type 变化后置 true：已有探测数据保留（不清空），但下拉列表回退为基础档位，下次打开下拉框重新探测
-    const [effortProbeDirty, setEffortProbeDirty] = useState<boolean>(false)
+    const effortProbedWatch = Form.useWatch('_EffortProbed', form)
+    const probedExtendedEffortsWatch = Form.useWatch('_ProbedExtendedEfforts', form)
     const headers = Form.useWatch('Headers', form) || []
     const [visibleHTTPHeader, setVisibleHTTPHeader] = useState<boolean>(false)
     const headerItemRef = useRef<HTTPHeader>()
     const headerItemIndexRef = useRef<number>()
     const [activeKey, setActiveKey] = useState<string | string[]>()
+    const [cacheMissKey, setCacheMissKey] = useState<string>()
+    const hasModelConfigPanel = Array.isArray(activeKey) ? activeKey.includes('2') : activeKey === '2'
     const onChangeCollapse = (key: string | string[]) => {
       setActiveKey(key)
     }
@@ -498,62 +536,84 @@ export const NewAIThirdPartyApplicationConfigBase: React.FC<NewAIThirdPartyAppli
       [form],
     )
 
-    const reasoningEffortOptions = useCreation(() => {
-      // 待重探时扩展档位对新模型未确认，下拉只展示基础档位（当前已选的扩展档仍随 currentValue 保留）
-      const needsProbe = effortProbeDirty || currentEffortProbeKey !== savedEffortProbeKey
-      return buildReasoningEffortOptions(t, needsProbe ? undefined : probedExtendedEfforts, reasoningEffortWatch)
-    }, [
-      effortProbeDirty,
-      currentEffortProbeKey,
-      savedEffortProbeKey,
-      probedExtendedEfforts,
-      reasoningEffortWatch,
-      i18nRefresh,
-    ])
+    const effortProbeRequest = useCreation(() => {
+      if (readOnly || IsOnline || isScriptProvider) return null
+      const values = form.getFieldsValue()
+      if (!values?.Type || !values?.model) return null
+      if (getAIModelFormEffortKey(values) !== currentEffortProbeKey) return null
+      return {
+        Config: buildAIConfigHealthCheckConfig(values),
+        Model: values.model,
+      }
+    }, [currentEffortProbeKey, readOnly, IsOnline, isScriptProvider, i18nRefresh])
 
-    /** 懒探测：首次打开或连接、模型变化后探测 xhigh/max，失败后下次打开可重试。 */
-    const ensureEffortProbed = useDebounceFn(
-      () => {
-        if (readOnly || IsOnline || isScriptProvider) return
-        if (effortProbing) return
-        const values = form.getFieldsValue()
-        if (!values?.Type || !values?.model) return
-        const probeKey = getAIModelFormEffortKey(values)
-        if (!effortProbeDirty && probeKey === values._EffortProbeKey) return
-        setEffortProbing(true)
-        grpcProbeReasoningEffort({
-          Config: buildAIConfigHealthCheckConfig(values),
-          Model: values.model,
-        })
-          .then((resp) => {
-            if (getAIModelFormEffortKey(form.getFieldsValue()) !== probeKey) return
-            const { conclusive, efforts } = effortProbeResultFromResponse(resp)
-            // 瞬时错误（限流/网络失败等）：不落库不置已探测，保持待重探，下次打开重试
-            if (!conclusive) return
-            setEffortProbeDirty(false)
-            setProbedExtendedEfforts(efforts)
-            // 探测结果写入 form，父组件提交时可直接读取
-            form.setFieldsValue({
-              _ProbedExtendedEfforts: efforts,
-              _EffortProbed: true,
-              _EffortProbeKey: probeKey,
-            })
-          })
-          .catch(() => {})
-          .finally(() => {
-            setEffortProbing(false)
-          })
+    const {
+      capability: probedCapability,
+      probing: effortProbing,
+      probe: probeEffort,
+      forceRefresh: forceRefreshEffort,
+    } = useReasoningEffortProbe({
+      modelKey: currentEffortProbeKey,
+      request: effortProbeRequest,
+      enabled: !readOnly && !IsOnline && !isScriptProvider && !!currentEffortProbeKey,
+      onCacheMiss: (key) => setCacheMissKey(key),
+      onResult: (key, response) => {
+        if (getAIModelFormEffortKey(form.getFieldsValue()) !== key) return
+        setCacheMissKey((current) => (current === key ? undefined : current))
+        const capability = effortCapabilityFromResponse(response)
+        if (capability.status === 'failed' || capability.status === 'unknown') return
+        const { conclusive, efforts } = effortProbeResultFromResponse(response)
+        if (capability.status === 'legacy' && !conclusive) return
+        const patch: Record<string, any> = {
+          _ProbedExtendedEfforts: efforts,
+          _EffortProbed: true,
+          _EffortProbeKey: key,
+        }
+        if (capability.status === 'probed') {
+          const view = resolveReasoningEffortView(t, capability, form.getFieldValue('ReasoningEffort'))
+          if (view.adjusted) patch.ReasoningEffort = view.value === 'no-set' ? undefined : view.value
+        }
+        form.setFieldsValue(patch)
       },
-      { wait: 300, leading: true },
-    ).run
-
-    /**model / Type 是探测键：用户改动任一项后仅标记待重新探测，探测数据保留、下拉回退基础档位，重探成功后以新结果覆盖 */
-    const invalidateEffortProbe = useMemoizedFn(() => {
-      setEffortProbeDirty(true)
     })
+
+    const persistedCapability =
+      savedEffortProbeKey && savedEffortProbeKey === currentEffortProbeKey
+        ? capabilityFromPersistedEfforts(effortProbedWatch, probedExtendedEffortsWatch)
+        : undefined
+    const effortCapability = probedCapability
+      ? mergeEffortCapability(persistedCapability, probedCapability)
+      : (persistedCapability ?? ({ status: 'unknown' } as const))
+    const reasoningEffortView = resolveReasoningEffortView(t, effortCapability, reasoningEffortWatch)
+    const effortProbeErrors = effortProbeErrorsFromCapability(effortCapability)
+    const canProbeEffort = !readOnly && !IsOnline && !isScriptProvider && !!typeVal && !!modelNameWatch
+    const unconfiguredEffort = !typeVal || !modelNameWatch
+
+    useDebounceEffect(
+      () => {
+        if (readOnly || IsOnline || isScriptProvider || !hasModelConfigPanel) return
+        if (!currentEffortProbeKey || !canProbeEffort || effortProbing) return
+        if (cacheMissKey !== currentEffortProbeKey) return
+        setCacheMissKey(undefined)
+        probeEffort()
+      },
+      [
+        activeKey,
+        cacheMissKey,
+        currentEffortProbeKey,
+        canProbeEffort,
+        effortProbing,
+        IsOnline,
+        isScriptProvider,
+        readOnly,
+        probeEffort,
+      ],
+      { wait: 500 },
+    )
 
     /**模型名称变化后，模型配置面板整体恢复默认：Reasoning Effort 回到 no-set，采样参数清空，并丢弃旧模型的探测缓存 */
     const resetModelConfigSettings = useMemoizedFn(() => {
+      setCacheMissKey(undefined)
       form.setFieldsValue({
         ReasoningEffort: 'no-set',
         MaxTokens: undefined,
@@ -746,7 +806,6 @@ export const NewAIThirdPartyApplicationConfigBase: React.FC<NewAIThirdPartyAppli
                   groupSearchWithAll={true}
                   disabled={IsOnline}
                   onChange={(value) => {
-                    invalidateEffortProbe()
                     // store 先于本回调更新，modelNameWatch 仍是变更前的值：仅名称实际变化时才重置模型配置
                     if (value !== modelNameWatch) resetModelConfigSettings()
                   }}
@@ -811,13 +870,6 @@ export const NewAIThirdPartyApplicationConfigBase: React.FC<NewAIThirdPartyAppli
       }
       return copyFormValues
     }, [formValues])
-
-    useEffect(() => {
-      // 编辑时若外部已有探测缓存，同步到组件内部 state
-      if (formValues?._EffortProbed) {
-        setProbedExtendedEfforts(formValues?._ProbedExtendedEfforts ?? [])
-      }
-    }, [formValues._EffortProbed, formValues._ProbedExtendedEfforts])
 
     const onSaveHeaders = useMemoizedFn((val, updateIndex) => {
       const obj = {
@@ -902,9 +954,6 @@ export const NewAIThirdPartyApplicationConfigBase: React.FC<NewAIThirdPartyAppli
                 options={options}
                 groupSearchWithAll={true}
                 disabled={disabledType || IsOnline}
-                onChange={() => {
-                  invalidateEffortProbe()
-                }}
                 filterOption={(inputValue, option) => {
                   if (option?.label && typeof option?.label === 'string') {
                     return option?.label?.toUpperCase().indexOf(inputValue.toUpperCase()) !== -1
@@ -916,9 +965,6 @@ export const NewAIThirdPartyApplicationConfigBase: React.FC<NewAIThirdPartyAppli
               <YakitSelect
                 disabled={disabledType || IsOnline}
                 options={options}
-                onChange={() => {
-                  invalidateEffortProbe()
-                }}
                 filterOption={(inputValue, option) => {
                   if (option?.label && typeof option?.label === 'string') {
                     return option?.label?.toUpperCase().indexOf(inputValue.toUpperCase()) !== -1
@@ -1000,16 +1046,21 @@ export const NewAIThirdPartyApplicationConfigBase: React.FC<NewAIThirdPartyAppli
               >
                 {/* #region 思考 */}
                 <Form.Item
-                  label="Reasoning Effort"
+                  label={t('ConfigNetworkPage.effortLabel')}
                   name="ReasoningEffort"
                   help={t('ConfigNetworkPage.reasoningEffortHelp')}
                 >
                   <ReasoningEffortSelect
-                    options={reasoningEffortOptions}
-                    loading={effortProbing}
-                    onDropdownVisibleChange={(open) => {
-                      if (open) ensureEffortProbed()
-                    }}
+                    view={reasoningEffortView}
+                    capability={effortCapability}
+                    probing={effortProbing}
+                    unconfigured={unconfiguredEffort}
+                    readOnly={IsOnline}
+                    refreshDisabled={!canProbeEffort}
+                    selectDisabled={IsOnline || !canProbeEffort}
+                    errors={effortProbeErrors}
+                    onRetry={forceRefreshEffort}
+                    onRefresh={forceRefreshEffort}
                   />
                 </Form.Item>
                 {/* 隐藏字段：注册探测缓存，使 validateFields 能取得对应的连接和结果。 */}
