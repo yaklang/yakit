@@ -8,6 +8,7 @@ import type {
   MITMFilterSchema,
 } from './MITMFilters'
 import { defaultMITMFilterData } from '@/defaultConstants/mitm'
+import { hasPortRestriction, normalizePortFilterValues } from './portFilter'
 
 /**首字母是小写转大写，首字母是大写转小写 */
 const toggleCase = (str) => {
@@ -28,6 +29,19 @@ export interface MITMFilterUIProps {
   advancedFilters: MITMAdvancedFilter[]
 }
 
+export const hasMITMWhitelist = (filter: MITMFilterData): boolean =>
+  [filter.IncludeHostnames, filter.IncludeUri, filter.IncludeSuffix].some((rules) =>
+    rules?.some((rule) => rule.Group?.length),
+  ) || hasPortRestriction(filter.IncludePorts)
+
+export const clearMITMWhitelist = (filter: MITMFilterData): MITMFilterData => ({
+  ...filter,
+  IncludeHostnames: [],
+  IncludeSuffix: [],
+  IncludeUri: [],
+  IncludePorts: [],
+})
+
 const specialFiledList = ['IncludeSuffix', 'ExcludeSuffix', 'ExcludeMIME']
 /**
  * @name 前端数据转为后端数据
@@ -39,6 +53,7 @@ export const convertLocalMITMFilterRequest = (query: MITMFilterUIProps): MITMFil
   const data: MITMFilterData = cloneDeep(defaultMITMFilterData)
   /**baseFilter */
   Object.entries(baseFilter).forEach(([key, value]) => {
+    if (value === undefined || value === null) return
     const field: keyof MITMFilterData = getMITMField(key)
     if (typeof value === 'boolean') {
       if (field === 'FilterBundledStaticJS' || field === 'HijackToManual') {
@@ -46,9 +61,15 @@ export const convertLocalMITMFilterRequest = (query: MITMFilterUIProps): MITMFil
       }
       return
     }
+    // 端口过滤直接保存表达式字符串数组
+    if (field === 'IncludePorts' || field === 'ExcludePorts') {
+      const ports = normalizePortFilterValues(value)
+      if (ports.length > 0) data[field] = ports
+      return
+    }
     // 非 boolean，只能是数组字段
+    if (!Array.isArray(value) || !value.length) return
     const arrayField = field as MITMFilterArrayKey
-    if (!value.length) return
     let matcherType: FilterMatcherType = 'word'
     switch (field) {
       case 'IncludeSuffix':
@@ -115,6 +136,8 @@ export const convertMITMFilterUI = (FilterData: MITMFilterData): MITMFilterUIPro
     baseFilter: {
       includeHostname: [],
       excludeHostname: [],
+      includePorts: [],
+      excludePorts: [],
       includeSuffix: [],
       excludeSuffix: [],
       includeUri: [],
@@ -134,6 +157,11 @@ export const convertMITMFilterUI = (FilterData: MITMFilterData): MITMFilterUIPro
     }
     if (key === 'HijackToManual' && typeof value === 'boolean') {
       data.baseFilter.hijackToManual = value
+      return
+    }
+    if (key === 'IncludePorts' || key === 'ExcludePorts') {
+      const field = key === 'IncludePorts' ? 'includePorts' : 'excludePorts'
+      data.baseFilter[field] = normalizePortFilterValues(value)
       return
     }
     if (key === '_AllowChunkStaticJS') return

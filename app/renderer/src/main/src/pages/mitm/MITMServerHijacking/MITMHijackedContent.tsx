@@ -12,7 +12,7 @@ import { HTTPFlowRealTimeTableAndEditor } from '@/components/HTTPHistory'
 import { useBuiltinTagList } from '@/components/HTTPFlowTable/useBuiltinTagList'
 import type { MITMContentReplacerRule } from '../MITMRule/MITMRuleType'
 import emiter from '@/utils/eventBus/eventBus'
-import type { MITMAdvancedFilter, MITMFilterData, MITMFilterSchema } from '../MITMServerStartForm/MITMFilters'
+import type { MITMFilterData, MITMFilterSchema } from '../MITMServerStartForm/MITMFilters'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import {
   InformationCircleOutlined,
@@ -23,10 +23,10 @@ import {
 import { OutlineConfiguredIcon, OutlineUnConfiguredIcon } from '@yakit-libs/yakit-ui-icons/oldicon'
 import { StringToUint8Array, Uint8ArrayToString } from '@/utils/str'
 import { prettifyPacketCode } from '@/utils/prettifyPacket'
-import { convertLocalMITMFilterRequest, convertMITMFilterUI } from '../MITMServerStartForm/utils'
+import { clearMITMWhitelist, convertMITMFilterUI, hasMITMWhitelist } from '../MITMServerStartForm/utils'
 import cloneDeep from 'lodash/cloneDeep'
 import { defaultMITMFilterData } from '@/defaultConstants/mitm'
-import MITMFiltersModal, { getAdvancedFlag, getMitmHijackFilter } from '../MITMServerStartForm/MITMFiltersModal'
+import MITMFiltersModal, { getMitmHijackFilter } from '../MITMServerStartForm/MITMFiltersModal'
 import { Badge, Tooltip } from 'antd'
 import MITMContext, { MITMVersion } from '../Context/MITMContext'
 import {
@@ -201,10 +201,7 @@ const MITMHijackedContent: React.FC<MITMHijackedContentProps> = React.memo((prop
   const [moreRuleLimit, setMoreRuleLimit] = useState<boolean>(false)
   const [whiteListFlag, setWhiteListFlag] = useState<boolean>(false) // 是否配置过过滤器白名单文案
   // 性能优化：whiteFilter 仅在 setFilters 回调中读取，不在 JSX/依赖中，改为 ref 避免后台获取 filter 时重渲染
-  const whiteFilterRef = useRef<{
-    baseFilter: MITMFilterSchema
-    advancedFilters: MITMAdvancedFilter[]
-  }>()
+  const whiteFilterRef = useRef<MITMFilterData>()
   const [openRepRuleFlag, setOpenRepRuleFlag] = useState<boolean>(false) // 是否开启过替换规则
   // 性能优化：curRules 仅在 setRules/setRulesAllDisable 回调中读取，不在 JSX/依赖中，改为 ref 避免后台获取规则时重渲染
   const curRulesRef = useRef<MITMContentReplacerRule[]>([])
@@ -233,16 +230,9 @@ const MITMHijackedContent: React.FC<MITMHijackedContentProps> = React.memo((prop
   const getMITMFilter = useMemoizedFn(() => {
     grpcMITMGetFilter()
       .then((res: MITMFilterSchema) => {
-        const data = convertMITMFilterUI(res.FilterData || cloneDeep(defaultMITMFilterData))
-        const val = data.baseFilter
-        whiteFilterRef.current = {
-          baseFilter: val,
-          advancedFilters: data.advancedFilters,
-        }
-        const includeHostnameFlag = val?.includeHostname ? !!val?.includeHostname.length : false
-        const includeUriFlag = val?.includeUri ? !!val?.includeUri.length : false
-        const includeSuffixFlag = val?.includeSuffix ? !!val?.includeSuffix.length : false
-        const flag = includeHostnameFlag || includeUriFlag || includeSuffixFlag || getAdvancedFlag(data.advancedFilters)
+        const filter = res.FilterData || defaultMITMFilterData
+        whiteFilterRef.current = filter
+        const flag = hasMITMWhitelist(filter)
         setWhiteListFlag(flag)
         if (flag) {
           setAlertVisible(true)
@@ -254,14 +244,8 @@ const MITMHijackedContent: React.FC<MITMHijackedContentProps> = React.memo((prop
   })
   const setFilters = useMemoizedFn(() => {
     if (whiteFilterRef.current) {
-      const filter: MITMFilterData = {
-        ...convertLocalMITMFilterRequest(whiteFilterRef.current),
-        IncludeHostnames: [],
-        IncludeSuffix: [],
-        IncludeUri: [],
-      }
       grpcMITMSetFilter({
-        FilterData: filter,
+        FilterData: clearMITMWhitelist(whiteFilterRef.current),
         version: mitmVersion,
       })
         .then(() => {
