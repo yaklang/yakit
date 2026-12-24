@@ -13,6 +13,7 @@ on:
                     - linux
                     - mwl
                     - uos
+                    - deb
             legacy:
                 description: "Legacy system version"
                 required: false
@@ -62,6 +63,7 @@ on:
 
 jobs:
     build_yakit:
+        if: ${{ inputs.platform != 'deb' }}
         runs-on: macos-15
         env:
             CI: ""
@@ -494,6 +496,222 @@ jobs:
                   path: ./release/${{env.ENV_Software_Name}}-${{env.SOFTWARE_VERSION}}-linux${{ inputs.legacy && '-legacy' || '' }}-arm64.run
                   if-no-files-found: error
                   retention-days: 7
+
+    build_deb:
+      if: ${{ inputs.platform == 'deb' }}
+      strategy:
+        fail-fast: false
+        matrix:
+          include:
+            - arch: x64
+              deb_arch: amd64
+              runner: ubuntu-24.04
+            - arch: arm64
+              deb_arch: arm64
+              runner: ubuntu-24.04-arm
+      runs-on: ${{ matrix.runner }}
+      env:
+        CI: ''
+        NODE_OPTIONS: --max_old_space_size=4096
+        YAKIT_BUILTIN_ENGINE: ${{ inputs.engine && 'on' || 'off' }}
+        YAKIT_BUILTIN_ENGINE_FORMAT: elf
+        YAKIT_LEGACY: ${{ inputs.legacy && 'true' || 'false' }}
+        CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        DEB_ARCH: ${{ matrix.deb_arch }}
+        ELECTRON_ARCH: ${{ matrix.arch }}
+        DEB_MAINTAINER: '万径安全 <market@4dogs.cn>'
+      defaults:
+        run:
+          shell: bash
+      steps:
+        - uses: actions/checkout@v4
+        - uses: actions/setup-node@v4
+          with:
+            node-version: 22.22.1
+            cache: yarn
+            cache-dependency-path: |
+              yarn.lock
+              app/renderer/src/main/yarn.lock
+
+        - name: Resolve deb configuration
+          env:
+            EDITION: ${{ inputs.version }}
+          run: |
+            node <<'NODE'
+            const fs = require('node:fs')
+            const editions = { ce: 'yakit', ee: 'yakitEE', se: 'yakitSE', irify: 'irify', irifyee: 'irifyEE', memfit: 'memfit' }
+            const edition = editions[process.env.EDITION]
+            if (!edition) throw new Error('Unsupported edition')
+            fs.appendFileSync(process.env.GITHUB_ENV, `YAKIT_EDITION=${edition}\n`)
+            NODE
+
+        - name: Install Linux packaging tools and dependencies
+          run: |
+            sudo apt-get update
+            sudo apt-get install -y file zip
+            yarn cli install
+
+        - name: Install Legacy Electron
+          if: ${{ inputs.legacy }}
+          run: yarn add electron@22.3.27 --dev
+
+        - name: Prepare extension and engine resources
+          env:
+            REQUESTED_ENGINE_VERSION: ${{ inputs.engineVersion }}
+            OMIT_ENGINE_VERSION: ${{ inputs.noBuiltInYakVersion }}
+          run: |
+            extension_version=$(curl -fsSL https://yaklang.oss-accelerate.aliyuncs.com/chrome-extension/latest-version.txt)
+            curl -fsSL "https://yaklang.oss-accelerate.aliyuncs.com/chrome-extension/yakit-chrome-extension-v${extension_version}.zip" \
+              -o bins/scripts/google-chrome-plugin.zip
+            if [ "$YAKIT_BUILTIN_ENGINE" != on ]; then
+              exit 0
+            fi
+            engine_version="$REQUESTED_ENGINE_VERSION"
+            if [ -z "$engine_version" ]; then
+              engine_version=$(curl -fsSL https://yaklang.oss-accelerate.aliyuncs.com/yak/latest/version.txt)
+            fi
+            engine_version=$(printf '%s' "$engine_version" | tr -d '\r\n')
+            [[ "$engine_version" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo 'Invalid engine version' >&2; exit 1; }
+            echo "ENGINE_VERSION=$engine_version" >> "$GITHUB_ENV"
+            printf '%s\n' "$engine_version" > bins/engine-version.txt
+            base="https://yaklang.oss-accelerate.aliyuncs.com/yak/$engine_version"
+            dest="bins/yak_linux_${DEB_ARCH}"
+            upstream="yak_linux_${DEB_ARCH}"
+            build_type=full
+            if [ "$YAKIT_EDITION" = yakit ]; then
+              upstream="yak-slim_linux_${DEB_ARCH}"
+              status=$(curl -sSL -w '%{http_code}' "$base/$upstream" -o "$dest")
+              case "$status" in
+                200) build_type=slim ;;
+                404) upstream="yak_linux_${DEB_ARCH}" ;;
+                *) echo "Engine download failed: HTTP $status" >&2; exit 1 ;;
+              esac
+            fi
+            if [ "$build_type" = full ]; then
+              curl -fsSL "$base/$upstream" -o "$dest"
+            fi
+            checksum=$(curl -fsSL "$base/$upstream.sha256.txt" | awk 'NR == 1 {print $1}')
+            [[ "$checksum" =~ ^[a-fA-F0-9]{64}$ ]] || { echo 'Invalid engine checksum' >&2; exit 1; }
+            printf '%s  %s\n' "$checksum" "$dest" | sha256sum -c -
+            chmod 0755 "$dest"
+            echo "ENGINE_BUILD_TYPE=$build_type" >> "$GITHUB_ENV"
+            printf '%s\n' "$build_type" > "bins/engine-build-type.linux.${DEB_ARCH}"
+            if [ "$OMIT_ENGINE_VERSION" = true ]; then
+              rm bins/engine-version.txt
+            fi
+
+        - name: Build application
+          env:
+            DEVTOOLS: ${{ inputs.devTool }}
+            SKIP_LICENSE: ${{ inputs.skipEnterpriseLicense }}
+          run: |
+            flags=()
+            if [ "$DEVTOOLS" = true ]; then flags+=(--devtools); fi
+            if [ "$SKIP_LICENSE" = true ]; then flags+=(--no-license); fi
+            yarn cli build -v "$YAKIT_EDITION" "${flags[@]}"
+
+        - name: Package deb with isolated configuration
+          id: package
+          run: |
+            node <<'NODE'
+            const fs = require('node:fs')
+            const path = require('node:path')
+            const { build, Platform, Arch } = require('electron-builder')
+            const base = require('./packageScript/electron-builder.config.js')
+            const electronVersion = require('electron/package.json').version
+            const config = {
+              ...base,
+              electronVersion,
+              extraMetadata: { ...base.extraMetadata, homepage: 'https://yaklang.io/' },
+              linux: {
+                ...base.linux,
+                target: [{ target: 'deb', arch: [process.env.ELECTRON_ARCH] }],
+                maintainer: process.env.DEB_MAINTAINER,
+                category: 'Development',
+              },
+              deb: { compression: 'xz' },
+              publish: null,
+            }
+            build({ targets: Platform.LINUX.createTarget(['deb'], Arch[process.env.ELECTRON_ARCH]), config, publish: 'never' })
+              .then((artifacts) => {
+                const files = artifacts.filter((file) => file.endsWith('.deb'))
+                if (files.length !== 1) throw new Error(`Expected one deb, got ${files.length}`)
+                const file = path.basename(files[0])
+                fs.appendFileSync(process.env.GITHUB_OUTPUT, `file=${file}\n`)
+                fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+                  `### ${file}`,
+                  `- Edition: ${process.env.YAKIT_EDITION}`,
+                  `- Architecture: ${process.env.DEB_ARCH}`,
+                  `- Electron: ${electronVersion}`,
+                  `- Built-in engine: ${process.env.YAKIT_BUILTIN_ENGINE}`,
+                  `- Built-in engine format: ${process.env.YAKIT_BUILTIN_ENGINE === 'on' ? 'ELF' : 'not bundled'}`,
+                  `- Engine version: ${process.env.ENGINE_VERSION || 'not bundled'}`,
+                  `- Engine build type: ${process.env.ENGINE_BUILD_TYPE || 'not bundled'}`,
+                  '- Download the installer and SHA256 from this run\'s Artifacts.',
+                  '- Customer signing or repackaging changes the installer; regenerate the final SHA256 afterwards.',
+                  '',
+                ].join('\n'))
+              })
+              .catch((error) => { console.error(error); process.exitCode = 1 })
+            NODE
+
+        - name: Inspect deb and calculate checksum
+          env:
+            DEB_FILE: ${{ steps.package.outputs.file }}
+          run: |
+            test -s "release/$DEB_FILE"
+            test "$(dpkg-deb --field "release/$DEB_FILE" Architecture)" = "$DEB_ARCH"
+            test "$(dpkg-deb --field "release/$DEB_FILE" Maintainer)" = "$DEB_MAINTAINER"
+            dpkg-deb --info "release/$DEB_FILE"
+            dpkg-deb --contents "release/$DEB_FILE"
+            unpack_root=$(mktemp -d)
+            trap 'rm -rf "$unpack_root"' EXIT
+            dpkg-deb --extract "release/$DEB_FILE" "$unpack_root"
+            if find "$unpack_root" -type f -path '*/bins/yak.zip' -print -quit | grep -q .; then
+              echo 'deb must expose the built-in engine as ELF, not bins/yak.zip' >&2
+              exit 1
+            fi
+            mapfile -t packaged_engines < <(find "$unpack_root" -type f -path '*/bins/yak_linux_*')
+            if [ "$YAKIT_BUILTIN_ENGINE" = on ]; then
+              test "${#packaged_engines[@]}" -eq 1
+              engine="${packaged_engines[0]}"
+              test "$(basename "$engine")" = "yak_linux_${DEB_ARCH}"
+              test "$(stat -c '%a' "$engine")" = 755
+              test "$(od -An -tx1 -N4 "$engine" | tr -d ' \n')" = 7f454c46
+              case "$DEB_ARCH" in
+                amd64) file "$engine" | grep -q 'x86-64' ;;
+                arm64) file "$engine" | grep -Eq 'aarch64|ARM64' ;;
+              esac
+              cmp "bins/yak_linux_${DEB_ARCH}" "$engine"
+              timeout 30 "$engine" version | grep -F -- "$ENGINE_VERSION"
+              node scripts/engine-startup/verify-real-engine.cjs "$(realpath "$engine")"
+              engine_path="${engine#"$unpack_root"}"
+              printf '%s\n' "- Packaged engine path: \`$engine_path\`" >> "$GITHUB_STEP_SUMMARY"
+            else
+              test "${#packaged_engines[@]}" -eq 0
+            fi
+            cd release
+            sha256sum "$DEB_FILE" > "$DEB_FILE.sha256"
+            sha256sum -c "$DEB_FILE.sha256"
+
+        - name: Upload deb installer
+          uses: actions/upload-artifact@v4
+          with:
+            name: ${{ steps.package.outputs.file }}
+            path: |
+              release/${{ steps.package.outputs.file }}
+              release/${{ steps.package.outputs.file }}.sha256
+            if-no-files-found: error
+            retention-days: 7
+
+        - name: Save deb Electron source maps
+          if: always()
+          uses: actions/upload-artifact@v4
+          with:
+            name: electron-sourcemaps-manual-deb-${{ matrix.arch }}
+            path: reports/electron-build
+            if-no-files-found: ignore
+            retention-days: 30
 
     # 给 Windows 安装包外壳做 Authenticode 签名(仅 windows/mwl 平台)
     # 下载 build_yakit 产出的安装包，签名后用 overwrite 覆盖回同名 artifact
