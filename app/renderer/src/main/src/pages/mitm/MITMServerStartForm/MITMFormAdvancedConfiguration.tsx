@@ -268,7 +268,7 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
           <Form.Item
             label={t('MITMFormAdvancedConfiguration.dnsServer')}
             name="dnsServers"
-            help={t('MITMFormAdvancedConfiguration.specifyDnsServer')}
+            tooltip={t('MITMFormAdvancedConfiguration.specifyDnsServer')}
             initialValue={['8.8.8.8', '114.114.114.114']}
           >
             <YakitSelect
@@ -325,7 +325,7 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
             label={t('AdvancedConfiguration.hosts_mapping_priority')}
             name="EnableHostsMappingBeforeDownstreamProxy"
             valuePropName="checked"
-            help={t('AdvancedConfiguration.hosts_mapping_priority_help')}
+            tooltip={t('AdvancedConfiguration.hosts_mapping_priority_help')}
           >
             <YakitSwitch />
           </Form.Item>
@@ -341,7 +341,7 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
               <Form.Item
                 label={t('MITMFormAdvancedConfiguration.gmTLSFirst')}
                 name="preferGMTLS"
-                help={t('MITMFormAdvancedConfiguration.gmTLSFirstHelp')}
+                tooltip={t('MITMFormAdvancedConfiguration.gmTLSFirstHelp')}
                 valuePropName="checked"
               >
                 <YakitSwitch />
@@ -349,7 +349,7 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
               <Form.Item
                 label={t('MITMFormAdvancedConfiguration.gmTLSOnly')}
                 name="onlyEnableGMTLS"
-                help={t('MITMFormAdvancedConfiguration.gmTLSOnlyHelp')}
+                tooltip={t('MITMFormAdvancedConfiguration.gmTLSOnlyHelp')}
                 valuePropName="checked"
               >
                 <YakitSwitch />
@@ -360,7 +360,7 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
             label={t('MITMFormAdvancedConfiguration.useEMudhra')}
             hidden={!supportsEMudhra}
             name="UseEMudhra"
-            help={t('MITMFormAdvancedConfiguration.useEMudhraHelp')}
+            tooltip={t('MITMFormAdvancedConfiguration.useEMudhraHelp')}
             valuePropName="checked"
           >
             <YakitSwitch />
@@ -369,7 +369,7 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
             label={t('MITMFormAdvancedConfiguration.boringFail')}
             hidden={!supportsBoringFail}
             name="BoringFail"
-            help={t('MITMFormAdvancedConfiguration.boringFailHelp')}
+            tooltip={t('MITMFormAdvancedConfiguration.boringFailHelp')}
             valuePropName="checked"
           >
             <YakitSwitch />
@@ -377,7 +377,7 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
           <Form.Item
             label={t('MITMFormAdvancedConfiguration.proxyAuth')}
             name="enableProxyAuth"
-            help={t('MITMFormAdvancedConfiguration.proxyAuthHelp')}
+            tooltip={t('MITMFormAdvancedConfiguration.proxyAuthHelp')}
             valuePropName="checked"
           >
             <YakitSwitch />
@@ -446,7 +446,7 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
             label={t('MITMFormAdvancedConfiguration.disableInitPage')}
             name="disableCACertPage"
             valuePropName="checked"
-            help={t('MITMFormAdvancedConfiguration.disableInitPageHelp')}
+            tooltip={t('MITMFormAdvancedConfiguration.disableInitPageHelp')}
           >
             <YakitSwitch />
           </Form.Item>
@@ -465,7 +465,11 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
           >
             <YakitInputNumber type="horizontal" min={1} />
           </Form.Item>
-          <Form.Item label={t('AdvancedConfiguration.sni_config')} className={styles['sni-rules']}>
+          <Form.Item
+            label={t('AdvancedConfiguration.sni_config')}
+            tooltip={t('AdvancedConfiguration.SNI_extra')}
+            className={styles['sni-rules']}
+          >
             <Form.List name="SNIMapping">
               {(fields, { add, remove }) => (
                 <>
@@ -541,7 +545,7 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
                 <YakitCheckbox>{t('AdvancedConfiguration.mandatory_SNI')}</YakitCheckbox>
               </Form.Item>
               {overwriteSNI && (
-                <Form.Item name="SNI" style={{ marginBottom: 0 }} extra={t('AdvancedConfiguration.SNI_extra')}>
+                <Form.Item name="SNI" style={{ marginBottom: 0 }}>
                   <YakitInput size="small" placeholder="[cdn.cloudflare.com]" className={styles['sni-input']} />
                 </Form.Item>
               )}
@@ -549,6 +553,7 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
           </Form.Item>
           <Form.Item
             label={t('MITMFormAdvancedConfiguration.clientTlsImport')}
+            tooltip={t('MITMFormAdvancedConfiguration.mtlsHelp')}
             className={styles['advanced-configuration-drawer-TLS']}
           >
             <div className={styles['drawer-TLS-item']}>
@@ -595,7 +600,6 @@ const MITMFormAdvancedConfiguration: React.FC<MITMFormAdvancedConfigurationProps
                                 </YakitButton>
                             </div> */}
             </div>
-            <div className={styles['drawer-TLS-help']}>{t('MITMFormAdvancedConfiguration.mtlsHelp')}</div>
             <div className={styles['drawer-TLS-certs']}>
               {certs.map((item) => (
                 <div className={styles['drawer-TLS-certs-item']}>
