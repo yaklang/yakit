@@ -152,4 +152,58 @@ describe('GlobalConfigEmbeddedForm', () => {
     blurOrEnter(input)
     expect(getLatest()).toBe(5)
   })
+
+  it('SecVec 自动打标默认关闭隐藏子项，开启后可切换模式、灵敏度与自动标红', async () => {
+    let latestParams: GlobalNetworkConfig = params
+    const Harness = () => {
+      const [state, setState] = useState<GlobalNetworkConfig>(params)
+      latestParams = state
+      return (
+        <GlobalConfigEmbeddedForm
+          {...baseProps}
+          params={state}
+          setParams={setState}
+          listInlinePacketSize={300}
+          setListInlinePacketSize={vi.fn()}
+        />
+      )
+    }
+
+    render(<Harness />)
+
+    expect(screen.queryByText('ConfigNetworkPage.secvecAutoTagMode')).not.toBeInTheDocument()
+    expect(screen.queryByText('ConfigNetworkPage.secvecAutoTagMinAttackTier')).not.toBeInTheDocument()
+    expect(screen.queryByText('ConfigNetworkPage.secvecAutoTagIncludeColorTags')).not.toBeInTheDocument()
+
+    const secvecSwitch = screen
+      .getByText('ConfigNetworkPage.secvecAutoTag')
+      .parentElement?.parentElement?.querySelector('button[role="switch"]') as HTMLButtonElement
+    expect(secvecSwitch).toBeTruthy()
+    expect(secvecSwitch).toHaveAttribute('aria-checked', 'false')
+
+    fireEvent.click(secvecSwitch)
+    expect(latestParams.SecvecAutoTagConfig).toEqual({
+      Enabled: true,
+      Mode: 'balanced',
+      MinAttackTier: 'T2_Review',
+      IncludeColorTags: false,
+    })
+
+    expect(screen.getByText('ConfigNetworkPage.secvecAutoTagMode')).toBeInTheDocument()
+    expect(screen.getByText('ConfigNetworkPage.secvecAutoTagMinAttackTier')).toBeInTheDocument()
+    expect(screen.getByText('ConfigNetworkPage.secvecAutoTagIncludeColorTags')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('ConfigNetworkPage.secvecAutoTagModeFast'))
+    expect(latestParams.SecvecAutoTagConfig?.Mode).toBe('fast')
+
+    fireEvent.mouseDown(screen.getByText('ConfigNetworkPage.secvecAutoTagTierReviewDefault'))
+    fireEvent.click(await screen.findByText('ConfigNetworkPage.secvecAutoTagTierLowNoise'))
+    expect(latestParams.SecvecAutoTagConfig?.MinAttackTier).toBe('T1_LowNoise')
+
+    const colorSwitch = screen
+      .getByText('ConfigNetworkPage.secvecAutoTagIncludeColorTags')
+      .parentElement?.parentElement?.querySelector('button[role="switch"]') as HTMLButtonElement
+    fireEvent.click(colorSwitch)
+    expect(latestParams.SecvecAutoTagConfig?.IncludeColorTags).toBe(true)
+  })
 })
