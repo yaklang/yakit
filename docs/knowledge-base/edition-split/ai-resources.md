@@ -1,0 +1,68 @@
+# AI 会话与资源编辑
+
+来源为 [DEV-01 0.6](../../edition-split/archive/step-0.md#06-合并结果复核争议项)。源码基线为 `3000410f7`，静态核对，未运行客户端。
+
+## AI_Agent 与资源列表
+
+能进入 `AI_Agent` 会话，不能单独证明能进入资源页。当前盘点中，`AI_REPOSITORY`、`AI_Memory`、`AI_Tool`、`AI_Forge` 和下列四个新增、编辑路由只在 Memfit 找到完整入口。
+
+修改 [Memfit 菜单](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1303)、[试验性功能](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L935)或[默认标签](startup.md)时，应分别核对会话和资源列表。若其他版本新增从会话直达编辑器的调用，需要复查该版本的归属判定和依赖，不能沿用旧的排除结论。
+
+## 新增与编辑共用组件
+
+| 改动点 | 会同时影响 | 回归检查 |
+| --- | --- | --- |
+| [ForgeEditor](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1102) | [AIForge 列表](../../../app/renderer/src/main/src/pages/aiForge/AIForge.tsx#L135)的 `AddAIForge` 和 `ModifyAIForge` | 分别从新增和[已有记录编辑](../../../app/renderer/src/main/src/pages/aiForge/AIForge.tsx#L360)进入，核对模式与初始值 |
+| [AIToolEditor](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1107) | [AITool 列表](../../../app/renderer/src/main/src/pages/aiTool/AITool.tsx#L140)的 `AddAITool` 和 `ModifyAITool` | 同时检查新建页和[已有工具编辑页](../../../app/renderer/src/main/src/pages/aiTool/AITool.tsx#L359)的 `pageId` 与数据回填 |
+
+两个编辑器都由修改路由传入 `isModify={true}`。改动默认值、参数传递或[清单的合并规则](inventory.md)时，保留两个模式各自的检查项。
+
+## 简易版 AI Agent
+
+[DEV-01 C09](../../edition-split/records/review-c.md#c09-复核记录) 已确认。基线 `3000410f7`，静态核对。独立页是 [YakitRoute.AI_Agent → AIAgent](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1088)。yakitSE 不可达。SCOPE-15 明确 Yakit 社区版和企业版不提供该独立页，保留各功能内嵌的 AI。两版 IRify 和 Memfit 仍有独立入口。本页是 AI 会话工作台。AI 代码审计 `Irify_AI_Code_Audit`、知识库 `AI_REPOSITORY`、技能编辑 `AddAIForge` 是另外的页面。能进入本页，不能单独证明能进入资源页。
+
+| 改动点 | 可能影响的已有功能和版本 | 如何回归 |
+| --- | --- | --- |
+| [简易版固定菜单](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2419)、[额外工具限制](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L733)、[启动时请求打开 SimpleDetect](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2968)、[简易版设置菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L798) | yakitSE 的本页 | 确认简易菜单、手动打开的 SimpleDetect、标签栏和设置菜单仍打不开本页。试验性菜单里的 AI Agent 仍只对 Memfit 显示。 |
+| [规则管理 toAI](../../../app/renderer/src/main/src/pages/ruleManagement/template.tsx#L776)、[审计风险详情](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/YakitAuditHoleTable.tsx#L1559) | 简易版和共用结果表的版本 | 规则编辑器未绑定 toAI。已有审计风险时，从结果表选中记录，验证详情中的 AI 操作。简易版仅在[异常通知路径](entry-points.md#c05-简易版历史风险)成立后联查 C05 的结果表。 |
+| Memfit 菜单、默认标签、试验性菜单、知识库侧栏、代码审计的规则美化和审计风险详情中的 AI 操作 | irify、irifyEE、memfit 的本页 | 按各版已核实入口打开 `AIAgent`。从审计页进入时需匹配 Forge 和参数配置。 |
+
+[C01～C10 二次复核](../../edition-split/records/review-c.md#c01c10-二次复核)区分三条路径。C03 的[规则美化](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/BottomEditorDetails/BottomEditorDetails.tsx#L276)与 C07 的 AI 操作依赖匹配的模板和参数。[编译进度按钮](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/YakRunnerAuditCode.tsx#L988)要求有效项目路径，IRify 打开 C08。非 IRify 的代码分支按模板进入 C09，按新范围已无对应的编译页面入口。非 Memfit 恢复页面缓存时会丢掉 `AI_Agent`。
+
+SCOPE-07 后，非 IRify 版本需要限制跳往独立代码审计页。SCOPE-10 后仅两版 IRify 可经 SSA 结果对比的风险详情进入 AI 会话，详见[审计页与共享入口](entry-points.md#审计独立页产品范围scope-07)。
+
+## Q02 独立 AI 会话的现有入口
+
+以下是拆版前的入口，供回归检查。基线 `3000410f7`，两版 Yakit 的现有代码均可有条件打开 [AIAgent 一级标签](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1088)（[路由 `ai-agent`](../../../app/renderer/src/main/src/enums/yakitRoute.ts#L103)）。它与 Memfit 共用[会话页](../../../app/renderer/src/main/src/pages/ai-agent/AIAgent.tsx#L425)，有[对话输入框和最近会话](../../../app/renderer/src/main/src/pages/ai-agent/aiChatWelcome/AIChatWelcome.tsx#L154)。[Memfit 工作区外壳](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L545)另计。
+
+| 版本 | 当前从哪里打开 | 必要条件 |
+| --- | --- | --- |
+| 社区版、企业版 | 顶栏设置 → [试验性功能](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L929) → `ssa-result-diff` → [选中对比结果中的风险](../../../app/renderer/src/main/src/pages/ssaResDiff/SsaResDiff.tsx#L248) → [在AIAgent中打开](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/YakitAuditHoleTable.tsx#L1565) | 有风险记录和 `ssapoc` 模板 |
+| 社区版、企业版 | 同一菜单 → SSA项目编译历史 → [打开项目](../../../app/renderer/src/main/src/pages/ssaCompileHistory/SSACompileHistory.tsx#L284) → 代码审计 → 规则编写 → [美化](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/BottomEditorDetails/BottomEditorDetails.tsx#L276) | 有编译记录、规则文本和 `sf_rule_completion` 模板，规则未在执行 |
+| 企业版另有 | [自定义菜单](../../../app/renderer/src/main/src/pages/customizeMenu/CustomizeMenu.tsx#L151)添加[审计项目管理](../../../app/renderer/src/main/src/pages/YakRunnerProjectManager/YakRunnerProjectManager.tsx#L52)或 [Java 反编译](../../../app/renderer/src/main/src/pages/yakJavaDecompiler/RunnerFileTree/RunnerFileTree.tsx#L311) → 编译进度 → [进行AI审计](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/YakRunnerAuditCode.tsx#L1075) | 有效项目路径和 `code_audit` 模板 |
+
+这些按钮都要[取到模板及有效参数](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/utils.ts#L257)才能[请求打开会话](../../../app/renderer/src/main/src/pages/ai-agent/historyChat/HistoryChat.tsx#L62)。[工作区](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1044)接收请求，打开或复用标签。代码扫描、规则执行结果和审计漏洞也可通过编译进度或 [SSA 风险详情](views.md#ssa-审计风险详情)间接进入，仍依赖审计功能。
+
+- **菜单和历史**　[试验性菜单的 AI Agent 项](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L780)和[默认 AI 菜单](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1303)仅 Memfit 显示。[社区版新建标签](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/FirstTabRouteMenu.tsx#L21)未额外添加此页。企业版[系统功能列表](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2181)未启用该项，[旧导航](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenuType.ts#L235)也要查该列表。两版均跳过[跨启动恢复 AI 标签](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L3054)。
+- **内嵌聊天**　[Web Fuzzer](../../../app/renderer/src/main/src/pages/fuzzer/HTTPFuzzerPage.tsx#L3629)、[HTTP History](../../../app/renderer/src/main/src/components/HTTPHistory.tsx#L377)、[Yak Runner](../../../app/renderer/src/main/src/pages/yakRunner/YakRunnerAiSidePanel.tsx#L85)共用[内嵌会话状态](../../../app/renderer/src/main/src/components/withHistoryAIReActChat.tsx#L574)，没有传入独立页的 [`openChatInNewTab`](../../../app/renderer/src/main/src/pages/ai-agent/AIAgent.tsx#L232)。[新建](../../../app/renderer/src/main/src/components/withHistoryAIReActChat.tsx#L483)和[切换历史会话](../../../app/renderer/src/main/src/pages/ai-agent/historyChat/HistoryChatList/HistoryChatList.tsx#L373)在原页面处理。
+- **验证边界**　按正常用户操作追查首次入口。目录中保留路由、已开标签间切换、手工发送事件均不足以证明存在独立入口。正式拆分时用有记录和无记录的项目，分别回归上表按钮、模板缺失、内嵌聊天和历史恢复。
+
+## 移除审计入口对 AI 会话的影响
+
+[SCOPE-15 / Q02](../../edition-split/records/product-questions.md#scope-15-复核) 已由发起人确认。Yakit 社区版、企业版去掉独立 `AI_Agent`，保留各功能内嵌的 AI。以下为拆版目标。当前源码仍保留[原入口](#q02-独立-ai-会话的现有入口)。
+
+- **独立页**　SCOPE-07、10 已排除代码审计等页面和 SSA 结果对比。SCOPE-14 再排除企业版编译入口。拆版时两版都不注册独立页，检查菜单、旧标签、历史导航和打开事件均不能恢复它。
+- **内嵌 AI**　保留 Web Fuzzer、HTTP History、Yak Runner 等已有面板及其共用组件。回归各自的输入、历史切换和模型设置，确认不会拉起 AIAgent。不能按 `ai-agent` 目录整体删除依赖。
+- **联动**　两版 Yakit 排除从独立会话出发的 13 条路径，其中 1 条为内部切换，其余 12 条涉及 11 个其他目标页面。逐版复核后，这些目标均有其他入口。两版 IRify 和 Memfit 保留独立会话，简易版维持原判定。
+
+## AI 模型选择器
+
+[DEV-01 H23](../../edition-split/records/review-h.md#h23-复核记录) 已确认。AI Agent 输入区和 Web Fuzzer AI 面板都挂了模型选择器。有模型时，管理模型打开设置页的 AI 模型面板。简易版不计这两条路径，独立设置页仍可达。改选择器或设置锚点时，回归两版 IRify 和 Memfit 的 AI Agent，以及两版 Yakit 和 Memfit 的 Web Fuzzer。两条入口均已核实的只有 Memfit。[二次复核](../../edition-split/records/review-h.md#h15h23-二次复核)确认：无模型时若先进入 Web Fuzzer AI 面板，配置提示可能被提前记为已消费，随后进入 AI Agent 不再弹出。
+
+## 旧 Yak Chat
+
+[DEV-01 H24](../../edition-split/records/review-h.md#h24-复核记录) 已确认六版排除。旧 Yak Chat 插件执行消息仍能跳到批量执行页，但当前界面打不开聊天。yakit、irify、memfit、yakitEE、irifyEE 会挂载组件。悬浮入口已注释。`onRunChatcsAIByFuzzer` 也能打开聊天，但没有发送方。默认 PluginAI，切到 ChatCS 的按钮已注释。旧消息卡片可能仍挂载，只是被 CSS 隐藏。yakitSE  不挂载。排除的是用户入口，不能据此认定旧聊天组件没有依赖或副作用。若恢复悬浮入口或其他打开调用，回查 H24。[二次复核](../../edition-split/records/review-h.md#h24h25-二次复核)保留排除结论。
+
+## MCP 创建 Web Fuzzer 标签
+
+[DEV-01 H25](../../edition-split/records/review-h.md#h25-复核记录) 目标页仅计 yakit、yakitEE、memfit。启动 Yak MCP 后，`create_web_fuzzer_tabs` 会让引擎推送 `web_fuzzer_tab`，前端补入 HTTPFuzzer 标签。需引擎已连接，且每项带非空请求和 `isHttps`。浏览器扩展打开捕获请求时也会广播同一事件。[H04 工作区交接](entry-points.md#httpfuzzer-工作区交接恢复)已按代码确认，仅 yakit、yakitEE 有条件可达，与本条推送分别回归。[二次复核](../../edition-split/records/review-h.md#h24h25-二次复核)确认：缓存版首次推送时，`openFlag: false` 仍可能切页；创建失败后仍可能聚焦。
