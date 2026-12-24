@@ -718,6 +718,8 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
     (!props.readOnly || revealed.packet === originValue)
   const headersHidden =
     !!props.showHeaderVisibilityToggle && (tabHeaderMode ? !!tabHeadersHidden : sharedHeadersHidden && !sharedRevealed)
+  const requestHeadersHidden =
+    !isResponse && props.showHeaderVisibilityToggle ? headersHidden : props.requestHeadersHidden
   const revealHeaders = useMemoizedFn(() => {
     if (tabHeaderMode) {
       setTabHeadersHidden(false)
@@ -1286,6 +1288,7 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
                     import('@/pages/fuzzer/HTTPFuzzerPage').then(({ newWebFuzzerTab }) => {
                       newWebFuzzerTab({
                         isHttps: props.defaultHttps || false,
+                        requestHeadersHidden,
                         request: resolveWebFuzzerPacket(
                           monacoEditor,
                           props.defaultPacket ? props.defaultPacket : originValue,
@@ -1421,6 +1424,7 @@ export const NewHTTPPacketEditor: React.FC<NewHTTPPacketEditorProp> = React.memo
                     webSocketValue={props.webSocketValue}
                     webSocketToServer={props.webSocketToServer}
                     webFuzzerValue={props.webFuzzerValue}
+                    requestHeadersHidden={requestHeadersHidden}
                     webFuzzerCallBack={props.webFuzzerCallBack}
                     editorId={editorId}
                     highLightText={editorHighLightText}

@@ -54,6 +54,7 @@ const {
     latestYakit: { version: 'v1.4.9', ok: true },
     localYakit: '1.4.9',
     latestYak: '1.4.9',
+    currentYak: 'dev',
     intranetFile: '',
   }
   const engineList = { value: [] as string[] }
@@ -124,7 +125,13 @@ vi.mock('@/services/electronBridge', async (importOriginal) => {
       openYakitPath: vi.fn().mockResolvedValue(undefined),
     },
     yakitEngine: new Proxy(
-      { fetchYaklangVersionList: engineFetchList },
+      {
+        fetchYaklangVersionList: engineFetchList,
+        onYakVersion: (cb: (version: string) => void) => {
+          cb(versionSlots.currentYak)
+          return () => {}
+        },
+      },
       {
         get: (target, prop) => {
           if (Object.prototype.hasOwnProperty.call(target, prop)) {
@@ -384,11 +391,14 @@ vi.mock('@/utils/logCollection', () => ({
   grpcOpenPrintLogFolder: vi.fn(),
 }))
 
-import { FuncDomain, MoreYaklangVersion, UIOpNotice } from '../FuncDomain'
+import { FuncDomain, hasNewerVersion, MoreYaklangVersion, UIOpNotice } from '../FuncDomain'
 import type { FuncDomainProp } from '../FuncDomain'
 import { yakitUILayout } from '@/services/electronBridge'
 import emiter from '@/utils/eventBus/eventBus'
 import { failed, yakitNotify } from '@/utils/notification'
+import { grpcFetchIntranetYakitVersion, grpcFetchLatestYakitVersion, grpcFetchLatestYakVersion } from '@/apiUtils/grpc'
+import { NetWorkApi } from '@/services/fetch'
+import { setLocalValue } from '@/utils/kv'
 
 const baseProps: FuncDomainProp = {
   isEngineLink: true,
@@ -1112,6 +1122,7 @@ describe('UIOpNotice 更新按钮状态与文案', () => {
     versionSlots.latestYakit = { version: 'v1.4.9', ok: true }
     versionSlots.localYakit = '1.4.9'
     versionSlots.latestYak = '1.4.9'
+    versionSlots.currentYak = 'dev'
     versionSlots.intranetFile = ''
     engineList.value = []
     // 挂载时立即执行一次版本拉取（替代真实轮询的 runImmediately）
@@ -1191,4 +1202,317 @@ describe('UIOpNotice 更新按钮状态与文案', () => {
     render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
     expect(await screen.findByRole('button', { name: 'v1.4.9' }, { timeout: 3000 })).toBeInTheDocument()
   }, 15000)
+
+  it('当前版本高于线上版本时不显示更新', async () => {
+    versionSlots.localYakit = '1.4.9-1222-beta2'
+    versionSlots.latestYakit = { version: 'v1.4.9-1219', ok: true }
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(await screen.findByRole('button', { name: 'v1.4.9-1222-beta2' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  it('当前版本低于线上版本时显示更新', async () => {
+    versionSlots.localYakit = '1.4.9-1219'
+    versionSlots.latestYakit = { version: 'v1.4.9-1222', ok: true }
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(await screen.findByRole('button', { name: 'FuncDomain.update' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  it('同日期仅后缀不同时不显示更新', async () => {
+    versionSlots.localYakit = '1.4.9-1223-beta1'
+    versionSlots.latestYakit = { version: 'v1.4.9-1223-beta2', ok: true }
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(await screen.findByRole('button', { name: 'v1.4.9-1223-beta1' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  it('alpha 日期版落后于后续日期版时显示更新', async () => {
+    versionSlots.localYakit = '1.4.9-alpha1217d'
+    versionSlots.latestYakit = { version: 'v1.4.9-1219', ok: true }
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(await screen.findByRole('button', { name: 'FuncDomain.update' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  it('更新通知里的版本号不带 v 前缀', async () => {
+    versionSlots.localYakit = '1.4.9-1222-beta2'
+    versionSlots.latestYakit = { version: 'v1.4.9-1219', ok: true }
+    versionSlots.currentYak = 'v1.4.9-beta12'
+    versionSlots.latestYak = '1.4.9-beta12'
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'v1.4.9-1222-beta2' }, { timeout: 3000 }))
+    expect(await screen.findByText('当前版本: 1.4.9-1222-beta2')).toBeInTheDocument()
+    expect(screen.getByText('当前版本: 1.4.9-beta12')).toBeInTheDocument()
+    expect(screen.getByText(/社区版 Yakit 1\.4\.9-1219/)).toBeInTheDocument()
+    expect(screen.getByText('Yaklang 1.4.9-beta12')).toBeInTheDocument()
+    expect(screen.queryByText('当前版本: v1.4.9-1222-beta2')).not.toBeInTheDocument()
+    expect(screen.queryByText('当前版本: v1.4.9-beta12')).not.toBeInTheDocument()
+    expect(screen.queryByText(/社区版 Yakit v1\.4\.9-1219/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Yaklang v1.4.9-beta12')).not.toBeInTheDocument()
+  }, 15000)
+
+  it('Yaklang 当前版本带 v 且与主推版本相同时不显示更新', async () => {
+    versionSlots.currentYak = 'v1.4.9-beta12'
+    versionSlots.latestYak = '1.4.9-beta12'
+    engineList.value = ['1.4.9-beta12', '1.4.9-beta11']
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(await screen.findByRole('button', { name: 'v1.4.9' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  it('大写 V 前缀版本号同样被去除并参与 Yaklang 比对', async () => {
+    versionSlots.currentYak = 'V1.4.9-beta12'
+    versionSlots.latestYak = 'V1.4.9-beta12'
+    engineList.value = ['1.4.9-beta12', '1.4.9-beta11']
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    expect(await screen.findByRole('button', { name: 'v1.4.9' }, { timeout: 3000 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'v1.4.9' }))
+    expect(await screen.findByText('当前版本: 1.4.9-beta12')).toBeInTheDocument()
+    expect(screen.getByText('Yaklang 1.4.9-beta12')).toBeInTheDocument()
+    expect(screen.queryByText(/V1\.4\.9-beta12/)).not.toBeInTheDocument()
+  }, 15000)
+
+  const openUpdateNotice = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'v1.4.9' }, { timeout: 3000 }))
+    expect(await screen.findByText('更新通知')).toBeInTheDocument()
+  }
+
+  it('打开更新通知后显示刷新按钮', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toBeInTheDocument()
+  }, 15000)
+
+  it('点击刷新时图标转动，结束后停止', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    const refreshBtn = screen.getByTitle('YakitButton.refresh')
+
+    fireEvent.click(refreshBtn)
+
+    expect(screen.getByTitle('YakitButton.refresh')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTitle('YakitButton.refresh').querySelector('.icon-rotate-animation')).toBeInTheDocument()
+    await waitFor(
+      () => {
+        expect(screen.getByTitle('YakitButton.refresh')).toHaveAttribute('aria-busy', 'false')
+      },
+      { timeout: 3000 },
+    )
+    expect(screen.getByTitle('YakitButton.refresh').querySelector('.icon-rotate-animation')).not.toBeInTheDocument()
+  }, 15000)
+
+  it('刷新进行中再次点击不会重复请求', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    vi.mocked(grpcFetchLatestYakitVersion).mockClear()
+
+    fireEvent.click(screen.getByTitle('YakitButton.refresh'))
+    fireEvent.click(screen.getByTitle('YakitButton.refresh'))
+
+    await waitFor(() => {
+      expect(grpcFetchLatestYakitVersion).toHaveBeenCalledTimes(1)
+    })
+  }, 15000)
+
+  it('点击刷新会重新拉取版本和更新内容', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    vi.mocked(grpcFetchLatestYakitVersion).mockClear()
+    vi.mocked(grpcFetchLatestYakVersion).mockClear()
+    vi.mocked(engineFetchList).mockClear()
+    vi.mocked(NetWorkApi).mockClear()
+
+    fireEvent.click(screen.getByTitle('YakitButton.refresh'))
+
+    await waitFor(() => {
+      expect(grpcFetchLatestYakitVersion).toHaveBeenCalled()
+      expect(grpcFetchLatestYakVersion).toHaveBeenCalled()
+      expect(engineFetchList).toHaveBeenCalled()
+      expect(NetWorkApi).toHaveBeenCalledWith(expect.objectContaining({ url: 'yak/versions/info' }))
+    })
+  }, 15000)
+
+  it('刷新后发现新版本时按钮变为更新', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    versionSlots.latestYakit = { version: 'v1.4.10', ok: true }
+
+    fireEvent.click(screen.getByTitle('YakitButton.refresh'))
+
+    expect(await screen.findByRole('button', { name: 'FuncDomain.update' }, { timeout: 3000 })).toBeInTheDocument()
+  }, 15000)
+
+  it('内网模式下点击刷新会重新拉取内网版本', async () => {
+    edition.enterprise = true
+    eeConfig.value = [{ configName: 'clientUpdateType', isOpen: true }]
+    versionSlots.intranetFile = 'D:/release/EnpriTrace-1.4.9-windows-amd64.exe'
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    await waitFor(() => {
+      expect(grpcFetchIntranetYakitVersion).toHaveBeenCalled()
+    })
+    vi.mocked(grpcFetchIntranetYakitVersion).mockClear()
+
+    fireEvent.click(screen.getByTitle('YakitButton.refresh'))
+
+    await waitFor(() => {
+      expect(grpcFetchIntranetYakitVersion).toHaveBeenCalled()
+    })
+  }, 15000)
+
+  it('切换启动检测更新只保存开关，不重新拉取版本', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    vi.mocked(grpcFetchLatestYakitVersion).mockClear()
+    vi.mocked(grpcFetchLatestYakVersion).mockClear()
+    vi.mocked(NetWorkApi).mockClear()
+    vi.mocked(setLocalValue).mockClear()
+
+    fireEvent.click(screen.getByRole('switch'))
+
+    expect(setLocalValue).toHaveBeenCalledWith('no-autoboot-latest-version-check', expect.any(Boolean))
+    expect(grpcFetchLatestYakitVersion).not.toHaveBeenCalled()
+    expect(grpcFetchLatestYakVersion).not.toHaveBeenCalled()
+    expect(NetWorkApi).not.toHaveBeenCalled()
+  }, 15000)
+
+  it('刷新请求失败时转圈仍会停止', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    vi.mocked(grpcFetchLatestYakitVersion).mockImplementationOnce(() => Promise.reject(new Error('failed')))
+
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.refresh' }))
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'true')
+
+    await waitFor(
+      () => {
+        expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'false')
+      },
+      { timeout: 3000 },
+    )
+  }, 15000)
+
+  it('请求耗时超过最短转圈时间时保持转圈直到请求完成', async () => {
+    render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    let resolveLatest: (value: string) => void = () => {}
+    vi.mocked(grpcFetchLatestYakitVersion).mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveLatest = resolve
+        }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.refresh' }))
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600))
+    })
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => {
+      resolveLatest('v1.4.9')
+    })
+    await waitFor(
+      () => {
+        expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'false')
+      },
+      { timeout: 1000 },
+    )
+  }, 15000)
+
+  it('请求未完成时卸载不会在请求结束后残留状态更新', async () => {
+    const view = render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    let resolveLatest: (value: string) => void = () => {}
+    vi.mocked(grpcFetchLatestYakitVersion).mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveLatest = resolve
+        }),
+    )
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.refresh' }))
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'true')
+    view.unmount()
+
+    await act(async () => {
+      resolveLatest('v1.4.9')
+      await Promise.resolve()
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600))
+    })
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toMatch(/unmounted|setState/i)
+    errorSpy.mockRestore()
+  }, 15000)
+
+  it('最短转圈定时器未结束时卸载会清掉定时器', async () => {
+    const view = render(<UIOpNotice isEngineLink={true} isRemoteMode={false} />)
+    await openUpdateNotice()
+    const clearSpy = vi.spyOn(global, 'clearTimeout')
+
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.refresh' }))
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveAttribute('aria-busy', 'true')
+    await waitFor(() => expect(grpcFetchLatestYakitVersion).toHaveBeenCalled())
+    view.unmount()
+
+    expect(clearSpy).toHaveBeenCalled()
+    clearSpy.mockRestore()
+  }, 15000)
+})
+
+describe('hasNewerVersion 只比较日期前缀', () => {
+  it.each([
+    ['v1.4.9-1224-beta2', '1.4.9-1223-beta1', true],
+    ['v1.4.9-1222', '1.4.9-1219', true],
+    ['v1.4.10', '1.4.9-1219', true],
+    ['v1.5.0-0109', '1.4.9-1219', true],
+    ['v1.4.9-1219', '1.4.9', true],
+    ['v1.4.9-1218', '1.4.9-alpha1217d', true],
+    ['v1.4.9-1219', '1.4.9-alpha1217d', true],
+    ['v1.4.9-0109', '1.4.9-1219', true],
+    ['v1.4.9-0109', '1.4.9-1030', true],
+    ['v1.4.9-0109', '1.4.9-0924', true],
+    ['v1.4.9-0109', '1.4.9-0711', true],
+    ['v1.4.9-0310', '1.4.9-1219', true],
+    ['v1.4.9-0310', '1.4.9-0924', true],
+    ['v1.4.9-1219', '1.4.9-0109', true],
+    ['v1.4.9-0711', '1.4.9-0109', true],
+    ['v1.4.9-0301', '1.4.9-0229', true],
+    ['v2.0.0', '1.4.9-1219', true],
+    // 非法 MMDD（月份 13）回退按数字比较
+    ['v1.4.9-1301', '1.4.9-1219', true],
+    ['v1.4.9', 'dev', true],
+    ['v1.4.9', 'vdev', true],
+  ] as const)('线上 %s 相对当前 %s 需要更新', (latest, current, expected) => {
+    expect(hasNewerVersion(latest, current)).toBe(expected)
+  })
+
+  it.each([
+    ['v1.4.9-1223-beta2', '1.4.9-1223-beta1', false],
+    ['v1.4.9-1223', '1.4.9-1223-beta1', false],
+    ['v1.4.9-1223-beta1', '1.4.9-1223', false],
+    ['v1.4.9-1222', '1.4.9-1222-beta2', false],
+    ['v1.4.9', '1.4.9-beta1', false],
+    ['v1.4.9-beta1', '1.4.9', false],
+    ['v1.4.9-beta1', '1.4.9-beta2', false],
+    ['v1.4.9-1219', '1.4.9-1222-beta2', false],
+    ['v1.4.9-1030', '1.4.9-1219', false],
+    ['v1.4.9-0924', '1.4.9-1219', false],
+    ['v1.4.9', '1.4.9-1219', false],
+    ['v1.4.9-0229', '1.4.9-0301', false],
+    ['v1.4.9-alpha1217d', '1.4.9-alpha1217c', false],
+    ['v1.4.9', '1.4.9', false],
+    ['V1.4.9-1223', 'v1.4.9-1223-beta9', false],
+    ['v1.4.9-1219', '2.0.0', false],
+    // 非法 MMDD（日期 99 / 月份 13）回退按数字比较
+    ['v1.4.9-0999', '1.4.9-1219', false],
+    ['v1.4.9-1219', '1.4.9-1301', false],
+    // 版本号无法解析为 major.minor.patch
+    ['v1.4', '1.4.9', false],
+    ['foo', '1.4.9', false],
+    ['v1.4.9', '1.4.9.1', false],
+    ['', '1.4.9', false],
+  ] as const)('线上 %s 相对当前 %s 无需更新', (latest, current, expected) => {
+    expect(hasNewerVersion(latest, current)).toBe(expected)
+  })
 })

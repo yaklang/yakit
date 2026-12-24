@@ -1,21 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 import { Tooltip } from 'antd'
-import { PlusOutlined, RefreshOutlined, TrashOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import {
+  ExportOutlined,
+  ImportOutlined,
+  PlusOutlined,
+  RefreshOutlined,
+  TrashOutlined,
+} from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
+import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import { useEditorHeaderVisibility, type HeaderRole } from '@/store/editorHeaderVisibility'
+import { yakitDialog, yakitFileSystem } from '@/services/electronBridge'
+import { parseHeaderFile, useEditorHeaderVisibility, type HeaderRole } from '@/store/editorHeaderVisibility'
 import { DEFAULT_HIDDEN_HTTP_HEADERS, isValidHTTPHeaderName } from '@/utils/hiddenHTTPHeaders'
-import { yakitFailed } from '@/utils/notification'
+import { success, yakitFailed } from '@/utils/notification'
 import styles from './HTTPHeaderVisibilitySettings.module.scss'
 
 const roles: HeaderRole[] = ['request', 'response']
+const filters = [{ name: 'JSON', extensions: ['json'] }]
 
 export const HTTPHeaderVisibilitySettings = () => {
-  const { t } = useI18nNamespaces(['setting'])
+  const { t } = useI18nNamespaces(['setting', 'yakitUi'])
   const { initialize, saveSettings, hidden, headers, ready } = useEditorHeaderVisibility()
+  const [pendingImport, setPendingImport] = useState<typeof headers>()
   const [input, setInput] = useState({ request: '', response: '' })
   const [errors, setErrors] = useState({ request: '', response: '' })
   const [drafting, setDrafting] = useState({ request: false, response: false })
@@ -42,13 +52,13 @@ export const HTTPHeaderVisibilitySettings = () => {
   }, [initialize, attempt])
 
   // 改动即时写入远端配置；隐藏开关仍由编辑器维护，写入时保留其实时值。
-  const persist = async (role: HeaderRole, nextHeaders: readonly string[]) => {
+  const persist = async (next: typeof headers) => {
     if (!loaded || saving) return false
     setSaving(true)
     try {
       await saveSettings({
-        request: { hidden: hidden.request, headers: role === 'request' ? nextHeaders : headers.request },
-        response: { hidden: hidden.response, headers: role === 'response' ? nextHeaders : headers.response },
+        request: { hidden: hidden.request, headers: next.request },
+        response: { hidden: hidden.response, headers: next.response },
       })
       return true
     } catch (error) {
@@ -56,6 +66,33 @@ export const HTTPHeaderVisibilitySettings = () => {
       return false
     } finally {
       setSaving(false)
+    }
+  }
+
+  const importHeaders = async () => {
+    try {
+      const { canceled, filePaths } = await yakitDialog.openFileSystemDialog({ properties: ['openFile'], filters })
+      if (canceled || !filePaths.length) return
+      const content = await yakitFileSystem.fetchFileContent(filePaths[0])
+      const config = parseHeaderFile(content)
+      if (!config) return yakitFailed(t('HTTPHeaderVisibilitySettings.invalidFile'))
+      setPendingImport(config)
+    } catch (error) {
+      yakitFailed(t('YakitNotification.importFailed', { error: String(error) }))
+    }
+  }
+
+  const exportHeaders = async () => {
+    try {
+      const { canceled, filePath } = await yakitDialog.saveFileSystemDialog({
+        defaultPath: 'hidden-http-headers.json',
+        filters,
+      })
+      if (canceled || !filePath) return
+      await yakitDialog.writeFile({ route: filePath, data: JSON.stringify(headers, null, 2) })
+      success(t('YakitNotification.exportSuccess'))
+    } catch (error) {
+      yakitFailed(t('YakitNotification.exportFailed', { error: String(error) }))
     }
   }
 
@@ -85,7 +122,7 @@ export const HTTPHeaderVisibilitySettings = () => {
         : ''
     setErrors((current) => ({ ...current, [role]: error }))
     if (error) return
-    if (!(await persist(role, [name, ...headers[role]]))) return
+    if (!(await persist({ ...headers, [role]: [name, ...headers[role]] }))) return
     setDrafting((current) => ({ ...current, [role]: false }))
     resetInput(role)
   }
@@ -104,6 +141,61 @@ export const HTTPHeaderVisibilitySettings = () => {
 
   return (
     <div>
+      <div className={styles.pageHeader}>
+        <h2>{t('SettingsPage.item.http-header-visibility')}</h2>
+        <div className={styles.actions}>
+          <YakitButton
+            type="outline2"
+            icon={<ImportOutlined color="currentColor" />}
+            disabled={!loaded || saving}
+            onMouseDown={() => {
+              if (drafting.request || drafting.response) skipBlurCommitRef.current = true
+            }}
+            onClick={() => {
+              skipBlurCommitRef.current = false
+              void importHeaders()
+            }}
+          >
+            {t('YakitButton.import')}
+          </YakitButton>
+          <YakitButton
+            type="outline2"
+            icon={<ExportOutlined color="currentColor" />}
+            disabled={!loaded || saving}
+            onMouseDown={() => {
+              if (drafting.request || drafting.response) skipBlurCommitRef.current = true
+            }}
+            onClick={() => {
+              skipBlurCommitRef.current = false
+              void exportHeaders()
+            }}
+          >
+            {t('YakitButton.export')}
+          </YakitButton>
+        </div>
+      </div>
+      {pendingImport && (
+        <YakitModal
+          open
+          centered
+          type="white"
+          title={t('HTTPHeaderVisibilitySettings.importJson')}
+          okText={t('YakitButton.import')}
+          confirmLoading={saving}
+          onCancel={() => !saving && setPendingImport(undefined)}
+          onOk={async () => {
+            if (!(await persist(pendingImport))) return
+            roles.forEach(cancelAdd)
+            setPendingImport(undefined)
+            success(t('YakitNotification.imported'))
+          }}
+        >
+          {t('HTTPHeaderVisibilitySettings.confirmImport', {
+            request: pendingImport.request.length,
+            response: pendingImport.response.length,
+          })}
+        </YakitModal>
+      )}
       <p className={styles.description}>{t('HTTPHeaderVisibilitySettings.description')}</p>
       {loadFailed ? (
         <div className={styles.loading}>
@@ -158,7 +250,7 @@ export const HTTPHeaderVisibilitySettings = () => {
                       onClick={() => {
                         skipBlurCommitRef.current = false
                         cancelAdd(role)
-                        void persist(role, [])
+                        void persist({ ...headers, [role]: [] })
                       }}
                     />
                   </Tooltip>
@@ -179,7 +271,7 @@ export const HTTPHeaderVisibilitySettings = () => {
                       onClick={() => {
                         skipBlurCommitRef.current = false
                         cancelAdd(role)
-                        void persist(role, [...DEFAULT_HIDDEN_HTTP_HEADERS[role]])
+                        void persist({ ...headers, [role]: DEFAULT_HIDDEN_HTTP_HEADERS[role] })
                       }}
                     />
                   </Tooltip>
@@ -235,10 +327,7 @@ export const HTTPHeaderVisibilitySettings = () => {
                           icon={<TrashOutlined />}
                           aria-label={t('HTTPHeaderVisibilitySettings.remove', { header })}
                           onClick={() =>
-                            void persist(
-                              role,
-                              headers[role].filter((name) => name !== header),
-                            )
+                            void persist({ ...headers, [role]: headers[role].filter((name) => name !== header) })
                           }
                         />
                       </div>

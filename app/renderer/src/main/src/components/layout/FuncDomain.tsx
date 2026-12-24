@@ -171,7 +171,86 @@ import type { EngineConsoleOpenType } from '../baseConsole/engineConsoleOpenType
 export { randomAvatarColor }
 
 const removePrefixV = (version: string) => {
-  return version.startsWith('v') ? version.substring(1) : version
+  return version.startsWith('v') || version.startsWith('V') ? version.substring(1) : version
+}
+
+type ComparableVersion = {
+  major: number
+  minor: number
+  patch: number
+  /** MMDD 日期；无日期的正式版 / beta / rc 为 null。日期后的 -beta/-alpha 不进入比较 */
+  date: number | null
+}
+
+const MAX_DAY_OF_MONTH = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+const parseMonthDay = (mmdd: number): { month: number; day: number } | null => {
+  const month = Math.floor(mmdd / 100)
+  const day = mmdd % 100
+  const maxDay = MAX_DAY_OF_MONTH[month]
+  if (!maxDay || day < 1 || day > maxDay) return null
+  return { month, day }
+}
+
+/**
+ * 版本日期是不含年份的 MMDD，单看数字无法区分「同年旧版」和「次年新版」。
+ * 例如 1219 对 0310：既可能是同年 3 月旧于 12 月，也可能是次年 3 月新于 12 月。
+ * 更新检查按下面的启发式处理，无法 100% 还原真实年份：
+ * 1. 线上日期更大：视为同年更新，如 0109 → 1219
+ * 2. 线上日期回退，且月份回退不足 4 个月：视为同年旧版，不更新，如 1219 → 1030、1222 → 1219
+ * 3. 线上日期回退，且月份回退达到 4 个月：视为跨年更新，如 1219 → 次年 0310、0924 → 次年 0109
+ * 月份回退刚好 3 个月的跨年组合（如 0924 → 次年 0610）仍可能漏判；要消除歧义需要版本号带年份。
+ */
+const isNewerDate = (latest: number, current: number): boolean => {
+  if (latest === current) return false
+  const latestMd = parseMonthDay(latest)
+  const currentMd = parseMonthDay(current)
+  if (!latestMd || !currentMd) return latest > current
+  if (latest > current) return true
+  return currentMd.month - latestMd.month >= 4
+}
+
+const parseComparableVersion = (version: string): ComparableVersion | null => {
+  const raw = removePrefixV(version).trim()
+  const matched = raw.match(/^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/)
+  if (!matched) return null
+  const major = Number(matched[1])
+  const minor = Number(matched[2])
+  const patch = Number(matched[3])
+  const rest = matched[4]
+  if (!rest) return { major, minor, patch, date: null }
+
+  const first = rest.split('-')[0]
+  if (/^\d+$/.test(first)) {
+    return { major, minor, patch, date: Number(first) }
+  }
+
+  // 兼容历史 tag：1.4.9-alpha1217d 中的 1217 视为日期
+  const embedded = first.toLowerCase().match(/(\d{3,5})/)
+  if (embedded) {
+    return { major, minor, patch, date: Number(embedded[1]) }
+  }
+  return { major, minor, patch, date: null }
+}
+
+/** 仅当线上版本比当前版本新时才提示更新。只比较 major.minor.patch 与日期，忽略日期后的预发后缀 */
+export const hasNewerVersion = (latest: string, current: string) => {
+  if (!latest) return false
+  const next = removePrefixV(latest)
+  const curr = removePrefixV(current)
+  if (!curr || curr === 'dev') return next !== curr
+
+  const nextVer = parseComparableVersion(next)
+  const currVer = parseComparableVersion(curr)
+  if (!nextVer || !currVer) return false
+
+  if (nextVer.major !== currVer.major) return nextVer.major > currVer.major
+  if (nextVer.minor !== currVer.minor) return nextVer.minor > currVer.minor
+  if (nextVer.patch !== currVer.patch) return nextVer.patch > currVer.patch
+
+  if (nextVer.date !== null && currVer.date !== null) return isNewerDate(nextVer.date, currVer.date)
+  if (nextVer.date !== null) return true
+  return false
 }
 
 export interface FuncDomainProp {
@@ -1643,8 +1722,7 @@ const UIOpUpdateYakit: React.FC<UIOpUpdateProps> = React.memo((props) => {
 
   const handleOpenPath = useMemoizedFn(async () => {
     const EditionName = getReleaseEditionName().replace(/\s+/g, '')
-    const Version = lastVersion || version
-    const cleanVersion = Version.startsWith('v') ? Version.substring(1) : Version
+    const cleanVersion = removePrefixV(lastVersion || version)
     const filename = `${EditionName}-${cleanVersion}`
     try {
       const fileExists = await yakitShell.checkYakitInstallFile(filename)
@@ -1671,12 +1749,12 @@ const UIOpUpdateYakit: React.FC<UIOpUpdateProps> = React.memo((props) => {
           </div>
           <div>
             <div className={styles['update-title']}>
-              {`${versionTitle()} ${getReleaseEditionName()} ${lastVersion || version}`}{' '}
+              {`${versionTitle()} ${getReleaseEditionName()} ${removePrefixV(lastVersion || version)}`}{' '}
               {intranet && fetchIntranetYakitVersion && (
                 <RefreshOutlined onClick={() => fetchIntranetYakitVersion(true)} color="currentColor" />
               )}
             </div>
-            <div className={styles['update-time']}>{`当前版本: ${version}`}</div>
+            <div className={styles['update-time']}>{`当前版本: ${removePrefixV(version)}`}</div>
           </div>
         </div>
 
@@ -1805,9 +1883,9 @@ const UIOpUpdateYaklang: React.FC<UIOpUpdateProps> = React.memo((props) => {
               width: versionTextMaxWidth,
             }}
           >
-            <div className={styles['update-title']}>{`Yaklang ${lastVersion || version}`}</div>
+            <div className={styles['update-title']}>{`Yaklang ${removePrefixV(lastVersion || version)}`}</div>
             <div className={styles['update-time']}>
-              {`当前版本: ${version}`}
+              {`当前版本: ${removePrefixV(version)}`}
               {showSlimBadge ? <span className={styles['engine-build-type-tag']}>轻量</span> : null}
             </div>
           </div>
@@ -2092,8 +2170,9 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
     if (isRemoteMode) return false
     if (!moreYaklangVersionList.length) return false
     if (!yaklangLastVersion) return false
-    const index1 = moreYaklangVersionList.indexOf(yaklangLastVersion)
-    const index2 = moreYaklangVersionList.indexOf(yaklangVersion)
+    const versionList = moreYaklangVersionList.map(removePrefixV)
+    const index1 = versionList.indexOf(removePrefixV(yaklangLastVersion))
+    const index2 = versionList.indexOf(removePrefixV(yaklangVersion))
     if (index2 === -1) return true
     if (index2 > index1) return true
     return false
@@ -2125,7 +2204,7 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
 
   /**获取社区版yakit&yaklang更新内容 */
   const fetchYakitAndYaklangVersionInfo = useMemoizedFn(() => {
-    NetWorkApi<any, API.YakVersionsInfoResponse>({
+    return NetWorkApi<any, API.YakVersionsInfoResponse>({
       method: 'get',
       url: 'yak/versions/info',
       params: {
@@ -2205,13 +2284,13 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
   const fetchIntranetYakitVersion = useMemoizedFn((isShowInfo: boolean = false) => {
     if (isIntranet) {
       // 从内网读取版本号
-      grpcFetchIntranetYakitVersion()
+      return grpcFetchIntranetYakitVersion()
         .then((filePath: string) => {
           const data = parseIntranetYakitVersionFromPath(filePath, getReleaseEditionName())
 
           // 企业版初次进入时 如若配置文件为强制更新则隐藏下载更新内容后弹出提示框
           if (isUpdateEnpriTraceRef.current && data.length > 0) {
-            const isUpdateYakit = data !== '' && removePrefixV(data) !== removePrefixV(yakitVersion)
+            const isUpdateYakit = hasNewerVersion(data, yakitVersion)
             // 是否强制更新
             let forceUpdate = false
             eeSystemConfig.forEach((item) => {
@@ -2233,9 +2312,9 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
         .catch(() => {
           isShowInfo && yakitNotify('error', '获取版本失败')
         })
-    } else {
-      isShowInfo && yakitNotify('error', '获取版本失败')
     }
+    isShowInfo && yakitNotify('error', '获取版本失败')
+    return Promise.resolve()
   })
 
   useUpdateEffect(() => {
@@ -2246,7 +2325,7 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
   const fetchYakitLastVersion = useMemoizedFn(() => {
     /** 社区版埋点 */
     if (isCommunityEdition()) visitorsStatisticsFun()
-    grpcFetchLatestYakitVersion(undefined, true)
+    return grpcFetchLatestYakitVersion(undefined, true)
       .then((data: string) => {
         setYakitLastVersion(data)
       })
@@ -2256,24 +2335,24 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
   })
   /** 获取最新官方推荐Yaklang版本号和本地版本号 */
   const fetchYaklangLastVersion = useMemoizedFn(() => {
-    grpcFetchLatestYakVersion(true)
+    const latest = grpcFetchLatestYakVersion(true)
       .then((data: string) => {
         setYaklangLastVersion(data)
       })
       .catch((err) => {
         setYaklangLastVersion('')
       })
-    if (!isRemoteMode) {
-      grpcFetchLocalYakVersion(true)
-        .then((data: string) => {
-          !isRemoteMode && setYaklangLocalVersion(data)
-        })
-        .catch(() => {})
-    }
+    if (isRemoteMode) return latest
+    const local = grpcFetchLocalYakVersion(true)
+      .then((data: string) => {
+        !isRemoteMode && setYaklangLocalVersion(data)
+      })
+      .catch(() => {})
+    return Promise.all([latest, local])
   })
   /** 获取更多Yaklang引擎版本 */
   const fetchMoreYaklangLastVersion = useMemoizedFn(() => {
-    yakitEngine
+    return yakitEngine
       .fetchYaklangVersionList()
       .then((data: string) => {
         const arr = data.split('\n').filter((v) => v)
@@ -2292,6 +2371,47 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
         setMoreYaklangVersionList([])
       })
   })
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshingRef = useRef(false)
+  const refreshUnmountedRef = useRef(false)
+  const refreshStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** 手动刷新更新通知：版本号、更新内容和更多引擎列表 */
+  const refreshUpdateNotice = useMemoizedFn(() => {
+    if (refreshingRef.current) return
+    refreshingRef.current = true
+    setRefreshing(true)
+    const startedAt = Date.now()
+    Promise.all([
+      fetchYakitAndYaklangVersionInfo(),
+      fetchYakitLastVersion(),
+      fetchYaklangLastVersion(),
+      fetchMoreYaklangLastVersion(),
+      fetchIntranetYakitVersion(),
+    ])
+      .catch(() => {})
+      .finally(() => {
+        const stop = () => {
+          refreshStopTimerRef.current = null
+          refreshingRef.current = false
+          if (!refreshUnmountedRef.current) setRefreshing(false)
+        }
+        if (refreshUnmountedRef.current) return
+        // 请求太快时也至少转一会儿，避免看起来像没点上
+        const remain = 500 - (Date.now() - startedAt)
+        if (remain > 0) refreshStopTimerRef.current = setTimeout(stop, remain)
+        else stop()
+      })
+  })
+  useEffect(() => {
+    refreshUnmountedRef.current = false
+    return () => {
+      refreshUnmountedRef.current = true
+      if (refreshStopTimerRef.current) {
+        clearTimeout(refreshStopTimerRef.current)
+        refreshStopTimerRef.current = null
+      }
+    }
+  }, [])
 
   /** 接收当前正在连接引擎的版本号 */
   useEffect(() => {
@@ -2428,9 +2548,8 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
       })
   })
 
-  const isUpdateYakit = yakitLastVersion !== '' && removePrefixV(yakitLastVersion) !== removePrefixV(yakitVersion)
-  const isUpdateYakitIntranet =
-    yakitLastIntranetVersion !== '' && removePrefixV(yakitLastIntranetVersion) !== removePrefixV(yakitVersion)
+  const isUpdateYakit = hasNewerVersion(yakitLastVersion, yakitVersion)
+  const isUpdateYakitIntranet = hasNewerVersion(yakitLastIntranetVersion, yakitVersion)
   const isUpdateYaklang = lowerYaklangLastVersion
   const isUpdate = isUpdateYakitIntranet || isUpdateYakit || isUpdateYaklang
 
@@ -2439,7 +2558,19 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
       <div className={styles['ui-op-plus-wrapper']}>
         <div className={styles['ui-op-notice-body']}>
           <div className={styles['notice-version-header']}>
-            <span className={styles['notice-version-title']}>更新通知</span>
+            <div className={styles['notice-version-title-wrap']}>
+              <span className={styles['notice-version-title']}>更新通知</span>
+              <button
+                type="button"
+                title={t('YakitButton.refresh')}
+                aria-label={t('YakitButton.refresh')}
+                aria-busy={refreshing}
+                className={classNames(styles['notice-refresh'], { [styles['notice-refreshing']]: refreshing })}
+                onClick={refreshUpdateNotice}
+              >
+                <RefreshOutlined color="currentColor" className={refreshing ? 'icon-rotate-animation' : undefined} />
+              </button>
+            </div>
             <div className={styles['switch-title']}>
               启动检测更新
               <YakitSwitch
@@ -2531,6 +2662,9 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
     communityYaklang,
     isUpdateYaklang,
     yaklangBuildType,
+    refreshUpdateNotice,
+    refreshing,
+    i18nRefresh,
   ])
 
   const [__, taskModalInfo, taskErrModalInfo, debugTaskEvent] = useEETaskNotificationHook({})
@@ -2557,8 +2691,8 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
       <YakitModal
         title={
           editShow.type === 'yakit'
-            ? `${getReleaseEditionName()} ${yakitLastVersion} 更新通知`
-            : `Yaklang ${yaklangLastVersion} 更新通知`
+            ? `${getReleaseEditionName()} ${removePrefixV(yakitLastVersion)} 更新通知`
+            : `Yaklang ${removePrefixV(yaklangLastVersion)} 更新通知`
         }
         centered={true}
         closable={true}
@@ -2585,7 +2719,7 @@ export const UIOpNotice: React.FC<UIOpNoticeProp> = React.memo((props) => {
         size="large"
         open={isShowEnpriTraceUpdateVisible}
         title="检测到 内网版 EnpriTrace 版本升级"
-        children={`检测到有新版本${yakitLastIntranetVersion}，请立即更新`}
+        children={`检测到有新版本${removePrefixV(yakitLastIntranetVersion)}，请立即更新`}
         onCancel={() => {
           setShowEnpriTraceUpdateVisible(false)
         }}

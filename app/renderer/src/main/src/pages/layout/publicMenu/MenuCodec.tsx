@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { ChevronUpIcon } from '@yakit-libs/yakit-ui-icons/oldicon/ChevronUpIcon'
 import { YakitMenu } from '@/components/yakitUI/YakitMenu/YakitMenu'
@@ -6,7 +6,7 @@ import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import type { YakitMenuItemProps } from '@/components/yakitUI/YakitMenu/YakitMenu'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { CopyComponents } from '@/components/yakitUI/YakitTag/YakitTag'
-import { useMemoizedFn } from 'ahooks'
+import { useDebounceFn, useMemoizedFn, useRequest } from 'ahooks'
 import { yakitNotify } from '@/utils/notification'
 
 import classNames from 'classnames'
@@ -17,11 +17,55 @@ import { ChevronDownOutlined, SwitchHorizontalOutlined } from '@yakit-libs/yakit
 
 const { ipcRenderer } = window.require('electron')
 
+const runCodec = (key: string, text: string): Promise<{ Result: string }> => {
+  const newCodec = (CodecType: string, Params: { Key: string; Value: string }[] = []) =>
+    ipcRenderer.invoke('NewCodec', { Text: text, WorkFlow: [{ CodecType, Params }] })
+
+  if (key === 'fuzztag') {
+    return newCodec('Fuzz', [
+      { Key: 'timeout', Value: '10' },
+      { Key: 'limit', Value: '10000' },
+    ])
+  }
+  if (['SHA-256', 'SHA-512'].includes(key)) return newCodec('SHA2', [{ Key: 'size', Value: key }])
+  if (['MD5', 'SM3', 'SHA1'].includes(key)) return newCodec(key)
+  return ipcRenderer.invoke('Codec', { Type: key, Text: text, Params: [], ScriptName: '' })
+}
+
 interface MenuCodecProps {}
 
 export const MenuCodec: React.FC<MenuCodecProps> = React.memo((props) => {
   const { t, i18nRefresh } = useI18nNamespaces(['layout'])
-  const [avtiveKey, setActiveKey] = useState<string>('')
+  const [selectedKey, setSelectedKey] = useState('')
+  const [question, setQuestion] = useState('')
+  const [answer, setAnswer] = useState('')
+
+  const { run, cancel } = useRequest(runCodec, {
+    manual: true,
+    onSuccess: (data) => setAnswer(data?.Result || ''),
+    onError: (err) => yakitNotify('error', `${err}`),
+  })
+  const autoCodec = useDebounceFn(run, { wait: 500 })
+
+  // 同时取消等待中的转换，并忽略已发出请求的迟到结果。
+  const cancelCodec = () => {
+    autoCodec.cancel()
+    cancel()
+  }
+
+  const selectCodec = useMemoizedFn((key: string) => {
+    setSelectedKey(key)
+    autoCodec.cancel()
+    if (question) run(key, question)
+  })
+
+  const onInput = (value: string) => {
+    setQuestion(value)
+    if (!selectedKey) return
+    cancelCodec()
+    if (value) autoCodec.run(selectedKey, value)
+    else setAnswer('')
+  }
 
   const [codeShow, setCodeShow] = useState<boolean>(false)
 
@@ -47,17 +91,9 @@ export const MenuCodec: React.FC<MenuCodecProps> = React.memo((props) => {
 
   const codeMenu = useMemo(
     () => (
-      <YakitMenu
-        width={245}
-        selectedKeys={[]}
-        data={codeMenuInfo}
-        onClick={({ key }) => {
-          setActiveKey('code')
-          onCodec(key)
-        }}
-      />
+      <YakitMenu width={245} selectedKeys={[selectedKey]} data={codeMenuInfo} onClick={({ key }) => selectCodec(key)} />
     ),
-    [codeMenuInfo],
+    [codeMenuInfo, selectedKey, selectCodec],
   )
   const [decodeShow, setDecodeShow] = useState<boolean>(false)
   const decodeMenuInfo = useMemo<YakitMenuItemProps[]>(() => {
@@ -75,108 +111,19 @@ export const MenuCodec: React.FC<MenuCodecProps> = React.memo((props) => {
     () => (
       <YakitMenu
         width={142}
-        selectedKeys={[]}
+        selectedKeys={[selectedKey]}
         data={decodeMenuInfo}
-        onClick={({ key }) => {
-          setActiveKey('decode')
-          onCodec(key)
-        }}
+        onClick={({ key }) => selectCodec(key)}
       />
     ),
-    [decodeMenuInfo],
+    [decodeMenuInfo, selectedKey, selectCodec],
   )
 
-  const [question, setQuestion] = useState<string>('')
-  const [answer, setAnswer] = useState<string>('')
-
   const exchangeValue = useMemoizedFn(() => {
-    const value = question
+    cancelCodec()
     setQuestion(answer)
-    setAnswer(value)
+    setAnswer(question)
   })
-
-  const isExec = useRef<boolean>(false)
-  const onCodec = useMemoizedFn((key: string) => {
-    if (isExec.current) {
-      yakitNotify('error', t('Layout.MenuCodec.messageCodecInProgress'))
-      return
-    }
-    if (!question) {
-      yakitNotify('error', t('Layout.MenuCodec.messageCodecNoContent'))
-      return
-    }
-    if (!key) {
-      yakitNotify('error', t('Layout.MenuCodec.messageCodecEmptyType'))
-      return
-    }
-    isExec.current = true
-    if (key === 'fuzztag') {
-      setActiveKey('fuzztag')
-      const newCodecParams = {
-        Text: question,
-        WorkFlow: [
-          {
-            CodecType: 'Fuzz',
-            Params: [
-              {
-                Key: 'timeout',
-                Value: '10',
-              },
-              {
-                Key: 'limit',
-                Value: '10000',
-              },
-            ],
-          },
-        ],
-      }
-      newCodec(newCodecParams)
-    } else if (['SHA-256', 'SHA-512'].includes(key)) {
-      const newCodecParams = {
-        Text: question,
-        WorkFlow: [
-          {
-            CodecType: 'SHA2',
-            Params: [{ Key: 'size', Value: key }],
-          },
-        ],
-      }
-      newCodec(newCodecParams)
-    } else if (['MD5', 'SM3', 'SHA1'].includes(key)) {
-      const newCodecParams = {
-        Text: question,
-        WorkFlow: [
-          {
-            CodecType: key,
-            Params: [],
-          },
-        ],
-      }
-      newCodec(newCodecParams)
-    } else {
-      ipcRenderer
-        .invoke('Codec', { Type: key, Text: question, Params: [], ScriptName: '' })
-        .then((res) => {
-          setAnswer(res?.Result || '')
-        })
-        .catch((err) => {
-          yakitNotify('error', `${err}`)
-        })
-        .finally(() => (isExec.current = false))
-    }
-  })
-
-  const newCodec = (params) => {
-    ipcRenderer
-      .invoke('NewCodec', params)
-      .then((data: { Result: string; RawResult: Uint8Array }) => {
-        setAnswer(data.Result || '')
-      })
-      .catch((e) => {
-        yakitNotify('error', `${e}`)
-      })
-      .finally(() => (isExec.current = false))
-  }
 
   return (
     <div className={styles['menu-codec-wrapper']}>
@@ -190,7 +137,7 @@ export const MenuCodec: React.FC<MenuCodecProps> = React.memo((props) => {
         >
           <YakitButton
             size="small"
-            type={avtiveKey === 'decode' ? 'primary' : 'outline2'}
+            type={decodeMenuInfo.some((item) => item.key === selectedKey) ? 'primary' : 'outline2'}
             onClick={(e) => e.preventDefault()}
           >
             <div className={styles['codec-menu-btn']}>
@@ -208,7 +155,7 @@ export const MenuCodec: React.FC<MenuCodecProps> = React.memo((props) => {
         >
           <YakitButton
             size="small"
-            type={avtiveKey === 'code' ? 'primary' : 'outline2'}
+            type={codeMenuInfo.some((item) => item.key === selectedKey) ? 'primary' : 'outline2'}
             onClick={(e) => e.preventDefault()}
           >
             <div className={styles['encode-menu-btn']}>
@@ -219,8 +166,8 @@ export const MenuCodec: React.FC<MenuCodecProps> = React.memo((props) => {
         </YakitPopover>
         <YakitButton
           size="small"
-          type={avtiveKey === 'fuzztag' ? 'primary' : 'outline2'}
-          onClick={() => onCodec('fuzztag')}
+          type={selectedKey === 'fuzztag' ? 'primary' : 'outline2'}
+          onClick={() => selectCodec('fuzztag')}
         >
           {t('Layout.MenuCodec.fuzztag')}
         </YakitButton>
@@ -229,7 +176,7 @@ export const MenuCodec: React.FC<MenuCodecProps> = React.memo((props) => {
         <YakitInput.TextArea
           className={styles['input-textarea-body']}
           value={question}
-          onChange={(e) => setQuestion(e.target.value)}
+          onChange={(e) => onInput(e.target.value)}
           isShowResize={false}
         />
         <div className={styles['input-textarea-copy']}>
@@ -249,7 +196,10 @@ export const MenuCodec: React.FC<MenuCodecProps> = React.memo((props) => {
         <YakitInput.TextArea
           className={styles['input-textarea-body']}
           value={answer}
-          onChange={(e) => setAnswer(e.target.value)}
+          onChange={(e) => {
+            cancelCodec()
+            setAnswer(e.target.value)
+          }}
           isShowResize={false}
         />
         <div className={styles['input-textarea-copy']}>

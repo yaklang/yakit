@@ -34,6 +34,7 @@ const SettingsPanels: Record<SettingsAnchor, ComponentType<SettingsPanelProps>> 
 }
 
 const hideOuterTitle: Partial<Record<SettingsAnchor, true>> = {
+  'http-header-visibility': true,
   reverse: true,
   'shortcut-key': true,
   'system-proxy': true,

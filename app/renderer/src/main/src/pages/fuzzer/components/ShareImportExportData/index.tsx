@@ -34,6 +34,7 @@ import { FuncBtn } from '@/pages/plugins/funcTemplate'
 import { YakitEditor } from '@/components/yakitUI/YakitEditor/YakitEditor'
 import { handleOpenFileSystemDialog } from '@/utils/fileSystemDialog'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { sendToWebFuzzer } from '@/pages/fuzzer/sendToWebFuzzer'
 const { ipcRenderer } = window.require('electron')
 
 const toFuzzerAdvancedConfigValue = (value: FuzzerRequestProps) => {
@@ -276,13 +277,10 @@ export const ShareImportExportData: React.FC<ShareDataProps> = ({
         }
         if (Requests.Requests.length === 1) {
           const params = Requests.Requests[0]
-          await ipcRenderer.invoke('send-to-tab', {
-            type: 'fuzzer',
-            data: {
-              isCache: false,
-              request: Uint8ArrayToString(params.RequestRaw),
-              advancedConfigValue: toFuzzerAdvancedConfigValue(params),
-            },
+          await sendToWebFuzzer({
+            isCache: false,
+            request: Uint8ArrayToString(params.RequestRaw),
+            advancedConfigValue: toFuzzerAdvancedConfigValue(params),
           })
         } else {
           const hotPatchInfo = await getHotPatchCodeInfo()

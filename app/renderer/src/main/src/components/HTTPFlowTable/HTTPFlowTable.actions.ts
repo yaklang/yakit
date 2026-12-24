@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import { sendToWebFuzzer } from '@/pages/fuzzer/sendToWebFuzzer'
 import { loadAdvancedConfig } from '@/pages/mitm/MITMAdvancedConfig'
 import { MITMConsts } from '@/pages/mitm/MITMConsts'
 import type { SingleManualHijackInfoMessage } from '@/pages/mitm/MITMHacker/utils'
@@ -56,22 +57,17 @@ export const onSendToTab = async (
     }
   }
 
-  ipcRenderer
-    .invoke('send-to-tab', {
-      type: 'fuzzer',
-      data: {
-        openFlag,
-        isHttps: isHttpUrl ? false : (rowData as HTTPFlow).IsHTTPS,
-        downstreamProxyStr,
-        ...params,
-        request: (rowData as HTTPFlow).SafeHTTPRequest || Buffer.from(rowData.Request).toString('utf8'),
-      },
-    })
-    .then(() => {
-      if (openFlag === false) {
-        info(tOriginal('YakitNotification.sendSuccess'))
-      }
-    })
+  sendToWebFuzzer({
+    openFlag,
+    isHttps: isHttpUrl ? false : (rowData as HTTPFlow).IsHTTPS,
+    downstreamProxyStr,
+    ...params,
+    request: (rowData as HTTPFlow).SafeHTTPRequest || Buffer.from(rowData.Request).toString('utf8'),
+  }).then(() => {
+    if (openFlag === false) {
+      info(tOriginal('YakitNotification.sendSuccess'))
+    }
+  })
 }
 
 /** 标注颜色 */
