@@ -1,4 +1,5 @@
 import React from 'react'
+import type * as Antd from 'antd'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import MITMFiltersModal, { getMitmHijackFilter } from '../MITMFiltersModal'
@@ -24,7 +25,7 @@ vi.mock('@/utils/notification', () => ({ info: vi.fn(), yakitFailed: vi.fn(), wa
 vi.mock('@/utils/openWebsite', () => ({ saveABSFileToOpen: vi.fn() }))
 vi.mock('@/utils/tool', () => ({ JSONParseLog: JSON.parse }))
 vi.mock('antd', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('antd')>()),
+  ...(await importOriginal<typeof Antd>()),
   Tooltip: ({ title, children }: any) => React.cloneElement(children, { 'aria-label': title }),
 }))
 vi.mock('@/components/yakitUI/YakitEditor/YakitEditor', () => ({
