@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SystemInfo } from '@/constants/hardware'
 import { getLocalValue, setLocalValue } from '@/utils/kv'
 import type { MCPServer } from '../../type/aiMCP'
+import type * as YTraySetupModule from '../YTraySetup'
 import { YTrayMCPPanel } from '../YTrayMCPPanel'
 
 const mocks = vi.hoisted(() => ({
@@ -148,7 +149,7 @@ describe('Memfit YTray MCP controls', () => {
   })
 
   it.each(['recovers', 'stays stopped'])('keeps the toolbar during failed polls until YTray %s', async (outcome) => {
-    const { useYTrayStatus, YTraySetup } = await vi.importActual<typeof import('../YTraySetup')>('../YTraySetup')
+    const { useYTrayStatus, YTraySetup } = await vi.importActual<typeof YTraySetupModule>('../YTraySetup')
     const running = {
       state: 'running',
       services,
