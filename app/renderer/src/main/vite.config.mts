@@ -5,6 +5,7 @@ import { defineConfig, type Plugin } from 'vite'
 import { visualizer } from 'rollup-plugin-visualizer'
 import checker from 'vite-plugin-checker'
 import { createRendererConfig, createThemeCssPlugin } from './vite.shared.mjs'
+import { devMainPort } from '../../../main/devPorts.js'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 const outDir = path.resolve(rootDir, '../../pages/main')
@@ -88,7 +89,7 @@ export default defineConfig(({ mode, command }) =>
         },
       }),
     ].filter((plugin): plugin is Plugin => Boolean(plugin)),
-    serverPort: Number(process.env.YAKIT_DEV_MAIN_PORT) || 3000,
+    serverPort: devMainPort(),
     warmupClientFiles: [
       // HTML / 入口壳层（显式 entries 会覆盖默认 html 推断，须保留）
       './index.html',

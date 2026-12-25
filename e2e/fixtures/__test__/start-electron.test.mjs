@@ -1,6 +1,6 @@
 // @vitest-environment node
 import http from 'node:http'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   rendererDevCommand,
   resolveRendererUrls,
@@ -23,6 +23,7 @@ const startPageServer = async () =>
   })
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   for (const server of servers.splice(0)) await new Promise((resolve) => server.close(resolve))
 })
 
@@ -34,6 +35,16 @@ describe('resolveRendererUrls', () => {
   it('can target link only', () => {
     expect(resolveRendererUrls({ linkOnly: true })).toEqual(['http://127.0.0.1:5173/engine-link.html'])
     expect(resolveRendererUrls()).toEqual(['http://127.0.0.1:3000', 'http://127.0.0.1:5173/engine-link.html'])
+  })
+
+  it('normalizes override ports and falls back on invalid ones', () => {
+    vi.stubEnv('YAKIT_DEV_MAIN_PORT', ' 03001 ')
+    vi.stubEnv('YAKIT_DEV_LINK_PORT', 'abc')
+    expect(resolveRendererUrls()).toEqual(['http://127.0.0.1:3001', 'http://127.0.0.1:5173/engine-link.html'])
+
+    vi.stubEnv('YAKIT_DEV_MAIN_PORT', '')
+    vi.stubEnv('YAKIT_DEV_LINK_PORT', '05174')
+    expect(resolveRendererUrls()).toEqual(['http://127.0.0.1:3000', 'http://127.0.0.1:5174/engine-link.html'])
   })
 })
 
@@ -56,6 +67,21 @@ describe('waitForRenderers', () => {
   it('suggests --link when only the link renderer is up', async () => {
     const urls = ['http://127.0.0.1:1', await startPageServer()]
     await expect(waitForRenderers({ urls, singleEndTimeoutMs: 0 })).rejects.toThrow('yarn cli electron --link')
+  })
+
+  it('reports override ports and suggests --link only when the main renderer is missing', async () => {
+    vi.stubEnv('YAKIT_DEV_MAIN_PORT', '15173')
+    vi.stubEnv('YAKIT_DEV_LINK_PORT', '5174')
+    const failure = (pending) =>
+      waitForRenderers({ urls: pending, timeoutMs: 0 }).then(
+        () => '',
+        (error) => error.message,
+      )
+
+    const linkMissing = await failure(['http://127.0.0.1:1/engine-link.html'])
+    expect(linkMissing).toContain('main :15173 与 link :5174')
+    expect(linkMissing).not.toContain('yarn cli electron --link')
+    expect(await failure(['http://127.0.0.1:1/?port=15173'])).toContain('只等待 :5174')
   })
 
   it('fails fast when the single awaited renderer never comes up', async () => {

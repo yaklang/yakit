@@ -65,6 +65,7 @@ const loadIndex = (platform, opts = {}) => {
         appResourcePath: vi.fn((...parts) => path.join('app', ...parts)),
         preloadPath: vi.fn(),
       }
+    if (id === './devPorts') return { devLinkPort: () => 5173, devMainPort: () => 3000 }
     if (id === './utils/osNotification') return { bindOsNotificationRuntime: vi.fn() }
     if (id === './ipc') return { registerIPC: vi.fn(), registerNewIPC: vi.fn() }
     if (id === './localCache')

@@ -1,4 +1,5 @@
 const { appResourcePath, preloadPath } = require('../runtimePaths')
+const { devMainPort } = require('../devPorts')
 const { ipcMain, BrowserWindow } = require('electron')
 const isDev = require('electron-is-dev')
 const { getHtmlTemplateDir } = require('../filePath')
@@ -1072,7 +1073,7 @@ td {
 
       const search = `window=markdown-pdf-print&printId=${encodeURIComponent(printId)}`
       if (isDev) {
-        await printWin.loadURL(`http://127.0.0.1:${process.env.YAKIT_DEV_MAIN_PORT || 3000}/?${search}`)
+        await printWin.loadURL(`http://127.0.0.1:${devMainPort()}/?${search}`)
       } else {
         await printWin.loadFile(appResourcePath('renderer', 'pages', 'main', 'index.html'), { search })
       }

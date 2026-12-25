@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import { createRendererConfig, createThemeCssPlugin } from './vite.shared.mjs'
+import { devLinkPort } from '../../../main/devPorts.js'
 
 /**
  * Link 窗口独立配置：与主窗口同一份源码树，但使用 Link 专属 alias、dev server 和独立产物 / chunk 图。
@@ -115,7 +116,7 @@ export default defineConfig(({ mode, command }) => {
       },
     ],
     pluginsBefore: [createThemeCssPlugin(linkPublicDir), linkModuleBoundaryPlugin()],
-    serverPort: Number(process.env.YAKIT_DEV_LINK_PORT) || 5173,
+    serverPort: devLinkPort(),
     warmupClientFiles: [
       './engine-link.html',
       './src/engineLinkStartup/main.tsx',

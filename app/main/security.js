@@ -1,10 +1,22 @@
 const fs = require('fs')
 const path = require('path')
+const { devLinkPort, devMainPort } = require('./devPorts')
+
+// electron-is-dev 在非 Electron 环境会直接抛错
+const isDevRuntime = () => {
+  try {
+    return require('electron-is-dev')
+  } catch (error) {
+    return false
+  }
+}
 
 const TRUSTED_DEV_HOSTS = new Set(['127.0.0.1', 'localhost'])
-const TRUSTED_DEV_PORTS = new Set(
-  ['3000', '5173', process.env.YAKIT_DEV_MAIN_PORT, process.env.YAKIT_DEV_LINK_PORT].filter(Boolean),
-)
+const TRUSTED_DEV_PORTS = new Set(['3000', '5173'])
+if (isDevRuntime()) {
+  TRUSTED_DEV_PORTS.add(String(devMainPort()))
+  TRUSTED_DEV_PORTS.add(String(devLinkPort()))
+}
 const BLOCKED_OPEN_PATH_EXTENSIONS = new Set([
   '.app',
   '.appimage',
@@ -57,7 +69,9 @@ const isTrustedAppSender = (event) => {
 
   try {
     const parsed = new URL(senderUrl)
-    return TRUSTED_DEV_HOSTS.has(parsed.hostname) && TRUSTED_DEV_PORTS.has(parsed.port)
+    // URL 会省略 http 的默认端口 80
+    const port = parsed.port || (parsed.protocol === 'http:' ? '80' : '')
+    return TRUSTED_DEV_HOSTS.has(parsed.hostname) && TRUSTED_DEV_PORTS.has(port)
   } catch (error) {
     return false
   }
