@@ -143,7 +143,7 @@ const switchTab = (value: 'builtIn' | 'custom') => {
 
 const clickGenerate = async () => {
   const button = screen.getByRole('button', { name: /DNSLogPage.generateDomain/ })
-  await waitFor(() => expect(button).not.toHaveClass('ant-btn-loading'))
+  await waitFor(() => expect(button).not.toHaveClass('yakit-btn-loading'))
   await act(async () => {
     fireEvent.click(button)
   })

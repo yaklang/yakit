@@ -1,8 +1,15 @@
 import type React from 'react'
 import type * as Ahooks from 'ahooks'
-import type { ControlAdminPage as ControlAdminPageComponent } from '../DynamicControl'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ControlAdminPage } from '../DynamicControl'
+
+vi.hoisted(() => {
+  Object.defineProperty(window, 'require', {
+    configurable: true,
+    value: vi.fn(() => ({ ipcRenderer: { invoke: vi.fn() } })),
+  })
+})
 
 const { failed, networkApi } = vi.hoisted(() => ({
   failed: vi.fn(),
@@ -10,6 +17,7 @@ const { failed, networkApi } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/services/fetch', () => ({ NetWorkApi: networkApi }))
+vi.mock('@yakit-libs/yakit-ui', () => ({ Button: () => null }))
 vi.mock('@/utils/notification', () => ({ failed, warn: vi.fn() }))
 vi.mock('@/components/yakitUI/YakitSpin/YakitSpin', () => ({
   YakitSpin: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -54,22 +62,12 @@ vi.mock('ahooks', async (importOriginal) => {
   }
 })
 
-let ControlAdminPage: typeof ControlAdminPageComponent
-
 const remoteResponse = (page: number, total = 45) => ({
   data: [],
   pagemeta: { page, limit: 20, total },
 })
 
 describe('ControlAdminPage remote/list 请求', () => {
-  beforeAll(async () => {
-    Object.defineProperty(window, 'require', {
-      configurable: true,
-      value: vi.fn(() => ({ ipcRenderer: { invoke: vi.fn() } })),
-    })
-    ;({ ControlAdminPage } = await import('../DynamicControl'))
-  })
-
   beforeEach(() => {
     vi.clearAllMocks()
   })

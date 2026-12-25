@@ -99,7 +99,14 @@ export const createRendererConfig = (options: RendererConfigOptions): UserConfig
       ...(options.pluginsAfter ?? []),
     ],
     resolve: {
-      dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'ahooks'],
+      dedupe: [
+        'react',
+        'react-dom',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'ahooks',
+        '@yakit-libs/yakit-ui-icons',
+      ],
       alias: [
         ...(options.aliasExtra ?? []),
         { find: '@', replacement: resolveFromRoot('src') },
@@ -183,6 +190,8 @@ export const createRendererConfig = (options: RendererConfigOptions): UserConfig
       outDir: options.outDir,
       emptyOutDir: true,
       target: 'esnext',
+      // Legacy Electron 22（Chromium 108）不支持原生 CSS 嵌套，单独降低 CSS target。
+      cssTarget: 'chrome108',
       // Electron 本地 file:// 加载，不需要 module preload polyfill
       modulePreload: { polyfill: false },
       sourcemap: process.env.YAKIT_SOURCEMAP === 'true',

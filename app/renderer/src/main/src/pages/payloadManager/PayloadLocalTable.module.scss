@@ -1,9 +1,35 @@
 .new-payload-table {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+
   :global {
+    // Keep pagination in the visible area; only the table rows scroll when space is limited.
+    .ant-table-wrapper,
+    .ant-spin-nested-loading,
+    .ant-spin-container {
+      height: 100%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .ant-table {
+      flex: 0 1 auto;
+      min-height: 0;
+      overflow: auto;
+    }
+    .ant-table-pagination {
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
     // table相关
     .ant-table-thead > tr > th,
     .ant-table-tbody > tr > td {
       padding: 8px 16px;
+      font-size: 12px;
+      line-height: 16px;
+      vertical-align: middle;
     }
     .ant-table-thead > tr > th {
       color: var(--Colors-Use-Neutral-Text-1-Title);

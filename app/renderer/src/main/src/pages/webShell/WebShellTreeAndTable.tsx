@@ -10,7 +10,8 @@ import type { ColumnsTypeProps, SortProps } from '@/components/TableVirtualResiz
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { formatTimestamp } from '@/utils/timeUtil'
 import { genDefaultPagination, type PaginationSchema } from '@/pages/invoker/schema'
-import { Button, Divider, Space, Tooltip } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Divider, Space, Tooltip } from 'antd'
 import { FileOutlined, FolderOpenOutlined } from '@ant-design/icons'
 import { type ShellType } from '@/pages/webShell/models'
 import { type YakitMenuItemProps } from '@/components/yakitUI/YakitMenu/YakitMenu'
@@ -396,7 +397,7 @@ export const WebShellURLTreeAndTable: React.FC<WebShellURLTreeAndTableProp> = (p
                   <div className={cveStyles['cve-list-title']}>文件列表</div>
                   <Space>
                     <Tooltip title="刷新会重置所有查询条件">
-                      <Button size={'middle'} type={'link'} onClick={() => {}} icon={<RefreshIcon />} />
+                      <Button type="link1" size="huge" onClick={() => {}} icon={<RefreshIcon />} />
                     </Tooltip>
                   </Space>
                   <div className={cveStyles['cve-list-total']}>
@@ -406,8 +407,8 @@ export const WebShellURLTreeAndTable: React.FC<WebShellURLTreeAndTableProp> = (p
                 </div>
                 <div className={cveStyles['cve-list-title-extra']} style={{ width: '70%' }}>
                   <Button
-                    size={'small'}
-                    type={'link'}
+                    type="link1"
+                    size="medium"
                     onClick={() => {
                       // console.log("goBackTree ", selected.data!.Url)
                       // goBack(selected.data!.Url, setLoading, setGoBackTree)

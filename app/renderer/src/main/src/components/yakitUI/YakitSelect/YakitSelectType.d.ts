@@ -20,6 +20,8 @@ export interface YakitSelectProps<
   ValueType = any,
   OptionType extends BaseOptionType | DefaultOptionType | YakitOptionTypeProps = DefaultOptionType,
 > extends SelectProps {
+  /** Tab moves focus without toggling the active option. Opt in for form fields that require native Tab navigation. */
+  tabMovesFocus?: boolean
   wrapperClassName?: string
   wrapperStyle?: CSSProperties
   size?: YakitSizeType

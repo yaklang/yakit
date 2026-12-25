@@ -36,6 +36,7 @@
     "@xterm/addon-fit": "^0.10.0",
     "@yakit-libs/color": "1.4.1",
     "@yakit-libs/yakit-ui-icons": "0.3.8",
+    "@yakit-libs/yakit-ui": "0.3.0",
     "ahooks": "3.9.7",
     "ali-react-table": "2.6.1",
     "antd": "5.29.2",

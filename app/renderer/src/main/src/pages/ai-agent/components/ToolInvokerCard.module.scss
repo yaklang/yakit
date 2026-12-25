@@ -141,7 +141,7 @@
     }
   }
 }
-.header-icon-btn:global(.ant-btn-icon-only) {
+.header-icon-btn:global(.yakit-btn-icon-only) {
   width: 16px;
   height: 16px;
   padding: 0;
@@ -257,7 +257,7 @@
     gap: 8px;
   }
 
-  .header-icon-btn:global(.ant-btn-icon-only) svg {
+  .header-icon-btn:global(.yakit-btn-icon-only) svg {
     width: 12px;
     height: 12px;
   }

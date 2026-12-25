@@ -1,4 +1,4 @@
-.run-mode-select:global(.ant-btn.ant-btn-default) {
+.run-mode-select:global(.yakit-btn.yakit-btn-outline2) {
   width: fit-content;
   max-width: min(100%, 180px);
   min-width: 0;
@@ -82,7 +82,7 @@
 }
 
 @container ai-chat-textarea (width < 360px) {
-  .run-mode-select:global(.ant-btn.ant-btn-default) {
+  .run-mode-select:global(.yakit-btn.yakit-btn-outline2) {
     width: 24px;
     flex: none;
     padding: 0;

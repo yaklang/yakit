@@ -14,6 +14,10 @@
   }
 
   .tabContent {
+    :global(.yakit-btn-primary.yakit-btn-loading) {
+      color: var(--Colors-Use-Neutral-Text-1-Title);
+    }
+
     .card {
       margin-bottom: 16px;
     }
@@ -151,10 +155,6 @@
   .viewModeToggle {
     margin-bottom: 16px;
     text-align: center;
-
-    .ant-btn {
-      min-width: 100px;
-    }
   }
 
   .entityTag {
@@ -186,16 +186,11 @@
     .ant-input {
       font-size: 12px;
     }
-
-    .ant-btn {
-      font-size: 12px;
-      height: 28px;
-    }
   }
 
   .filterCard {
-    background-color: #fafafa;
-    border: 1px solid #e8e8e8;
+    background-color: var(--Colors-Use-Neutral-Bg);
+    border-color: var(--Colors-Use-Neutral-Border);
 
     .ant-card-body {
       padding: 12px;
@@ -209,11 +204,6 @@
 
     .ant-input {
       font-size: 12px;
-    }
-
-    .ant-btn {
-      font-size: 12px;
-      height: 28px;
     }
   }
 

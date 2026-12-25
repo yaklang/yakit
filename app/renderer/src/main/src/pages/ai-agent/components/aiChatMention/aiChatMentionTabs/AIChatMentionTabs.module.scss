@@ -28,7 +28,7 @@
   }
 }
 
-.mention-tabs-wrap .mention-tabs-arrow:global(.yakit.ant-btn.ant-btn-default):not(:disabled) {
+.mention-tabs-wrap .mention-tabs-arrow:global(.yakit-btn):not(:disabled) {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -53,7 +53,7 @@
   }
 }
 
-.mention-tabs-wrap .mention-tab:global(.yakit.ant-btn.ant-btn-default):not(:disabled) {
+.mention-tabs-wrap .mention-tab:global(.yakit-btn):not(:disabled) {
   display: inline-flex;
   align-items: center;
   gap: 4px;

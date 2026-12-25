@@ -1,36 +1,24 @@
-## Yakit-Button
+## YakitButton
 
-提供了六种按钮类型
+主窗口、辅助窗口和引擎连接页均已加载 `@yakit-libs/yakit-ui/style.css`。新代码可直接使用组件库。
 
-- primary按钮：主题按钮
-- secondary2按钮：设计稿查看
-- outline1按钮：设计稿查看
-- outline2按钮：设计稿查看
-- text按钮：设计稿查看
-- text2按钮：设计稿查看
+```tsx
+import { Button } from '@yakit-libs/yakit-ui'
 
-三种颜色状态(注: 暂时只适配4种类型[primary、secondary2、outline1、text])
+export const SaveButton = () => (
+  <Button type="primary" size="medium" htmlType="submit">
+    保存
+  </Button>
+)
+```
 
-- primary：主题
-- success：成功
-- danger：失败
+已有的 `YakitButton` 使用同一个组件库按钮，保留旧尺寸名称，默认关闭点击波纹，并继承 Ant Design Form 的禁用状态。显式传入 `disabled` 时以按钮自身的值为准。
 
-四种尺寸大小
+| YakitButton 尺寸 | Button 尺寸 | 默认高度 |
+| ---------------- | ----------- | -------- |
+| small            | small       | 20px     |
+| middle（默认）   | medium      | 24px     |
+| large            | large       | 28px     |
+| max              | huge        | 32px     |
 
-- small：-
-- default：-
-- large：-
-- max：-
-
-## API
-
-按钮的属性说明如下：
-
-| 属性     | 说明                   | 类型    | 默认值  | 备注                          |
-| -------- | ---------------------- | ------- | ------- | ----------------------------- |
-| type     | 按钮类型               | string  | primary | -                             |
-| colors   | 按钮颜色               | primary | -       | -                             |
-| size     | 按钮尺寸               | string  | default | -                             |
-| isHover  | hover伪类样式是否常驻  | boolean | false   | -                             |
-| isActive | active伪类样式是否常驻 | boolean | false   | -                             |
-| rest     | 其余属性               | object  | -       | 这些属性参考ant-button组件API |
+`type` 默认为 `primary`，`colors` 优先于 `danger`。其他参数见 [组件库文档](https://www.npmjs.com/package/@yakit-libs/yakit-ui) 和 `ButtonProps`。

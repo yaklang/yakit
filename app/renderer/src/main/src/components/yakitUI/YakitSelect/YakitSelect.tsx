@@ -38,6 +38,7 @@ export const YakitSelectCustom = <ValueType, OptionType>(
   {
     className,
     size = 'middle',
+    tabMovesFocus = false,
     wrapperClassName = '',
     wrapperStyle,
     cacheHistoryDataKey = '',
@@ -282,6 +283,15 @@ export const YakitSelectCustom = <ValueType, OptionType>(
   return (
     <div
       ref={selectRef}
+      onKeyDownCapture={
+        tabMovesFocus
+          ? (event) => {
+              // rc-select handles Tab as a selection toggle while the popup is open.
+              // Stop that handler without preventing the browser's native focus traversal.
+              if (event.key === 'Tab') event.stopPropagation()
+            }
+          : undefined
+      }
       className={classNames(
         'ant-select',
         'ant-select-in-form-item',

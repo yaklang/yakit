@@ -76,7 +76,7 @@
   @include rows.description;
 }
 
-.item:global(.yakit.ant-btn.ant-btn-default) {
+.item:global(.yakit-btn) {
   @include rows.item;
 }
 

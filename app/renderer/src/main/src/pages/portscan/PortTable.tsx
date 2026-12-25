@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Button, Col, Row, Table, Tag, Tooltip, Checkbox } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Col, Row, Table, Tag, Tooltip, Checkbox } from 'antd'
 import type { YakitPort } from '../../components/yakitLogSchema'
 import { CopyableField, OneLine } from '../../utils/inputUtil'
 import { formatTimestamp } from '../../utils/timeUtil'
@@ -158,7 +159,7 @@ export const OpenPortTableViewer: React.FC<PortTableProp> = (props) => {
                         }
                       }}
                     >
-                      <Button type="link" style={{ height: 16 }} icon={<LineMenunIcon />}></Button>
+                      <Button type="link1" size="huge" style={{ height: 16 }} icon={<LineMenunIcon />} />
                     </DropdownMenu>
                   </>
                 )}

@@ -72,7 +72,11 @@ const open = (source: Parameters<typeof showMCPImportModal>[0] = config) => {
   render(props.content as ReactNode)
   return { onImported, modal }
 }
-const confirm = () => fireEvent.click(screen.getByRole('button', { name: 'AIMCPImport.confirm' }))
+const confirm = async () => {
+  const button = screen.getByRole('button', { name: 'AIMCPImport.confirm' })
+  await waitFor(() => expect(button).toBeEnabled())
+  fireEvent.click(button)
+}
 const notice = () => vi.mocked(yakitNotify).mock.lastCall![1] as NotificationArgsProps
 
 beforeEach(() => {
@@ -110,7 +114,7 @@ describe('MCP 配置导入', () => {
     vi.mocked(grpcGetAllMCPServers)
       .mockResolvedValueOnce(listing([system]))
       .mockResolvedValueOnce(listing([system, browser]))
-    confirm()
+    await confirm()
     await waitFor(() => expect(getMCPServersById).toHaveBeenCalledExactlyOnceWith(browser.ID, true))
     expect(modal.destroy).toHaveBeenCalledTimes(1)
     expect(yakitNotify).toHaveBeenCalledTimes(1)
@@ -150,7 +154,7 @@ describe('MCP 配置导入', () => {
     const { modal } = open()
     expect(await screen.findByRole('checkbox', { name: browser.Name })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: slowServer.Name })).toBeChecked()
-    confirm()
+    await confirm()
 
     await waitFor(() => expect(yakitNotify).toHaveBeenCalledTimes(2))
     expect(modal.destroy).toHaveBeenCalledTimes(1)
@@ -173,7 +177,7 @@ describe('MCP 配置导入', () => {
     const { modal } = open()
     fireEvent.click(await screen.findByRole('checkbox', { name: 'ytray-browser' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'AIMCPImport.updateServer ytray-system' }))
-    confirm()
+    await confirm()
 
     await waitFor(() => expect(modal.destroy).toHaveBeenCalledTimes(1))
     expect(yakitNotify).toHaveBeenCalledTimes(1)
@@ -213,13 +217,13 @@ describe('MCP 配置导入', () => {
     open()
     await screen.findByRole('checkbox', { name: 'ytray-browser' })
     vi.mocked(grpcGetAllMCPServers).mockResolvedValue(listing([system, browser]))
-    confirm()
+    await confirm()
     expect(await screen.findByText('AIMCPImport.serverChanged')).toBeInTheDocument()
     expect(grpcAddMCPServer).not.toHaveBeenCalled()
     expect(grpcUpdateMCPServer).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'AIMCPImport.updateServer ytray-browser' }))
-    confirm()
+    await confirm()
     await waitFor(() => expect(grpcUpdateMCPServer).toHaveBeenCalledTimes(1))
     expect(grpcUpdateMCPServer).toHaveBeenCalledWith(expect.objectContaining({ ID: browser.ID }), true)
   })
@@ -232,7 +236,7 @@ describe('MCP 配置导入', () => {
       .mockResolvedValue(listing([system, browser]))
       .mockResolvedValueOnce(listing([system]))
     vi.mocked(grpcUpdateMCPServer).mockRejectedValueOnce(new Error('unavailable'))
-    confirm()
+    await confirm()
     expect(await screen.findByText('AIMCPImport.saveFailed')).toBeInTheDocument()
     expect(modal.destroy).not.toHaveBeenCalled()
     expect(screen.getByRole('checkbox', { name: 'ytray-browser' })).toBeDisabled()

@@ -1,6 +1,7 @@
 import type React from 'react'
 import { type ReactNode, useEffect, useState } from 'react'
-import { Button, Input, Radio, Avatar } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Input, Radio, Avatar } from 'antd'
 import locale from 'antd/es/date-picker/locale/zh_CN'
 import type { API } from '@/services/swagger/resposeType'
 import { useDebounceFn, useGetState } from 'ahooks'
@@ -386,7 +387,7 @@ const ShowUserInfo: React.FC<ShowUserInfoProps> = (props) => {
         密码：<span>{password}</span>
       </div>
       <div style={{ textAlign: 'center', paddingTop: 10 }}>
-        <Button type="primary" onClick={() => copyUserInfo()}>
+        <Button type="primary" size="huge" onClick={() => copyUserInfo()}>
           复制
         </Button>
       </div>

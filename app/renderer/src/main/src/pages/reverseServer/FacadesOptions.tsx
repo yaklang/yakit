@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useState, useEffect } from 'react'
-import { Form, Button } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Form } from 'antd'
 import { InputInteger, InputItem, SwitchItem } from '../../utils/inputUtil'
 import { getRemoteValue } from '../../utils/kv'
 import type { NetInterface } from '@/models/Traffic'
@@ -122,7 +123,7 @@ export const FacadeOptions: React.FC<FacadeOptionsProp> = (props) => {
           </>
         )}
         <Form.Item wrapperCol={{ offset: 8 }}>
-          <Button type="primary" htmlType="submit">
+          <Button type="primary" size="huge" htmlType="submit">
             {' '}
             启动FacadeServer{' '}
           </Button>

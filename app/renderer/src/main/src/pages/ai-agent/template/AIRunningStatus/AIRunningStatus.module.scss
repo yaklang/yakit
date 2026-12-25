@@ -1,5 +1,5 @@
 .roundBadge,
-.badge:global(.ant-btn) {
+.badge:global(.yakit-btn) {
   border: 0;
   flex-shrink: 0;
   gap: 8px;
@@ -25,7 +25,7 @@
   --ai-running-status-dot: var(--Colors-Use-Warning-Primary);
 }
 
-.badge:global(.ant-btn):hover {
+.badge:global(.yakit-btn):hover {
   --ai-running-status-bg: var(--Colors-Use-Neutral-Bg-Hover);
 }
 

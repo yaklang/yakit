@@ -33,7 +33,6 @@ import type { AIChatInputDraft, AIChatTextareaProps, AIChatTextareaRefProps, AIC
 import { AIInputFooterRightEnum, AIInputInnerFeatureEnum, getFooterLeftTypesWithItem } from '../type'
 import type * as TemplateModule from '../template'
 import type * as ReviewRuleSelectModule from '@/pages/ai-re-act/aiReviewRuleSelect/AIReviewRuleSelect'
-import buttonStyles from '@/components/yakitUI/YakitButton/yakitButton.module.scss'
 import { compileReactModule } from '@/utils/__test__/helpers/compileReactModule'
 import { useHttpFlowSelection } from '@/components/useHttpFlowSelection'
 import { HistoryAIReActChatContext } from '@/components/historyAIReActChat/context'
@@ -109,9 +108,6 @@ vi.mock('../../browserInstances/BrowserInstancesGuideEmpty/BrowserInstancesGuide
   BrowserInstancesGuideManual: () => null,
 }))
 vi.mock('../../components/aiAgentSideBox/AIAgentSideBox', () => ({ default: () => null }))
-vi.mock('@/components/yakitUI/YakitButton/yakitButton.module.scss', () => ({
-  default: { 'yakit-active-button': 'yakit-active-button', 'yakit-button-primary': 'yakit-button-primary' },
-}))
 
 const editors: Editor[] = []
 const fileSessions = new Map<
@@ -1510,7 +1506,7 @@ describe('输入框资料栏', () => {
     resizeObservedElement(footerLeft, 359)
     const more = within(footerLeft).getByRole('button', { name: 'YakitButton.more' })
     expect(more).toHaveAttribute('aria-expanded', 'false')
-    expect(more).not.toHaveClass(buttonStyles['yakit-active-button'])
+    expect(more).not.toHaveClass('yakit-btn-active')
     expect(within(footerLeft).queryByRole('button', { name: '默认模型选择' })).not.toBeInTheDocument()
     expect(within(footerLeft).queryByRole('combobox', { name: 'AiAgengt.focusMode' })).not.toBeInTheDocument()
     expect(within(footerLeft).queryByRole('button', { name: 'AIRightPanel.aiSettings' })).not.toBeInTheDocument()
@@ -1519,7 +1515,7 @@ describe('输入框资料栏', () => {
     fireEvent.click(more)
     const menu = await screen.findByRole('dialog', { name: 'YakitButton.more' })
     expect(more).toHaveAttribute('aria-expanded', 'true')
-    expect(more).toHaveClass(buttonStyles['yakit-active-button'])
+    expect(more).toHaveClass('yakit-btn-active')
     expect(menu.closest('.ant-popover')).toHaveStyle({ width: '180px' })
     expect(menu.closest('.ant-popover-inner')).toHaveStyle({ padding: '4px', borderRadius: '12px' })
     expect(within(menu).getByRole('button', { name: '默认模型选择' })).toHaveAttribute('data-icon-only', 'false')
@@ -1542,7 +1538,7 @@ describe('输入框资料栏', () => {
 
     fireEvent.click(more)
     expect(more).toHaveAttribute('aria-expanded', 'false')
-    expect(more).not.toHaveClass(buttonStyles['yakit-active-button'])
+    expect(more).not.toHaveClass('yakit-btn-active')
     fireEvent.click(more)
     const menuSettings = await screen.findByRole('button', { name: 'AIRightPanel.aiSettings' })
     fireEvent.click(menuSettings)
@@ -1597,7 +1593,7 @@ describe('输入框资料栏', () => {
     expect(screen.getByRole('progressbar', { name: 'AIContextUsage.label' })).toHaveAttribute('aria-valuenow', '25')
     expect(screen.queryByText('AIRunningStatus.state')).not.toBeInTheDocument()
     const send = screen.getByRole('button', { name: 'YakitButton.send' })
-    expect(send).toHaveClass(buttonStyles['yakit-button-primary'])
+    expect(send).toHaveClass('yakit-btn-primary')
     expect(send).toHaveTextContent(/^$/)
     expect(send).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'YakitButton.stop' })).not.toBeInTheDocument()
@@ -1610,7 +1606,7 @@ describe('输入框资料栏', () => {
     act(() => ref.current?.setValue('follow up'))
     const contextUsage = screen.getByRole('progressbar', { name: 'AIContextUsage.label' })
     const runningSend = await screen.findByRole('button', { name: 'YakitButton.send' })
-    expect(runningSend).toHaveClass(buttonStyles['yakit-button-primary'])
+    expect(runningSend).toHaveClass('yakit-btn-primary')
     expect(runningSend).toHaveTextContent(/^$/)
     expect(screen.queryByRole('button', { name: 'YakitButton.stop' })).not.toBeInTheDocument()
     expect(contextUsage.compareDocumentPosition(runningSend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

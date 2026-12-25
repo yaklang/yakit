@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, Form, Popover, Space, Tag, Tooltip, Typography } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Checkbox, Form, Popover, Space, Tag, Tooltip, Typography } from 'antd'
 import {
   CaretRightOutlined,
   PoweroffOutlined,
@@ -155,8 +156,8 @@ export const HackerPlugin: React.FC<HackerPluginProps> = React.memo((props) => {
             </Text>
             {info.Help && (
               <Button
-                size={'small'}
-                type={'link'}
+                type="link1"
+                size="medium"
                 onClick={() => {
                   showModal({
                     width: '40%',
@@ -172,7 +173,7 @@ export const HackerPlugin: React.FC<HackerPluginProps> = React.memo((props) => {
         <div style={{ flex: 1, textAlign: 'right' }}>
           {info.Author && (
             <Tooltip title={info.Author}>
-              <Button size={'small'} type={'link'} icon={<UserOutlined />} />
+              <Button type="link1" size="medium" icon={<UserOutlined />} />
             </Tooltip>
           )}
         </div>
@@ -223,7 +224,7 @@ export const HackerPlugin: React.FC<HackerPluginProps> = React.memo((props) => {
                         formItemStyle={{ marginBottom: 4 }}
                       />
                       <Form.Item colon={false} label={''} style={{ marginBottom: 10 }}>
-                        <Button type="primary" htmlType="submit">
+                        <Button type="primary" size="medium" htmlType="submit">
                           刷新
                         </Button>
                       </Form.Item>
@@ -231,7 +232,7 @@ export const HackerPlugin: React.FC<HackerPluginProps> = React.memo((props) => {
                   </div>
                 }
               >
-                <Button size={'small'} icon={<SettingOutlined />} type={'link'} />
+                <Button type="link1" size="medium" icon={<SettingOutlined />} />
               </Popover>
               <Popover
                 title={'搜索插件关键字'}
@@ -252,7 +253,7 @@ export const HackerPlugin: React.FC<HackerPluginProps> = React.memo((props) => {
                         setValue={setKeyword}
                       />
                       <Form.Item colon={false} label={''} style={{ marginBottom: 10 }}>
-                        <Button type="primary" htmlType="submit">
+                        <Button type="primary" size="medium" htmlType="submit">
                           搜索
                         </Button>
                       </Form.Item>
@@ -260,11 +261,12 @@ export const HackerPlugin: React.FC<HackerPluginProps> = React.memo((props) => {
                   </div>
                 }
               >
-                <Button size={'small'} type={keyword ? 'primary' : 'link'} icon={<SearchOutlined />} />
+                <Button type={keyword ? 'primary' : 'link1'} size="medium" icon={<SearchOutlined />} />
               </Popover>
               {execting ? (
                 <Button
-                  type="link"
+                  type="link1"
+                  size="huge"
                   danger
                   style={{ padding: '4px 0' }}
                   icon={<PoweroffOutlined />}
@@ -272,7 +274,8 @@ export const HackerPlugin: React.FC<HackerPluginProps> = React.memo((props) => {
                 />
               ) : (
                 <Button
-                  type="link"
+                  type="link1"
+                  size="huge"
                   style={{ padding: '4px 0' }}
                   icon={<CaretRightOutlined />}
                   onClick={() => {
