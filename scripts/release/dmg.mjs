@@ -5,6 +5,15 @@ import { fileURLToPath } from 'node:url'
 const require = createRequire(import.meta.url)
 const guard = fileURLToPath(new URL('./dmg-guard.mjs', import.meta.url))
 
+export function dmgBuildTimeoutSeconds() {
+  const raw = process.env.YAK_DMGBUILD_TIMEOUT_SECONDS?.trim()
+  const seconds = Number(raw || 120)
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 360) {
+    throw new Error('[DMG] Expected an integer time limit between 1 and 360 seconds')
+  }
+  return seconds
+}
+
 // Match dmg-builder 26.15.3's pinned tool and use the same verified cache.
 // Resolve before acquiring electron-builder's shared toolset lock.
 async function vendorTool() {
@@ -21,25 +30,44 @@ async function vendorTool() {
   return path.join(dir, 'dmgbuild')
 }
 
+// dmg-builder reads the tool path before taking its lock, but copies process.env
+// only after taking it. Keep both overrides alive for queued builds too.
+let activeGuard
+async function installGuard(resolveTool) {
+  const tool = await resolveTool()
+  const oldTool = process.env.YAK_DMGBUILD_TOOL
+  const oldCustom = process.env.CUSTOM_DMGBUILD_PATH
+  process.env.YAK_DMGBUILD_TOOL = tool
+  process.env.CUSTOM_DMGBUILD_PATH = guard
+  return () => {
+    if (oldCustom == null) delete process.env.CUSTOM_DMGBUILD_PATH
+    else process.env.CUSTOM_DMGBUILD_PATH = oldCustom
+    if (oldTool == null) delete process.env.YAK_DMGBUILD_TOOL
+    else process.env.YAK_DMGBUILD_TOOL = oldTool
+  }
+}
+
 // This callback only wraps the DMG build. Signing, notarization and
 // stapling have already completed and must not be repeated on a lock timeout.
 export async function buildGitLabDmg(config, build, resolveTool = vendorTool) {
   const format = process.env.YAK_DMG_FORMAT || 'ULFO'
   if (!['ULFO', 'UDBZ', 'UDZO'].includes(format)) throw new Error('Unsupported YAK_DMG_FORMAT')
   const settings = { ...config, dmg: { ...config.dmg, format } }
-  if (process.env.CUSTOM_DMGBUILD_PATH) return build(settings)
+  if (!activeGuard && process.env.CUSTOM_DMGBUILD_PATH?.trim()) return build(settings)
 
-  const oldTool = process.env.YAK_DMGBUILD_TOOL
-  const oldCustom = process.env.CUSTOM_DMGBUILD_PATH
-  process.env.YAK_DMGBUILD_TOOL = await resolveTool()
-  process.env.CUSTOM_DMGBUILD_PATH = guard
+  const budget = dmgBuildTimeoutSeconds()
+  activeGuard ??= { users: 0, ready: installGuard(resolveTool) }
+  const scope = activeGuard
+  scope.users++
+  let restore
   try {
-    console.log(`[DMG] format=${format} guard=${process.env.YAK_DMGBUILD_TIMEOUT_SECONDS || 120}s`)
+    restore = await scope.ready
+    console.log(`[DMG] format=${format} guard=${budget}s`)
     return await build(settings)
   } finally {
-    if (oldCustom == null) delete process.env.CUSTOM_DMGBUILD_PATH
-    else process.env.CUSTOM_DMGBUILD_PATH = oldCustom
-    if (oldTool == null) delete process.env.YAK_DMGBUILD_TOOL
-    else process.env.YAK_DMGBUILD_TOOL = oldTool
+    if (--scope.users === 0) {
+      activeGuard = undefined
+      restore?.()
+    }
   }
 }
