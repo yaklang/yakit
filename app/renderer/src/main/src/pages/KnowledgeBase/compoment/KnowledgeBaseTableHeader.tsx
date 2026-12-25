@@ -245,7 +245,7 @@ const KnowledgeBaseTableHeader: FC<
             className={styles['delete']}
             icon={<TrashOutlined color="currentColor" />}
             type="text2"
-            color="danger"
+            colors="danger"
             onClick={() => onDeleteVisible?.(true)}
           />
         </div>

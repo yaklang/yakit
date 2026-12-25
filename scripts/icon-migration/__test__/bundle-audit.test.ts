@@ -84,22 +84,38 @@ describe('audit-package-bundle', () => {
     expect(written.public_internal_display_name_map.outline[0]).toHaveProperty('internal_binding')
   })
 
-  it('uses the Link build module manifest as the source scope', async () => {
+  it('allows partial retention from the Link UI entry while enforcing direct imports', async () => {
     const fixture = await createFixture()
     const manifest = resolve(fixture.root, 'link-module-manifest.json')
-    await writeFile(manifest, JSON.stringify({ source_files: [resolve(fixture.sourceRoot, 'consumer.tsx')] }))
+    const consumer = resolve(fixture.sourceRoot, 'consumer.tsx')
+    const uiDir = resolve(fixture.root, 'node_modules/@yakit-libs/yakit-ui/dist')
+    const uiEntry = resolve(uiDir, 'index.js')
+    await mkdir(uiDir, { recursive: true })
+    const otherImports = (await readFile(consumer, 'utf8')).replace(/^import .*yakit-ui-icons\/outline'$/m, '')
+    const uiImports = `import { ${publicName('outline')}, ${unusedDisplayName('outline')} } from '@yakit-libs/yakit-ui-icons/outline'`
+    await writeFile(uiEntry, uiImports)
+    await writeFile(consumer, otherImports)
+    await writeFile(manifest, JSON.stringify({ source_files: [consumer, uiEntry] }))
 
-    const artifact = await auditPackageBundle({
-      runDir: fixture.runDir,
-      mode: 'fixture',
-      renderer: 'link',
-      dist: fixture.dist,
-      packageRoot: fixture.packageRoot,
-      sourceManifest: manifest,
-    })
+    const audit = () =>
+      auditPackageBundle({
+        runDir: fixture.runDir,
+        mode: 'fixture',
+        renderer: 'link',
+        dist: fixture.dist,
+        packageRoot: fixture.packageRoot,
+        sourceManifest: manifest,
+      })
 
+    const artifact = await audit()
     expect(artifact.exit_status).toBe('pass')
     expect(artifact.source_manifest).toBeTruthy()
+    expect(artifact.observations.source_imported_not_retained).toContain(
+      'outline: OutlineUnusedOutlined -> OutlineUnusedOutlined',
+    )
+
+    await writeFile(consumer, `${otherImports}\n${uiImports}`)
+    await expect(audit()).rejects.toThrow('bundle audit failed')
   })
 
   it('fails closed when an oldicon displayName differs from its public export', async () => {

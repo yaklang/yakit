@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useState } from 'react'
-import { Button } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
 import { YakitPageHeader } from '../../components/YakitPageHeader'
 import type { YakScript } from '../invoker/schema'
 import MDEditor from '@uiw/react-md-editor'
@@ -24,7 +24,8 @@ export const DocumentEditor: React.FC<DocumentEditorProp> = (props) => {
         subTitle={props.yakScript.ScriptName + `[${props.yakScript.Id}]`}
         extra={[
           <Button
-            type={'primary'}
+            type="primary"
+            size="huge"
             onClick={(e) => {
               ipcRenderer
                 .invoke('SaveMarkdownDocument', {

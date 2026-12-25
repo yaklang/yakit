@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Button, Space, Table, Tag, Form, Typography, Card, Tabs, Input } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Space, Table, Tag, Form, Typography, Card, Tabs, Input } from 'antd'
 import { genDefaultPagination, type PaginationSchema, type QueryGeneralRequest } from '../../../pages/invoker/schema'
 import { useGetState, useMemoizedFn } from 'ahooks'
 import {
@@ -419,7 +420,7 @@ export const EntityRepositoryPage: React.FC = () => {
         <Space>
           <Button
             type="primary"
-            size="small"
+            size="medium"
             onClick={() => {
               setSelectedRepository(record)
               setActiveTab('entities')
@@ -482,7 +483,7 @@ export const EntityRepositoryPage: React.FC = () => {
       width: 120,
       render: (_, record: Entity) => (
         <Space>
-          <Button type="primary" size="small" onClick={() => handleEntitySelectForERM(record.ID)}>
+          <Button type="primary" size="medium" onClick={() => handleEntitySelectForERM(record.ID)}>
             Generate ERM
           </Button>
         </Space>
@@ -574,7 +575,13 @@ export const EntityRepositoryPage: React.FC = () => {
                 <Card className={styles.card}>
                   <div className={styles.actionButtons}>
                     <Space>
-                      <Button type="primary" icon={<ReloadOutlined />} onClick={loadRepositories} loading={loading}>
+                      <Button
+                        type="primary"
+                        size="huge"
+                        icon={<ReloadOutlined />}
+                        onClick={loadRepositories}
+                        loading={loading}
+                      >
                         Refresh
                       </Button>
                     </Space>
@@ -621,12 +628,19 @@ export const EntityRepositoryPage: React.FC = () => {
 
                   <div className={styles.actionButtons}>
                     <Space>
-                      <Button type="primary" icon={<ReloadOutlined />} onClick={() => loadEntities()} loading={loading}>
+                      <Button
+                        type="primary"
+                        size="huge"
+                        icon={<ReloadOutlined />}
+                        onClick={() => loadEntities()}
+                        loading={loading}
+                      >
                         Refresh
                       </Button>
                       {selectedEntityIds.length > 0 && (
                         <Button
-                          type="default"
+                          type="outline2"
+                          size="huge"
                           onClick={() => {
                             setActiveTab('erm')
                             setTimeout(() => {
@@ -642,7 +656,7 @@ export const EntityRepositoryPage: React.FC = () => {
 
                   {/* Entity Filter Form */}
                   <Card size="small" className={styles.filterCard} style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 8, fontSize: 12, color: '#666' }}>
+                    <div style={{ marginBottom: 8, fontSize: 12 }}>
                       <SearchOutlined /> Filter entities (all fields are optional)
                     </div>
                     <Form layout="inline" className={styles.filterForm} onFinish={handleEntityFilterChange}>
@@ -657,10 +671,12 @@ export const EntityRepositoryPage: React.FC = () => {
                       </Form.Item>
                       <Form.Item>
                         <Space>
-                          <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
+                          <Button type="primary" size="huge" htmlType="submit" icon={<SearchOutlined />}>
                             Search
                           </Button>
-                          <Button onClick={clearEntityFilters}>Clear</Button>
+                          <Button type="outline2" size="huge" onClick={clearEntityFilters}>
+                            Clear
+                          </Button>
                         </Space>
                       </Form.Item>
                     </Form>
@@ -724,6 +740,7 @@ export const EntityRepositoryPage: React.FC = () => {
                     <Space>
                       <Button
                         type="primary"
+                        size="huge"
                         icon={<ReloadOutlined />}
                         onClick={() => loadRelationships()}
                         loading={loading}
@@ -735,7 +752,7 @@ export const EntityRepositoryPage: React.FC = () => {
 
                   {/* Relationship Filter Form */}
                   <Card size="small" className={styles.filterCard} style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 8, fontSize: 12, color: '#666' }}>
+                    <div style={{ marginBottom: 8, fontSize: 12 }}>
                       <SearchOutlined /> Filter relationships (all fields are optional)
                     </div>
                     <Form layout="inline" className={styles.filterForm} onFinish={handleRelationshipFilterChange}>
@@ -753,10 +770,12 @@ export const EntityRepositoryPage: React.FC = () => {
                       </Form.Item>
                       <Form.Item>
                         <Space>
-                          <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
+                          <Button type="primary" size="huge" htmlType="submit" icon={<SearchOutlined />}>
                             Search
                           </Button>
-                          <Button onClick={clearRelationshipFilters}>Clear</Button>
+                          <Button type="outline2" size="huge" onClick={clearRelationshipFilters}>
+                            Clear
+                          </Button>
                         </Space>
                       </Form.Item>
                     </Form>
@@ -860,6 +879,7 @@ export const EntityRepositoryPage: React.FC = () => {
                       <Space>
                         <Button
                           type="primary"
+                          size="huge"
                           icon={<ReloadOutlined />}
                           onClick={() =>
                             generateERMDot(selectedEntityIds.length > 0 ? selectedEntityIds : undefined, ermDepth)
@@ -869,6 +889,8 @@ export const EntityRepositoryPage: React.FC = () => {
                           Generate ERM Diagram
                         </Button>
                         <Button
+                          type="outline2"
+                          size="huge"
                           onClick={() => {
                             setSelectedEntityIds([])
                             setErmDepth(2)
@@ -885,14 +907,16 @@ export const EntityRepositoryPage: React.FC = () => {
                     <div className={styles.viewModeToggle}>
                       <Space>
                         <Button
-                          type={ermViewMode === 'svg' ? 'primary' : 'default'}
+                          type={ermViewMode === 'svg' ? 'primary' : 'outline2'}
+                          size="huge"
                           icon={<EyeOutlined />}
                           onClick={() => setErmViewMode('svg')}
                         >
                           SVG View
                         </Button>
                         <Button
-                          type={ermViewMode === 'dot' ? 'primary' : 'default'}
+                          type={ermViewMode === 'dot' ? 'primary' : 'outline2'}
+                          size="huge"
                           icon={<CodeOutlined />}
                           onClick={() => setErmViewMode('dot')}
                         >

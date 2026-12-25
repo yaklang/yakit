@@ -69,7 +69,11 @@ function linkModuleBoundaryPlugin(): Plugin {
 
       const sourcePrefix = `${normalizeModuleId(path.resolve(rootDir, 'src'))}/`
       const sourceFiles = moduleIds
-        .filter((id) => id.startsWith(sourcePrefix) && /\.(?:[cm]?[jt]sx?)$/.test(id))
+        .filter(
+          (id) =>
+            (id.startsWith(sourcePrefix) && /\.(?:[cm]?[jt]sx?)$/.test(id)) ||
+            id.endsWith('/node_modules/@yakit-libs/yakit-ui/dist/index.js'),
+        )
         .filter((id) => !id.split('/').some((segment) => ['__test__', '__tests__'].includes(segment)))
         .filter((id) => !/\.(?:test|spec)\.[^/]+$/.test(id))
         .sort()

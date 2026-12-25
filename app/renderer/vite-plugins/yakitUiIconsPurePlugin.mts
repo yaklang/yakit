@@ -344,12 +344,14 @@ export function collectYakitUiIconImports(
 }
 
 export function yakitUiIconsPurePlugin() {
-  const importedNames: Record<IconFamily, Set<string>> = {
+  const createImportNames = (): Record<IconFamily, Set<string>> => ({
     outline: new Set(),
     solid: new Set(),
     colorful: new Set(),
     oldicon: new Set(),
-  }
+  })
+  const importedNames = createImportNames()
+  const uiImports = createImportNames()
   const factoryModules = new Map<string, FactoryModule>()
   const familyEntries = new Map<IconFamily, FamilyEntry>()
   const oldIconImporters = new Set<string>()
@@ -403,7 +405,10 @@ export function yakitUiIconsPurePlugin() {
     name: 'yakit-ui-icons-pure-factories',
     enforce: 'pre' as const,
     buildStart() {
-      for (const family of ICON_FAMILIES) importedNames[family].clear()
+      for (const family of ICON_FAMILIES) {
+        importedNames[family].clear()
+        uiImports[family].clear()
+      }
       factoryModules.clear()
       familyEntries.clear()
       oldIconImporters.clear()
@@ -599,13 +604,13 @@ export function yakitUiIconsPurePlugin() {
             : buildPublicMap(family)
         const importedDisplayNames = new Set<string>()
 
-        for (const publicName of importedNames[family]) {
+        for (const publicName of new Set([...importedNames[family], ...uiImports[family]])) {
           const mapping = publicMap.get(publicName)
           if (!mapping) {
             throw new Error(`Missing yakit-ui-icons ${family} imported public mapping: ${publicName}`)
           }
           importedDisplayNames.add(mapping.displayName)
-          if (!renderedNames[family].has(mapping.displayName)) {
+          if (importedNames[family].has(publicName) && !renderedNames[family].has(mapping.displayName)) {
             throw new Error(
               `yakit-ui-icons ${family} imported public name was not retained: ${publicName} -> ${mapping.displayName}`,
             )
@@ -636,11 +641,15 @@ export function yakitUiIconsPurePlugin() {
     enforce: 'pre' as const,
     transform(this: { parse(code: string, options?: { lang: string }): AstNode }, code: string, id: string) {
       const normalizedId = id.replaceAll('\\', '/')
-      if (normalizedId.includes('/node_modules/') || !code.includes(YAKIT_UI_ICONS_PACKAGE)) return null
+      // 组件库入口的图标可随未使用的组件一起裁剪，业务直接导入的图标必须保留。
+      const isUiEntry = normalizedId.endsWith('/node_modules/@yakit-libs/yakit-ui/dist/index.js')
+      if (normalizedId.includes('/node_modules/') && !isUiEntry) return null
+      if (!code.includes(YAKIT_UI_ICONS_PACKAGE)) return null
       const extension = normalizedId.split('?', 1)[0].match(/\.([cm]?[jt]sx?)$/)?.[1]
       const lang = extension === 'tsx' || extension === 'jsx' || extension === 'ts' ? extension : 'js'
       const importMetadata = { importsOldIconBarrel: false, oldIconPerIconNames: new Set<string>() }
-      if (collectYakitUiIconImports(this.parse(code, { lang }), id, importedNames, importMetadata)) {
+      const names = isUiEntry ? uiImports : importedNames
+      if (collectYakitUiIconImports(this.parse(code, { lang }), id, names, importMetadata)) {
         oldIconImporters.add(normalizedId)
       }
       if (importMetadata.importsOldIconBarrel) {

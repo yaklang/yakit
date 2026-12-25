@@ -73,7 +73,7 @@ describe('AIContextUsage', () => {
 
   it('无箭头弹层显示实际用量、剩余、上限及共享设置', () => {
     render(<AIContextUsage />)
-    expect(screen.getByRole('button', { name: 'Context 25%' })).toHaveClass('ant-btn')
+    expect(screen.getByRole('button', { name: 'Context 25%' })).toHaveClass('yakit-btn')
     expect(screen.getByRole('button', { name: 'Context 25%' })).toHaveAttribute('data-ai-context-usage')
     expect(screen.getByRole('button', { name: 'Context 25%' })).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(screen.getByRole('button', { name: 'Toggle popover' }))
@@ -170,7 +170,7 @@ describe('AIContextUsage', () => {
     mocks.context.promptTokens = 125000
     mocks.context.thresholdTokens = 500000
     rerender(<AIContextUsage />)
-    expect(screen.getByRole('button', { name: 'Context 25%' })).toHaveClass('ant-btn')
+    expect(screen.getByRole('button', { name: 'Context 25%' })).toHaveClass('yakit-btn')
     expect(screen.getByRole('button', { name: 'Context 25%' })).toHaveAttribute('data-ai-context-usage')
     expect(screen.getByRole('button', { name: 'Context 25%' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByTestId('popover-content')).not.toBeInTheDocument()
@@ -180,7 +180,7 @@ describe('AIContextUsage', () => {
     const { rerender } = render(<AIContextUsage key="session-a" />)
     fireEvent.click(screen.getByRole('button', { name: 'Toggle popover' }))
     rerender(<AIContextUsage key="session-b" />)
-    expect(screen.getByRole('button', { name: 'Context 25%' })).toHaveClass('ant-btn')
+    expect(screen.getByRole('button', { name: 'Context 25%' })).toHaveClass('yakit-btn')
     expect(screen.getByRole('button', { name: 'Context 25%' })).toHaveAttribute('data-ai-context-usage')
     expect(screen.getByRole('button', { name: 'Context 25%' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByTestId('popover-content')).not.toBeInTheDocument()

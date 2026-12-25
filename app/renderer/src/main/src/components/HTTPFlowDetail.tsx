@@ -8,7 +8,8 @@ import React, {
   useCallback,
   type FC,
 } from 'react'
-import { Button, Card, Col, Descriptions, Row, Space, Tooltip } from 'antd'
+import { Card, Col, Descriptions, Row, Space, Tooltip } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
 import { YakitPageHeader } from './YakitPageHeader'
 import { LeftOutlined, RightOutlined } from '@ant-design/icons'
 import type { HTTPFlow } from './HTTPFlowTable/HTTPFlowTable'
@@ -1918,8 +1919,8 @@ export const HTTPFlowDetailRequestAndResponse: React.FC<HTTPFlowDetailRequestAnd
         <Button
           key="chrome"
           className={styles['extra-chrome-btn']}
-          type={'text'}
-          size={'small'}
+          type="text2"
+          size="medium"
           icon={<ChromeSvgIcon />}
           onClick={() => {
             flow?.Url && openExternalWebsite(flow?.Url)

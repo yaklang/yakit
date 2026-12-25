@@ -1,5 +1,5 @@
 /** 主项目全局样式；antd reset 必须先于业务组件样式 */
-import 'antd/dist/reset.css'
+import '@/styles/yakit-ui.css'
 import '@/styles/index.css'
 import '@/theme/componentsTheme/antdCssVar.scss'
 import '@/theme/componentsTheme/form.scss'

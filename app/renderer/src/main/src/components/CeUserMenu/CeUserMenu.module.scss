@@ -204,7 +204,7 @@
   align-items: center;
 }
 
-.ce-user-info-action-btn {
+.ce-user-info-action-btn:global(.yakit-btn) {
   padding-left: 4px;
   padding-right: 4px;
 }

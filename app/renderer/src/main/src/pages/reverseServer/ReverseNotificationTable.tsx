@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { Form, Space, Table, Tag, Button } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Form, Space, Table, Tag } from 'antd'
 import { CopyableField, ManyMultiSelectForString, SwitchItem } from '../../utils/inputUtil'
 import { AutoSpin } from '../../components/AutoSpin'
 
@@ -72,6 +73,8 @@ export const ReverseNotificationTable = React.memo<ReverseNotificationTableProps
                   />
                   <Form.Item name="clear">
                     <Button
+                      type="outline2"
+                      size="huge"
                       onClick={() => {
                         props.clearHandle()
                       }}
