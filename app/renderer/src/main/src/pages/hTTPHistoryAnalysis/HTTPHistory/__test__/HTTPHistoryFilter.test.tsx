@@ -9,6 +9,7 @@ import { compileReactModule } from '@/utils/__test__/helpers/compileReactModule'
 
 const bridge = vi.hoisted(() => ({
   mountFlowTable: false,
+  invoke: vi.fn(async (_channel: string, _params?: unknown) => ({})),
 }))
 const renderHistoryAIReActChat = vi.fn(({ externalParameters }: HistoryAIReActChatSlotOptions) => (
   <>
@@ -22,7 +23,7 @@ const renderHistoryAIReActChat = vi.fn(({ externalParameters }: HistoryAIReActCh
 vi.hoisted(() => {
   Object.defineProperty(window, 'require', {
     configurable: true,
-    value: () => ({ ipcRenderer: { invoke: vi.fn(async () => ({})) } }),
+    value: () => ({ ipcRenderer: { invoke: bridge.invoke } }),
   })
 })
 
@@ -220,7 +221,7 @@ const confirmColumnIds = (value: string) => {
   fireEvent.keyDown(input, { key: 'Enter' })
 }
 
-const renderFlowTable = async () => {
+const renderFlowTable = async (runtimeId?: string[]) => {
   bridge.mountFlowTable = true
   render(
     <HTTPHistoryFilter
@@ -228,6 +229,7 @@ const renderFlowTable = async () => {
       onSetFirstHttpFlow={vi.fn()}
       onSetSelectedHttpFlowIds={vi.fn()}
       onSetHTTPFlowFilter={vi.fn()}
+      runtimeId={runtimeId}
     />,
   )
   await act(async () => {
@@ -266,6 +268,42 @@ describe('HTTPHistoryFilter 序号合并', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '离开ID' }))
     expect(screen.getByLabelText('查询序号')).toHaveTextContent('1,2')
+  })
+
+  it('runtimeId 列表过长时压缩展示，并随列表增长同步为 RuntimeIDs 查询', async () => {
+    bridge.mountFlowTable = true
+    const baseProps = {
+      onSetClickedHttpFlow: vi.fn(),
+      onSetFirstHttpFlow: vi.fn(),
+      onSetSelectedHttpFlowIds: vi.fn(),
+      onSetHTTPFlowFilter: vi.fn(),
+    }
+    const { rerender } = render(<HTTPHistoryFilter {...baseProps} runtimeId={['runtime-1']} />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500)
+    })
+    const getLastQueryParams = () => {
+      const calls = bridge.invoke.mock.calls.filter(([channel]) => channel === 'QueryHTTPFlows')
+      return calls[calls.length - 1]?.[1] as Record<string, unknown> | undefined
+    }
+    expect(getLastQueryParams()).toMatchObject({ RuntimeId: 'runtime-1' })
+
+    bridge.invoke.mockClear()
+    const runtimeIds = Array.from({ length: 250 }, (_, index) => `runtime-${index}`)
+    rerender(<HTTPHistoryFilter {...baseProps} runtimeId={runtimeIds} />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500)
+    })
+
+    expect(screen.getByText('runtimeId (250)')).toHaveAttribute('title', runtimeIds.join('\n'))
+    expect(getLastQueryParams()).toMatchObject({ RuntimeIDs: runtimeIds })
+    expect(getLastQueryParams()).not.toHaveProperty('RuntimeId', 'runtime-1')
   })
 })
 

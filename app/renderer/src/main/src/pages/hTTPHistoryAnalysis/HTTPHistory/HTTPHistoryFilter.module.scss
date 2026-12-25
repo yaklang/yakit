@@ -105,14 +105,22 @@
           display: flex;
           align-items: center;
           flex: 1;
+          min-width: 0;
+          overflow: hidden;
+        }
+
+        .http-history-runtime-id-tag {
+          max-width: 240px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
 
         .http-history-table-right {
           display: flex;
           justify-content: flex-end;
           align-items: center;
-          flex: 1;
-          width: 100%;
+          flex: 0 0 auto;
 
           gap: 8px;
 

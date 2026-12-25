@@ -137,6 +137,8 @@ import {
   buildHTTPFlowQueryRequestParams,
   buildHTTPHistoryFilterQueryFromConfig,
   buildLegacyHTTPHistoryFilterConfig,
+  buildRuntimeIdQueryFilter,
+  formatRuntimeIdTagText,
   getHTTPFlowExportPageSize,
   mergeHTTPFlowsById,
   toggleHTTPFlowSelectedRowKeys,
@@ -514,10 +516,19 @@ const HTTPFlowFilterTable: React.FC<HTTPFlowTableProps> = React.memo((props) => 
     SourceType: sourceType,
     Full: false,
     WithPayload: toWebFuzzer,
-    RuntimeIDs: runtimeId.length > 1 ? runtimeId : undefined,
-    RuntimeId: runtimeId.length === 1 ? runtimeId[0] : undefined,
+    ...buildRuntimeIdQueryFilter(runtimeId),
     MitmExtractAggregateFilterRows: mitmAggregateFilterRows.length > 0 ? mitmAggregateFilterRows : [],
   })
+  // 序列节点边执行边产生新的 runtimeId：挂载后列表变长时要同步进查询，否则只停留在打开瞬间的结果
+  const prevRuntimeIdRef = useRef<string[]>(runtimeId)
+  useEffect(() => {
+    if (isEqual(prevRuntimeIdRef.current, runtimeId)) return
+    prevRuntimeIdRef.current = runtimeId
+    setQuery((prev) => ({
+      ...prev,
+      ...buildRuntimeIdQueryFilter(runtimeId),
+    }))
+  }, [runtimeId])
   const [color, setColor] = useState<string[]>([])
   const [isShowColor, setIsShowColor] = useState<boolean>(false)
   const [batchVisible, setBatchVisible] = useState<boolean>(false)
@@ -2673,7 +2684,13 @@ const HTTPFlowFilterTable: React.FC<HTTPFlowTableProps> = React.memo((props) => 
                 {!!runtimeId.length && (
                   <>
                     <Divider type="vertical" />
-                    <YakitTag color="info">{runtimeId + ''}</YakitTag>
+                    <YakitTag
+                      color="info"
+                      className={styles['http-history-runtime-id-tag']}
+                      title={runtimeId.join('\n')}
+                    >
+                      {formatRuntimeIdTagText(runtimeId)}
+                    </YakitTag>
                   </>
                 )}
               </div>
