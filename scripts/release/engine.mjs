@@ -808,13 +808,20 @@ export async function submitNotarization(
   const sizeMB = formatMB(sizeBytes)
   const secrets = [appleIdPassword]
 
-  const doSubmit = async () => {
-    const startedAt = Date.now()
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      log(`[NOTARIZE SUBMIT]${tag} Uploading ${sizeMB} MB to Apple (attempt ${attempt}/${maxAttempts}) ...`)
-      let stdout
+  let uploadMs = 0
+  let queueMs = 0
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const queuedAt = Date.now()
+    let started = false
+    const upload = async () => {
+      started = true
+      const startedAt = Date.now()
+      queueMs += startedAt - queuedAt
+      log(
+        `[NOTARIZE SUBMIT]${tag} Uploading ${sizeMB} MB to Apple (attempt ${attempt}/${maxAttempts}, queued ${elapsedSec(queuedAt)}s) ...`,
+      )
       try {
-        stdout = await execute(
+        return await execute(
           'xcrun',
           [
             'notarytool',
@@ -831,29 +838,43 @@ export async function submitNotarization(
           ],
           { capture: true },
         )
-      } catch (rawError) {
-        const error = redactError(rawError, secrets)
-        if (!isTransientNotarizeNetworkError(error) || attempt === maxAttempts) throw error
-        const delayMs = 5000 * attempt
-        log(
-          `[NOTARIZE SUBMIT RETRY ${attempt}/${maxAttempts - 1}]${tag} transient network error; retrying in ${Math.round(delayMs / 1000)}s`,
-        )
-        await wait(delayMs)
-        continue
+      } finally {
+        uploadMs += Date.now() - startedAt
       }
-      const parsed = parseTrailingJson(stdout)
-      const submissionId = parsed?.id
-      if (!submissionId) {
-        throw new Error(`notarytool submit returned no submissionId: ${redactSecrets(stdout, secrets).slice(0, 400)}`)
-      }
-      const durationSec = elapsedSec(startedAt)
-      const rate = sizeBytes > 0 && durationSec > 0 ? (sizeBytes / 1048576 / durationSec).toFixed(2) : 'n/a'
-      log(`[NOTARIZE SUBMIT OK]${tag} submissionId=${submissionId} (${sizeMB} MB in ${durationSec}s, avg ${rate} MB/s)`)
-      return { submissionId, durationSec, sizeBytes }
     }
-  }
 
-  return acquireLock ? await acquireLock(doSubmit) : await doSubmit()
+    // Backoff, status polling and ticket stapling must never block other uploads.
+    let stdout
+    try {
+      stdout = acquireLock ? await acquireLock(upload) : await upload()
+    } catch (rawError) {
+      const error = redactError(rawError, secrets)
+      if (!started || !isTransientNotarizeNetworkError(error)) throw error
+      // A reported submission may already be processing. Do not duplicate it.
+      const submitted = parseTrailingJson(error.stdout)?.id
+      if (typeof submitted === 'string' && submitted.trim()) {
+        log(`[NOTARIZE SUBMIT]${tag} Recovering existing submission after a disconnect`)
+        return { submissionId: submitted, durationSec: Math.round(uploadMs / 1000), sizeBytes }
+      }
+      if (attempt === maxAttempts) throw error
+      const delayMs = 5000 * attempt
+      log(
+        `[NOTARIZE SUBMIT RETRY ${attempt}/${maxAttempts - 1}]${tag} transient network error; retrying in ${Math.round(delayMs / 1000)}s`,
+      )
+      await wait(delayMs)
+      continue
+    }
+    const submissionId = parseTrailingJson(stdout)?.id
+    if (!submissionId) {
+      throw new Error(`notarytool submit returned no submissionId: ${redactSecrets(stdout, secrets).slice(0, 400)}`)
+    }
+    const durationSec = Math.round(uploadMs / 1000)
+    const rate = sizeBytes > 0 && uploadMs > 0 ? (((sizeBytes / 1048576) * 1000) / uploadMs).toFixed(2) : 'n/a'
+    log(
+      `[NOTARIZE SUBMIT OK]${tag} submissionId=${submissionId} (${sizeMB} MiB in ${durationSec}s, avg ${rate} MiB/s, queued ${Math.round(queueMs / 1000)}s)`,
+    )
+    return { submissionId, durationSec, sizeBytes }
+  }
 }
 
 export async function waitNotarization(

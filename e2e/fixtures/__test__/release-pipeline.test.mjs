@@ -882,6 +882,7 @@ describe('platform-specific installer compression', () => {
   })
 
   it('scopes ELECTRON_BUILDER_COMPRESSION_LEVEL=5 strictly to win32 builds and cleans up afterwards', async () => {
+    vi.stubEnv('GITLAB_CI', '')
     const previousCwd = process.cwd()
     const root = await directory()
     process.chdir(root)
