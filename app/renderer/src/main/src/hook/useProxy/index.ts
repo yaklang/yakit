@@ -3,6 +3,7 @@ import { useMemoizedFn } from 'ahooks'
 import { randomString } from '@/utils/randomUtil'
 import {
   type GlobalProxyRulesConfig,
+  type ProxyEndpoint,
   grpcGetGlobalProxyRulesConfig,
   grpcSetGlobalProxyRulesConfig,
 } from '@/apiUtils/grpc'
@@ -75,6 +76,14 @@ const updateGlobalConfig = (config: GlobalProxyRulesConfig): void => {
   subscribers.forEach((cb) => cb())
 }
 
+const decodeProxyCredential = (value: string): string => {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
 /**
  * @name 使用 URL 对象解析URL
  * @description 解析代理URL，提取协议、用户名、密码等信息
@@ -92,14 +101,37 @@ export const parseUrl = (url: string): ParsedUrlResult => {
       search = '',
       hash = '',
     } = new URL(url)
-    const path = pathname === '/' ? '' : pathname,
-      isHttps = protocol.includes('http') || protocol.includes('https')
-    const Url = !isHttps ? `${protocol}${path}${search}${hash}` : `${protocol}//${host}${path}${search}${hash}`
-    return { Url, UserName: username, Password: password }
+    const path = pathname === '/' ? '' : pathname
+    // http(s) 会被 URL 转小写，socks5 等协议不会，这里统一小写以便判重
+    const Url = `${protocol}${host ? `//${host.toLowerCase()}` : ''}${path}${search}${hash}`
+    return {
+      Url,
+      UserName: decodeProxyCredential(username),
+      Password: decodeProxyCredential(password),
+    }
   } catch (error) {
     // 如果解析失败，返回原始 URL 和空的用户名密码
     return { Url: url, UserName: '', Password: '' }
   }
+}
+
+export const isSameProxyEndpoint = (
+  left: Pick<ProxyEndpoint, 'Url' | 'UserName' | 'Password'>,
+  right: Pick<ProxyEndpoint, 'Url' | 'UserName' | 'Password'>,
+) => {
+  const normalize = (endpoint: Pick<ProxyEndpoint, 'Url' | 'UserName' | 'Password'>) => {
+    const parsed = parseUrl(endpoint.Url)
+    // 表单用户名和密码都有值时用表单；URL 无内嵌凭据时保留表单单字段；仅当 URL 确有内嵌凭据且表单不完整时回落 parsed
+    const useFormAuth = Boolean(endpoint.UserName && endpoint.Password) || !(parsed.UserName || parsed.Password)
+    return {
+      Url: parsed.Url,
+      UserName: useFormAuth ? endpoint.UserName : parsed.UserName,
+      Password: useFormAuth ? endpoint.Password : parsed.Password,
+    }
+  }
+  const a = normalize(left)
+  const b = normalize(right)
+  return a.Url === b.Url && a.UserName === b.UserName && a.Password === b.Password
 }
 
 /**
@@ -137,7 +169,7 @@ export const useProxy = (): UseProxyReturn => {
         if (protocolMatch) {
           const protocol = protocolMatch[1]
           const domain = protocolMatch[2]
-          return `${protocol}${UserName}:${Password}@${domain}`
+          return `${protocol}${encodeURIComponent(UserName)}:${encodeURIComponent(Password)}@${domain}`
         }
       }
       return Url
@@ -253,22 +285,17 @@ export const useProxy = (): UseProxyReturn => {
    */
   const checkProxyEndpoints = useMemoizedFn((proxy?: string[]): void => {
     if (!proxy?.length) return
-    const newEndpoints = proxy.filter(
-      (item) => !item.startsWith('route') && proxyConfig.Endpoints.every(({ Id, Url }) => ![Id, Url].includes(item)),
-    )
-    if (newEndpoints.length) {
-      const config = {
-        ...proxyConfig,
-        Endpoints: [
-          ...proxyConfig.Endpoints,
-          ...newEndpoints.map((url) => {
-            const { Url, UserName, Password } = parseUrl(url)
-            return { Name: Url, Url, Id: `ep-${randomString(8)}`, UserName, Password }
-          }),
-        ],
-      }
-      saveProxyConfig(config)
+    const endpoints = [...proxyConfig.Endpoints]
+    const added: typeof endpoints = []
+    for (const item of proxy) {
+      if (!item || item.startsWith('route') || endpoints.some(({ Id }) => Id === item)) continue
+      const parsed = parseUrl(item)
+      if (endpoints.some((endpoint) => isSameProxyEndpoint(endpoint, parsed))) continue
+      const endpoint = { ...parsed, Name: parsed.Url, Id: `ep-${randomString(8)}` }
+      endpoints.push(endpoint)
+      added.push(endpoint)
     }
+    if (added.length) saveProxyConfig({ ...proxyConfig, Endpoints: endpoints })
   })
 
   useEffect(() => {

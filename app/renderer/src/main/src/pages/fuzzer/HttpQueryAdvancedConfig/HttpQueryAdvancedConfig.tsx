@@ -584,7 +584,7 @@ export const HttpQueryAdvancedConfig: React.FC<HttpQueryAdvancedConfigProps> = R
               </Form.Item>
               <Form.Item label={<> </>}>
                 <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <YakitButton size="small" type="text" onClick={onClickDownstreamProxy} icon={<PlusSmIcon />}>
+                  <YakitButton size="small" type="text" onClick={onClickDownstreamProxy}>
                     {t('AgentConfigModal.proxy_configuration')}
                   </YakitButton>
                   <Divider type="vertical" />
