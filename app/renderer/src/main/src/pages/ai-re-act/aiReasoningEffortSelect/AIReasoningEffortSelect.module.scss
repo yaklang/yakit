@@ -13,13 +13,31 @@
 .effort-heading {
   display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 8px;
   min-height: 24px;
   font-weight: 600;
 }
 
+.effort-heading-left,
+.effort-heading-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.effort-heading-right {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 .effort-info-icon {
   color: var(--Colors-Use-Neutral-Text-3-Secondary);
+}
+
+.effort-control {
+  min-width: 0;
 }
 
 .effort-heading .effort-error-tag {
@@ -48,24 +66,4 @@
   gap: 8px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.effort-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.effort-options .effort-pill {
-  height: 24px;
-  padding: 4px 8px;
-  border-width: 0;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
-  letter-spacing: 0.5px;
-
-  &[aria-pressed='true'] {
-    font-weight: 500;
-  }
 }

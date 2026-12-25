@@ -11,22 +11,26 @@ import type {
 } from './EnterpriseAIModelSelectType'
 import type { AIModelSelectProps } from '../AIModelSelectType'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
-import { useCreation, useDebounceFn, useInViewport, useMemoizedFn, useRequest, useUpdateEffect } from 'ahooks'
+import { useCreation, useDebounceFn, useInViewport, useMemoizedFn, useUpdateEffect } from 'ahooks'
 import type { AIGlobalConfig, AIModelConfig, AIModelTypeFileName, ListAiModelItem } from '../../utils'
 import {
   getModelName,
   grpcListAiModel,
-  grpcProbeReasoningEffort,
   isForcedSetAIModal,
   isFreeEnd,
   isMemfitStart,
   sortMemfitNameFirst,
 } from '../../utils'
 import {
-  buildReasoningEffortOptions,
-  effortProbeResultFromResponse,
+  applyEffortCapabilityToModel,
+  capabilityFromPersistedEfforts,
+  effortCapabilityFromResponse,
+  getReasoningEffortLabel,
+  mergeEffortCapability,
   normalizeReasoningEffort,
+  resolveReasoningEffortView,
 } from '../../aiModelForm/reasoningEffort'
+import { useReasoningEffortProbe } from '../../aiModelForm/useReasoningEffortProbe'
 import { AIReasoningEffortSelect } from '@/pages/ai-re-act/aiReasoningEffortSelect/AIReasoningEffortSelect'
 import { yakitNotify } from '@/utils/notification'
 import { providerToListAiModelConfig, YAK_SCRIPT_PROVIDER } from '../../aiModelForm/providerConfig'
@@ -271,7 +275,7 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
     setOnlineLoading(true)
     event.onRefresh(false)
     getAIModelListOption()
-    if (open && selectIntelligentItem?.ModelName) probeModelEffort(selectIntelligentItem)
+    if (open && selectIntelligentItem?.ModelName) forceRefreshModelEffort()
   })
 
   const getAIModelListOption = useDebounceFn(
@@ -391,13 +395,7 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
   const getEffortModelKey = (model: AIModelConfig) =>
     JSON.stringify([getModelKey(model), providerToListAiModelConfig(model.Provider), model.ModelName])
   const effortModelKey = selectIntelligentItem ? getEffortModelKey(selectIntelligentItem) : undefined
-  const reasoningEffort = normalizeReasoningEffort(selectIntelligentItem?.Provider.ReasoningEffort)
-  const reasoningEffortLabel = String(
-    buildReasoningEffortOptions(t, selectIntelligentItem?.ProbedExtendedEfforts, reasoningEffort).find(
-      (option) => option.value === reasoningEffort,
-    )?.label || reasoningEffort,
-  ).replace(/（[^）]*）|\([^)]*\)/g, '')
-  const lastEffortModelKeyRef = useRef<string>()
+  const lastEffortOpenKeyRef = useRef<string>()
   const onUpdateReasoningEffort = useMemoizedFn((mutate: (model: AIModelConfig) => AIModelConfig) => {
     const model = aiDraftConfig.IntelligentModels[0]
     if (!model || mutate(model) === model) return
@@ -416,49 +414,55 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
       return { ...old, IntelligentModels: [next, ...rest] }
     })
   })
-  const {
-    run: probeModelEffort,
-    loading: effortProbing,
-    data: effortProbe,
-  } = useRequest(
-    (model: AIModelConfig) => {
-      const modelKey = getEffortModelKey(model)
-      return grpcProbeReasoningEffort({ Config: model.Provider, Model: model.ModelName }, true).then((response) => ({
-        modelKey,
-        response,
-      }))
-    },
-    {
-      manual: true,
-      onSuccess: ({ modelKey, response }) => {
-        if (modelKey !== effortModelKey) return
-        const { conclusive, efforts } = effortProbeResultFromResponse(response)
-        onUpdateReasoningEffort((current) =>
-          getEffortModelKey(current) === modelKey
-            ? { ...current, EffortProbed: conclusive, ProbedExtendedEfforts: efforts }
-            : current,
-        )
-      },
-      onError: (error, [model]) => {
-        if (getEffortModelKey(model) === effortModelKey) {
-          yakitNotify('error', 'grpcProbeReasoningEffort 失败:' + String(error))
-        }
-      },
-    },
+  const effortProbeRequest = useCreation(
+    () =>
+      selectIntelligentItem?.ModelName
+        ? { Config: selectIntelligentItem.Provider, Model: selectIntelligentItem.ModelName }
+        : null,
+    [selectIntelligentItem?.Provider, selectIntelligentItem?.ModelName],
   )
-  const probeResponse = effortProbe?.modelKey === effortModelKey ? effortProbe?.response : undefined
+  const {
+    capability: probedCapability,
+    probeResponse,
+    probing: effortProbing,
+    probe: probeModelEffort,
+    forceRefresh: forceRefreshModelEffort,
+  } = useReasoningEffortProbe({
+    modelKey: effortModelKey,
+    request: effortProbeRequest,
+    enabled: !!effortModelKey,
+    onResult: (key, response) => {
+      const capability = effortCapabilityFromResponse(response)
+      if (capability.status !== 'probed' && capability.status !== 'legacy') return
+      onUpdateReasoningEffort((current) => {
+        if (getEffortModelKey(current) !== key) return current
+        return applyEffortCapabilityToModel(current, capability)
+      })
+    },
+    onError: (_key, error, mode) => {
+      if (mode !== 'cache') {
+        yakitNotify('error', 'grpcProbeReasoningEffort 失败:' + String(error))
+      }
+    },
+  })
+  const persistedCapability = capabilityFromPersistedEfforts(
+    selectIntelligentItem?.EffortProbed,
+    selectIntelligentItem?.ProbedExtendedEfforts,
+  )
+  const effortCapability = probedCapability
+    ? mergeEffortCapability(persistedCapability, probedCapability)
+    : (persistedCapability ?? ({ status: 'unknown' } as const))
+  const effortView = resolveReasoningEffortView(t, effortCapability, selectIntelligentItem?.Provider.ReasoningEffort)
+  const reasoningEffortLabel = getReasoningEffortLabel(t, effortView.value)
   useEffect(() => {
-    if (!open || !selectIntelligentItem?.ModelName) return
-    const previousKey = lastEffortModelKeyRef.current
-    if (previousKey === effortModelKey) {
-      if (!effortProbing && (probeResponse?.MaxSupported === false || probeResponse?.XhighSupported === false))
-        probeModelEffort(selectIntelligentItem)
+    if (!open || !selectIntelligentItem?.ModelName) {
+      if (!open) lastEffortOpenKeyRef.current = undefined
       return
     }
-    lastEffortModelKeyRef.current = effortModelKey
-    if (previousKey !== undefined || (!selectIntelligentItem.EffortProbed && !selectIntelligentItem.IsOnline))
-      probeModelEffort(selectIntelligentItem)
-  }, [open, effortModelKey])
+    if (lastEffortOpenKeyRef.current === effortModelKey) return
+    lastEffortOpenKeyRef.current = effortModelKey
+    probeModelEffort()
+  }, [open, effortModelKey, selectIntelligentItem?.ModelName, probeModelEffort])
   const selectList = useCreation(() => {
     const lightweightItem = lightweightModels[0]
     const visionItem = visionModels[0]
@@ -640,9 +644,11 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
                     key={effortModelKey}
                     className={styles['reasoning-effort-footer']}
                     model={selectIntelligentItem}
+                    capability={effortCapability}
                     probing={effortProbing}
                     probeResponse={probeResponse}
                     disabled={onlineLoading || queryLoading}
+                    onRefresh={forceRefreshModelEffort}
                     onChange={onUpdateReasoningEffort}
                   />
                 )}

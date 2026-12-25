@@ -9732,6 +9732,11 @@ message AIConfigHealthCheckResponse{
 message ProbeReasoningEffortRequest{
   ThirdPartyApplicationConfig Config = 1;
   string Model = 2;
+  // false (default): return cached probed capability if present, probing upstream only on cache miss.
+  // true: bypass cache and force a fresh upstream probe, overwriting the persisted record on success.
+  bool ForceRefresh = 3;
+  // true: read persisted/cached capability only without issuing any upstream probe requests (ignored when ForceRefresh=true).
+  bool CacheOnly = 4;
 }
 
 message ProbeReasoningEffortResponse{
@@ -9739,6 +9744,14 @@ message ProbeReasoningEffortResponse{
   bool MaxSupported = 2;
   string XhighErrorMessage = 3;
   string MaxErrorMessage = 4;
+  // true when capability was successfully probed or served from persisted cache;
+  // false when cache missed (CacheOnly=true) or upstream probe aborted transiently.
+  bool Probed = 5;
+  // Ordered supported reasoning effort levels (none < low < medium < high < xhigh < max).
+  // Probed=true with an empty list means the model works without thinking params but rejects all effort levels.
+  repeated string SupportedEfforts = 6;
+  // Diagnostic error message when an upstream probe failed transiently (Probed=false).
+  string ErrorMessage = 7;
 }
 
 message AIProvider {

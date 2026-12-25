@@ -1140,12 +1140,12 @@
     "thinkingLevel": "Thinking level",
     "thinkingLevels": {
       "auto": "Default",
-      "none": "No thinking",
-      "low": "Low",
+      "none": "Off",
+      "low": "Light",
       "medium": "Medium",
-      "high": "High",
-      "xhigh": "Very high",
-      "max": "Maximum"
+      "high": "Deep",
+      "xhigh": "Ultra",
+      "max": "Max"
     },
     "noCallRecords": "No call records",
     "unknownModel": "Unknown model",
@@ -1191,9 +1191,9 @@
     "probeUnsupported": "This model does not support this effort level",
     "selectQuality": "Thinking effort",
     "effortDefault": "Default",
-    "effortLow": "Low (fast)",
-    "effortMax": "Max (slowest)",
-    "tooltip": "Off disables thinking; default follows the model default; Very High / Maximum are extended tiers shown only after probe confirmation",
+    "effortLow": "Light",
+    "effortMax": "Max",
+    "tooltip": "Off disables thinking for the fastest response; Default follows the model default; Light, Medium, Deep, Ultra and Max increase reasoning depth, and available levels are confirmed by probing",
     "probing": "Probing..."
   },
   "HistoryChat": {

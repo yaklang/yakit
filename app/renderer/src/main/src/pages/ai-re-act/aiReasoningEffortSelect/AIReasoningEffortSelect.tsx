@@ -1,29 +1,25 @@
 import type { FC } from 'react'
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import type { AIReasoningEffortSelectProps } from './type'
-import { ExclamationOutlined, InformationCircleOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { ExclamationOutlined, InformationCircleOutlined, RefreshOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
-import YakitSolidLoading from '@/components/yakitUI/YakitSolidLoading/YakitSolidLoading'
 import classNames from 'classnames'
 import { Tooltip } from 'antd'
 import {
-  buildReasoningEffortOptions,
-  normalizeReasoningEffort,
+  capabilityFromPersistedEfforts,
+  effortCapabilityFromResponse,
+  effortProbeErrorsFromCapability,
+  formatEffortProbeErrorMessage,
+  getReasoningEffortLabel,
+  mergeEffortCapability,
+  resolveReasoningEffortView,
 } from '@/pages/ai-agent/aiModelList/aiModelForm/reasoningEffort'
+import { useReasoningEffortProbe } from '@/pages/ai-agent/aiModelList/aiModelForm/useReasoningEffortProbe'
+import { providerToListAiModelConfig } from '@/pages/ai-agent/aiModelList/aiModelForm/providerConfig'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import { JSONParseLog } from '@/utils/tool'
+import { ReasoningEffortControl } from './ReasoningEffortSegmentedControl'
 import styles from './AIReasoningEffortSelect.module.scss'
-
-const getProbeErrorMessage = (message: string) => {
-  const result: { error?: { message?: unknown } } | undefined = JSONParseLog(message, {
-    page: 'AIReasoningEffortSelect',
-    fun: 'getProbeErrorMessage',
-    throwOnError: false,
-  })
-  const detail = result?.error?.message
-  return typeof detail === 'string' ? detail : message
-}
 
 export const AIReasoningEffortSelect: FC<AIReasoningEffortSelectProps> = ({
   className,
@@ -31,40 +27,45 @@ export const AIReasoningEffortSelect: FC<AIReasoningEffortSelectProps> = ({
   disabled: disabledProp,
   probing,
   probeResponse,
+  capability: capabilityProp,
+  onRefresh,
   onChange,
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'configNetwork'])
   const titleId = useId()
-  const disabled = disabledProp || !model
-  const effortValue = normalizeReasoningEffort(model?.Provider.ReasoningEffort)
-  const effortOptions = buildReasoningEffortOptions(
-    t,
-    model?.ProbedExtendedEfforts,
-    model?.ProbedExtendedEfforts ? undefined : effortValue,
-  )
-  const compactLabels: Partial<Record<string, string>> = {
-    'no-set': t('AIReasoningEffort.effortDefault'),
-    low: t('AIReasoningEffort.effortLow'),
-    max: t('AIReasoningEffort.effortMax'),
-  }
-  const probeErrors =
-    !probing && probeResponse
-      ? [
-          {
-            label: t('ConfigNetworkPage.effortMax'),
-            supported: probeResponse.MaxSupported,
-            message: probeResponse.MaxErrorMessage,
-          },
-          {
-            label: t('ConfigNetworkPage.effortXhigh'),
-            supported: probeResponse.XhighSupported,
-            message: probeResponse.XhighErrorMessage,
-          },
-        ].filter(({ supported }) => supported === false)
-      : []
+  const externallyControlled = capabilityProp !== undefined || probeResponse !== undefined || onRefresh !== undefined
+  const internalProbeRef = useRef<() => void>(() => undefined)
+  const modelKey =
+    !externallyControlled && model?.ModelName && model.Provider?.Type
+      ? JSON.stringify([model.ProviderId, providerToListAiModelConfig(model.Provider), model.ModelName])
+      : undefined
+  const internalProbe = useReasoningEffortProbe({
+    modelKey,
+    request: modelKey && model?.Provider && model.ModelName ? { Config: model.Provider, Model: model.ModelName } : null,
+    enabled: !externallyControlled && !!modelKey,
+    onCacheMiss: () => internalProbeRef.current(),
+  })
+  internalProbeRef.current = internalProbe.probe
+  const persistedCapability = capabilityFromPersistedEfforts(model?.EffortProbed, model?.ProbedExtendedEfforts)
+  const resolvedCapability = capabilityProp
+    ? capabilityProp
+    : probeResponse
+      ? mergeEffortCapability(persistedCapability, effortCapabilityFromResponse(probeResponse))
+      : internalProbe.capability
+        ? mergeEffortCapability(persistedCapability, internalProbe.capability)
+        : (persistedCapability ?? ({ status: 'unknown' } as const))
+  const activeProbing = !!probing || internalProbe.probing
+  const view = resolveReasoningEffortView(t, resolvedCapability, model?.Provider.ReasoningEffort)
+  const effortValue = view.value
+  const locked = disabledProp || !model
+  const selectDisabled = locked || view.disabled
+  const handleRefresh = onRefresh ?? (externallyControlled ? undefined : internalProbe.forceRefresh)
+  const probeErrors = !activeProbing ? effortProbeErrorsFromCapability(resolvedCapability) : []
 
   const onEffortSelect = (value: string) => {
-    if (disabled || value === effortValue) return
+    if (selectDisabled || activeProbing || value === effortValue) return
+    const option = view.options.find((item) => String(item.value) === value)
+    if (option?.disabled) return
     // no-set 不落库（undefined），与模型表单 formValueToAIConfigProvider 保存语义一致
     onChange((m) => ({
       ...m,
@@ -76,54 +77,67 @@ export const AIReasoningEffortSelect: FC<AIReasoningEffortSelectProps> = ({
     <div
       className={classNames(styles['reasoning-effort-select'], className)}
       onClick={(event) => event.stopPropagation()}
+      aria-disabled={selectDisabled}
     >
       <div className={styles['effort-heading']}>
-        <span id={titleId}>{t('AIReasoningEffort.selectQuality')}</span>
-        <Tooltip title={t('AIReasoningEffort.tooltip')}>
-          <InformationCircleOutlined className={styles['effort-info-icon']} size={12} color="currentColor" />
-        </Tooltip>
-        {probing && <YakitSolidLoading inline size={12} aria-label={t('AIReasoningEffort.probing')} />}
-        {probeErrors.length > 0 && (
-          <Tooltip
-            classNames={{ root: styles['effort-error-tooltip'] }}
-            title={
-              <div className={styles['effort-error-details']}>
-                {probeErrors.map(({ label, message }) => (
-                  <div key={label}>
-                    <strong>{label}</strong>
-                    <div>{message ? getProbeErrorMessage(message) : t('AIReasoningEffort.probeUnsupported')}</div>
-                  </div>
-                ))}
-              </div>
-            }
-            destroyOnHidden
-          >
-            <YakitTag className={styles['effort-error-tag']} size="small" color="serious" fullRadius border={false}>
-              <ExclamationOutlined size={12} color="currentColor" />
-              Error
-            </YakitTag>
+        <div className={styles['effort-heading-left']}>
+          <span id={titleId}>{t('AIReasoningEffort.selectQuality')}</span>
+          <Tooltip title={t('AIReasoningEffort.tooltip')}>
+            <InformationCircleOutlined className={styles['effort-info-icon']} size={12} color="currentColor" />
           </Tooltip>
-        )}
-      </div>
-      <div className={styles['effort-options']} role="group" aria-labelledby={titleId}>
-        {effortOptions.map((item) => {
-          const value = String(item.value)
-          return (
-            <YakitButton
-              key={value}
-              className={styles['effort-pill']}
-              type={effortValue === value ? 'primary' : 'secondary2'}
-              size="small"
-              radius="9999px"
-              aria-pressed={effortValue === value}
-              disabled={disabled}
-              onClick={() => onEffortSelect(value)}
+        </div>
+        <div className={styles['effort-heading-right']}>
+          {probeErrors.length > 0 && (
+            <Tooltip
+              classNames={{ root: styles['effort-error-tooltip'] }}
+              title={
+                <div className={styles['effort-error-details']}>
+                  {probeErrors.map(({ value, message }, index) => (
+                    <div key={value ?? index}>
+                      {value && <strong>{getReasoningEffortLabel(t, value)}</strong>}
+                      <div>
+                        {message ? formatEffortProbeErrorMessage(message) : t('AIReasoningEffort.probeUnsupported')}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              }
+              destroyOnHidden
             >
-              {compactLabels[value] ?? item.label}
-            </YakitButton>
-          )
-        })}
+              <YakitTag className={styles['effort-error-tag']} size="small" color="serious" fullRadius border={false}>
+                <ExclamationOutlined size={12} color="currentColor" />
+                Error
+              </YakitTag>
+            </Tooltip>
+          )}
+          {handleRefresh && (
+            <Tooltip title={t('ConfigNetworkPage.effortReprobe')}>
+              <YakitButton
+                className={styles['effort-refresh']}
+                type="text2"
+                size="small"
+                aria-label={t('ConfigNetworkPage.effortReprobe')}
+                icon={<RefreshOutlined color="currentColor" />}
+                loading={activeProbing}
+                disabled={locked}
+                onClick={handleRefresh}
+              />
+            </Tooltip>
+          )}
+        </div>
       </div>
+      <ReasoningEffortControl
+        view={view}
+        capability={resolvedCapability}
+        probing={activeProbing}
+        readOnly={locked}
+        selectDisabled={selectDisabled}
+        retryDisabled={locked}
+        onSelect={onEffortSelect}
+        onRetry={handleRefresh}
+        ariaLabelledby={titleId}
+        className={styles['effort-control']}
+      />
     </div>
   )
 }

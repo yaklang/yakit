@@ -545,16 +545,27 @@ export const grpcAIConfigHealthCheck: APIFunc<AIConfigHealthCheckRequest, AIConf
 export interface ProbeReasoningEffortRequest {
   Config: ThirdPartyApplicationConfig
   Model: string
+  /** 绕过缓存强制重新探测；失败时不会覆盖后端已有缓存 */
+  ForceRefresh?: boolean
+  /** 仅读取已持久化/缓存的能力，不发起任何上游请求 */
+  CacheOnly?: boolean
 }
 
 export interface ProbeReasoningEffortResponse {
-  XhighSupported: boolean
-  MaxSupported: boolean
-  XhighErrorMessage: string
-  MaxErrorMessage: string
+  /** 旧版引擎兼容字段 */
+  XhighSupported?: boolean
+  MaxSupported?: boolean
+  XhighErrorMessage?: string
+  MaxErrorMessage?: string
+  /** 是否成功探测或命中持久化缓存；旧版引擎不返回该字段 */
+  Probed?: boolean
+  /** 有序支持的思考强度档位（none < low < medium < high < xhigh < max） */
+  SupportedEfforts?: string[]
+  /** 瞬时探测失败时的诊断错误 */
+  ErrorMessage?: string
 }
 
-/**探测模型是否支持 xhigh/max 扩展思考强度 */
+/**探测模型思考强度支持能力（默认缓存优先，未命中才触发上游探测） */
 export const grpcProbeReasoningEffort: APIFunc<ProbeReasoningEffortRequest, ProbeReasoningEffortResponse> = (
   params,
   hiddenError,
