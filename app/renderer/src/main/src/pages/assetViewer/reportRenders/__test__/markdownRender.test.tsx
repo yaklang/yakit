@@ -49,6 +49,22 @@ describe('StreamMarkdown table copy', () => {
     expect(screen.queryByText('AIMarkdown.source')).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['static', 'blockquote', '', ['> ', '>', '>  ']],
+    ['streaming', 'nested list', '- parent\n  - child\n\n', ['    ', '    ', '    ']],
+    ['static', 'quoted list', '', ['> - ', '>   ', '>   ']],
+    ['streaming', 'nested blockquote', '', ['>> ', '> > ', '>> ']],
+  ] as const)('copies a standalone table in %s mode from a %s', async (mode, _container, before, prefixes) => {
+    const lines = table.split('\n')
+    const content = before + prefixes.map((prefix, index) => prefix + lines[index]).join('\n')
+    const view = render(<StreamMarkdown content={content} mode={mode} />)
+    fireEvent.click(await screen.findByTitle('Copy table'))
+    fireEvent.click(await screen.findByText('AIMarkdown.source'))
+    expect(setClipboardText).toHaveBeenCalledExactlyOnceWith(table)
+    view.rerender(<StreamMarkdown content={vi.mocked(setClipboardText).mock.calls[0][0]} mode={mode} />)
+    expect(screen.getAllByRole('row')).toHaveLength(2)
+  })
+
   it('copies the latest rows after a streaming update', async () => {
     const { rerender } = render(<StreamMarkdown content={table} />)
     const updated = table + '\n| 2 | 新内容 |'

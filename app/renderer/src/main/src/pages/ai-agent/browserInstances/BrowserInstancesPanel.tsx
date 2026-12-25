@@ -277,6 +277,7 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({
   )
   const [focusing, setFocusing] = useState(false)
   const [restoring, setRestoring] = useState(false)
+  const closePending = useRef(false)
   const thumbnailKey = thumbnailCacheKey(instance)
   const thumbnailRequestId = useRef(0)
   const [thumbnail, setThumbnail] = useState<AIBrowserThumbnail | undefined>(() => thumbnailCache.get(thumbnailKey))
@@ -329,21 +330,29 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({
     }
   })
   const confirmClose = useMemoizedFn(() => {
+    if (closePending.current) return
     const modal = YakitModalConfirm({
       width: 430,
       title: t('BrowserInstances.closeTitle'),
       content: t('BrowserInstances.closeConfirm'),
       onOkText: t('BrowserInstances.close'),
-      showConfirmLoading: true,
+      showConfirmLoading: !onClosingChange,
       onOk: async () => {
-        modal.destroy()
-        onClosingChange?.(true)
+        if (closePending.current) return
+        closePending.current = true
+        if (onClosingChange) {
+          modal.destroy()
+          onClosingChange(true)
+        }
         try {
           await callBrowserExtensionCapability(instance.id, 'browser.instance.close', {}, 8_000)
           void refreshBrowserInstances(true)
         } catch (error) {
           onClosingChange?.(false)
           failed(t('BrowserInstances.closeFailed', { error: `${error}` }))
+        } finally {
+          closePending.current = false
+          if (!onClosingChange) modal.destroy()
         }
       },
     })

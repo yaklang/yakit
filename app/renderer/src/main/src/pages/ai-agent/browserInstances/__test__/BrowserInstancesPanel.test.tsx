@@ -567,6 +567,40 @@ describe('BrowserInstancesPanel interactions', () => {
       },
     })
 
+  it('keeps the confirmation busy and prevents repeated closes without a row mask', async () => {
+    const pending = Promise.withResolvers<void>()
+    mocks.callBrowserExtensionCapability.mockReturnValueOnce(pending.promise)
+    render(<BrowserInstanceCard instance={closableInstance('yakit', 'local')} />)
+    const close = screen.getByText('BrowserInstances.close')
+    fireEvent.click(close)
+    const { onOk, showConfirmLoading } = mocks.modalConfirm.mock.calls[0][0]
+    const { destroy } = mocks.modalConfirm.mock.results[0].value
+    const closing = onOk()
+    expect(showConfirmLoading).toBe(true)
+    expect(destroy).not.toHaveBeenCalled()
+    await onOk()
+    fireEvent.click(close)
+    expect(mocks.modalConfirm).toHaveBeenCalledTimes(1)
+    expect(mocks.callBrowserExtensionCapability).toHaveBeenCalledTimes(1)
+
+    pending.resolve()
+    await closing
+    expect(destroy).toHaveBeenCalledTimes(1)
+    expect(mocks.refreshBrowserInstances).toHaveBeenCalledWith(true)
+  })
+
+  it('dismisses the loading confirmation and allows retry after a standalone close fails', async () => {
+    mocks.callBrowserExtensionCapability.mockRejectedValueOnce(new Error('close failed'))
+    render(<BrowserInstanceCard instance={closableInstance('yakit', 'local')} />)
+    const close = screen.getByText('BrowserInstances.close')
+    fireEvent.click(close)
+    await mocks.modalConfirm.mock.calls[0][0].onOk()
+    expect(mocks.modalConfirm.mock.results[0].value.destroy).toHaveBeenCalledTimes(1)
+    expect(mocks.failed).toHaveBeenCalledOnce()
+    fireEvent.click(close)
+    expect(mocks.modalConfirm).toHaveBeenCalledTimes(2)
+  })
+
   it('removes a disconnected Yakit instance without waiting for YTray history', async () => {
     const instance = closableInstance('yakit', 'local')
     mocks.useBrowserInstances.mockReturnValue({ ...emptyBrowserState(), instances: [instance] })
@@ -591,9 +625,11 @@ describe('BrowserInstancesPanel interactions', () => {
     const close = screen.getByText('BrowserInstances.close')
     fireEvent.click(close)
     expect(close.closest('[inert]')).toBeNull()
+    expect(mocks.modalConfirm.mock.calls[0][0].showConfirmLoading).toBe(false)
     act(() => {
       void mocks.modalConfirm.mock.calls[0][0].onOk()
     })
+    expect(mocks.modalConfirm.mock.results[0].value.destroy).toHaveBeenCalledTimes(1)
     expect(close.closest('[inert]')).toBeInTheDocument()
     await waitFor(() => expect(mocks.failed).toHaveBeenCalledOnce())
     expect(close.closest('[inert]')).toBeNull()

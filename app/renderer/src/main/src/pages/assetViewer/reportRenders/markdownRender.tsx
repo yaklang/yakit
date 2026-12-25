@@ -209,11 +209,12 @@ const rehypeTableSource = () => (tree: Root, file: { toString(): string }) => {
   const visit = (node: RootContent) => {
     if (node.type !== 'element') return
     if (node.tagName !== 'table') return node.children.forEach(visit)
-    const start = node.position?.start.offset
-    const end = node.position?.end.offset
-    if (start !== undefined && end !== undefined) {
-      node.properties.dataTableSource = file.toString().slice(start, end)
-    }
+    if (!node.position) return
+    const { start, end } = node.position
+    if (start.offset === undefined || end.offset === undefined) return
+    const source = file.toString().slice(start.offset, end.offset)
+    // 节点起点已跳过首行的容器前缀，后续行的引用标记和列表缩进仍在源码中。
+    node.properties.dataTableSource = start.column > 1 ? source.replace(/^[ \t>]+/gm, '') : source
   }
   tree.children.forEach(visit)
 }
