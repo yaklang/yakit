@@ -2,8 +2,10 @@
 
 import { it, expect, vi, afterEach } from 'vitest'
 import { buildGitLabDmg } from '../../../scripts/release/dmg.mjs'
+import { createPlan, sha256 } from '../../../scripts/release/model.mjs'
+import { finishFinalizedApp, makeConfig } from '../../../scripts/release/package.mjs'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile, access } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile, access } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -14,7 +16,10 @@ import { fileURLToPath } from 'node:url'
 
 const yakit = fileURLToPath(new URL('../../../', import.meta.url))
 const test = it.skipIf(process.platform === 'win32')
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 const guard = fileURLToPath(new URL('../../../scripts/release/dmg-guard.mjs', import.meta.url))
 const fake = `#!/usr/bin/env node
 const fs = require('node:fs')
@@ -149,4 +154,103 @@ it('honors explicit overrides and rejects unknown formats', async () => {
   expect(resolve).not.toHaveBeenCalled()
   vi.stubEnv('YAK_DMG_FORMAT', 'invalid')
   await expect(buildGitLabDmg({}, vi.fn(), resolve)).rejects.toThrow('Unsupported')
+})
+
+it('routes finishFinalizedApp through buildGitLabDmg only for darwin on GitLab CI', async () => {
+  const previousCwd = process.cwd()
+  const dir = await mkdtemp(path.join(tmpdir(), 'yakit-dmg-route-'))
+  process.chdir(dir)
+  try {
+    const candidate = createPlan({
+      editions: 'yakit',
+      version: '1.4.9-1220',
+      sha: 'a'.repeat(40),
+      runId: '123',
+      repository: 'yaklang/yakit',
+      ref: 'v1.4.9-1220',
+      refType: 'tag',
+    })
+    const mac = candidate.targets.find((item) => item.platform === 'darwin' && item.arch === 'arm64' && !item.legacy)
+    const win = candidate.targets.find((item) => item.platform === 'win32' && !item.legacy)
+    const require = createRequire(path.resolve(yakit, 'package.json'))
+    const electronGet = require('app-builder-lib/out/util/electronGet')
+    const downloadSpy = vi.spyOn(electronGet, 'downloadBuilderToolset').mockResolvedValue('/fake/dmgbuild-dir')
+    const observed = []
+    vi.spyOn(require('electron-builder'), 'build').mockImplementation(async ({ config }) => {
+      observed.push({
+        format: config.dmg?.format,
+        customDmgbuild: process.env.CUSTOM_DMGBUILD_PATH,
+        tool: process.env.YAK_DMGBUILD_TOOL,
+      })
+      await mkdir('.release/output', { recursive: true })
+      const name = config.mac?.artifactName || config.win?.artifactName
+      await writeFile(path.join('.release/output', name), 'installer-bytes')
+    })
+
+    const makeContext = async (target, bundleDir) => {
+      const appDir = `.release/app-${target.id}`
+      const resources = path.join(appDir, bundleDir)
+      await mkdir(resources, { recursive: true })
+      await writeFile(path.join(resources, 'app.asar'), 'asar-content')
+      return {
+        plan: candidate,
+        target,
+        signed: false,
+        appDir,
+        engineDir: `.release/engine-${target.id}`,
+        paths: { app: appDir, resources },
+        prepared: { asarSha256: sha256('asar-content') },
+        receipt: { version: '1.4.9-beta13', sha256: 'd'.repeat(64) },
+        config: makeConfig(candidate, target),
+        macSigning: false,
+        needsNotarize: false,
+        auth: null,
+        submissionId: null,
+        timings: {},
+        overallStartedAt: Date.now(),
+        totalSteps: 3,
+      }
+    }
+
+    vi.stubEnv('YAKIT_EDITION', '')
+    vi.stubEnv('YAKIT_LEGACY', '')
+    vi.stubEnv('CSC_IDENTITY_AUTO_DISCOVERY', '')
+    vi.stubEnv('ELECTRON_BUILDER_COMPRESSION_LEVEL', undefined)
+    vi.stubEnv('YAK_DMG_FORMAT', undefined)
+    vi.stubEnv('CUSTOM_DMGBUILD_PATH', undefined)
+    vi.stubEnv('YAK_DMGBUILD_TOOL', undefined)
+    vi.stubEnv('GITLAB_CI', 'true')
+
+    const macCtx = await makeContext(mac, 'Yakit.app/Contents/Resources')
+    await finishFinalizedApp(macCtx)
+    expect(downloadSpy).toHaveBeenCalledTimes(1)
+    expect(observed[0]).toEqual({
+      format: 'ULFO',
+      customDmgbuild: guard,
+      tool: path.join('/fake/dmgbuild-dir', 'dmgbuild'),
+    })
+    expect(process.env.CUSTOM_DMGBUILD_PATH).toBeUndefined()
+    expect(process.env.YAK_DMGBUILD_TOOL).toBeUndefined()
+
+    const winCtx = await makeContext(win, 'resources')
+    await finishFinalizedApp(winCtx)
+    expect(downloadSpy).toHaveBeenCalledTimes(1)
+    expect(observed[1]).toEqual({
+      format: undefined,
+      customDmgbuild: undefined,
+      tool: undefined,
+    })
+
+    vi.stubEnv('GITLAB_CI', '')
+    await finishFinalizedApp(macCtx)
+    expect(downloadSpy).toHaveBeenCalledTimes(1)
+    expect(observed[2]).toEqual({
+      format: undefined,
+      customDmgbuild: undefined,
+      tool: undefined,
+    })
+  } finally {
+    process.chdir(previousCwd)
+    await rm(dir, { recursive: true, force: true })
+  }
 })

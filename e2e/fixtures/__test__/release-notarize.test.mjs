@@ -269,6 +269,7 @@ describe('isolated multi-edition prepareSignedApp & finishFinalizedApp', () => {
     }
 
     vi.stubEnv('ENGINE_VERSION', '1.4.9-beta13')
+    vi.stubEnv('GITLAB_CI', '')
     const engineMod = await import('../../../scripts/release/engine.mjs')
     const ioMod = await import('../../../scripts/release/io.mjs')
     vi.spyOn(engineMod, 'downloadEngine').mockImplementation(async (target, _ver, dir) => ({
