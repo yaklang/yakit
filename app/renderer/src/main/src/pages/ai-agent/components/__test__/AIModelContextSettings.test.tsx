@@ -1,19 +1,19 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRef } from 'react'
 import { createStore } from 'zustand/vanilla'
 import { useAIGlobalConfigStore } from '@/store/aiGlobalConfig'
 import { defaultAIGlobalConfig } from '../../defaultConstant'
-import type { ModelContextPatch, ModelContextState } from '@/pages/ai-re-act/hooks/aiRender'
+import type { ModelContextState } from '@/pages/ai-re-act/hooks/aiRender'
 import type { AIModelContextResponse } from '../../type/modelContext'
 import { toModelContextSnapshot } from '@/pages/ai-re-act/hooks/modelContext'
 import AIModelContextSettings from '../AIModelContextSettings/AIModelContextSettings'
-import useAIModelContext from '../../useContext/useAIModelContext'
-import { useRefreshModelContext } from '../../useContext/useRefreshModelContext'
+import * as modelContext from '../../useContext/useAIModelContext'
 import type { AIModelContextSettingsRef } from '../AIModelContextSettings/type'
 import { yakitNotify } from '@/utils/notification'
 
-vi.mock('../../useContext/useAIModelContext', () => ({ default: vi.fn() }))
+vi.mock('../../template/AIContextUsage/useSaveModelContext', () => ({ useSaveModelContext: () => mocks.save }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 const mocks = vi.hoisted(() => ({ getModel: vi.fn(), save: vi.fn(), canonical: vi.fn() }))
 const rawData = { modelContext: { status: 'idle', generation: 0 } as ModelContextState }
@@ -43,22 +43,14 @@ const props = () => ({
 
   loading: false,
 
-  retry: vi.fn(),
   save: vi.fn(),
 })
 
+const useAIModelContext = modelContext.default
 const mockContext = (context: ReturnType<typeof props>) => {
-  vi.mocked(useAIModelContext).mockImplementation((source = 'settings', open) => {
-    const refresh = useRefreshModelContext(source, open)
-    return {
-      ...context,
-      save: mocks.save,
-      retry: (displayed?: ModelContextPatch) => {
-        const { failedPatch } = session.rawData.modelContext
-        if (failedPatch) return mocks.save(displayed ?? failedPatch)
-        else void refresh()
-      },
-    }
+  vi.spyOn(modelContext, 'default').mockImplementation((source, open) => {
+    const { save, retry } = useAIModelContext(source, open)
+    return { ...context, save, retry }
   })
 }
 
@@ -364,7 +356,7 @@ describe('AIModelContextSettings', () => {
     mockContext(context)
     mocks.save.mockImplementation(context.save)
     render(<AIModelContextSettings ref={ref} source="settings" />)
-    expect(useAIModelContext).toHaveBeenLastCalledWith('settings', true)
+    expect(modelContext.default).toHaveBeenLastCalledWith('settings', true)
     const input = screen.getByRole('spinbutton', { name: 'AIContextUsage.threshold' })
     fireEvent.change(input, { target: { value: '600' } })
     fireEvent.blur(input)
@@ -456,13 +448,32 @@ describe('AIModelContextSettings', () => {
     expect(screen.queryByRole('img', { name: 'AIContextUsage.waitingContext' })).not.toBeInTheDocument()
   })
 
+  it('保存失败后直接重试会提交失败的阈值，保留未修改的自动调整设置', async () => {
+    const context = { ...props(), error: '保存失败' }
+    rawData.modelContext.failedPatch = { threshold_tokens: 600000 }
+    render(editor(context))
+    fireEvent.mouseEnter(screen.getByText('保存失败'))
+    fireEvent.click(await screen.findByRole('button', { name: 'AIContextUsage.retry' }))
+    expect(context.save).toHaveBeenCalledExactlyOnceWith({ threshold_tokens: 600000 }, true)
+  })
+
+  it('保存失败后只改自动调整再重试，仍提交失败的阈值', async () => {
+    const context = { ...props(), error: '保存失败' }
+    rawData.modelContext.failedPatch = { threshold_tokens: 600000 }
+    render(editor(context))
+    fireEvent.click(screen.getByRole('switch'))
+    fireEvent.mouseEnter(screen.getByText('保存失败'))
+    fireEvent.click(await screen.findByRole('button', { name: 'AIContextUsage.retry' }))
+    expect(context.save).toHaveBeenCalledExactlyOnceWith({ threshold_tokens: 600000, disable_auto_adjust: true }, true)
+  })
+
   it('有错误时在标题旁悬停查看原因并重试', async () => {
     const callbacks = { ...props(), editorThresholdTokens: 870000, editorDisableAutoAdjust: true }
     callbacks.save.mockReturnValue(true)
     const ref = createRef<AIModelContextSettingsRef>()
     const { rerender } = render(editor(callbacks, ref))
     expect(screen.getByRole('spinbutton')).toHaveValue('870')
-    expect(useAIModelContext).toHaveBeenLastCalledWith('stream', true)
+    expect(modelContext.default).toHaveBeenLastCalledWith('stream', true)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     rerender(editor({ ...callbacks, waitingForContext: true, error: '保存失败' }, ref))
     const badge = screen.getByText('保存失败')
@@ -476,7 +487,10 @@ describe('AIModelContextSettings', () => {
     fireEvent.click(screen.getByRole('switch'))
     fireEvent.click(screen.getByRole('button', { name: 'AIContextUsage.retry' }))
     act(() => ref.current?.save())
-    expect(callbacks.save).toHaveBeenCalledExactlyOnceWith({ threshold_tokens: 450000, disable_auto_adjust: false })
+    expect(callbacks.save).toHaveBeenCalledExactlyOnceWith(
+      { threshold_tokens: 450000, disable_auto_adjust: false },
+      true,
+    )
     rerender(editor(callbacks))
     expect(screen.queryByText('保存失败')).not.toBeInTheDocument()
   })
@@ -509,6 +523,100 @@ describe('AIModelContextSettings', () => {
     fireEvent.blur(input)
     act(() => ref.current?.save())
     expect(context.save).not.toHaveBeenCalled()
+  })
+
+  it.each(['', '1001'])('引擎阈值低于下限时，输入 "%s" 后按 Enter 保留未修改的阈值', async (keys) => {
+    const user = userEvent.setup()
+    const context = { ...props(), editorThresholdTokens: 50000 }
+    const ref = createRef<AIModelContextSettingsRef>()
+    render(editor(context, ref))
+    const input = screen.getByRole('spinbutton')
+    await user.click(input)
+    if (keys) await user.keyboard(`{Control>}a{/Control}${keys}`)
+    await user.keyboard('{Enter}')
+    expect(input).toHaveValue('50')
+    act(() => ref.current?.save())
+    expect(context.save).not.toHaveBeenCalled()
+  })
+
+  it('超限回退后继续编辑，按 Enter 仍将手动输入校正到下限', async () => {
+    const user = userEvent.setup()
+    const context = { ...props(), editorThresholdTokens: 50000 }
+    const ref = createRef<AIModelContextSettingsRef>()
+    render(editor(context, ref))
+    const input = screen.getByRole('spinbutton')
+    await user.click(input)
+    await user.keyboard('{Control>}a{/Control}1001{Control>}a{/Control}20{Enter}')
+    expect(input).toHaveValue('125')
+    act(() => ref.current?.save())
+    expect(context.save).toHaveBeenCalledExactlyOnceWith({ threshold_tokens: 125000 })
+  })
+
+  it.each(['1001', '1200', '00001', '99.999', '500.00'])('逐键输入 %s 超限后，回车和失焦都保留原值', async (keys) => {
+    const user = userEvent.setup()
+    const context = props()
+    const ref = createRef<AIModelContextSettingsRef>()
+    render(editor(context, ref))
+    const input = screen.getByRole('spinbutton')
+    for (const action of ['{Enter}', '{Tab}']) {
+      await user.click(input)
+      await user.keyboard(`{Control>}a{/Control}${keys}`)
+      expect(input).toHaveValue('500')
+      await user.keyboard(action)
+      expect(input).toHaveValue('500')
+      act(() => ref.current?.save())
+      expect(context.save).not.toHaveBeenCalled()
+    }
+    expect(yakitNotify).toHaveBeenCalledTimes(2)
+    expect(yakitNotify).toHaveBeenCalledWith('warning', 'AIContextUsage.exceedsMaximum')
+  })
+
+  it.each([
+    [100000, '1001'],
+    [125000, '999.99'],
+  ] as const)('下限 %i 时逐键输入 %s 超限，重试仍提交上次失败的阈值', async (minimumThresholdTokens, keys) => {
+    const user = userEvent.setup()
+    const context = { ...props(), minimumThresholdTokens, error: '保存失败' }
+    rawData.modelContext.failedPatch = { threshold_tokens: 600000 }
+    render(editor(context))
+    await user.click(screen.getByRole('spinbutton'))
+    await user.keyboard(`{Control>}a{/Control}${keys}`)
+    await user.tab()
+    fireEvent.mouseEnter(screen.getByText('保存失败'))
+    fireEvent.click(await screen.findByRole('button', { name: 'AIContextUsage.retry' }))
+    expect(context.save).toHaveBeenCalledExactlyOnceWith({ threshold_tokens: 600000 }, true)
+  })
+
+  it('全选后逐键输入 1001，回退后跟随引擎更新，关闭时不保存旧值', async () => {
+    const user = userEvent.setup()
+    const context = { ...props(), minimumThresholdTokens: 100000, editorThresholdTokens: 1000000 }
+    const ref = createRef<AIModelContextSettingsRef>()
+    const view = render(editor(context, ref))
+    const input = screen.getByRole('spinbutton')
+    await user.click(input)
+    await user.keyboard('{Control>}a{/Control}1001')
+    await user.tab()
+    expect(yakitNotify).toHaveBeenCalledExactlyOnceWith('warning', 'AIContextUsage.exceedsMaximum')
+    expect(input).toHaveValue('1000')
+    view.rerender(editor({ ...context, editorThresholdTokens: 700000 }, ref))
+    expect(input).toHaveValue('700')
+    act(() => ref.current?.save())
+    expect(context.save).not.toHaveBeenCalled()
+  })
+
+  it('再次编辑超限时保留之前确认的草稿和开关', async () => {
+    const user = userEvent.setup()
+    const context = props()
+    const ref = createRef<AIModelContextSettingsRef>()
+    render(editor(context, ref))
+    const input = screen.getByRole('spinbutton')
+    await user.click(input)
+    await user.keyboard('{Control>}a{/Control}650{Enter}')
+    await user.keyboard('{Control>}a{/Control}1001')
+    await user.click(screen.getByRole('switch'))
+    expect(input).toHaveValue('650')
+    act(() => ref.current?.save())
+    expect(context.save).toHaveBeenCalledExactlyOnceWith({ threshold_tokens: 650000, disable_auto_adjust: true })
   })
 
   it.each(['1001', '10000', '00001', '1000.1', '999.99', '1,001'])('拒绝超限输入 %s，保留原值并提示', (next) => {

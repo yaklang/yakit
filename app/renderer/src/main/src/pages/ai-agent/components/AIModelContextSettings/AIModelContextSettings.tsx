@@ -37,40 +37,43 @@ const AIModelContextSettings: FC<AIModelContextSettingsProps> = ({ ref, source, 
   const { t } = useI18nNamespaces(['aiAgent'])
   const [draft, setDraft] = useState<AIModelContextDraft>({})
   const draftRef = useRef(draft)
-  useEffect(() => {
+  const inputStart = useRef<AIModelContextDraft | undefined>(undefined)
+  const ignoreInputChange = useRef(false)
+  const clearDraft = () => {
+    inputStart.current = undefined
+    ignoreInputChange.current = false
     draftRef.current = {}
     setDraft(draftRef.current)
-  }, [rawData, primaryModel])
+  }
+  useEffect(clearDraft, [rawData, primaryModel])
   const updateDraft = (change: AIModelContextDraft) => {
     draftRef.current = { ...draftRef.current, ...change }
     setDraft(draftRef.current)
   }
   const finishInput = () => {
+    ignoreInputChange.current = false
     const tokens = draftRef.current.tokens
     if (tokens !== undefined)
       updateDraft({ tokens: tokens == null || !Number.isFinite(tokens) ? undefined : normalizeTokens(tokens) })
+    inputStart.current = draftRef.current
   }
   const value = draft.tokens === undefined ? editorThresholdTokens : draft.tokens
-  const clearDraft = () => {
-    draftRef.current = {}
-    setDraft(draftRef.current)
+  const getDraftPatch = () => {
+    const { tokens, disableAutoAdjust } = draftRef.current
+    const patch: ModelContextPatch = {}
+    if (tokens != null && Number.isFinite(tokens)) patch.threshold_tokens = normalizeTokens(tokens)
+    if (disableAutoAdjust !== undefined) patch.disable_auto_adjust = disableAutoAdjust
+    return patch
   }
   const retryFromEditor = () => {
-    const { tokens, disableAutoAdjust } = draftRef.current
-    const threshold = tokens != null && Number.isFinite(tokens) ? normalizeTokens(tokens) : editorThresholdTokens
-    if (retry({ threshold_tokens: threshold, disable_auto_adjust: disableAutoAdjust ?? editorDisableAutoAdjust })) {
-      clearDraft()
-    }
+    if (retry(getDraftPatch())) clearDraft()
   }
   useImperativeHandle(ref, () => ({
     save: () => {
-      const { tokens, disableAutoAdjust } = draftRef.current
+      const patch = getDraftPatch()
       clearDraft()
-      const patch: ModelContextPatch = {}
-      if (tokens != null && Number.isFinite(tokens) && normalizeTokens(tokens) !== editorThresholdTokens)
-        patch.threshold_tokens = normalizeTokens(tokens)
-      if (disableAutoAdjust !== undefined && disableAutoAdjust !== editorDisableAutoAdjust)
-        patch.disable_auto_adjust = disableAutoAdjust
+      if (patch.threshold_tokens === editorThresholdTokens) delete patch.threshold_tokens
+      if (patch.disable_auto_adjust === editorDisableAutoAdjust) delete patch.disable_auto_adjust
       if (Object.keys(patch).length) save(patch)
     },
     reset: () => updateDraft({ tokens: defaultThresholdTokens, disableAutoAdjust: false }),
@@ -136,15 +139,38 @@ const AIModelContextSettings: FC<AIModelContextSettingsProps> = ({ ref, source, 
             max={maximumThresholdTokens / 1000}
             controls={false}
             changeOnBlur={false}
+            onFocus={() => {
+              inputStart.current = draftRef.current
+            }}
             onChangeCapture={(event) => {
               const input = event.target as HTMLInputElement
               const parsed = input.value.replace(/[^\w.-]+/g, '')
               if (Number(parsed) > maximumThresholdTokens / 1000 || input.value.replace(/\D/g, '').length > 4) {
-                input.value = value == null ? '' : String(value / 1000)
+                // 让 InputNumber 同步回退后的文本，但不把回显值当成新的草稿。
+                ignoreInputChange.current = true
+                const { tokens } = inputStart.current ?? draftRef.current
+                const previous = tokens === undefined ? editorThresholdTokens : tokens
+                input.value = previous == null ? '' : String(previous / 1000)
+                updateDraft({ tokens })
                 yakitNotify('warning', t('AIContextUsage.exceedsMaximum'))
               }
             }}
-            onChange={(next) => updateDraft({ tokens: next == null ? null : Number(next) * 1000 })}
+            onInput={() => {
+              ignoreInputChange.current = false
+            }}
+            onKeyDownCapture={(event) => {
+              // Enter 会在 onPressEnter 前校正到 min，未修改的引擎自动阈值应保留原值。
+              if (event.key === 'Enter') {
+                ignoreInputChange.current =
+                  draft.tokens === undefined &&
+                  editorThresholdTokens != null &&
+                  editorThresholdTokens < minimumThresholdTokens &&
+                  event.currentTarget.value === String(editorThresholdTokens / 1000)
+              }
+            }}
+            onChange={(next) => {
+              if (!ignoreInputChange.current) updateDraft({ tokens: next == null ? null : Number(next) * 1000 })
+            }}
             onBlur={finishInput}
             onPressEnter={finishInput}
           />

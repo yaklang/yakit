@@ -12,6 +12,7 @@ import { AIAgentSettingDefault } from '../defaultConstant'
 const omitPersistKeys = [
   'AIService',
   'AIModelName',
+  'TimelineSessionID',
   'TimelineContentSizeLimit',
   'RuntimeContextSizeLimit',
   'DisableCommandSecurityRules',
