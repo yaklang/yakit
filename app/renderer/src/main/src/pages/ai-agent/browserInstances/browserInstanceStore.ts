@@ -71,7 +71,7 @@ interface BrowserInstanceState {
 
 const BROWSER_INSTANCE_SELECTION_KEY = 'ai-agent.browser-instance.current'
 const REFRESH_INTERVAL = 5_000
-const YTRAY_CONNECTION_TIMEOUT = 45_000
+export const YTRAY_CONNECTION_TIMEOUT = 45_000
 
 let state: BrowserInstanceState = {
   instances: [],

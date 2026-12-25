@@ -5,10 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SystemInfo } from '@/constants/hardware'
 import { getLocalValue, setLocalValue } from '@/utils/kv'
 import type { MCPServer } from '../../type/aiMCP'
+import type * as YTraySetupModule from '../YTraySetup'
 import { YTrayMCPPanel } from '../YTrayMCPPanel'
 
 const mocks = vi.hoisted(() => ({
   status: vi.fn(),
+  getStatus: vi.fn(),
   setEnabled: vi.fn(),
   getConfiguration: vi.fn(),
   addMcp: vi.fn(),
@@ -30,11 +32,13 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 }))
 vi.mock('@/services/electronBridge', () => ({
   yakitManagedBrowser: {
+    getYTrayStatus: mocks.getStatus,
     setYTrayMcpEnabled: mocks.setEnabled,
     getYTrayMcpConfiguration: mocks.getConfiguration,
   },
 }))
 vi.mock('@/utils/notification', () => ({ failed: mocks.notifyFailure }))
+vi.mock('@/components/yakitUI/YakitSelect/YakitSelect', () => ({ YakitSelect: () => null }))
 vi.mock('../../aiMCP/utils', () => ({
   grpcAddMCPServer: mocks.addMcp,
   grpcGetAllMCPServers: mocks.getMcpServers,
@@ -43,6 +47,7 @@ vi.mock('../../aiMCP/utils', () => ({
 vi.mock('../YTraySetup', () => ({
   useYTrayStatus: (enabled = true) => ({
     data: enabled ? mocks.status() : undefined,
+    setMcpEnabled: mocks.setEnabled,
     refresh: mocks.refreshStatus,
     mutate: mocks.mutateStatus,
   }),
@@ -85,6 +90,7 @@ describe('Memfit YTray MCP controls', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.getStatus.mockReset()
     SystemInfo.mode = 'local'
     mocks.status.mockReturnValue({ state: 'running', services })
     mocks.setEnabled.mockResolvedValue(
@@ -142,9 +148,94 @@ describe('Memfit YTray MCP controls', () => {
     expect(refresh).toHaveBeenCalledOnce()
   })
 
+  it.each(['recovers', 'stays stopped'])('keeps the toolbar during failed polls until YTray %s', async (outcome) => {
+    const { useYTrayStatus, YTraySetup } = await vi.importActual<typeof YTraySetupModule>('../YTraySetup')
+    const running = {
+      state: 'running',
+      services,
+      canInstall: true,
+      runtimes: [{ id: 'chrome', name: 'Chrome' }],
+    }
+    const updated = services.map((item) => (item.id === 'browser' ? { ...item, enabled: true, ready: true } : item))
+    mocks.setEnabled.mockResolvedValueOnce(updated)
+    mocks.getStatus.mockResolvedValueOnce(running).mockResolvedValue({ state: 'stopped', canInstall: true })
+    const Panel = () => {
+      const status = useYTrayStatus()
+      if (!status.data) return null
+      return (
+        <>
+          <YTraySetup status={status.data} onLaunch={vi.fn()} onRefresh={status.refresh} />
+          {status.data.state === 'running' && <YTrayMCPPanel status={status} />}
+        </>
+      )
+    }
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        render(<Panel />)
+      })
+      const launch = screen.getByRole('button', { name: 'YTray.launchBrowser' })
+      const toggle = screen.getByRole('switch', { name: 'YTray.mcpBrowser' })
+      await act(async () => {
+        fireEvent.click(toggle)
+      })
+      for (let i = 0; i < 4; i++) {
+        await act(async () => vi.advanceTimersByTimeAsync(2500))
+        expect(screen.queryByRole('button', { name: 'YTray.start' })).not.toBeInTheDocument()
+        expect(screen.getByRole('status')).toHaveTextContent('YTray.reconnecting')
+        expect(launch).toBeDisabled()
+        expect(toggle).toBeDisabled()
+      }
+      expect(mocks.getStatus.mock.calls.length).toBeGreaterThanOrEqual(6)
+      if (outcome === 'recovers') {
+        mocks.getStatus.mockResolvedValue({ ...running, services: updated })
+        await act(async () => vi.advanceTimersByTimeAsync(2500))
+        expect(launch).toBeEnabled()
+        expect(toggle).toBeChecked()
+        expect(toggle).toBeEnabled()
+      } else {
+        await act(async () => vi.advanceTimersByTimeAsync(20_000))
+        expect(screen.getByRole('button', { name: 'YTray.start' })).toBeEnabled()
+        expect(toggle).not.toBeInTheDocument()
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the browser switch mounted when the toggle response has no service snapshot', async () => {
+    const status = {
+      data: { state: 'running' as const, canInstall: true, services },
+      setMcpEnabled: mocks.setEnabled,
+      refresh: mocks.refreshStatus,
+      mutate: mocks.mutateStatus,
+    }
+    mocks.setEnabled.mockResolvedValueOnce([])
+    const view = render(<YTrayMCPPanel status={status} />)
+    const toggle = screen.getByRole('switch', { name: 'YTray.mcpBrowser' })
+    fireEvent.click(toggle)
+    await waitFor(() => expect(mocks.refreshStatus).toHaveBeenCalledOnce())
+    const update = mocks.mutateStatus.mock.calls[0]?.[0]
+    if (update) status.data = update(status.data)
+    view.rerender(<YTrayMCPPanel status={status} />)
+    expect(toggle).toBeInTheDocument()
+    expect(toggle).toBeEnabled()
+  })
+
+  it('resumes polling and releases the switch if changing the service fails', async () => {
+    mocks.setEnabled.mockRejectedValueOnce(new Error('toggle failed'))
+    render(<YTrayMCPPanel />)
+    const toggle = screen.getByRole('switch', { name: 'YTray.mcpBrowser' })
+    fireEvent.click(toggle)
+    await waitFor(() => expect(mocks.refreshStatus).toHaveBeenCalledOnce())
+    expect(toggle).toBeEnabled()
+    expect(mocks.notifyFailure).toHaveBeenCalledOnce()
+  })
+
   it('uses the supplied YTray status without starting another status request', async () => {
     const status = {
       data: { state: 'running' as const, canInstall: true, services },
+      setMcpEnabled: mocks.setEnabled,
       refresh: mocks.refreshStatus,
       mutate: mocks.mutateStatus,
     }
@@ -185,6 +276,7 @@ describe('Memfit YTray MCP controls', () => {
     )
     const status = {
       data: { state: 'running' as const, canInstall: true, services },
+      setMcpEnabled: mocks.setEnabled,
       refresh: mocks.refreshStatus,
       mutate: mocks.mutateStatus,
     }

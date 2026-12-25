@@ -13,6 +13,9 @@ import { mermaid } from '@streamdown/mermaid'
 import { math } from '@streamdown/math'
 import 'katex/dist/katex.min.css'
 import rehypeSlug from 'rehype-slug'
+import type { Root, RootContent } from 'hast'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { setClipboardText } from '@/utils/clipboard'
 import { yakitNotify } from '@/utils/notification'
 import { yakitShell } from '@/services/electronBridge'
 import { rehypeFilePaths } from './rehypeFilePaths'
@@ -201,6 +204,21 @@ interface StreamMarkdownProps extends StreamdownProps {
   wrapperClassName?: string
 }
 
+// 流式渲染时节点偏移量相对于当前 Markdown 分块。
+const rehypeTableSource = () => (tree: Root, file: { toString(): string }) => {
+  const visit = (node: RootContent) => {
+    if (node.type !== 'element') return
+    if (node.tagName !== 'table') return node.children.forEach(visit)
+    if (!node.position) return
+    const { start, end } = node.position
+    if (start.offset === undefined || end.offset === undefined) return
+    const source = file.toString().slice(start.offset, end.offset)
+    // 节点起点已跳过首行的容器前缀，后续行的引用标记和列表缩进仍在源码中。
+    node.properties.dataTableSource = start.column > 1 ? source.replace(/^[ \t>]+/gm, '') : source
+  }
+  tree.children.forEach(visit)
+}
+
 const MERMAID_BTN_CLASS = 'cursor-pointer p-1 text-muted-foreground transition-all hover:text-foreground'
 
 const COPY_SOURCE_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 3h1.25a1.25 1.25 0 0 1 1.25 1.25v8.5a1.25 1.25 0 0 1-1.25 1.25h-7.5a1.25 1.25 0 0 1-1.25-1.25v-8.5a1.25 1.25 0 0 1 1.25-1.25h1.25"/><rect x="5.5" y="1.5" width="5" height="2.5" rx="0.75" ry="0.75"/></svg>`
@@ -212,6 +230,8 @@ const DOWNLOAD_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none
 export const StreamMarkdown: React.FC<StreamMarkdownProps> = React.memo((props) => {
   const { content, wrapperClassName, ...restProps } = props
   const { theme } = useTheme()
+  const { t } = useI18nNamespaces(['aiAgent'])
+  const sourceLabel = t('AIMarkdown.source')
   const wrapperRef = useRef<HTMLDivElement>(null)
   const plugins = useMemo(() => {
     if (theme === 'dark') {
@@ -278,6 +298,30 @@ export const StreamMarkdown: React.FC<StreamMarkdownProps> = React.memo((props) 
     wrapper.addEventListener('pointerdown', preventPointer, { capture: true })
 
     const injectButtons = () => {
+      // Streamdown 仅在展开时挂载复制菜单，沿用 CSV 菜单项的样式。
+      wrapper.querySelectorAll('button[title="Copy table as CSV"]').forEach((csv) => {
+        const menu = csv.parentElement
+        const block = csv.closest('[data-streamdown="table-wrapper"]')
+        const table = block?.querySelector<HTMLTableElement>('table[data-table-source]')
+        if (!menu || !table) return
+        const existing = menu.querySelector('[data-copy-table-source]')
+        if (existing) {
+          if (existing.textContent !== sourceLabel) existing.textContent = sourceLabel
+          return
+        }
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = csv.className
+        button.dataset.copyTableSource = ''
+        button.textContent = sourceLabel
+        button.onclick = (event) => {
+          event.stopPropagation()
+          setClipboardText(table.dataset.tableSource)
+          block?.querySelector<HTMLButtonElement>('button[title="Copy table"]')?.click()
+        }
+        csv.before(button)
+      })
+
       const blocks = wrapper.querySelectorAll('[data-streamdown="mermaid-block"]')
       blocks.forEach((block) => {
         if (block.querySelector('[data-mermaid-action]')) return
@@ -318,7 +362,7 @@ export const StreamMarkdown: React.FC<StreamMarkdownProps> = React.memo((props) 
       wrapper.removeEventListener('wheel', preventZoom, { capture: true } as any)
       wrapper.removeEventListener('pointerdown', preventPointer, { capture: true } as any)
     }
-  }, [handleMermaidAction])
+  }, [handleMermaidAction, sourceLabel])
 
   return (
     <div ref={wrapperRef} className={classNames('stream-markdown', wrapperClassName)}>
@@ -358,7 +402,12 @@ export const StreamMarkdown: React.FC<StreamMarkdownProps> = React.memo((props) 
               theme: theme === 'dark' ? 'dark' : 'default',
             },
           }}
-          rehypePlugins={[rehypeSlug as any, rehypeFilePaths, [rehypeSanitize, streamSanitizeSchema]]}
+          rehypePlugins={[
+            rehypeSlug as any,
+            rehypeFilePaths,
+            [rehypeSanitize, streamSanitizeSchema],
+            rehypeTableSource,
+          ]}
           components={{
             a: ({ node, ...aProps }) => {
               const path = node?.properties.dataLocalFilePath

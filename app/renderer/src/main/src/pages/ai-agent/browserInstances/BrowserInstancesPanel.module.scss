@@ -69,6 +69,27 @@
   gap: 7px;
 }
 
+.browser-row {
+  position: relative;
+  min-width: 0;
+}
+
+.operation-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 13px;
+  font-weight: 400;
+  cursor: wait;
+  @include themeify.color-mix-alpha(background, var(--Colors-Use-Basic-Background), 76%);
+}
+
 .browser-card {
   overflow: hidden;
   padding: 10px;

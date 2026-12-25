@@ -723,7 +723,9 @@
     "launchBrowser": "New browser",
     "useBrowser": "Use in chat",
     "restoreAndSelect": "Restore and select",
-    "connectingBrowser": "Waiting for the browser to connect to Memfit",
+    "opening": "Opening",
+    "reconnecting": "Reconnecting",
+    "closing": "Closing",
     "connectionTimedOut": "Browser connection timed out. Check the instance and its pairing status.",
     "localYTray": "Local YTray",
     "localYTrayGuideContent": "Click to see which local YTray MCP services are enabled. You can turn browser instance management, browser page control, and computer control on or off as needed.",
@@ -1285,6 +1287,8 @@
     "serverChanged": "The existing configuration has changed. Select this server again to confirm."
   },
   "AIMarkdown": {
+    "source": "Source",
+    "body": "Plain text",
     "openFromNotepad": "Open from Notepad",
     "downloadMd": "Download md file",
     "switchToPreview": "Switch to preview mode",
