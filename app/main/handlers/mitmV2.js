@@ -306,7 +306,7 @@ module.exports = (win, getClient) => {
   ipcMain.handle('mitmV2-disableTrafficGuard', (e, params) => {
     if (stream) {
       const { DisableTrafficGuard } = params
-      sendMessage({ DisableTrafficGuard: DisableTrafficGuard })
+      sendMessage({ DisableTrafficGuard: DisableTrafficGuard, UpdateDisableTrafficGuard: true })
     }
   })
 

@@ -8053,6 +8053,8 @@ message MITMRequest {
 
   // disable built-in TrafficGuard sensitive-info scanning
   bool DisableTrafficGuard = 69;
+  // Runtime update trigger for DisableTrafficGuard on the MITM stream.
+  bool UpdateDisableTrafficGuard = 71;
 }
 
 message FilterDataItem {
@@ -10034,6 +10036,8 @@ message MITMV2Request{
 
   // disable built-in TrafficGuard sensitive-info scanning
   bool DisableTrafficGuard = 58;
+  // Runtime update trigger for DisableTrafficGuard on the MITMV2 stream.
+  bool UpdateDisableTrafficGuard = 61;
 
   // Opt in to the compromised eMudhra CA for TLS trust testing. Default: false.
   bool UseEMudhra = 59;
