@@ -102,6 +102,7 @@ describe('model context GET settings and session saves', () => {
     cleanup()
     controller.discardUnsentDraft('session-a', 'test-page')
     controller.discardUnsentDraft('session-b', 'test-page')
+    controller.discardUnsentDraft('session-c', 'test-page')
     vi.clearAllTimers()
     vi.restoreAllMocks()
     vi.useRealTimers()
@@ -354,6 +355,26 @@ describe('model context GET settings and session saves', () => {
     expect(currentSession.rawData.modelContext.saved).toBeUndefined()
   })
 
+  it('rejects a live edit when neither candidate session owns the edited data', async () => {
+    for (const id of ['session-b', 'session-c']) {
+      controller.registerDraftSession(id, 'test-page')
+      controller.ensureSession(id)
+    }
+    currentSessionId = 'session-b'
+    session.request.TimelineSessionID = 'session-c'
+    const patch = { threshold_tokens: 600000 }
+    renderHook(() => useSaveModelContext()).result.current(patch)
+    await flush()
+    expect(controller.handleSendMessage).not.toHaveBeenCalled()
+    expect(setModel).not.toHaveBeenCalled()
+    expect(session.rawData.modelContext).toMatchObject({
+      saved,
+      failedPatch: patch,
+      error: 'AIContextUsage.sessionUnavailable',
+      pending: undefined,
+    })
+  })
+
   it.each(['initLoading', 'grpcLoadMoreLoading'] as const)('waits for %s before sending a live edit', async (key) => {
     session.store.getState().updateState({ [key]: true })
     getModel.mockResolvedValue(response({ ThresholdTokens: 600000 }))
@@ -369,6 +390,26 @@ describe('model context GET settings and session saves', () => {
     )
     expect(session.rawData.modelContext.saved?.threshold_tokens).toBe(600000)
     expect(session.rawData.modelContext.pending).toBeUndefined()
+  })
+
+  it.each(['initLoading', 'grpcLoadMoreLoading'] as const)('skips sending if stopped during %s', async (key) => {
+    const patch = { threshold_tokens: 600000 }
+    session.store.getState().updateState({ [key]: true })
+    submit(patch)
+    await flush()
+    expect(session.rawData.modelContext.pending).toBeDefined()
+    session.store.getState().updateState({ execute: false })
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    session.store.getState().updateState({ [key]: false })
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(controller.handleSendMessage).not.toHaveBeenCalled()
+    expect(setModel).not.toHaveBeenCalled()
+    expect(session.rawData.modelContext).toMatchObject({
+      saved,
+      failedPatch: patch,
+      error: 'AIContextUsage.sessionUnavailable',
+      pending: undefined,
+    })
   })
 
   it('does not send a timed-out edit when history eventually finishes loading', async () => {

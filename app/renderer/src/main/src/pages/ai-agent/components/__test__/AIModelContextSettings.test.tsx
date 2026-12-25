@@ -525,17 +525,81 @@ describe('AIModelContextSettings', () => {
     expect(context.save).not.toHaveBeenCalled()
   })
 
-  it('全选后逐键输入 1001，关闭时不保存中间值 100K', async () => {
+  it.each(['', '1001'])('引擎阈值低于下限时，输入 "%s" 后按 Enter 保留未修改的阈值', async (keys) => {
+    const user = userEvent.setup()
+    const context = { ...props(), editorThresholdTokens: 50000 }
+    const ref = createRef<AIModelContextSettingsRef>()
+    render(editor(context, ref))
+    const input = screen.getByRole('spinbutton')
+    await user.click(input)
+    if (keys) await user.keyboard(`{Control>}a{/Control}${keys}`)
+    await user.keyboard('{Enter}')
+    expect(input).toHaveValue('50')
+    act(() => ref.current?.save())
+    expect(context.save).not.toHaveBeenCalled()
+  })
+
+  it('超限回退后继续编辑，按 Enter 仍将手动输入校正到下限', async () => {
+    const user = userEvent.setup()
+    const context = { ...props(), editorThresholdTokens: 50000 }
+    const ref = createRef<AIModelContextSettingsRef>()
+    render(editor(context, ref))
+    const input = screen.getByRole('spinbutton')
+    await user.click(input)
+    await user.keyboard('{Control>}a{/Control}1001{Control>}a{/Control}20{Enter}')
+    expect(input).toHaveValue('125')
+    act(() => ref.current?.save())
+    expect(context.save).toHaveBeenCalledExactlyOnceWith({ threshold_tokens: 125000 })
+  })
+
+  it.each(['1001', '1200', '00001', '99.999', '500.00'])('逐键输入 %s 超限后，回车和失焦都保留原值', async (keys) => {
+    const user = userEvent.setup()
+    const context = props()
+    const ref = createRef<AIModelContextSettingsRef>()
+    render(editor(context, ref))
+    const input = screen.getByRole('spinbutton')
+    for (const action of ['{Enter}', '{Tab}']) {
+      await user.click(input)
+      await user.keyboard(`{Control>}a{/Control}${keys}`)
+      expect(input).toHaveValue('500')
+      await user.keyboard(action)
+      expect(input).toHaveValue('500')
+      act(() => ref.current?.save())
+      expect(context.save).not.toHaveBeenCalled()
+    }
+    expect(yakitNotify).toHaveBeenCalledTimes(2)
+    expect(yakitNotify).toHaveBeenCalledWith('warning', 'AIContextUsage.exceedsMaximum')
+  })
+
+  it.each([
+    [100000, '1001'],
+    [125000, '999.99'],
+  ] as const)('下限 %i 时逐键输入 %s 超限，重试仍提交上次失败的阈值', async (minimumThresholdTokens, keys) => {
+    const user = userEvent.setup()
+    const context = { ...props(), minimumThresholdTokens, error: '保存失败' }
+    rawData.modelContext.failedPatch = { threshold_tokens: 600000 }
+    render(editor(context))
+    await user.click(screen.getByRole('spinbutton'))
+    await user.keyboard(`{Control>}a{/Control}${keys}`)
+    await user.tab()
+    fireEvent.mouseEnter(screen.getByText('保存失败'))
+    fireEvent.click(await screen.findByRole('button', { name: 'AIContextUsage.retry' }))
+    expect(context.save).toHaveBeenCalledExactlyOnceWith({ threshold_tokens: 600000 }, true)
+  })
+
+  it('全选后逐键输入 1001，回退后跟随引擎更新，关闭时不保存旧值', async () => {
     const user = userEvent.setup()
     const context = { ...props(), minimumThresholdTokens: 100000, editorThresholdTokens: 1000000 }
     const ref = createRef<AIModelContextSettingsRef>()
-    render(editor(context, ref))
+    const view = render(editor(context, ref))
     const input = screen.getByRole('spinbutton')
     await user.click(input)
     await user.keyboard('{Control>}a{/Control}1001')
     await user.tab()
     expect(yakitNotify).toHaveBeenCalledExactlyOnceWith('warning', 'AIContextUsage.exceedsMaximum')
     expect(input).toHaveValue('1000')
+    view.rerender(editor({ ...context, editorThresholdTokens: 700000 }, ref))
+    expect(input).toHaveValue('700')
     act(() => ref.current?.save())
     expect(context.save).not.toHaveBeenCalled()
   })

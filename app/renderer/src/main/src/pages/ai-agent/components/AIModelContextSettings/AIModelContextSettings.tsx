@@ -38,8 +38,10 @@ const AIModelContextSettings: FC<AIModelContextSettingsProps> = ({ ref, source, 
   const [draft, setDraft] = useState<AIModelContextDraft>({})
   const draftRef = useRef(draft)
   const inputStart = useRef<AIModelContextDraft | undefined>(undefined)
+  const ignoreInputChange = useRef(false)
   const clearDraft = () => {
     inputStart.current = undefined
+    ignoreInputChange.current = false
     draftRef.current = {}
     setDraft(draftRef.current)
   }
@@ -49,6 +51,7 @@ const AIModelContextSettings: FC<AIModelContextSettingsProps> = ({ ref, source, 
     setDraft(draftRef.current)
   }
   const finishInput = () => {
+    ignoreInputChange.current = false
     const tokens = draftRef.current.tokens
     if (tokens !== undefined)
       updateDraft({ tokens: tokens == null || !Number.isFinite(tokens) ? undefined : normalizeTokens(tokens) })
@@ -143,8 +146,8 @@ const AIModelContextSettings: FC<AIModelContextSettingsProps> = ({ ref, source, 
               const input = event.target as HTMLInputElement
               const parsed = input.value.replace(/[^\w.-]+/g, '')
               if (Number(parsed) > maximumThresholdTokens / 1000 || input.value.replace(/\D/g, '').length > 4) {
-                // 逐键输入 1001 时，100 已经写入草稿。撤销整次输入，保留其他字段。
-                event.stopPropagation()
+                // 让 InputNumber 同步回退后的文本，但不把回显值当成新的草稿。
+                ignoreInputChange.current = true
                 const { tokens } = inputStart.current ?? draftRef.current
                 const previous = tokens === undefined ? editorThresholdTokens : tokens
                 input.value = previous == null ? '' : String(previous / 1000)
@@ -152,7 +155,22 @@ const AIModelContextSettings: FC<AIModelContextSettingsProps> = ({ ref, source, 
                 yakitNotify('warning', t('AIContextUsage.exceedsMaximum'))
               }
             }}
-            onChange={(next) => updateDraft({ tokens: next == null ? null : Number(next) * 1000 })}
+            onInput={() => {
+              ignoreInputChange.current = false
+            }}
+            onKeyDownCapture={(event) => {
+              // Enter 会在 onPressEnter 前校正到 min，未修改的引擎自动阈值应保留原值。
+              if (event.key === 'Enter') {
+                ignoreInputChange.current =
+                  draft.tokens === undefined &&
+                  editorThresholdTokens != null &&
+                  editorThresholdTokens < minimumThresholdTokens &&
+                  event.currentTarget.value === String(editorThresholdTokens / 1000)
+              }
+            }}
+            onChange={(next) => {
+              if (!ignoreInputChange.current) updateDraft({ tokens: next == null ? null : Number(next) * 1000 })
+            }}
             onBlur={finishInput}
             onPressEnter={finishInput}
           />
