@@ -301,7 +301,12 @@ describe('HTTPHistoryFilter 序号合并', () => {
       await vi.advanceTimersByTimeAsync(1500)
     })
 
-    expect(screen.getByText('runtimeId (250)')).toHaveAttribute('title', runtimeIds.join('\n'))
+    const runtimeIdTag = screen.getByText('runtimeId (250)')
+    fireEvent.mouseEnter(runtimeIdTag)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200)
+    })
+    expect(screen.getByRole('tooltip').textContent).toBe(runtimeIds.join('\n'))
     expect(getLastQueryParams()).toMatchObject({ RuntimeIDs: runtimeIds })
     expect(getLastQueryParams()).not.toHaveProperty('RuntimeId', 'runtime-1')
   })
