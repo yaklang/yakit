@@ -41,6 +41,7 @@ function setup(isDev = false, onLoad = () => {}) {
       if (id === 'electron') return { ipcMain, BrowserWindow }
       if (id === 'electron-is-dev') return isDev
       if (id === '../../runtimePaths') return require('../../../runtimePaths')
+      if (id === '../../devPorts') return require('../../../devPorts')
       return require(id)
     },
   })

@@ -1,4 +1,5 @@
 const { appResourcePath, preloadPath } = require('../../runtimePaths')
+const { devMainPort } = require('../../devPorts')
 const { ipcMain, BrowserWindow } = require('electron')
 const isDev = require('electron-is-dev')
 const crypto = require('crypto')
@@ -125,7 +126,7 @@ module.exports = {
         // 校验通过后再移除，避免其他窗口的消息消耗 once 监听，同时保证只跳转一次。
         ipcMain.removeListener('ready-to-load-child', onReadyToLoad)
         if (isDev) {
-          openedWindow.loadURL('http://127.0.0.1:3000/?window=child')
+          openedWindow.loadURL(`http://127.0.0.1:${devMainPort()}/?window=child`)
         } else {
           openedWindow.loadFile(appResourcePath('renderer', 'pages', 'main', 'index.html'), {
             search: 'window=child',
@@ -162,7 +163,7 @@ module.exports = {
 
       // 复用 aux HTML 的静态加载模式；收到握手后仍进入原详情页，不启动 aux 应用。
       if (isDev) {
-        openedWindow.loadURL('http://127.0.0.1:3000/yakit-aux.html?mode=child-loading')
+        openedWindow.loadURL(`http://127.0.0.1:${devMainPort()}/yakit-aux.html?mode=child-loading`)
       } else {
         openedWindow.loadFile(appResourcePath('renderer', 'pages', 'main', 'yakit-aux.html'), {
           search: 'mode=child-loading',

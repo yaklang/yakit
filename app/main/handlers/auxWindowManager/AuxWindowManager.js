@@ -1,4 +1,5 @@
 const { appResourcePath, preloadPath } = require('../../runtimePaths')
+const { devMainPort } = require('../../devPorts')
 const { BrowserWindow } = require('electron')
 const crypto = require('crypto')
 const isDev = require('electron-is-dev')
@@ -69,7 +70,7 @@ class AuxWindowManager {
   buildAuxAppLoadTarget(meta) {
     const query = this.buildAuxAppQuery(meta)
     if (isDev) {
-      return { type: 'url', value: `http://127.0.0.1:3000/yakit-aux.html?${query}` }
+      return { type: 'url', value: `http://127.0.0.1:${devMainPort()}/yakit-aux.html?${query}` }
     }
     return {
       type: 'file',

@@ -21,6 +21,7 @@ interface AdvancedConfigurationFromValue {
   filterWebsocket: boolean
   disableCACertPage: boolean
   UseEMudhra: boolean
+  BoringFail: boolean
   DisableSystemProxy: boolean
   DisableWebsocketCompression: boolean
   PluginConcurrency: number
@@ -89,6 +90,7 @@ const createDefaultAdvancedConfig = (): AdvancedConfigurationFromValue => ({
   filterWebsocket: false,
   disableCACertPage: false,
   UseEMudhra: false,
+  BoringFail: false,
   DisableSystemProxy: false,
   DisableWebsocketCompression: false,
   PluginConcurrency: 20,
@@ -135,6 +137,7 @@ const normalizeConfig = (value?: Partial<AdvancedConfigurationFromValue> | null)
   return {
     ...merged,
     UseEMudhra: merged.UseEMudhra === true,
+    BoringFail: merged.BoringFail === true,
     certs: Array.isArray(merged.certs) ? merged.certs : defaults.certs,
     dnsServers: Array.isArray(merged.dnsServers) ? merged.dnsServers : defaults.dnsServers,
     etcHosts: Array.isArray(merged.etcHosts) ? merged.etcHosts : defaults.etcHosts,
@@ -221,6 +224,7 @@ const buildMitmExtra = (params: AdvancedConfigurationFromValue): ExtraMITMServer
     filterWebsocket,
     disableCACertPage,
     UseEMudhra,
+    BoringFail,
     DisableSystemProxy,
     DisableWebsocketCompression,
     PluginConcurrency,
@@ -242,6 +246,7 @@ const buildMitmExtra = (params: AdvancedConfigurationFromValue): ExtraMITMServer
     filterWebsocket,
     disableCACertPage,
     UseEMudhra,
+    BoringFail,
     DisableSystemProxy,
     DisableWebsocketCompression,
     PluginConcurrency,
@@ -279,6 +284,7 @@ const buildMitmExtraV2 = (extra?: ExtraMITMServerProps) => {
     filterWebsocket,
     disableCACertPage,
     UseEMudhra,
+    BoringFail,
     DisableSystemProxy,
     DisableWebsocketCompression,
     PluginConcurrency,
@@ -302,6 +308,7 @@ const buildMitmExtraV2 = (extra?: ExtraMITMServerProps) => {
     FilterWebsocket: filterWebsocket,
     DisableCACertPage: disableCACertPage,
     UseEMudhra: UseEMudhra === true,
+    BoringFail: BoringFail === true,
     DisableSystemProxy,
     DisableWebsocketCompression,
     PluginConcurrency,

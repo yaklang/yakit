@@ -53,10 +53,17 @@ vi.mock('../MITMServerStartForm/MITMCertificateDownloadModal', () => ({ default:
 import MITMFormAdvancedConfiguration from '../MITMServerStartForm/MITMFormAdvancedConfiguration'
 import { createDefaultAdvancedConfig, loadAdvancedConfig } from '../MITMAdvancedConfig'
 
-const label = 'MITMFormAdvancedConfiguration.useEMudhra'
-const props = { visible: true, setVisible: vi.fn(), enableGMTLS: false, supportsEMudhra: true }
+const props = { visible: true, setVisible: vi.fn(), enableGMTLS: false }
 
-describe('MITM V2 eMudhra advanced form', () => {
+describe.each([
+  { field: 'UseEMudhra', key: 'useEMudhra', supportProp: 'supportsEMudhra' },
+  { field: 'BoringFail', key: 'boringFail', supportProp: 'supportsBoringFail' },
+] as const)('MITM V2 $field advanced form', ({ field, key, supportProp }) => {
+  const label = `MITMFormAdvancedConfiguration.${key}`
+  // tooltip 图标的 aria-label 会拼进 switch 的 accessible name，只能匹配前缀
+  const switchName = new RegExp(`^MITMFormAdvancedConfiguration\\.${key}\\b`)
+  const supports = { supportsEMudhra: true, supportsBoringFail: true }
+
   beforeEach(() => {
     storage.clear()
     vi.stubGlobal(
@@ -77,32 +84,32 @@ describe('MITM V2 eMudhra advanced form', () => {
 
   it('defaults off, saves the switch, restores it on reopen, and can disable it', async () => {
     const onSave = vi.fn()
-    const view = render(<MITMFormAdvancedConfiguration {...props} onSave={onSave} />)
-    await waitFor(() => expect(screen.getByRole('switch', { name: label })).not.toBeChecked())
-    fireEvent.click(screen.getByRole('switch', { name: label }))
+    const view = render(<MITMFormAdvancedConfiguration {...props} {...supports} onSave={onSave} />)
+    await waitFor(() => expect(screen.getByRole('switch', { name: switchName })).not.toBeChecked())
+    fireEvent.click(screen.getByRole('switch', { name: switchName }))
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ UseEMudhra: true })))
-    expect((await loadAdvancedConfig()).UseEMudhra).toBe(true)
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ [field]: true })))
+    expect((await loadAdvancedConfig())[field]).toBe(true)
     view.unmount()
 
-    render(<MITMFormAdvancedConfiguration {...props} onSave={onSave} />)
-    await waitFor(() => expect(screen.getByRole('switch', { name: label })).toBeChecked())
-    fireEvent.click(screen.getByRole('switch', { name: label }))
+    render(<MITMFormAdvancedConfiguration {...props} {...supports} onSave={onSave} />)
+    await waitFor(() => expect(screen.getByRole('switch', { name: switchName })).toBeChecked())
+    fireEvent.click(screen.getByRole('switch', { name: switchName }))
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
-    await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ UseEMudhra: false })))
-    expect((await loadAdvancedConfig()).UseEMudhra).toBe(false)
+    await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ [field]: false })))
+    expect((await loadAdvancedConfig())[field]).toBe(false)
   }, 20000)
 
   it('hides the option in V1 without erasing the saved V2 preference', async () => {
-    storage.set(RemoteMitmGV.MitmAdvancedConfig, JSON.stringify({ ...createDefaultAdvancedConfig(), UseEMudhra: true }))
+    storage.set(RemoteMitmGV.MitmAdvancedConfig, JSON.stringify({ ...createDefaultAdvancedConfig(), [field]: true }))
     const onSave = vi.fn()
-    render(<MITMFormAdvancedConfiguration {...props} supportsEMudhra={false} onSave={onSave} />)
+    render(<MITMFormAdvancedConfiguration {...props} {...supports} {...{ [supportProp]: false }} onSave={onSave} />)
     const toggle = screen.getByLabelText(label)
     expect(toggle).not.toBeVisible()
-    expect(screen.queryByRole('switch', { name: label })).toBeNull()
+    expect(screen.queryByRole('switch', { name: switchName })).toBeNull()
     await waitFor(() => expect(toggle).toBeChecked())
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.save' }))
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ UseEMudhra: true })))
-    expect((await loadAdvancedConfig()).UseEMudhra).toBe(true)
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ [field]: true })))
+    expect((await loadAdvancedConfig())[field]).toBe(true)
   }, 20000)
 })

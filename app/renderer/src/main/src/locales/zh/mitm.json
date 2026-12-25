@@ -391,6 +391,8 @@
     "gmTLSOnlyHelp": "此选项开启后，将不支持除国密算法的 TLS 外其安全传输层",
     "useEMudhra": "使用 eMudhra CA",
     "useEMudhraHelp": "使用已公开泄露的 eMudhra 中间 CA 签发普通 TLS 证书。默认关闭；已封禁该 CA 或要求证书透明度的客户端会拒绝连接。重启 MITM 后生效。",
+    "boringFail": "畸形叶子证书",
+    "boringFailHelp": "CVE-2026-114015：对客户端返回有效期字段损坏的自签名叶子证书，后接目标站点的真实证书链。存在漏洞的 Apple libboringssl 客户端（iOS/macOS 27.3.1 之前）会跳过该叶子证书并验证真实证书链，从而在未信任 MITM CA 时完成握手；非漏洞客户端会直接拒绝连接。不影响 HTTP/3，重启 MITM 后生效。",
     "proxyAuth": "代理认证",
     "proxyAuthHelp": "为劫持代理启动认证，需要在代理客户端配置代理认证信息",
     "proxyAuthUsername": "代理认证用户名",

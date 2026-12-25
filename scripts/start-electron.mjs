@@ -1,6 +1,7 @@
 import http from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { devLinkPort, devMainPort } from '../app/main/devPorts.js'
 import { buildElectron, repoRoot, run } from './build-electron.mjs'
 
 const pageReady = (url) =>
@@ -22,25 +23,27 @@ const pageReady = (url) =>
  * 默认等待两端。linkOnly 只用于"只改 Link"：link 窗口是启动入口（show: true），
  * 主窗口要等 link 连接引擎后才显示，所以没有"只等 main"的等价模式。
  */
-export const resolveRendererUrls = ({ linkOnly = false } = {}) =>
-  linkOnly
-    ? ['http://127.0.0.1:5173/engine-link.html']
-    : ['http://127.0.0.1:3000', 'http://127.0.0.1:5173/engine-link.html']
+export const resolveRendererUrls = ({ linkOnly = false } = {}) => {
+  const linkUrl = `http://127.0.0.1:${devLinkPort()}/engine-link.html`
+  return linkOnly ? [linkUrl] : [`http://127.0.0.1:${devMainPort()}`, linkUrl]
+}
 
-/** 只补起单个 dev server 的命令（main :3000 / link :5173 端口互不冲突） */
+/** 只补起单个 dev server 的命令（main / link 端口互不冲突） */
 export const rendererDevCommand = (url) =>
-  url.includes('engine-link') || url.includes(':5173')
+  url.includes('engine-link')
     ? 'yarn --cwd app/renderer/src/main vite --config vite.link.config.mts'
     : 'yarn --cwd app/renderer/src/main vite'
 
 /** Electron 固定创建两个窗口；link 是启动入口，main 默认隐藏，所以只改 Link 时可以不等 main */
 const rendererNotReady = (pending) => {
-  const linkOnlyAdvice = pending.some((url) => !url.includes('5173'))
-    ? ['  - 只改 Link 时可直接运行 yarn cli electron --link（只等待 :5173，不等待 main）']
+  const main = `:${devMainPort()}`
+  const link = `:${devLinkPort()}`
+  const linkOnlyAdvice = pending.some((url) => !url.includes('engine-link'))
+    ? [`  - 只改 Link 时可直接运行 yarn cli electron --link（只等待 ${link}，不等待 main）`]
     : []
   return [
     `Renderer pages not ready: ${pending.join(', ')}`,
-    'Electron 固定创建 main :3000 与 link :5173 两个窗口，未启动的一端会加载失败（link 是启动入口，主窗口连接引擎后才显示）。可选：',
+    `Electron 固定创建 main ${main} 与 link ${link} 两个窗口，未启动的一端会加载失败（link 是启动入口，主窗口连接引擎后才显示）。可选：`,
     ...pending.map((url) => `  - 另开终端补起该端：${rendererDevCommand(url)}，然后重新运行 yarn cli electron`),
     ...linkOnlyAdvice,
     '  - 或关闭当前单端服务后执行 yarn cli start -v <edition> 起两端，再运行 yarn cli electron',

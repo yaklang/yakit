@@ -582,6 +582,8 @@ export interface ExtraMITMServerProps {
   disableCACertPage: boolean
   /**使用已公开泄露的 eMudhra 中间 CA 签发普通 TLS 证书 */
   UseEMudhra?: boolean
+  /**CVE-2026-114015：对客户端返回畸形的自签叶子证书 + 目标真实证书链 */
+  BoringFail?: boolean
   /**禁用系统代理 */
   DisableSystemProxy: boolean
   DisableWebsocketCompression: boolean
