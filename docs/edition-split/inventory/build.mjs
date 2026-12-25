@@ -4,97 +4,149 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 
 const dir = dirname(fileURLToPath(import.meta.url))
-const data = JSON.parse(fs.readFileSync(resolve(dir, 'pages.json'), 'utf8'))
-const audit = data.implementationAudit
-const editions = Object.keys(data.editions)
-const unresolved = audit.reconciliation.unresolved
-const files = new Map()
-const sources = new Set()
 
-// 旧清单的 original 只用于追溯，不能作为当前源码证据。
-function checkSources(value) {
-  if (typeof value === 'string' && /^(app|cli)\/[^\n]+#L\d+$/.test(value)) {
-    const [file, line] = value.split('#L')
-    if (!files.has(file)) files.set(file, fs.readFileSync(resolve(dir, '../../..', file), 'utf8').split(/\r?\n/))
-    assert(files.get(file)[line - 1]?.trim(), value)
-    sources.add(value)
-  } else if (value && typeof value === 'object') {
-    for (const [key, v] of Object.entries(value)) if (key !== 'original') checkSources(v)
-  }
+if (import.meta.main) {
+  const data = JSON.parse(fs.readFileSync(resolve(dir, 'pages.json'), 'utf8'))
+  const { html, sourceCount } = buildInventory(data)
+  fs.writeFileSync(resolve(dir, 'index.html'), html)
+  console.log(
+    data.routes.length,
+    '个路由实现，',
+    data.implementationAudit.reconciliation.unresolved.length,
+    '个待核实功能，',
+    sourceCount,
+    '个当前源码位置',
+  )
 }
-checkSources(data)
-assert.equal(editions.length, 6)
-for (const row of data.startup) {
-  for (const e of editions) {
-    const cell = row.editions[e]
-    const label = row.name + ' / ' + e
-    assert(['行为已核实', '待核实'].includes(cell?.status), label)
-    if (cell.status === '行为已核实') {
-      assert(cell.review?.sources?.length && (cell.review.description || cell.original?.description), label)
+
+function validateInventory(data) {
+  const audit = data.implementationAudit
+  const editions = Object.keys(data.editions)
+  const rows = [...data.routes, ...audit.directViews]
+  const files = new Map()
+  const sources = new Set()
+
+  // 旧清单的 original 只用于追溯，不能作为当前源码证据。
+  function checkSources(value) {
+    if (typeof value === 'string' && /^(app|cli)\/[^\n]+#L\d+$/.test(value)) {
+      const [file, line] = value.split('#L')
+      if (!files.has(file)) files.set(file, fs.readFileSync(resolve(dir, '../../..', file), 'utf8').split(/\r?\n/))
+      assert(files.get(file)[line - 1]?.trim(), value)
+      sources.add(value)
+    } else if (value && typeof value === 'object') {
+      for (const [key, v] of Object.entries(value)) if (key !== 'original') checkSources(v)
     }
   }
-}
-for (const row of [...data.routes, ...audit.directViews, ...data.startup]) {
-  assert.deepEqual(Object.keys(row.editions).sort(), [...editions].sort(), row.name)
-  if (row.component) assert(fs.existsSync(resolve(dir, '../../..', row.path)), row.path)
-}
-for (const e of editions) {
-  const known = new Set(['工作区', '消息中心', '引擎'])
-  for (let i = 0; i < data.routes.length; i++) {
-    const before = known.size
-    for (const row of data.routes) {
-      if (row.paths.some((p) => p.editions.includes(e) && p.status === '已核实' && known.has(p.from)))
-        known.add(row.route)
+  checkSources(data)
+  assert.equal(editions.length, 6)
+  for (const row of data.startup) {
+    for (const e of editions) {
+      const cell = row.editions[e]
+      const label = row.name + ' / ' + e
+      assert(['行为已核实', '待核实'].includes(cell?.status), label)
+      if (cell.status === '行为已核实') {
+        assert(cell.review?.sources?.length && (cell.review.description || cell.original?.description), label)
+      }
     }
-    if (known.size === before) break
   }
-  for (const row of [...data.routes, ...audit.directViews]) {
-    const label = (row.route || row.identifier) + ' / ' + e
-    const c = row.editions[e]
-    assert(c && ['可达', '不可达', '待核实'].includes(c.status), label)
-    assert.equal(
-      unresolved.some(
-        (u) =>
-          u.component === row.component && u.identifier === (row.route || row.identifier) && u.editions.includes(e),
-      ),
-      c.status === '待核实',
-      label,
+  for (const [items, field] of [
+    [data.routes, 'route'],
+    [audit.directViews, 'identifier'],
+  ]) {
+    for (const row of items) {
+      for (const key of [field, 'component', 'path']) {
+        assert(typeof row[key] === 'string' && row[key].trim(), (row[field] || row.name) + ' 缺少有效的 ' + key)
+      }
+    }
+  }
+  for (const row of [...rows, ...data.startup]) {
+    assert.deepEqual(Object.keys(row.editions).sort(), [...editions].sort(), row.name)
+    if (row.component) assert(fs.existsSync(resolve(dir, '../../..', row.path)), row.path)
+  }
+  // 先把每条待核实记录定位到唯一的实现和版本格，再逐格核对状态，避免漏项和多余记录。
+  const pendingCells = new Set()
+  for (const item of audit.reconciliation.unresolved) {
+    const label = '待核实 ' + item.identifier + ' / ' + item.component
+    const matches = rows.filter(
+      (row) => (row.route || row.identifier) === item.identifier && row.component === item.component,
     )
-    if (row.route) {
-      const verified = row.paths.filter((p) => p.status === '已核实' && p.editions.includes(e))
-      assert.equal(verified.length > 0, c.status === '可达', label)
-      assert(
-        verified.every((p) => known.has(p.from) && p.sources.length),
-        label,
-      )
-    } else if (c.status === '可达') {
-      assert(
-        c.entries?.length && c.entries.every((id) => row.entries.some((x) => x.id === id && x.sources.length)),
-        label,
-      )
+    assert.equal(matches.length, 1, label + ' 无法唯一定位页面')
+    assert(Array.isArray(item.editions) && item.editions.length, label + ' 缺少版本')
+    assert(Array.isArray(item.missing) && item.missing.length, label + ' 缺少待核实说明')
+    for (const e of item.editions) {
+      const cell = matches[0].editions[e]
+      assert(editions.includes(e) && !pendingCells.has(cell), label + ' 版本无效或重复 ' + e)
+      pendingCells.add(cell)
     }
-    if (c.status === '不可达') assert(c.reason && c.sources?.length, label)
-    if (c.status === '待核实' && !row.route) assert(c.gap && c.sources?.length, label)
   }
-}
-// 核对说明中的汇总必须与实际展示的版本格一致。
-const merged = audit.reconciliation.merged
-for (const [rows, totals, pending] of [
-  [data.routes, merged.routeCells, merged.pendingRouteCells],
-  [audit.directViews, merged.directViewCells, merged.pendingDirectViewCells],
-]) {
-  const counts = { 可达: 0, 待核实: 0, 不可达: 0 }
-  for (const row of rows) {
-    for (const cell of Object.values(row.editions)) counts[cell.status]++
+  for (const e of editions) {
+    const known = new Set(['工作区', '消息中心', '引擎'])
+    for (let i = 0; i < data.routes.length; i++) {
+      const before = known.size
+      for (const row of data.routes) {
+        if (row.paths.some((p) => p.editions.includes(e) && p.status === '已核实' && known.has(p.from)))
+          known.add(row.route)
+      }
+      if (known.size === before) break
+    }
+    for (const row of rows) {
+      const label = (row.route || row.identifier) + ' / ' + e
+      const c = row.editions[e]
+      assert(c && ['可达', '不可达', '待核实'].includes(c.status), label)
+      assert.equal(pendingCells.has(c), c.status === '待核实', label + ' 与待核实记录不一致')
+      if (row.route) {
+        const verified = row.paths.filter((p) => p.status === '已核实' && p.editions.includes(e))
+        assert.equal(verified.length > 0, c.status === '可达', label)
+        assert(
+          verified.every((p) => known.has(p.from) && p.sources.length),
+          label,
+        )
+      } else if (c.status === '可达') {
+        assert(
+          c.entries?.length && c.entries.every((id) => row.entries.some((x) => x.id === id && x.sources.length)),
+          label,
+        )
+      }
+      if (c.status === '不可达') assert(c.reason && c.sources?.length, label)
+      if (c.status === '待核实' && !row.route) assert(c.gap && c.sources?.length, label)
+    }
   }
-  assert.deepEqual(totals, counts, '请同步 pages.json 的版本格汇总')
-  assert.equal(pending, counts.待核实, '请同步 pages.json 的待核实版本格数量')
+  // 核对说明中的汇总必须与实际展示的版本格一致。
+  const merged = audit.reconciliation.merged
+  for (const [rows, totals, pending] of [
+    [data.routes, merged.routeCells, merged.pendingRouteCells],
+    [audit.directViews, merged.directViewCells, merged.pendingDirectViewCells],
+  ]) {
+    const counts = { 可达: 0, 待核实: 0, 不可达: 0 }
+    for (const row of rows) {
+      for (const cell of Object.values(row.editions)) counts[cell.status]++
+    }
+    assert.deepEqual(totals, counts, '请同步 pages.json 的版本格汇总')
+    assert.equal(pending, counts.待核实, '请同步 pages.json 的待核实版本格数量')
+  }
+  assert.equal(
+    data.routes.flatMap((row) => row.paths.filter((z) => !z.resolution && z.status === '待核实')).length,
+    merged.pendingPathItems,
+    '请同步 pages.json 的待查路径数量',
+  )
+  for (const [row, cells] of reviewIndex(data)) {
+    checkEntryGroups(row.entryGroups, Object.keys(row.editions), row.name)
+    for (const [e, c] of Object.entries(row.editions)) {
+      const rule = cells[e]
+      const label = row.name + ' / ' + e
+      const decision = c.review?.decision?.match(/SCOPE-\d+/)?.[0]
+      if (decision) assert(rule?.basis.includes(decision), '缺少排除依据 ' + label)
+      if (!rule) continue
+      assert(['待移除', '缺少入口', '其他调整', '回归验证', '需要确认'].includes(rule.kind), label)
+      assert(rule.requirement && rule.action && rule.basis && (c.review?.sources?.length || c.sources?.length), label)
+      if (rule.kind === '待移除') assert(decision && c.status === '不可达', label)
+      if (!rule.current) assert(rule.kind === '回归验证' && c.status === '可达', label)
+      checkEntryGroups(rule.entryGroups, rule.editions, label)
+    }
+  }
+  return sources.size
 }
-assert.equal(
-  data.routes.flatMap((row) => row.paths.filter((z) => !z.resolution && z.status === '待核实')).length,
-  merged.pendingPathItems,
-  '请同步 pages.json 的待查路径数量',
-)
+
 // 复用原盘点的证据。路由有多种实现时，必须指定组件，不能按数组位置匹配。
 function reviewIndex(p) {
   const subjects = [...p.routes, ...p.implementationAudit.directViews, ...p.startup]
@@ -116,22 +168,17 @@ function reviewIndex(p) {
   }
   return index
 }
-for (const [row, cells] of reviewIndex(data)) {
-  for (const [e, c] of Object.entries(row.editions)) {
-    const rule = cells[e]
-    const label = row.name + ' / ' + e
-    const decision = c.review?.decision?.match(/SCOPE-\d+/)?.[0]
-    if (decision) assert(rule?.basis.includes(decision), '缺少排除依据 ' + label)
-    if (!rule) continue
-    assert(['仍有入口', '缺少入口', '其他调整', '回归验证', '需要确认'].includes(rule.kind), label)
-    assert(rule.requirement && rule.action && rule.basis && (c.review?.sources?.length || c.sources?.length), label)
-    if (rule.kind === '仍有入口') assert(decision && c.status === '不可达', label)
-    if (!rule.current) assert(rule.kind === '回归验证' && c.status === '可达', label)
+
+function checkEntryGroups(groups, editions, label) {
+  for (const group of groups || []) {
+    assert(['待移除', '保留', '当前行为'].includes(group.kind) && group.title && group.items?.length, label)
+    if (group.editions) assert(group.editions.length && group.editions.every((k) => editions.includes(k)), label)
   }
 }
-console.log(data.routes.length, '个路由实现，', unresolved.length, '个待核实功能，', sources.size, '个当前源码位置')
 
-const html = `<!doctype html>
+export function buildInventory(data) {
+  const sourceCount = validateInventory(data)
+  const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -193,7 +240,7 @@ td .link{padding:0;background:none;border:0;font-weight:600;text-align:left;colo
 .counts b{font-size:21px;display:block;margin-bottom:3px;font-weight:600}
 .counts small{font-size:12px;display:block;margin-top:3px}
 .checklist{table-layout:fixed}
-.checklist th:first-child{width:21%}.checklist th:nth-child(2){width:21%}.checklist th:nth-child(3){width:28%}
+.checklist th:first-child{width:26%}.checklist th:nth-child(2){width:32%}
 .checklist td{vertical-align:top}.checklist p{margin:5px 0 0}
 .checklist small{display:block;font-size:12px;margin-top:5px}
 .checklist .row{font-size:12px;color:var(--muted);margin-bottom:4px}
@@ -225,6 +272,7 @@ dialog{background:var(--bg);color:var(--text);border:0;border-left:1px solid var
 dialog::backdrop{background:#090b1099}
 dialog header{position:sticky;top:0;background:var(--bg);z-index:1;padding:15px 22px}
 dialog section{padding:19px 22px 44px}
+.entry-group ul{margin:6px 0 0;padding-left:20px}.entry-group li+li{margin-top:5px}
 body:has(dialog[open]){overflow:hidden}
 #openNav{display:none}
 #veil{display:none}
@@ -249,7 +297,8 @@ body:has(dialog[open]){overflow:hidden}
 </body>
 </html>
 `
-fs.writeFileSync(resolve(dir, 'index.html'), html)
+  return { html, sourceCount }
+}
 
 function app(reviewIndex) {
   const $ = (id) => document.getElementById(id)
@@ -268,7 +317,8 @@ function app(reviewIndex) {
       .replaceAll('"', '&quot;')
   const dot = (e) => '<i class="dot" style="--color:' + colors[E.indexOf(e)] + '"></i>'
   const pill = (txt, c = '') => '<span class="pill ' + c + '">' + esc(txt) + '</span>'
-  const badge = (s) => pill(s, s === '可达' ? 'yes' : s === '待核实' ? 'maybe' : '')
+  const tone = (s) => (s === '可达' ? 'yes' : s === '待核实' || s === '待移除' ? 'maybe' : '')
+  const badge = (s) => pill(s, tone(s))
   const yes = '可达',
     wait = '待核实',
     no = '不可达'
@@ -288,16 +338,19 @@ function app(reviewIndex) {
   const status = (x, e) => x.editions[e].status
   const rules = reviewIndex(p)
   const subjects = [...rules.keys()]
-  const needsWork = ['缺少入口', '仍有入口', '其他调整']
+  const needsWork = ['缺少入口', '待移除', '其他调整']
   const kindOf = (x, e) => {
     if (status(x, e) === wait) return '需要确认'
     return rules.get(x)[e]?.kind || '沿用盘点'
   }
+  const displayStatus = (x, e) => (kindOf(x, e) === '待移除' ? '待移除' : status(x, e))
+  const pageStates = [yes, '待移除', no]
   const checks = subjects.flatMap((x) => E.map((e) => ({ x, e, kind: kindOf(x, e) })))
   const inGroup = (item, group) => !group || (group === '待处理' ? needsWork.includes(item.kind) : item.kind === group)
   const workCount = checks.filter((item) => inGroup(item, '待处理')).length
   const keys = (x, s) => E.filter((e) => status(x, e) === s)
-  const todo = (x) => review.unresolved.find((u) => u.identifier === key(x) && u.component === x.component)
+  const todo = (x, e) =>
+    review.unresolved.find((u) => u.identifier === key(x) && u.component === x.component && u.editions.includes(e))
   const paths = (x, e) =>
     x.route
       ? x.paths.filter((z) => z.editions.includes(e) && !z.resolution)
@@ -375,7 +428,8 @@ function app(reviewIndex) {
     '<b>' +
     (n ?? '') +
     '</b></button>'
-  const byStatus = (list, s, e) => list.filter((x) => status(x, e) === s).length
+  const byStatus = (list, s, e) => list.filter((x) => displayStatus(x, e) === s).length
+  const editionStates = (list, e) => (byStatus(list, wait, e) ? [...pageStates, wait] : pageStates)
   const group = (t) => '<div class="group">' + t + '</div>'
   function navigation() {
     $('nav').innerHTML =
@@ -428,9 +482,15 @@ function app(reviewIndex) {
     '</div>'
   const pendingEdition = (u) => !edition || u.editions.includes(edition)
   const startupGaps = (editions) => p.startup.flatMap((x) => editions.filter((e) => status(x, e) === wait).map(() => x))
+  const hasStatus = (x, s) => E.some((e) => displayStatus(x, e) === s)
+  function matrixFilter(pool, label) {
+    const options = [...pageStates, wait]
+      .filter((s) => pool.some((x) => hasStatus(x, s)))
+      .map((s) => [s, '含「' + s + '」'])
+    return select('state', [['', label], ...options], state, '状态')
+  }
   function toolbar() {
     const name = titles[page] || p.editions[page].name
-    const statuses = [['', '全部状态'], yes, wait, no]
     const owners = select(
       'owner',
       [['', '全部归属'], '单版独有', '部分共用', '六版共有', '六版均排除', '未定'],
@@ -441,50 +501,32 @@ function app(reviewIndex) {
     let intro = '',
       controls = ''
     if (isEdition()) {
+      const statuses = editionStates(p.routes, page).map((s) => [s, byStatus(p.routes, s, page), s])
       intro =
         title(name, p.editions[page].intro) +
         btn('go', 'review-' + page, '本版拆版对照 →') +
-        counts([['', p.routes.length, '全部页面'], ...[yes, wait, no].map((s) => [s, byStatus(p.routes, s, page), s])])
-      controls = bar(owners + triggers)
+        counts([['', p.routes.length, '全部页面'], ...statuses])
+      controls = bar(owners + (!state || state === yes ? triggers : ''))
     } else if (page === 'review') {
-      intro = title(
-        name,
-        '按功能和版本逐项核对。当前源码基于 ' + p.baseline.projectCommit + '，实际运行及安装包需另行验证。',
-      )
+      intro = title(name, '按版本核对产品要求和拆版处理。点击记录查看源码现状与依据。')
       controls = bar(
         editionPick() + select('type', [['', '全部类型'], '独立页面', '直接视图', '启动与工作区'], type, '记录类型'),
       )
     } else if (page === 'all') {
       intro =
-        title(
-          '六版页面对照',
-          '按拆版目标展示归属。点击版本名看打开方式，点击单元格对照产品要求、当前源码和拆版处理。',
-        ) +
+        title('六版页面对照', '按拆版目标展示归属。点击版本名看打开方式，点击状态查看具体原因和依据。') +
         '<div class="spread row"><span class="row">' +
         badge(yes) +
-        ' 范围内有入口　' +
-        pill('仍有入口', 'maybe') +
-        ' 已排除，代码仍能进入　' +
-        pill('不提供') +
-        ' 已按要求排除　' +
-        pill('无入口') +
-        ' 未发现正常入口</span>' +
-        btn('go', 'review', '查看拆版对照 · 待处理 ' + workCount + ' →', true) +
-        '</div>'
-      controls = bar(
-        owners +
-          select(
-            'state',
-            [
-              ['', '全部页面'],
-              [wait, '含待核实'],
-            ],
-            state,
-            '状态',
-          ),
-      )
+        ' 页面保留，页内操作可能调整　' +
+        badge('待移除') +
+        ' 已确认去掉，入口待处理　' +
+        badge(no) +
+        ' 拆版后没有入口</span>' +
+        btn('go', 'review', '拆版对照 · 待处理合计 ' + workCount + ' →', true) +
+        '</div><p><strong>产品复核请看「拆版对照」里的「待处理合计」。</strong>除了「待移除」，也请核对「已要求但缺入口」和「其他调整」。</p>'
+      controls = bar(owners + matrixFilter(p.routes, '全部页面'))
     } else if (page === 'compare') {
-      intro = title(name, '并排查看两个版本的入口。差异包括状态、入口类型和已确认的操作路径。')
+      intro = title(name, '对比两个版本的状态、入口类型和操作路径。点击状态查看具体原因和依据。')
       controls =
         '<div class="row">' +
         select('left', versionOptions, left, '左侧版本') +
@@ -527,20 +569,10 @@ function app(reviewIndex) {
         bar(editionPick())
     } else if (page === 'side') {
       intro = title(name, '弹窗和直接视图按版本核对。页内工具单列已核实的入口，不计入独立路由。')
-      controls = bar(
-        editionPick() +
-          select(
-            'state',
-            edition
-              ? statuses
-              : [
-                  ['', '全部视图'],
-                  [wait, '含待核实'],
-                ],
-            state,
-            '状态',
-          ),
-      )
+      const filter = edition
+        ? select('state', [['', '全部状态'], ...editionStates(a.directViews, edition)], state, '状态')
+        : matrixFilter(a.directViews, '全部视图')
+      controls = bar(editionPick() + filter)
     } else if (page === 'startup') {
       const gaps = startupGaps(edition ? [edition] : E)
       intro = title(
@@ -575,28 +607,25 @@ function app(reviewIndex) {
   const id = (x) => subjects.indexOf(x)
   const openButton = (x, e = '', txt = displayName(x)) =>
     '<button class="link" data-open="' + id(x) + '" data-e="' + e + '">' + esc(txt) + '</button>'
+  function unavailableReason(x, e) {
+    if (x.editions[e].review?.decision) return '产品已确认该版本不提供这个页面。'
+    if (rules.get(x)[e]) return '原来能打开它的页面将被移除，入口也会随之消失。'
+    return '在该版本的正常使用流程中未发现入口。'
+  }
   function cell(x, e) {
-    const rule = rules.get(x)[e]
-    const c = x.editions[e]
-    let text = '无入口'
-    if (c.status === yes) text = '✓ 可达'
-    else if (c.status === wait) text = '? 待核实'
-    else if (rule?.kind === '仍有入口') text = '仍有入口'
-    else if (c.review?.decision) text = '不提供'
-    else if (rule) text = '随上游移除'
-    const hint = [displayName(x), short(e), c.status, rule?.requirement, rule?.current].filter(Boolean).join(' · ')
-    const tone = c.status === yes ? 'yes' : c.status === wait || rule?.kind === '仍有入口' ? 'maybe' : ''
+    const s = displayStatus(x, e)
+    const hint = [displayName(x), short(e), s].join(' · ')
     return (
       '<button title="' +
       esc(hint) +
       '" class="pill ' +
-      tone +
+      tone(s) +
       '" data-open="' +
       id(x) +
       '" data-e="' +
       e +
       '">' +
-      text +
+      s +
       '</button>'
     )
   }
@@ -658,11 +687,12 @@ function app(reviewIndex) {
     const c = x.editions[e],
       ps = verified(x, e)
     if (c.status === no) return c.reason
-    if (c.status === wait) return c.review?.gap || c.gap || todo(x)?.missing[0]
+    if (c.status === wait) return c.review?.gap || c.gap || todo(x, e)?.missing[0]
     const z = ps[0]
     return (z.from && z.from !== '工作区' ? z.from + ' → ' : '') + z.action
   }
   function sample(x, e) {
+    if (status(x, e) !== yes) return ''
     const n = verified(x, e).length
     return (
       '<div class="hint">' + esc(summary(x, e)) + (n > 1 ? '　' + openButton(x, e, '共 ' + n + ' 条') : '') + '</div>'
@@ -680,10 +710,10 @@ function app(reviewIndex) {
     return {
       kind,
       basis: rule?.basis,
-      requirement: rule?.requirement || (pending && todo(x)?.category === '产品确认' ? '待产品确认' : '未单独约定'),
+      requirement: rule?.requirement || (pending && todo(x, e)?.category === '产品确认' ? '待产品确认' : '未单独约定'),
       current,
       action: pending
-        ? todo(x)?.nextStep || rule?.action || '补查行为和入口证据。'
+        ? todo(x, e)?.nextStep || rule?.action || '补查行为和入口证据。'
         : rule?.action || (c.status === yes ? '按原入口回归。' : '沿用盘点结论，变更时复核。'),
     }
   }
@@ -707,7 +737,7 @@ function app(reviewIndex) {
     const groups = [
       ['', '全部记录'],
       ['待处理', '待处理合计'],
-      ['仍有入口', '已排除但仍有入口'],
+      ['待移除', '待移除'],
       ['缺少入口', '已要求但缺入口'],
       ['其他调整', '其他调整'],
       ['需要确认', '需要确认'],
@@ -729,12 +759,13 @@ function app(reviewIndex) {
           e === 'yakitSE' ? '简易版 便携版' : '',
           ...Object.values(v),
         ) ||
+        entryGroups(x, e).some((g) => match(g.title, ...g.items)) ||
         (!p.startup.includes(x) && verified(x, e).some((z) => match(z.from, z.action, z.via, z.condition)))
       )
     })
     const count = (k) => filtered.filter((item) => inGroup(item, k)).length
     const cards = groups.map(([k, text]) => btn('state', k, '<b>' + count(k) + '</b>' + text, state === k)).join('')
-    const ordered = ['缺少入口', '仍有入口', '其他调整', '需要确认', '回归验证', '沿用盘点']
+    const ordered = [...needsWork, '需要确认', '回归验证', '沿用盘点']
     const items = filtered
       .filter((item) => inGroup(item, state))
       .sort((a, b) => ordered.indexOf(a.kind) - ordered.indexOf(b.kind))
@@ -759,9 +790,6 @@ function app(reviewIndex) {
           '</td><td data-label="产品要求">' +
           esc(v.requirement) +
           (v.basis ? '<small>' + esc(v.basis) + '</small>' : '') +
-          '</td><td data-label="当前源码">' +
-          esc(v.current) +
-          (source ? '<small>点开查看源码依据</small>' : '') +
           '</td><td data-label="拆版处理">' +
           pill(kind, needsWork.includes(kind) ? 'maybe' : kind === '需要确认' ? 'violet' : 'blue') +
           '<p>' +
@@ -774,7 +802,7 @@ function app(reviewIndex) {
       '<div class="filters">' +
       cards +
       '</div>' +
-      '<p class="sub">每个功能在一个版本计一条。待处理合计包含仍有入口、缺少入口和其他调整。' +
+      '<p class="sub">每个功能在一个版本计一条。待处理合计包含待移除、缺少入口和其他调整。' +
       '仅需回归的记录单列，未单独约定的功能沿用盘点。</p>' +
       '<div class="row compact">' +
       btn('state', '回归验证', '回归验证 ' + count('回归验证'), state === '回归验证') +
@@ -785,7 +813,7 @@ function app(reviewIndex) {
         ? '<div class="empty">当前筛选范围没有需要确认的记录。已确认的差异请看“待处理合计”。</div>'
         : !body && filtered.length
           ? '<div class="empty">当前分类无匹配记录。' + btn('state', '', '查看全部匹配 · ' + filtered.length) + '</div>'
-          : table(['版本 / 功能', '产品要求', '当前源码', '拆版处理'], body, 'checklist'))
+          : table(['版本 / 功能', '产品要求', '拆版处理'], body, 'checklist'))
     )
   }
   function results() {
@@ -796,20 +824,26 @@ function app(reviewIndex) {
     const pool = page === 'side' ? a.directViews : p.routes
     const e = isEdition() ? page : edition
     const searchEditions = page === 'compare' ? [left, right] : e ? [e] : E
-    const exact = pool.filter((x) => [key(x), x.component].some((s) => s.toLowerCase() === query.trim().toLowerCase()))
-    let list = (exact.length ? exact : pool.filter((x) => matches(x, searchEditions))).filter(
-      (x) => !owner || owner === ownership(x),
-    )
+    const term = query.trim().toLowerCase()
+    let list = pool
+    if (term) {
+      const exact = pool.filter((x) =>
+        [key(x), x.component].some((s) => typeof s === 'string' && s.toLowerCase() === term),
+      )
+      list = exact.length ? exact : pool.filter((x) => matches(x, searchEditions))
+    }
+    if (owner) list = list.filter((x) => owner === ownership(x))
     let content = ''
     if (page === 'all' || page === 'side' || isEdition()) {
-      if (state) list = list.filter((x) => (e ? status(x, e) === state : keys(x, state).length))
+      if (state) list = list.filter((x) => (e ? displayStatus(x, e) === state : hasStatus(x, state)))
       if (type) list = list.filter((x) => trigger(x, e) === type)
+      const showEntries = e && list.some((x) => status(x, e) === yes)
       content =
-        resultCount(list.length) +
+        resultCount(list.length, '点击状态查看详情') +
         (!e
           ? matrix(list)
           : table(
-              ['功能', '状态', '入口与条件', '归属'],
+              showEntries ? ['功能', '状态', '入口与条件', '归属'] : ['功能', '状态', '归属'],
               list
                 .map(
                   (x) =>
@@ -821,9 +855,11 @@ function app(reviewIndex) {
                     rowName(x, e) +
                     '</td><td>' +
                     cell(x, e) +
-                    '</td><td>' +
-                    (x.route && status(x, e) === yes ? pill(trigger(x, e), 'blue') : '') +
-                    sample(x, e) +
+                    (showEntries
+                      ? '</td><td>' +
+                        (x.route && status(x, e) === yes ? pill(trigger(x, e), 'blue') : '') +
+                        sample(x, e)
+                      : '') +
                     '</td><td>' +
                     pill(ownership(x)) +
                     '</td></tr>',
@@ -861,7 +897,7 @@ function app(reviewIndex) {
     } else if (page === 'compare') {
       const signature = (x, e) =>
         JSON.stringify([
-          status(x, e),
+          displayStatus(x, e),
           ...[verified(x, e), unresolved(x, e)].map((paths) =>
             paths.map((z) => [z.kind, z.from, z.action, z.condition]).sort(),
           ),
@@ -913,19 +949,12 @@ function app(reviewIndex) {
             .join('') +
           (items.length ? '' : empty)
       } else {
+        const pendingRow = (u) => rows.find((x) => key(x) === u.identifier && x.component === u.component)
         const items = review.unresolved.filter(
           (u) =>
             pendingEdition(u) &&
             (!state || u.category === state) &&
-            match(
-              u.topic,
-              u.identifier,
-              u.component,
-              u.category,
-              ...u.missing,
-              u.nextStep,
-              rows.find((x) => x.component === u.component)?.name,
-            ),
+            match(u.topic, u.identifier, u.component, u.category, ...u.missing, u.nextStep, pendingRow(u)?.name),
         )
         content = resultCount(items.length, '按共同原因分组，点击功能查看源码依据')
         for (const topic of [
@@ -947,8 +976,9 @@ function app(reviewIndex) {
             '</p><div class="list">' +
             pack
               .map((v) => {
-                const x = rows.find((x) => key(x) === v.identifier && x.component === v.component)
-                const account = v.category === '账号权限' && x.paths.find((z) => z.status === '已核实')
+                const x = pendingRow(v)
+                if (!x) return '<div class="item">未找到对应页面　' + esc(v.identifier) + '</div>'
+                const account = v.category === '账号权限' && x.paths?.find((z) => z.status === '已核实')
                 return (
                   '<div class="item spread"><div>' +
                   openButton(x, e || v.editions[0]) +
@@ -1069,8 +1099,8 @@ function app(reviewIndex) {
       ' ' +
       esc(review.recheck.policy) +
       '</div>' +
-      '<h2>如何看清单</h2><p>拆版对照把范围决定、基线入口和实施动作分开。未单独约定表示没有单列产品要求，不代表产品已逐项确认。待处理统计差异，不能用来推算开发进度。</p>' +
-      '<p>可达表示在当前范围内至少有一条完整入口，可能需要特定角色、数据或设置。待核实表示产品范围待确认或入口证据不足。“仍有入口”“不提供”“随上游移除”和“无入口”都保留原不可达判定。前者是当前仍可进入的排除项，旧分享兼容分支单独核对。</p>' +
+      '<h2>如何看清单</h2><p>拆版对照列出产品要求和拆版处理。点击记录查看当前源码和依据。未单独约定表示没有单列产品要求，不代表产品已逐项确认。待处理统计差异，不能用来推算开发进度。</p>' +
+      '<p>总表、单版清单和两版对比使用相同的状态。“可达”表示至少有一个入口，可能需要特定角色、数据或设置。“待移除”表示已确认去掉，开发还需处理入口。“不可达”表示拆版后没有入口。点击状态查看具体原因。单版清单分别计数，按拆版后的归属统计时，“待移除”也计入不可达。</p>' +
       '<p>按实现分行，同一个路由可以有不同首页。存在未知版本时不推断单版独有。已确认至少两版、少于六版时列为部分共用，以各版本格为准。六版均排除的页面保留在总览，供核对旧入口。入口未定表示另一种打开方式尚未查清。</p>' +
       '<p>版本清单默认只显示可达页，切换到全部页面可看每一项。菜单含顶栏和自定义菜单，其他方式含启动、恢复、业务操作和事件。归属按实际发行版计算，家族仅作参考。</p>' +
       '<h2>争议项</h2><div class="list">' +
@@ -1103,11 +1133,35 @@ function app(reviewIndex) {
       '</div>'
     )
   }
+  function entryGroups(x, e) {
+    return [...(x.entryGroups || []), ...(rules.get(x)[e]?.entryGroups || [])].filter(
+      (g) => !g.editions || g.editions.includes(e),
+    )
+  }
+  function entryNotes(x, e) {
+    const c = x.editions[e]
+    const notes = [c.reason, c.review?.condition]
+      .filter(Boolean)
+      .map((s) => '<p>' + esc(s) + '</p>')
+      .join('')
+    const groups = entryGroups(x, e)
+    if (!groups.length) return notes
+    const items = groups.map(
+      (g) =>
+        '<div class="item entry-group"><div class="row">' +
+        pill(g.kind, { 保留: 'yes', 待移除: 'maybe', 当前行为: 'blue' }[g.kind]) +
+        '<strong>' +
+        esc(g.title) +
+        '</strong></div><ul>' +
+        g.items.map((s) => '<li>' + esc(s) + '</li>').join('') +
+        '</ul></div>',
+    )
+    return '<div class="list">' + items.join('') + '</div>' + (notes ? fold('原判定和回归说明', notes) : '')
+  }
   function detail(x, e) {
     active = x
     const version = e === 'all' ? '' : e || edition || (isEdition() ? page : page === 'compare' ? left : '')
     const choices = version ? [version] : E
-    const note = todo(x)
     const title = esc(displayName(x))
     const startup = p.startup.includes(x)
     $('detail').innerHTML =
@@ -1125,15 +1179,13 @@ function app(reviewIndex) {
           ' 可达家族　' +
           esc(family(x, keys(x, yes))) +
           '</div>') +
-      '<p class="sub">点击版本切换依据</p><div class="row compact">' +
-      E.map((k) =>
-        btn(
-          'pick',
-          k,
-          short(k) + ' ' + { 可达: '✓', 待核实: '?', 不可达: '—', 行为已核实: '✓' }[status(x, k)],
-          version === k,
-        ),
-      ).join('') +
+      '<p class="sub">源码基于 ' +
+      p.baseline.projectCommit +
+      '，实际运行及安装包需另行验证。点击版本切换依据。</p><div class="row compact">' +
+      E.map((k) => {
+        const marker = startup ? { 行为已核实: '✓', 待核实: '?' }[status(x, k)] : badge(displayStatus(x, k))
+        return btn('pick', k, short(k) + ' ' + marker, version === k)
+      }).join('') +
       btn('pick', '*', '全部', !version) +
       '</div>' +
       (startup
@@ -1156,6 +1208,8 @@ function app(reviewIndex) {
               evidence(c.review?.sources)
             )
           }
+          const note = todo(x, k)
+          const s = displayStatus(x, k)
           const ps = verified(x, k),
             ls = unresolved(x, k)
           const example = c.status === wait && x.paths?.find((z) => z.status === '已核实')
@@ -1178,8 +1232,9 @@ function app(reviewIndex) {
             '<h2>' +
             p.editions[k].name +
             '　' +
-            badge(c.status) +
+            badge(s) +
             '</h2>' +
+            (s === no ? '<p class="sub">不可达原因　' + unavailableReason(x, k) + '</p>' : '') +
             reviewNote(x, k) +
             (c.status === wait
               ? '<div class="report">' +
@@ -1190,8 +1245,7 @@ function app(reviewIndex) {
                 esc(note.nextStep) +
                 '</p></div>'
               : '') +
-            (c.reason ? '<p>' + esc(c.reason) + '</p>' : '') +
-            (c.review?.condition ? '<p>' + esc(c.review.condition) + '</p>' : '') +
+            entryNotes(x, k) +
             (c.status !== yes || rules.get(x)[k]
               ? evidence([...(c.review?.sources || []), ...(c.sources || [])])
               : '') +
@@ -1248,6 +1302,8 @@ function app(reviewIndex) {
   })
   document.addEventListener('change', (evt) => {
     const { id, value } = evt.target
+    // 搜索已在 input 时更新。失焦时重绘会打断用户对结果的第一次点击。
+    if (id === 'search') return
     if (id === 'left') {
       if (value === right) right = left
       left = value
@@ -1265,7 +1321,7 @@ function app(reviewIndex) {
     if (id === 'owner') {
       owner = value
       if (owner === '六版均排除') {
-        state = ''
+        if (state === yes || state === wait) state = ''
         type = ''
       }
     }
@@ -1290,7 +1346,10 @@ function app(reviewIndex) {
       detail(active, d.pick === '*' ? 'all' : d.pick)
       return
     }
-    if (d.state != null) state = d.state
+    if (d.state != null) {
+      state = d.state
+      if (isEdition() && state && state !== yes) type = ''
+    }
     if (d.action === 'close') {
       $('detail').close()
       return

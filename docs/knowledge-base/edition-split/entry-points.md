@@ -18,6 +18,28 @@
 
 [范围联动复核](../../edition-split/records/review-gi.md#i01i03-范围联动复核) · [H15～H23 交互回归](../../edition-split/records/review-h.md#h15h23-二次复核) · [H24、H25 事件回归](../../edition-split/records/review-h.md#h24h25-二次复核)
 
+### AI 工作区与 HTTP 流量
+
+2026-12-25 静态核对，源码基线 `3000410f7`。按 SCOPE-04、12、15，简易版和两版 IRify 去掉独立 HTTP History 页及旧分享、导航跳转。下面这些场景仍需保留，见[六版清单](../../edition-split/inventory/index.html)中 `DB_HTTPHistory` 的分版详情。
+
+| 适用版本 | 从哪里看 | 回归时看什么 |
+| --- | --- | --- |
+| 两版 IRify、Memfit | [AI 欢迎页](../../../app/renderer/src/main/src/pages/ai-agent/aiChatWelcome/WelcomeTipsCards/WelcomeTipsCards.tsx#L103)的「流量统计」或[工具执行结果](../../../app/renderer/src/main/src/pages/ai-agent/components/ToolInvokerCard.tsx#L593)的「流量」 | [工作区](../../../app/renderer/src/main/src/pages/ai-agent/aiChatContent/AIChatWorkspace/AIChatWorkspace.tsx#L346)在未进入会话时可查项目已有流量。工具有流量时可查本次执行，清除筛选后查看当前会话。[流量表](../../../app/renderer/src/main/src/pages/ai-agent/aiChatContent/AIChatWorkspace/AIChatWorkspaceTabs/AIChatWorkspaceTabContent.tsx#L215)支持查看请求、响应和核对已选记录。 |
+| 两版 IRify、Memfit | AI 主会话的[发包统计](../../../app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L70) | 有运行记录时，「查看详情」按本次运行打开[流量分析器](../../../app/renderer/src/main/src/pages/hTTPHistoryAnalysis/HTTPHistoryAnalysis.tsx#L799)，可查看列表和报文。该入口不依赖独立 HTTP History 页。 |
+| Yakit 社区版、企业版和 Memfit | [HTTP History](../../../app/renderer/src/main/src/components/HTTPHistory.tsx#L377) 和 [Web Fuzzer](../../../app/renderer/src/main/src/pages/fuzzer/HTTPFuzzerPage.tsx#L4181) | 保留独立历史页、勾选流量交给内嵌 AI 分析，以及 Web Fuzzer 的 AI 发包结果列表和单条详情。 |
+| 六版 | [插件结果](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L426)和[风险详情](../../../app/renderer/src/main/src/pages/risks/YakitRiskTable/YakitRiskTable.tsx#L2458) | 执行、调试和批量执行提供「HTTP 流量」时可从列表查看[请求和响应](../../../app/renderer/src/main/src/components/HTTPHistory.tsx#L716)。风险详情仅展示记录自带的报文。 |
+| Yakit 社区版、企业版 | [MITM V2 自动放行](../../../app/renderer/src/main/src/pages/mitm/MITMServerHijacking/MITMHijackedContent.tsx#L1061)、[端口/指纹扫描结果](../../../app/renderer/src/main/src/pages/securityTool/newPortScan/NewPortScan.tsx#L345) | 保留流量列表和单条报文详情。 |
+
+**Yakit、Yakit EE 和 Memfit 的流量分析器入口**　从「数据库」打开 HTTP History，点击[工具栏](../../../app/renderer/src/main/src/components/HTTPHistory.tsx#L431)的[「流量分析」](../../../app/renderer/src/main/src/components/HTTPFlowTable/HTTPFlowTable.tsx#L3498)，由[工作区](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1023)打开独立标签页。Yakit 社区版和 Memfit 也可以用标签栏「+」搜索 HTTP History。Yakit EE 的[专家菜单](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2325)和[扫描菜单](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2403)都有历史页，自定义菜单需先添加。Memfit 另有上表中的 AI 主会话发包统计卡片。两版 Yakit 按 SCOPE-15 不计独立 AI 会话入口。
+
+**页内分析与独立页分开核对**　[Web Fuzzer 的流量表](../../../app/renderer/src/main/src/pages/fuzzer/HTTPFuzzerPage.tsx#L4202)通过回调打开[当前页的分析面板](../../../app/renderer/src/main/src/pages/fuzzer/HTTPFuzzerPage.tsx#L3421)，[序列](../../../app/renderer/src/main/src/pages/fuzzer/FuzzerSequence/FuzzerSequence.tsx#L1986)也在页内展示。
+
+**Web Fuzzer 内嵌 AI 的「查看详情」**　Yakit、Yakit EE 和 Memfit 共用[内嵌 AI 面板](../../../app/renderer/src/main/src/pages/fuzzer/HTTPFuzzerPage.tsx#L3629)和[发包统计卡片](../../../app/renderer/src/main/src/pages/ai-agent/components/aiChatListItem/aiNodeItem/AINodeItem.tsx#L51)。在主窗口的 Web Fuzzer 页签中，卡片有运行 ID 时，点「查看详情」会[携带该 ID 打开独立流量分析器](../../../app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L87)。[页内处理条件](../../../app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L77)判断的是 `WebsocketFuzzer`，当前页签为 [`HTTPFuzzer`](../../../app/renderer/src/main/src/routes/newRoute.tsx#L945)，[两者取值不同](../../../app/renderer/src/main/src/enums/yakitRoute.ts#L9)。缺少运行记录时只提示，子窗口不显示按钮。
+
+2026-12-25 依据 `3000410f7` 静态核对并模拟两处点击，详见 [I02 增量复核](../../edition-split/tasks/DEV-01.md#i02-内嵌-ai-入口复核)。只记录现有行为。卡片出现条件仍需用真实任务验证，其他内嵌 AI 面板的入口另查。
+
+**两版 IRify 的流量分析器入口**　按 [Q04](../../edition-split/records/product-questions.md#q03q05-复核)，从 AI 主会话的[发包统计卡片点「查看详情」](../../../app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L140)，按[本次运行记录](../../../app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L87)打开独立流量分析器。[会话流量表](../../../app/renderer/src/main/src/pages/ai-agent/aiChatContent/AIChatWorkspace/AIChatWorkspaceTabs/AIChatWorkspaceTabContent.tsx#L48)复用[插件流量组件](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L426)，未开启[默认关闭的分析按钮](../../../app/renderer/src/main/src/components/HTTPHistory.tsx#L526)。有流量时可以查看请求和响应报文，表中不会出现[直接跳转按钮](../../../app/renderer/src/main/src/components/HTTPFlowTable/HTTPFlowTable.tsx#L3498)。
+
 ### 只有一条已知上游路径时
 
 [PLAN-02](../../edition-split/tasks/PLAN-02.md) 对照 `3000410f7` 的[清单](../../edition-split/inventory/pages.json)复核了以下依赖。若上游移除，需查替代入口并复验目标页，不能直接沿用旧的可达结论。
@@ -173,14 +195,16 @@ V1、V2 都挂载 [MITMPage](../../../app/renderer/src/main/src/pages/hacker/htt
 
 ## DNSLog 独立页
 
-[DEV-01 B07](../../edition-split/records/review-ab.md#b07-复核记录) 已确认。基线 `3000410f7`，静态核对。独立页是 [YakitRoute.DNSLog → DNSLogPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L976)。yakitSE、irifyEE 不可达。yakit、yakitEE、irify、memfit 保持可达。IRify 社区版和 Memfit 走社区菜单的 [PublicMenu](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L522)，展开后可用 [MenuDNSLog](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L527)；有回连记录后，详情或查看全部会打开本页。反连设置里的 [DNSLog 全局配置](../../../app/renderer/src/main/src/pages/settings/settingsContent/reverse/ReverseSettings.tsx#L243)只改地址和口令，不打开本页。
+[DEV-01 B07](../../edition-split/records/review-ab.md#b07-复核记录) 已确认。基线 `3000410f7`，静态核对。独立页是 [YakitRoute.DNSLog → DNSLogPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L976)。[SCOPE-23](../../edition-split/records/product-questions.md#scope-23-复核) 替代 SCOPE-22，IRify 社区版保留独立页和现有跳转。yakit、yakitEE、memfit 继续保留，yakitSE、irifyEE 仍无正常入口。
+
+**当前源码**　IRify 社区版和 Memfit 走社区菜单的 [PublicMenu](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L522)，展开后可用 [MenuDNSLog](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L527)。有记录时，两处[详情按钮](../../../app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L291)使用[同一处理函数](../../../app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L382)，窄屏下还有[查看访问记录](../../../app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L341)。这些操作都能打开独立页。反连设置里的 [DNSLog 全局配置](../../../app/renderer/src/main/src/pages/settings/settingsContent/reverse/ReverseSettings.tsx#L243)只改地址和口令，不打开本页。
 
 | 改动点 | 可能影响的已有功能和版本 | 如何回归 |
 | --- | --- | --- |
 | [简易版固定菜单](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2419)、[HeardMenu 分支](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L534)、[额外工具限制](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L733) | yakitSE 的 DNSLog 独立页 | 确认简易菜单、手动打开的 SimpleDetect 和标签栏仍打不开本页，也没有菜单内 DNSLog 工具。 |
 | [IRify 企业专家菜单](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2217)、[自定义菜单隐藏](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L736) | irifyEE 的 DNSLog 独立页 | 确认专家菜单、搜索和 IRify 首页仍打不开本页，也没有菜单内 DNSLog 工具。 |
 | 社区反连菜单、企业专家反连菜单、首页快捷入口 | yakit、yakitEE 的本页 | 按各版已核实入口打开 `DNSLogPage`。 |
-| [PublicMenu 工具区](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L527)、[MenuDNSLog 跳转](../../../app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L217) | irify、memfit 的本页 | 展开菜单后生成域名并产生记录，确认详情或查看全部仍能打开独立页。 |
+| [PublicMenu 工具区](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L527)、[MenuDNSLog 跳转](../../../app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L217) | irify、yakit、memfit 共用的菜单工具 | IRify 社区版有记录时，核对“详情”和窄屏下的“查看访问记录”均可通过[工作区分发](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1678)打开独立页。Yakit 社区版与 Memfit 的跳转不变。 |
 
 `send-to-tab` 打开本页的发送方目前只有 MenuDNSLog。插件结果页跳到端口和风险。irifyEE 插件刷新后可能读取已保存导航；当前界面不能把本页加入菜单。若本机导航库里已有该项，刷新后可能出现，需回查本项。
 

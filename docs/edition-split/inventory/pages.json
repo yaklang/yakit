@@ -3,7 +3,7 @@
     "sourceCommit": "dd047cd1b",
     "projectCommit": "3000410f7",
     "stage": "0.7",
-    "scope": "六个发行版。2026-12-24 已纳入 SCOPE-01～20，原始源码基线不变。仅更新拆版范围，业务代码尚未迁移。"
+    "scope": "六个发行版。2026-12-25 已同步至 SCOPE-23，IRify 社区版按最新决定保留 DNSLog。原始源码基线不变，业务代码尚未迁移。"
   },
   "editions": {
     "yakit": {
@@ -11538,7 +11538,27 @@
               "app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L219",
               "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1678"
             ]
-          }
+          },
+          "reason": "2026-12-25 产品最新确认（SCOPE-23），IRify 社区版保留 DNSLog 独立页和菜单工具里的现有跳转。反连设置不变。",
+          "sources": [
+            "app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L527",
+            "app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L218",
+            "app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L227",
+            "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1678",
+            "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1679",
+            "app/main/handlers/communication.js#L14",
+            "app/main/handlers/communication.js#L15",
+            "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1649",
+            "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1650",
+            "app/renderer/src/main/src/routes/newRoute.tsx#L976",
+            "app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L219",
+            "app/renderer/src/main/src/utils/envfile.tsx#L74",
+            "app/renderer/src/main/src/pages/MainOperator.tsx#L522",
+            "app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L291",
+            "app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L341",
+            "app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L382",
+            "app/renderer/src/main/src/locales/zh/layout.json#L113"
+          ]
         },
         "irifyEE": {
           "status": "不可达",
@@ -14994,6 +15014,45 @@
     },
     {
       "route": "DB_HTTPHistoryAnalysis",
+      "entryGroups": [
+        {
+          "editions": ["yakit", "memfit"],
+          "kind": "保留",
+          "title": "HTTP History → 工具栏「流量分析」",
+          "items": [
+            "从「数据库」打开 HTTP History，也可以点标签栏的「+」搜索 HTTP History。",
+            "点击流量表上方的「流量分析」图标，即可打开独立的流量分析器标签页。"
+          ]
+        },
+        {
+          "editions": ["yakitEE"],
+          "kind": "保留",
+          "title": "HTTP History → 工具栏「流量分析」",
+          "items": [
+            "在内置专家模式或扫描模式下，从「数据库」打开 HTTP History。自定义菜单已添加 HTTP History 时，也可以从那里打开。",
+            "点击流量表上方的「流量分析」图标，即可打开独立的流量分析器标签页。"
+          ]
+        },
+        {
+          "editions": ["memfit"],
+          "kind": "保留",
+          "title": "AI 主会话 → 发包统计卡片 →「查看详情」",
+          "items": [
+            "有对应的运行记录时，点击卡片上的「查看详情」，可直接打开流量分析器，查看本次发包的流量。",
+            "AI 会话里的流量表可以查看请求和响应报文，不能从表里直接进入流量分析器。"
+          ]
+        },
+        {
+          "editions": ["yakit", "yakitEE", "memfit"],
+          "kind": "当前行为",
+          "title": "Web Fuzzer 里的两个按钮分别打开哪里？",
+          "items": [
+            "点 Web Fuzzer 或序列结果区的「流量分析」，会在当前页展开分析面板，不会打开新标签页。",
+            "Web Fuzzer 内嵌 AI 出现发包统计卡片时，点卡片上的「查看详情」会打开独立的流量分析器标签页，显示本次发包的流量。",
+            "查看卡片详情需要在主窗口操作，且卡片要有对应的运行记录。无需先打开独立 AI 会话。"
+          ]
+        }
+      ],
       "editions": {
         "yakit": {
           "status": "可达",
@@ -15259,6 +15318,34 @@
           "excludedEditions": ["yakit", "yakitEE"],
           "scopeDecision": "SCOPE-15",
           "scopeReason": "SCOPE-15 排除 Yakit 社区版和企业版的独立 AI 会话，这两版不再从该页跳转。内嵌 AI 单独保留。"
+        },
+        {
+          "kind": "业务操作",
+          "from": "HTTPFuzzer",
+          "action": "Web Fuzzer 内嵌 AI → 发包统计卡片 →「查看详情」→ 独立流量分析器",
+          "condition": "主窗口当前打开 Web Fuzzer，且卡片带有本次运行记录。已核对点击逻辑，尚未在客户端实测卡片出现的场景。",
+          "via": "openPage",
+          "status": "已核实",
+          "editions": ["yakit", "yakitEE", "memfit"],
+          "sources": [
+            "app/renderer/src/main/src/routes/newRoute.tsx#L945",
+            "app/renderer/src/main/src/pages/fuzzer/HTTPFuzzerPage.tsx#L3629",
+            "app/renderer/src/main/src/pages/fuzzer/HttpQueryAdvancedConfig/HttpQueryAdvancedConfig.tsx#L1375",
+            "app/renderer/src/main/src/components/withHistoryAIReActChat.tsx#L633",
+            "app/renderer/src/main/src/components/HistroryAIReActChat.tsx#L228",
+            "app/renderer/src/main/src/pages/ai-re-act/aiReActChat/AIReActChat.tsx#L283",
+            "app/renderer/src/main/src/pages/ai-re-act/aiReActChatContents/AIReActChatContents.tsx#L268",
+            "app/renderer/src/main/src/pages/ai-agent/components/aiChatListItem/aiNodeItem/AINodeItem.tsx#L51",
+            "app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L140",
+            "app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L71",
+            "app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L77",
+            "app/renderer/src/main/src/enums/yakitRoute.ts#L9",
+            "app/renderer/src/main/src/enums/yakitRoute.ts#L10",
+            "app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L87",
+            "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1023",
+            "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1961",
+            "app/renderer/src/main/src/routes/newRoute.tsx#L994"
+          ]
         }
       ],
       "name": "流量分析器",
@@ -22097,7 +22184,7 @@
           ]
         },
         "memfit": {
-          "status": "可达",
+          "status": "不可达",
           "original": {
             "name": "BAS实验室",
             "description": "顶栏设置 → 试验性功能",
@@ -22107,7 +22194,7 @@
             ]
           },
           "review": {
-            "result": "修正",
+            "result": "排除",
             "sources": [
               "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L935",
               "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1287",
@@ -22117,19 +22204,14 @@
               "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1447",
               "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L898",
               "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1658",
-              "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L780"
-            ]
-          }
-        }
-      },
-      "paths": [
-        {
-          "kind": "菜单",
-          "from": "工作区",
-          "action": "顶栏设置 → 试验性功能 → addToTab('**chaos-maker')",
-          "via": "send-to-tab",
-          "status": "已核实",
-          "editions": ["memfit"],
+              "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L780",
+              "app/renderer/src/main/src/locales/zh/layout.json#L491",
+              "app/renderer/src/main/src/locales/zh/yakitRoute.json#L95"
+            ],
+            "previousResult": "修正",
+            "decision": "SCOPE-21"
+          },
+          "reason": "2026-12-25 产品确认（SCOPE-21），Memfit 去掉 BAS 实验室独立页。替代 SCOPE-01 中保留该页的决定，独立 BreachTrace 仍不纳入本轮。",
           "sources": [
             "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L380",
             "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L798",
@@ -22148,11 +22230,42 @@
             "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1650"
           ]
         }
-      ],
+      },
+      "paths": [],
       "name": "BAS实验室",
       "component": "ChaosMakerPage",
       "path": "app/renderer/src/main/src/pages/chaosmaker/ChaosMaker.tsx",
-      "source": "app/renderer/src/main/src/routes/newRoute.tsx#L1036"
+      "source": "app/renderer/src/main/src/routes/newRoute.tsx#L1036",
+      "scopeExcludedPaths": [
+        {
+          "kind": "菜单",
+          "from": "工作区",
+          "action": "顶栏设置 → 试验性功能 → addToTab('**chaos-maker')",
+          "via": "send-to-tab",
+          "status": "已核实",
+          "editions": [],
+          "sources": [
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L380",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L798",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L780",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L935",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L898",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1287",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1447",
+            "app/renderer/src/main/src/pages/MainTabs.tsx#L5",
+            "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1658",
+            "app/renderer/src/main/src/routes/newRoute.tsx#L1036",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L381",
+            "app/main/handlers/communication.js#L14",
+            "app/main/handlers/communication.js#L15",
+            "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1649",
+            "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1650"
+          ],
+          "excludedEditions": ["memfit"],
+          "scopeDecision": "SCOPE-21",
+          "scopeReason": "2026-12-25 产品确认（SCOPE-21），Memfit 去掉 BAS 实验室独立页。替代 SCOPE-01 中保留该页的决定，独立 BreachTrace 仍不纳入本轮。"
+        }
+      ]
     },
     {
       "route": "Beta_DebugTrafficAnalize",
@@ -22386,7 +22499,7 @@
           ]
         },
         "memfit": {
-          "status": "可达",
+          "status": "不可达",
           "original": {
             "name": "插件编辑器",
             "description": "顶栏设置 → 试验性功能",
@@ -22396,7 +22509,7 @@
             ]
           },
           "review": {
-            "result": "修正",
+            "result": "排除",
             "sources": [
               "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L935",
               "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1290",
@@ -22406,19 +22519,14 @@
               "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1447",
               "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L902",
               "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1659",
-              "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L780"
-            ]
-          }
-        }
-      },
-      "paths": [
-        {
-          "kind": "菜单",
-          "from": "工作区",
-          "action": "顶栏设置 → 试验性功能 → addToTab('**debug-monaco-editor')",
-          "via": "send-to-tab",
-          "status": "已核实",
-          "editions": ["memfit"],
+              "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L780",
+              "app/renderer/src/main/src/locales/zh/layout.json#L492",
+              "app/renderer/src/main/src/locales/zh/yakitRoute.json#L96"
+            ],
+            "previousResult": "修正",
+            "decision": "SCOPE-21"
+          },
+          "reason": "2026-12-25 产品确认（SCOPE-21），Memfit 去掉插件编辑器独立页。仅涉及试验性功能中的独立页，新建插件等功能使用的共用编辑器不变。",
           "sources": [
             "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L380",
             "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L798",
@@ -22437,11 +22545,42 @@
             "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1650"
           ]
         }
-      ],
+      },
+      "paths": [],
       "name": "插件编辑器",
       "component": "DebugMonacoEditorPage",
       "path": "app/renderer/src/main/src/pages/debugMonaco/DebugMonacoEditorPage.tsx",
-      "source": "app/renderer/src/main/src/routes/newRoute.tsx#L1040"
+      "source": "app/renderer/src/main/src/routes/newRoute.tsx#L1040",
+      "scopeExcludedPaths": [
+        {
+          "kind": "菜单",
+          "from": "工作区",
+          "action": "顶栏设置 → 试验性功能 → addToTab('**debug-monaco-editor')",
+          "via": "send-to-tab",
+          "status": "已核实",
+          "editions": [],
+          "sources": [
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L380",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L798",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L780",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L935",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L902",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1290",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1447",
+            "app/renderer/src/main/src/pages/MainTabs.tsx#L5",
+            "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1659",
+            "app/renderer/src/main/src/routes/newRoute.tsx#L1040",
+            "app/renderer/src/main/src/components/layout/FuncDomain.tsx#L381",
+            "app/main/handlers/communication.js#L14",
+            "app/main/handlers/communication.js#L15",
+            "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1649",
+            "app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1650"
+          ],
+          "excludedEditions": ["memfit"],
+          "scopeDecision": "SCOPE-21",
+          "scopeReason": "2026-12-25 产品确认（SCOPE-21），Memfit 去掉插件编辑器独立页。仅涉及试验性功能中的独立页，新建插件等功能使用的共用编辑器不变。"
+        }
+      ]
     },
     {
       "route": "Beta_VulinboxManager",
@@ -40941,9 +41080,9 @@
       "baseline": "3000410f7",
       "merged": {
         "routeCells": {
-          "可达": 235,
+          "可达": 233,
           "待核实": 0,
-          "不可达": 221
+          "不可达": 223
         },
         "directViewCells": {
           "可达": 62,
@@ -41430,7 +41569,10 @@
           "2026-12-24 产品补充确认（SCOPE-17）便携版去掉整个 Yak MCP 设置面板和各入口，替代 SCOPE-16 中保留面板及开关的处理方式。Settings 仍可达，独立页统计不变。旧配置自启动需单独回归。",
           "2026-12-24 产品确认（SCOPE-18）本轮拆版六版全部下线 MITM V1。G01 再排除两版 Yakit，G02 仍保留两版。原 3 条进入及 4 条从 V1 发起的路径转入 scopeExcludedPaths。另核实 V2 共用表单和插件列表仍可打开设置及插件仓库。",
           "2026-12-24 发起人确认（SCOPE-19 / Q07）六版拒绝 MITM V1 分享。简易版、两版 IRify、Memfit 同样拒绝 V2 分享。提示后停止，不保存流量，不跳转。两版 Yakit 保留 V2 分享，页面和入口归属不变。",
-          "2026-12-24 发起人转述产品答复并确认三处范围。SCOPE-20 / Q06 · Memfit 的端口行右键、端口批量和域名批量均去掉“发送到爆破”和“发送到漏洞检测”。从 PoC 的两条资产表路径中移除 Memfit，Mod_Brute 两条路径已由 SCOPE-09 排除。保留两张资产表和 PoC 的其他入口，六版页面归属不变。"
+          "2026-12-24 发起人转述产品答复并确认三处范围。SCOPE-20 / Q06 · Memfit 的端口行右键、端口批量和域名批量均去掉“发送到爆破”和“发送到漏洞检测”。从 PoC 的两条资产表路径中移除 Memfit，Mod_Brute 两条路径已由 SCOPE-09 排除。保留两张资产表和 PoC 的其他入口，六版页面归属不变。",
+          "2026-12-25 发起人转述产品标注（SCOPE-21）。Memfit 去掉插件编辑器和 BAS 实验室独立页。仅替代 SCOPE-01 中保留 BAS 实验室的决定。两条试验性菜单路径移入 scopeExcludedPaths，其余五版、共用编辑器和独立 BreachTrace 的范围不变。",
+          "2026-12-25 发起人提供产品标注（SCOPE-22，已由 SCOPE-23 替代）。B07 的 IRify 社区版 DNSLog 独立页当时由可达改为待移除，共用菜单路径当时只排除 irify。",
+          "2026-12-25 发起人转述产品最新要求（SCOPE-23）。IRify 社区版保留 DNSLog 独立页，恢复共用菜单路径中的 irify，按可达计入清单。其他五版判定和原始依据不变。"
         ]
       }
     }
@@ -41446,10 +41588,19 @@
       "action": "补齐首次自动打开，回归再次进入和手动打开。"
     },
     {
+      "targets": ["DNSLog"],
+      "editions": ["irify"],
+      "basis": "SCOPE-23 · B07",
+      "kind": "回归验证",
+      "requirement": "保留 DNSLog 独立页和现有入口",
+      "current": "展开菜单内的 DNSLog 工具后，有记录时可点“详情”，窄屏下还可点“查看访问记录”打开独立页。",
+      "action": "确认有记录时，点“详情”或窄屏下的“查看访问记录”仍能打开 DNSLog 独立页。"
+    },
+    {
       "targets": ["Mod_Brute"],
       "editions": ["memfit"],
       "basis": "SCOPE-09 · SCOPE-20 · Q06",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供弱口令检测独立页",
       "current": "端口行右键、端口批量、域名批量仍可“发送到爆破”。",
       "action": "移除三处操作并限制目标路由，保留资产表。"
@@ -41459,18 +41610,18 @@
       "editions": ["memfit"],
       "basis": "SCOPE-20 · Q06",
       "kind": "其他调整",
-      "requirement": "保留端口表，去掉两项发送操作",
+      "requirement": "保留端口表，去掉行右键菜单和批量操作中的「发送到爆破」和「发送到漏洞检测」",
       "current": "行右键和批量菜单都能发送到爆破或漏洞检测。",
-      "action": "移除两处发送菜单，不留空按钮。保留查询、导出。"
+      "action": "一并去掉空的右键菜单和「发送到」按钮，保留查询和导出。"
     },
     {
       "targets": ["DB_Domain"],
       "editions": ["memfit"],
       "basis": "SCOPE-20 · Q06",
       "kind": "其他调整",
-      "requirement": "保留域名表，去掉两项发送操作",
+      "requirement": "保留域名表，去掉批量操作中的「发送到爆破」和「发送到漏洞检测」",
       "current": "选中部分记录后，可批量发送到爆破或漏洞检测。",
-      "action": "移除批量发送菜单，保留查询和导出。"
+      "action": "一并去掉空的「发送到」按钮，保留查询和导出。"
     },
     {
       "targets": ["PoC"],
@@ -41494,7 +41645,7 @@
       "targets": ["MCP_History"],
       "editions": ["yakitSE"],
       "basis": "SCOPE-16 · SCOPE-17",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供 MCP 调用历史独立页",
       "current": "设置 → Yak MCP → 打开调用历史。",
       "action": "随面板移除入口，限制工作区打开历史页。"
@@ -41503,7 +41654,7 @@
       "targets": ["HTTPHacker"],
       "editions": ["yakit", "yakitEE"],
       "basis": "SCOPE-18 · SCOPE-19 · Q07",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "下线 MITM V1，拒绝 V1 分享",
       "current": "首页仍有旧版按钮，导入器也识别旧分享。",
       "action": "移除按钮和旧路由。遇到 V1 分享提示并停止，不保存流量、不跳转。"
@@ -41539,7 +41690,7 @@
       "targets": ["YakRunner_Project_Manager", "Irify_AI_Code_Audit", "Yak_Java_Decompiler"],
       "editions": ["yakitEE"],
       "basis": "SCOPE-14 · SCOPE-13 · Q01 · Q05",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供此审计工具",
       "current": "仍可从自定义菜单添加并打开。",
       "action": "限制新增和打开，隐藏旧项并保留配置。普通软件项目列表不变。"
@@ -41566,7 +41717,7 @@
       "targets": ["SSA_Compile_History", "Ssa_Result_Diff"],
       "editions": ["yakit", "yakitEE", "memfit"],
       "basis": "SCOPE-10 · Q02",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供此 SSA 独立页",
       "current": "顶栏“试验性功能”仍有该入口。",
       "action": "移除菜单和独立页跳转，复查风险详情、独立 AI 会话与旧数据迁移。"
@@ -41575,10 +41726,38 @@
       "targets": ["AI_Agent"],
       "editions": ["yakit", "yakitEE"],
       "basis": "SCOPE-15 · Q02",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "去掉独立 AI 会话，保留内嵌 AI",
-      "current": "SSA 结果对比的风险详情满足条件时可打开独立会话。",
-      "action": "限制独立标签和历史跳转，保留功能内的聊天、历史和模型设置。"
+      "current": "没有直接打开 AI Agent 的菜单。下列审计操作可以打开独立聊天标签页，需要相应的项目、记录或规则内容，以及可用的 AI 模板和参数。",
+      "action": "限制独立标签和历史跳转，保留功能内的聊天、历史和模型设置。",
+      "entryGroups": [
+        {
+          "kind": "待移除",
+          "title": "随审计页面一起移除的入口（两版共有）",
+          "items": [
+            "顶栏设置 → 试验性功能 → SSA 结果对比（ssa-result-diff）→ 风险详情 →「在 AIAgent 中打开」",
+            "顶栏设置 → 试验性功能 → SSA 项目编译历史 → 打开项目 → 代码审计 → 规则编写 →「美化」",
+            "代码审计或代码扫描 → 编译进度 →「进行 AI 审计」",
+            "规则管理 → 规则执行结果 → 风险详情 →「在 AIAgent 中打开」",
+            "审计漏洞 → 漏洞详情 →「在 AIAgent 中打开」"
+          ]
+        },
+        {
+          "editions": ["yakitEE"],
+          "kind": "待移除",
+          "title": "企业版通过自定义菜单添加的额外入口",
+          "items": ["审计项目管理 → 编译进度 →「进行 AI 审计」", "Java 反编译 → 编译进度 →「进行 AI 审计」"]
+        },
+        {
+          "kind": "保留",
+          "title": "直接在原页面使用的 AI",
+          "items": [
+            "Web Fuzzer 里的 AI 聊天面板",
+            "HTTP History（历史流量）里的 AI 聊天面板",
+            "Yak Runner 里的 AI 侧栏"
+          ]
+        }
+      ]
     },
     {
       "targets": ["YakitAuditRiskDetails"],
@@ -41611,7 +41790,7 @@
       "targets": ["HTTPFuzzer"],
       "editions": ["yakitSE", "irify", "irifyEE"],
       "basis": "SCOPE-03 · Q03",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供 Web Fuzzer 独立页",
       "current": "有权限和对应记录时，可从插件结果发送 HTTP 报文。另有引擎事件。",
       "action": "限制发送、标签恢复和消息打开，保留流量查看。"
@@ -41620,7 +41799,7 @@
       "targets": ["WebsocketFuzzer"],
       "editions": ["yakitSE", "irify", "irifyEE"],
       "basis": "SCOPE-11 · Q03",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供 WebSocket Fuzzer 独立页",
       "current": "可从插件结果发送 WebSocket 记录，简易版需管理员权限。",
       "action": "限制右键、快捷键、批量和消息打开，保留记录详情。"
@@ -41629,16 +41808,50 @@
       "targets": ["DB_HTTPHistory"],
       "editions": ["yakitSE", "irify", "irifyEE"],
       "basis": "SCOPE-04",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供独立 HTTP History",
       "current": "Web Fuzzer 或序列导入有效历史流量分享后可请求打开。",
-      "action": "限制分享跳转和历史导航，保留流量列表及报文详情。"
+      "action": "限制分享跳转和历史导航，保留流量列表及报文详情。",
+      "entryGroups": [
+        {
+          "kind": "待移除",
+          "title": "独立的 HTTP History（历史流量）页面",
+          "items": ["去掉单独打开历史流量页的入口。旧分享和已保存的导航也不能再打开这个标签页。"]
+        },
+        {
+          "editions": ["irify", "irifyEE"],
+          "kind": "保留",
+          "title": "AI Agent 工作区里的「HTTP 流量」",
+          "items": [
+            "AI 欢迎页 →「流量统计」→「查看完整数据」。尚未进入会话时，可以查看当前项目已有的全部流量。",
+            "AI 会话 → 工具执行结果 →「流量」。工具产生流量时才显示这个入口。可以查看这次工具执行的流量，清除筛选后可看「当前会话产生」的流量。",
+            "点开一条记录，可以查看请求和响应报文。勾选流量后，可以在「已选中」里核对要交给 AI 的记录。"
+          ]
+        },
+        {
+          "editions": ["irify", "irifyEE"],
+          "kind": "保留",
+          "title": "AI 发包统计 →「查看详情」",
+          "items": [
+            "AI 主会话中，发包统计卡片有对应的运行记录时，点「查看详情」可在流量分析器里查看本次发包的列表和报文。",
+            "流量分析器和 HTTP History 是两个独立页面。去掉历史流量页后，这个详情入口仍保留。"
+          ]
+        },
+        {
+          "kind": "保留",
+          "title": "插件结果和风险详情中的报文",
+          "items": [
+            "插件执行、调试或批量执行 → 结果中的「HTTP 流量」。提供该标签且有记录时，可在列表中选一条查看请求和响应。",
+            "漏洞与风险 → 风险详情。记录中有请求或响应报文时，仍可在详情里查看。"
+          ]
+        }
+      ]
     },
     {
       "targets": ["DB_HTTPHistoryAnalysis"],
       "editions": ["yakitSE"],
       "basis": "SCOPE-05",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供独立流量分析器",
       "current": "经 Web Fuzzer 导入历史流量后，可从 HTTP History 工具栏进入。",
       "action": "限制独立页，保留共用分析组件。"
@@ -41649,14 +41862,24 @@
       "basis": "SCOPE-12 · Q04",
       "kind": "回归验证",
       "requirement": "保留 AI 发包统计的详情入口",
-      "current": "AI 主会话有运行 ID 且未就地展示时，点“详情”打开独立分析器。",
-      "action": "回归统计详情，过滤列表不能再打开两种发包工具。"
+      "current": "主窗口的 AI 会话中，发包统计卡片有对应的运行记录且未在当前页展示分析结果时，点「查看详情」可打开独立流量分析器。",
+      "action": "回归统计详情，过滤列表不能再打开两种发包工具。",
+      "entryGroups": [
+        {
+          "kind": "保留",
+          "title": "AI 主会话 → 发包统计卡片 →「查看详情」",
+          "items": [
+            "流量分析器会显示本次发包的流量。两版 IRify 都保留这个入口，无需先打开 HTTP History。",
+            "AI 会话里的流量表可以查看请求和响应报文。表里没有「流量分析」按钮，不能从流量表直接进入流量分析器。"
+          ]
+        }
+      ]
     },
     {
       "targets": ["PayloadManager"],
       "editions": ["irify", "irifyEE"],
       "basis": "SCOPE-06",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供独立字典管理",
       "current": "有本地字典组时，可经 Web Fuzzer 的字典选择器齿轮进入。",
       "action": "限制独立页和旧菜单，保留共用选择器。"
@@ -41680,7 +41903,7 @@
       "targets": ["YakRunner_Code_Scan"],
       "editions": ["yakit", "yakitEE", "memfit"],
       "basis": "SCOPE-07",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供此审计独立页",
       "current": "从 SSA 编译历史打开代码审计后，有效项目可进入扫描。",
       "action": "限制业务跳转和目标路由，保留共用组件。"
@@ -41689,7 +41912,7 @@
       "targets": ["YakRunner_Audit_Code"],
       "editions": ["yakit", "yakitEE", "memfit"],
       "basis": "SCOPE-07",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供此审计独立页",
       "current": "在 SSA 项目编译历史中选择有效记录可打开编译产物。",
       "action": "限制业务跳转和目标路由，保留共用组件。"
@@ -41698,7 +41921,7 @@
       "targets": ["YakRunner_ScanHistory"],
       "editions": ["yakit", "yakitEE", "memfit"],
       "basis": "SCOPE-07",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供此审计独立页",
       "current": "打开代码审计后，项目列表可点击项目行或历史图标。",
       "action": "限制业务跳转和目标路由，保留共用组件。"
@@ -41707,7 +41930,7 @@
       "targets": ["Rule_Management"],
       "editions": ["yakit", "yakitEE", "memfit"],
       "basis": "SCOPE-07",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供此审计独立页",
       "current": "审计风险详情满足字段条件时，可点击扫描规则名。",
       "action": "限制业务跳转和目标路由，保留共用组件。"
@@ -41716,7 +41939,7 @@
       "targets": ["YakRunner_Audit_Hole"],
       "editions": ["yakit", "yakitEE", "memfit"],
       "basis": "SCOPE-07",
-      "kind": "仍有入口",
+      "kind": "待移除",
       "requirement": "不提供此审计独立页",
       "current": "扫描结果的审计风险标签可点“查看全部”。",
       "action": "限制业务跳转和目标路由，保留共用组件。"
@@ -41733,11 +41956,20 @@
     {
       "targets": ["DB_ChaosMaker"],
       "editions": ["memfit"],
-      "basis": "SCOPE-01",
-      "kind": "回归验证",
-      "requirement": "保留 BAS 实验室",
-      "current": "试验性功能中可打开。",
-      "action": "独立 BreachTrace 不纳入本轮，保留实验室和共享依赖。"
+      "basis": "SCOPE-21",
+      "kind": "待移除",
+      "requirement": "去掉 BAS 实验室独立页",
+      "current": "顶栏设置的“试验性功能”中仍可打开 BAS 实验室。",
+      "action": "移除该菜单项，限制打开和恢复该页，保留其他功能用到的共用组件。"
+    },
+    {
+      "targets": ["Beta_DebugMonacoEditor"],
+      "editions": ["memfit"],
+      "basis": "SCOPE-21",
+      "kind": "待移除",
+      "requirement": "去掉插件编辑器独立页",
+      "current": "顶栏设置的“试验性功能”中，菜单名为“(DEV)调试Playground”，打开的独立页名为“插件编辑器”。",
+      "action": "移除该菜单项，限制打开和恢复该页。保留新建插件等功能使用的共用编辑器。"
     },
     {
       "targets": ["AI_Agent"],
@@ -41779,7 +42011,50 @@
       "basis": "SCOPE-04",
       "kind": "回归验证",
       "requirement": "保留独立 HTTP History",
-      "action": "回归历史流量与报文查看。"
+      "action": "回归历史流量与报文查看。",
+      "entryGroups": [
+        {
+          "kind": "保留",
+          "title": "HTTP History 页面和内嵌 AI",
+          "items": [
+            "在历史流量列表中点开一条记录，查看请求和响应报文。勾选流量后，可以直接在本页的 AI 面板里分析。",
+            "从 HTTP History 工具栏打开流量分析器后，仍可在筛选结果中选一条记录查看报文。",
+            "Web Fuzzer 的 AI 面板有发包结果时，保留对应的流量列表和单条报文详情。"
+          ]
+        },
+        {
+          "editions": ["memfit"],
+          "kind": "保留",
+          "title": "AI Agent 工作区里的「HTTP 流量」",
+          "items": [
+            "AI 欢迎页 →「流量统计」→「查看完整数据」。尚未进入会话时，可以查看当前项目已有的全部流量。",
+            "AI 会话 → 工具执行结果 →「流量」。工具产生流量时才显示这个入口。可以查看这次工具执行的流量，清除筛选后可看「当前会话产生」的流量。",
+            "点开一条记录，可以查看请求和响应报文。勾选流量后，可以在「已选中」里核对要交给 AI 的记录。"
+          ]
+        },
+        {
+          "editions": ["memfit"],
+          "kind": "保留",
+          "title": "AI 发包统计 →「查看详情」",
+          "items": [
+            "AI 主会话中，发包统计卡片有对应的运行记录时，点「查看详情」可在流量分析器里查看本次发包的列表和报文。"
+          ]
+        },
+        {
+          "kind": "保留",
+          "title": "插件结果和风险详情中的报文",
+          "items": [
+            "插件执行、调试或批量执行 → 结果中的「HTTP 流量」。提供该标签且有记录时，可在列表中选一条查看请求和响应。",
+            "漏洞与风险 → 风险详情。记录中有请求或响应报文时，仍可在详情里查看。"
+          ]
+        },
+        {
+          "editions": ["yakit", "yakitEE"],
+          "kind": "保留",
+          "title": "其他页面里的流量表和报文详情",
+          "items": ["MITM V2 → 自动放行时的流量记录。", "端口/指纹扫描 → 执行结果中的「HTTP 流量」。"]
+        }
+      ]
     },
     {
       "targets": ["PayloadManager"],

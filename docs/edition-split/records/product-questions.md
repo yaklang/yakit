@@ -1,10 +1,10 @@
 # 六版拆分 · 产品确认清单
 
-**2026-12-24 · Q01～Q07 全部确认，本轮无待答项。** [答复记录](#答复记录) · [PLAN-02](../tasks/PLAN-02.md) · [已确认范围](../README.md#公共决策记录) · [开发复核依据](#开发复核依据)
+**2026-12-25 · Q01～Q07 全部确认，本轮无待答项。** [答复记录](#答复记录) · [PLAN-02](../tasks/PLAN-02.md) · [已确认范围](../README.md#公共决策记录) · [开发复核依据](#开发复核依据)
 
 <a id="可直接转给产品"></a>
 
-最近确认的 [Q06](#q06-资产操作复核) 涉及 Memfit 三处资产菜单。以下为本轮拆版目标，当前客户端尚未调整。
+产品补充确认 Memfit 去掉[插件编辑器和 BAS 实验室](#scope-21-复核)，IRify 社区版保留 [DNSLog 独立页和现有入口](#scope-23-复核)。以下为本轮拆版目标，当前客户端尚未调整。
 
 ## 答复记录
 
@@ -20,11 +20,15 @@
 | Q06 | **已确认**　Memfit 的端口行右键、端口批量、域名批量均去掉“发送到爆破”和“发送到漏洞检测”。 | 2026-12-24 发起人转述产品决定并逐项确认三处范围 | [SCOPE-20](#q06-资产操作复核)。保留资产表和专项漏洞检测的其他入口。 |
 | Q07 | **已确认**　六版拒绝 MITM V1 分享。V2 分享仅 Yakit 社区版和企业版支持。遇到不支持的分享，提示后停止，不保存流量、不跳转。 | 2026-12-24 发起人转述产品下线 V1 的要求，并确认旧分享处理方式 | [页面范围 SCOPE-18](#scope-18-复核) · [导入规则 SCOPE-19](#scope-19-复核) |
 
-**原问题清单外的补充确认**　2026-12-24 发起人转述产品决定，便携版（简易版 `yakitSE`）去掉 [MCP 调用历史独立页](#scope-16-复核)和[整个 Yak MCP 设置面板](#scope-17-复核)。
+**原问题清单外的补充确认**
+
+- 2026-12-24 发起人转述产品决定，便携版（简易版 `yakitSE`）去掉 [MCP 调用历史独立页](#scope-16-复核)和[整个 Yak MCP 设置面板](#scope-17-复核)。
+- 2026-12-25 发起人提供两张产品标注截图并确认，Memfit 去掉[插件编辑器和 BAS 实验室](#scope-21-复核)。其余五版不变。
+- 2026-12-25 发起人提供产品标注截图，圈选 IRify 列的 [DNSLog 独立页](#scope-22-复核)并标注“去掉”。同日发起人转述产品最新要求，改为[保留](#scope-23-复核)。
 
 ## 开发复核依据
 
-核对 [六版清单](../inventory/pages.json) 与源码 `3000410f7`。这是静态复核，未运行客户端、验证真实旧数据或检查安装包。清单的“不可达”包含按范围排除的情况。原有 12 个独立路由、38 格，Q02 的 SSA 页面和独立会话分别增加 6 格和 2 格，Q03 和 Q01 各增加 3 格，SCOPE-16 补充 1 格，SCOPE-18 再排除两版 Yakit 的 V1 共 2 格，现为 **20 个独立路由、55 格**。每个路由在一个版本算一格。只统计按决定排除的独立路由，不计入间接受影响的弹窗或待确认项。
+核对 [六版清单](../inventory/pages.json) 与源码 `3000410f7`。这是静态复核，未运行客户端、验证真实旧数据或检查安装包。清单的“不可达”包含按范围排除的情况。原有 12 个独立路由、38 格，Q02 的 SSA 页面和独立会话分别增加 6 格和 2 格，Q03 和 Q01 各增加 3 格，SCOPE-16 补充 1 格，SCOPE-18 再排除两版 Yakit 的 V1 共 2 格。SCOPE-21 增加 Memfit 的 2 格。SCOPE-22 曾增加 IRify 社区版的 1 格，SCOPE-23 撤销该项排除，现为 **22 个独立路由、57 格**。每个路由在一个版本算一格。只统计按决定排除的独立路由，不计入间接受影响的弹窗或待确认项。
 
 ### 已排除的页面
 
@@ -43,6 +47,7 @@
 | SCOPE-14 | `YakRunner_Project_Manager`、`Irify_AI_Code_Audit`、`Yak_Java_Decompiler` | Yakit 企业版 | 3 | Q01。限制自定义菜单新增和旧入口打开，按 Q05 隐藏旧项并保留配置。 |
 | SCOPE-15 | `AI_Agent` | Yakit 社区版、企业版 | 2 | Q02。去掉独立聊天标签页，保留各功能内嵌 AI 和共享依赖。 |
 | SCOPE-16 | `MCP_History` | 简易版 | 1 | 去掉独立页，设置面板按 [SCOPE-17](#scope-17-复核) 一并去掉。其他五版保留。 |
+| SCOPE-21 | `Beta_DebugMonacoEditor`、`DB_ChaosMaker` | Memfit | 2 | 去掉“试验性功能”中的两项入口和对应独立页，检查旧标签及共用编辑器。 |
 
 ### SCOPE-10 复核
 
@@ -118,8 +123,24 @@ Q01 仅改变 Yakit 企业版的三个独立页，替代 C01、C08、C10 原先�
 - **Q04　分析器和历史页。** [AI 统计卡片](../../../app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L70)需要主窗口、有运行 ID 且未就地展示。两版 IRify 保留从此处打开独立分析器的入口。另有[试验性流量分析](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1038)，不在本次答复内。[I01～I03 复核](review-gi.md#i01i03-范围联动复核)说明历史页、分析器和字典管理的依赖。
 - **Q07　旧分享。** [导入器按类型分发](../../../app/renderer/src/main/src/pages/fuzzer/components/ShareImport/index.tsx#L105)，[先提取流量再请求打开标签](../../../app/renderer/src/main/src/pages/fuzzer/components/ShareImport/index.tsx#L145)。按 [SCOPE-19](#scope-19-复核) 在取得分享类型后、提取流量前判断。当前未证实仍有有效旧分享，先按[分享复核记录](review-gi.md#g01g02-二次复核)区分格式和版本，用模拟响应回归成功、失败和不支持提示。保留 Memfit 正常的插件、HAR、HTTP History 和 Web Fuzzer 导入。
 
+### SCOPE-21 复核
+
+**Memfit 去掉插件编辑器和 BAS 实验室两个独立页。** 此决定替代 SCOPE-01 中保留 Memfit 的 BAS 实验室这一项。六版范围不变，独立 BreachTrace 仍在本轮范围外。
+
+截图中的“插件编辑器”对应试验性菜单里的“(DEV)调试Playground”。“新建插件”、插件仓库和共用编辑器不在去除范围内。两页的[现有入口与回归检查](../../knowledge-base/edition-split/startup.md#db_chaosmaker)已核对。在 [Memfit 拆版对照](../inventory/index.html#review-memfit) 搜 `SCOPE-21` 可查两条“待移除”记录。
+
+### SCOPE-22 复核
+
+**历史决定，已由 [SCOPE-23](#scope-23-复核) 替代。** 原截图要求去掉 IRify 社区版的 DNSLog 独立页。当时同步排除了菜单内通往该页的操作，未将菜单内工具本身和反连设置纳入移除范围。
+
+### SCOPE-23 复核
+
+**IRify 社区版保留 DNSLog 独立页和现有入口。** 2026-12-25 发起人转述产品最新要求。有记录时，从菜单工具点“详情”或窄屏下的“查看访问记录”仍可打开独立页。菜单工具和反连设置不变。
+
+Yakit 社区版、Yakit 企业版和 Memfit 继续保留该页。简易版和 IRify 企业版原本无正常入口。见 [B07 入口复核](review-ab.md#b07-复核记录)。在 [IRify 社区版拆版对照](../inventory/index.html#review-irify) 选“全部记录”搜 `SCOPE-23` 可查看这条“回归验证”记录。
+
 ### 已有结论，留给开发验证
 
-- SCOPE-01 沿用六版范围，独立 BreachTrace 不纳入本轮，保留 [Memfit 的 BAS 实验室](../../knowledge-base/edition-split/startup.md#db_chaosmaker)。
+- 按 [SCOPE-21](#scope-21-复核) 检查 Memfit 的试验性菜单和旧标签无法打开这两个独立页，其他插件功能正常。
 - SCOPE-08 已记录[简易版首次打开项目未自动进入安全检测](../../knowledge-base/edition-split/startup.md#simpledetect-自动打开)，手动入口可用。原需求仍待实现，首次与再次进入分开验。H04 交接恢复、H11～H14 真实服务与数据定位按 [DEV-01](../tasks/DEV-01.md#交付检查)回归。
 - [简易版历史风险](../../knowledge-base/edition-split/entry-points.md#c05-简易版历史风险)、[旧网站树和旧端口表](../../knowledge-base/edition-split/entry-points.md#旧网站树与旧端口表)仍缺正常操作路径。仅有接收代码、旧数据或共享导入，不能据此增加页面归属。正式拆分后再验证路由、共享功能和打包结果。

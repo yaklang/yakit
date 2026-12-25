@@ -15,16 +15,18 @@
 
 | 改动点或搜索词 | 可能受影响的已有功能 | 主题与来源 |
 | --- | --- | --- |
-| `pages.json`、`build.mjs`、`original`、`implementationAudit` | 六版清单、启动与工作区、按版本筛选、后续导入审计 | [页面归属与证据](edition-split/inventory.md) · [0.7 交付字段](edition-split/inventory.md#07-交付字段) · DEV-01 0.1、0.2、[0.7 验收与回归范围](../edition-split/tasks/DEV-01.md#交付检查) |
-| `splitReview`、产品要求、当前源码、拆版处理 | 区分范围排除、现有入口、缺少的行为与回归项 | [拆版对照](edition-split/inventory.md#拆版对照) · [PLAN-03](../edition-split/tasks/PLAN-03.md#验收) |
-| 清单搜索、入口摘要、两版对比 | 区分当前版本的有效入口与历史路径，核对首次打开方式 | [页面、实现和入口](edition-split/inventory.md#页面实现和入口) · [PLAN-03 清单复验](../edition-split/tasks/PLAN-03.md#清单复验) |
-| `baseline.projectCommit`、增量复核、合并前后 | 新入口、多人修改同一功能、局部结论与完整基线 | [复核分工](../edition-split/README.md#基线与增量复核) · [PLAN-04 走查](../edition-split/tasks/PLAN-04.md#走查结果) |
+| `pages.json`、`build.mjs`、`build.test.mjs`、`.prettierignore`、`original`、`implementationAudit` | 六版清单、启动与工作区、按版本筛选、后续导入审计 | [页面归属与证据](edition-split/inventory.md) · [格式化与生成清单](edition-split/inventory.md#清单更新) · [清单自动化测试](edition-split/inventory.md#清单自动化测试) · [0.7 交付字段](edition-split/inventory.md#07-交付字段) · DEV-01 0.1、0.2、[0.7 验收与回归范围](../edition-split/tasks/DEV-01.md#交付检查) |
+| `splitReview`、`entryGroups`、产品要求、待处理合计、待移除、拆版处理 | 核对页面和页内操作的调整，按版本搜索详情里的入口和按钮名称 | [拆版对照](edition-split/inventory.md#拆版对照) · [PLAN-03](../edition-split/tasks/PLAN-03.md#验收) |
+| 总表状态、单版清单、清单搜索、入口摘要、两版对比、详情版本切换 | 核对三种状态的展示、计数、筛选、不可达原因和各版首次打开方式 | [页面、实现和入口](edition-split/inventory.md#页面实现和入口) · [PLAN-03 清单复验](../edition-split/tasks/PLAN-03.md#清单复验) |
+| `baseline.projectCommit`、开工增量复核、合并前后 | 新入口、多人修改同一功能、局部结论与完整基线 | [PLAN-01 第 5 项](../edition-split/tasks/PLAN-01.md#验收) · [复核分工](../edition-split/README.md#基线与增量复核) · [PLAN-04 走查](../edition-split/tasks/PLAN-04.md#走查结果) |
 | `刷新菜单`、`GetAllNavigationItem`、`PrivateAllMenus`、`PortAssetPage`、`defPortScanExecuteExtraFormValue`、`GeneralSettings`、`DynamicControl`、`OnlineJudgment` | 拆分实施约束、历史导航、共享模块、登录平台与角色 | [拆分实施约束](edition-split/inventory.md#拆分实施约束) · DEV-01 D/F 二次复核 |
-| `NewHome`、`IRifyHome`、`getDefaultFixedTabs`、`getInitPageCache`、`softMode`、`DB_ChaosMaker` | 正式构建首屏、项目首页、固定标签、Memfit 手动入口 | [首页与 BAS 实验室](edition-split/startup.md) · DEV-01 0.5 |
+| `NewHome`、`IRifyHome`、`getDefaultFixedTabs`、`getInitPageCache`、`softMode` | 正式构建首屏、项目首页、固定标签 | [启动与首页](edition-split/startup.md) · DEV-01 0.5 |
+| `DB_ChaosMaker`、`Beta_DebugMonacoEditor`、BAS 实验室、插件编辑器 | Memfit 去掉两个试验性独立页，新建插件和共用编辑器不变 | [试验性菜单](edition-split/startup.md#db_chaosmaker) · SCOPE-21 |
 | `SimpleDetect`、`extraOpenMenuPage`、简易版首屏 | 简易版首次打开项目未自动打开安全检测，手动入口可用 | [SimpleDetect 自动打开](edition-split/startup.md#simpledetect-自动打开) · DEV-01 H01 |
 | `HTTPHistory`、`WebTree`、`WebsiteTreeViewer`、`ShareImport`、`send-to-tab` | 历史流量、旧插件结果、分享兼容、页面跳转 | [非菜单入口](edition-split/entry-points.md) · DEV-01 0.4、0.6，含 0.7 更正 |
 | `WebsiteTreeViewer`、`portscan/PortTable`、旧网站树、旧端口表 | 旧插件结果跳转、旧端口表跳转 | [旧网站树与旧端口表](edition-split/entry-points.md#旧网站树与旧端口表) · DEV-01 H05～H10 |
 | `HTTPFuzzer`、`DB_HTTPHistory`、`DB_HTTPHistoryAnalysis`、`PayloadManager` | 独立页面、共享流量组件及字典选择器 | [Web Fuzzer 范围与联动](edition-split/entry-points.md#web-fuzzer-产品范围与联动scope-03) · SCOPE-03～06，I01～I03 |
+| `AIChatWorkspace`、`PluginExecuteHttpFlow`、`HTTPFlowRealTimeTableAndEditor` | 会话和插件的流量表、报文详情、各版独立流量分析器入口、Web Fuzzer 页内分析与内嵌 AI 卡片跳转 | [AI 工作区与 HTTP 流量](edition-split/entry-points.md#ai-工作区与-http-流量) · SCOPE-04、12、15 |
 | `WebsocketFuzzer`、AI 发包统计、字典选择器 | SCOPE-11、12 下的间接入口与原路径回归 | [只有一条已知上游路径时](edition-split/entry-points.md#只有一条已知上游路径时) · PLAN-02 |
 | `SSA_Compile_History`、`Ssa_Result_Diff`、审计项目管理、AI 代码审计、Java 反编译 | [SCOPE-10](../edition-split/records/product-questions.md#scope-10-复核) 和 [SCOPE-14](../edition-split/records/product-questions.md#scope-14-复核) 后五页仅两版 IRify 保留，[SCOPE-15](../edition-split/records/product-questions.md#scope-15-复核) 排除 Yakit 社区版和企业版独立 AI 会话，保留内嵌 AI | [审计入口对 AI 会话的影响](edition-split/ai-resources.md#移除审计入口对-ai-会话的影响) · PLAN-02 |
 | `YakRunner_Code_Scan`、`YakRunner_Audit_Code`、`Rule_Management`、SSA | 审计独立页、历史记录与共享详情 | [审计独立页范围](edition-split/entry-points.md#审计独立页产品范围scope-07) · SCOPE-07，C02～C06 |
@@ -87,7 +89,7 @@
 | `DB_Domain`、`DomainAssetPage`、`db-domains` | 域名资产页、数据库菜单与首页工具箱 | [域名资产页](edition-split/entry-points.md#域名资产页) · DEV-01 B03 |
 | `Space_Engine`、`SpaceEnginePage`、`SpaceEngineOperator` | 空间引擎页、安全工具菜单与首页入口 | [空间引擎页](edition-split/entry-points.md#空间引擎页) · DEV-01 B05 |
 | `FingerprintManage`、`指纹库`、`grpcFetchLocalFingerprintGroupList` | 指纹库页、数据库菜单与端口扫描指纹配置 | [指纹库页](edition-split/entry-points.md#指纹库页) · DEV-01 B06 |
-| `DNSLog`、`DNSLogPage`、`MenuDNSLog` | DNSLog 独立页、反连菜单与菜单内 DNSLog 工具 | [DNSLog 独立页](edition-split/entry-points.md#dnslog-独立页) · DEV-01 B07 |
+| `DNSLog`、`DNSLogPage`、`MenuDNSLog` | IRify 社区版保留独立页与共用菜单跳转，反连设置单独核对 | [DNSLog 独立页](edition-split/entry-points.md#dnslog-独立页) · B07、SCOPE-23 |
 | `ICMPSizeLog`、`ICMPSizeLoggerPage`、`ICMP-SizeLog` | ICMP-SizeLog 页、反连菜单与首页工具箱 | [ICMP-SizeLog 页](edition-split/entry-points.md#icmp-sizelog-页) · DEV-01 B08 |
 | `TCPPortLog`、`RandomPortLogPage`、`TCP-PortLog` | TCP-PortLog 页、反连菜单与首页工具箱 | [TCP-PortLog 页](edition-split/entry-points.md#tcp-portlog-页) · DEV-01 B09 |
 | `ReverseServer_New`、`NewReverseServerPage`、`facade-server` | 反连服务器页、Yso-Java Hack 页内启动与 Yak Runner 跳转 | [反连服务器页](edition-split/entry-points.md#反连服务器页) · DEV-01 B10，关联 B02、B12 |

@@ -1,6 +1,6 @@
 # DEV-01 六版页面归属盘点
 
-**🟢 已验收 · 7/7 · 含 SCOPE-10～20 增量**　[打开六版清单](../inventory/index.html) · [查看启动与工作区](../inventory/index.html#startup) · [返回 PLAN-01](PLAN-01.md)
+**🟢 已验收 · 7/7 · SCOPE-23 已静态复验**　[打开六版清单](../inventory/index.html) · [查看启动与工作区](../inventory/index.html#startup) · [返回 PLAN-01](PLAN-01.md)
 
 负责人为发起人，分支为 `split-edition-1`。[汇报阶段 01 功能盘点](../progress-brief.md) · [计划与分工](PLAN-01.md#个人范围) · [公共决策](../README.md#公共决策记录)
 
@@ -8,8 +8,8 @@
 
 - **目标**　为步骤 1.1 提供六版页面、入口及源码依据。盘点基线为 `3000410f7`。
 - **已确认**　发起人已于 2026-12-23 验收 [0.7 交付结果](#交付检查)，步骤 0 全部完成。2026-12-24 收到 [Q01～Q07 答复及便携版 MCP 范围决定](../records/product-questions.md#答复记录)，仅复核受影响范围。
-- **进度**　专项复核覆盖 41 项功能、24 条打开路径。另有 20 项启动与工作区行为，六版共 120 格均已核实。[清单复验](PLAN-03.md#清单复验)后[页面统计](#六版结果)不变。
-- **下一步**　等发起人明确启动拆版，再按 [PLAN-01](PLAN-01.md#当前交接) 复核变化、确定正式执行计划和接收人。步骤 1.1 尚未启动。
+- **进度**　专项复核覆盖 41 项功能、24 条打开路径。另有 20 项启动与工作区行为，六版共 120 格均已核实。2026-12-25 按 [SCOPE-21](#scope-21-增量复核) 和 [SCOPE-23](#scope-23-增量复核) 更新[六版统计](#六版结果)，Memfit 保留 43 个独立页，IRify 社区版保留 37 个。已补录 [I02 内嵌 AI 入口](#i02-内嵌-ai-入口复核)。
+- **下一步**　步骤 0 的验收结果继续沿用。正式开工时按 [PLAN-01 第 5 项](PLAN-01.md#验收)复核基线以来的变化，确认第一阶段分工及清单接收人。步骤 1.1 尚未启动。
 
 **按需查证**　[验收结论和后续回归](#交付检查) · [七个步骤](#步骤) · [六版统计](#六版结果) · [产品答复后的变化](#scope-10-增量复核) · [启动与工作区](#还要核对什么) · [按编号查证据](#逐项清单)
 
@@ -19,10 +19,10 @@
 
 | 检查项 | 当前结果 |
 | --- | --- |
-| 页面归属 | 76 个路由实现、13 个直接视图共 534 个版本格，297 格可达、0 格待核实、237 格不可达。另核对 7 个窗口、2 个页内工具。[查看明细](#六版结果) |
+| 页面归属 | 76 个路由实现、13 个直接视图共 534 个版本格。按拆版目标，295 格可达、239 格不可达、0 格待核实。**这 239 格在清单里分为 44 格「待移除」和 195 格「不可达」。** 另核对 7 个窗口、2 个页内工具。[查看明细](#六版结果) |
 | 数据与筛选 | 生成校验通过。逐格对照详情，六版共 54 组归属与入口组合、15 对版本差异均与 JSON 一致。[查看抽查方法](#六版结果) |
-| 未决项 | [SCOPE-20 增量](#scope-20-增量复核) 后，页面归属、打开路径和启动行为均无待核实项。[Q01～Q07](../records/product-questions.md#答复记录)均已确认。14 条保留旧状态的路径已有处理结论。下方列出需要后续回归的事项。 |
-| 验收与接收 | 发起人于 2026-12-23 验收初版，2026-12-24 验收 [SCOPE-10～20 增量](#scope-10-增量复核)及 [PLAN-02](PLAN-02.md#当前交接)。步骤 1.1 接收人留到[开工复验](PLAN-01.md#验收)时确定。 |
+| 未决项 | [SCOPE-23 增量](#scope-23-增量复核) 后，页面归属、打开路径和启动行为均无待核实项。[Q01～Q07](../records/product-questions.md#答复记录)均已确认。14 条保留旧状态的路径已有处理结论。下方列出需要后续回归的事项。 |
+| 验收与接收 | 发起人于 2026-12-23 验收初版，2026-12-24 验收 [SCOPE-10～20 增量](#scope-10-增量复核)及 [PLAN-02](PLAN-02.md#当前交接)。步骤 1.1 接收人留到[开工增量复核](PLAN-01.md#验收)时确定。 |
 
 **供步骤 1.1 接收**　[六版清单](../inventory/index.html) · [pages.json](../inventory/pages.json) · [交付字段和读取规则](../../knowledge-base/edition-split/inventory.md#07-交付字段) · [源码基线和抽查结果](#六版结果) · [拆分实施约束](../../knowledge-base/edition-split/inventory.md#拆分实施约束)。跨工作区交接时核对[实际共享的分支和提交](../README.md#同事首次加入)。
 
@@ -69,19 +69,19 @@
 
 ## 六版结果
 
-下表按「实现 × 版本」计数。以下为 SCOPE-10～20 后的清单结果，启动行为单列。
+下表按「实现 × 版本」统计 SCOPE-23 后的拆版目标，启动行为单列。[六版清单](../inventory/index.html)把仍需处理入口的 44 格单列为「待移除」，下表已将它们计入「不可达」。[查看三种状态的统计](PLAN-03.md#清单复验)
 
-| 范围 | 可达 | 待核实 | 不可达 |
+| 范围 | 可达 | 待核实 | 拆版后不可达（含待移除） |
 | --- | ---: | ---: | ---: |
-| 76 个路由实现（75 个路由键） | 235 | 0 | 221 |
+| 76 个路由实现（75 个路由键） | 233 | 0 | 223 |
 | 13 个直接视图 | 62 | 0 | 16 |
 
 <details>
 <summary>展开六版筛选结果和抽查方法</summary>
 
-**本次检查**　业务源码基线 `3000410f7`，工作区的 `app/`、`cli/` 无新增或修改。生成器校验通过，共 2,521 处当前源码位置。另对照 TypeScript 枚举和路由渲染分支，81 个枚举中 78 个有渲染分支，其中 75 个路由键独立列出。3 个没有渲染分支，另 3 个有分支但未单列，去向见清单「盘点依据」。两组 AI 编辑器按新增和修改路由分别保留。已检查实现重复、可达依据、不可达理由及入口来源。
+**本次检查**　业务源码基线 `3000410f7`，工作区的 `app/`、`cli/` 无新增或修改。生成器校验通过，共 2,539 处当前源码位置。另对照 TypeScript 枚举和路由渲染分支，81 个枚举中 78 个有渲染分支，其中 75 个路由键独立列出。3 个没有渲染分支，另 3 个有分支但未单列，去向见清单「盘点依据」。两组 AI 编辑器按新增和修改路由分别保留。已检查实现重复、可达依据、不可达理由及入口来源。
 
-**入口检查**　现有 561 条已核实路由入口。SCOPE-18 将 V1 的 7 条路径移入 `scopeExcludedPaths`，补记 2 条 V2 路径。Q01 的 3 条自定义菜单入口和 2 条编译进度跳转已转入 `scopeExcludedPaths`，原始依据保留。13 个直接视图共 30 条入口，已将原先未关联版本的 4 条插件弹窗路径补到六版详情，详见[直接视图复查](../../knowledge-base/edition-split/inventory.md#07-交付字段)。未改变页面归属。另复查 18 个已有条目覆盖的候选、19 个排除项和 2 个其他窗口创建点。
+**入口检查**　现有 560 条已核实路由入口，含 [Web Fuzzer 内嵌 AI 发包统计卡片](#i02-内嵌-ai-入口复核)的有条件跳转。SCOPE-21 将 Memfit 两条试验性菜单路径移入 `scopeExcludedPaths`。SCOPE-18 将 V1 的 7 条路径移入 `scopeExcludedPaths`，补记 2 条 V2 路径。Q01 的 3 条自定义菜单入口和 2 条编译进度跳转已转入 `scopeExcludedPaths`，原始依据保留。13 个直接视图共 30 条入口，已将原先未关联版本的 4 条插件弹窗路径补到六版详情，详见[直接视图复查](../../knowledge-base/edition-split/inventory.md#07-交付字段)。未改变页面归属。另复查 18 个已有条目覆盖的候选、19 个排除项和 2 个其他窗口创建点。
 
 **筛选检查**　用 jsdom 加载生成页，逐版核对筛选结果与 JSON 的行集合。下表只计路由实现，独有、部分共用和共有三列相加等于可达数，后三种入口分类亦如此。
 
@@ -92,9 +92,9 @@
 | yakitSE | 21 | 2 | 6 | 13 | 6 | 7 | 8 |
 | irify | 37 | 0 | 24 | 13 | 12 | 14 | 11 |
 | irifyEE | 38 | 1 | 24 | 13 | 14 | 13 | 11 |
-| memfit | 45 | 10 | 22 | 13 | 21 | 16 | 8 |
+| memfit | 43 | 8 | 22 | 13 | 19 | 16 | 8 |
 
-**抽查方法**　打开[企业版](../inventory/index.html#yakitEE)，保持「可达」。选「单版独有」得到 0 项，选「部分共用」得到 34 项，另有 13 项六版共有。重置后选「仅非菜单」得到 6 项。搜索 `NewHome` 在总表显示 Home、IRifyHome 两行。BAS 实验室只在 Memfit 有手动入口。H04 只出现在 yakit、yakitEE 的 Web Fuzzer 详情。
+**抽查方法**　打开[企业版](../inventory/index.html#yakitEE)，保持「可达」。选「单版独有」得到 0 项，选「部分共用」得到 34 项，另有 13 项六版共有。重置后选「仅非菜单」得到 6 项。搜索 `NewHome` 在总表显示 Home、IRifyHome 两行。在总表搜 `DB_ChaosMaker` 或 `Beta_DebugMonacoEditor`，应看到 Memfit “待移除”、其他五版“不可达”。点开“不可达”可查未发现正常入口的依据。H04 只出现在 yakit、yakitEE 的 Web Fuzzer 详情。
 
 **复验记录**　生成页内嵌数据与 JSON 一致。逐格检查 534 个页面与直接视图的状态、入口或排除理由及源码依据，以及 120 个行为版本格。原验收时 L04 和插件弹窗相关的 13 个测试文件共 336 项通过。未启动客户端，未调用真实账号或支付服务。
 
@@ -157,7 +157,38 @@
 
 2026-12-24 · [Q06 已确认](../records/product-questions.md#q06-资产操作复核)。Memfit 端口行右键、端口批量、域名批量都去掉“发送到爆破”和“发送到漏洞检测”。拆版时检查不留空按钮、空菜单，保留查询和导出。
 
-[资产操作与回归范围](../../knowledge-base/edition-split/entry-points.md#弱口令检测页)涉及 D01、B03、D03。端口表的两个入口共用一条清单路径，域名表单列一条。两表到 `Mod_Brute` 的路径已按 SCOPE-09 排除 Memfit，本次再从两表到 `PoC` 的路径中移除 Memfit。专项漏洞检测仍有其他入口，Memfit 可达路由仍为 45 个。
+[资产操作与回归范围](../../knowledge-base/edition-split/entry-points.md#弱口令检测页)涉及 D01、B03、D03。端口表的两个入口共用一条清单路径，域名表单列一条。两表到 `Mod_Brute` 的路径已按 SCOPE-09 排除 Memfit，本次再从两表到 `PoC` 的路径中移除 Memfit。专项漏洞检测仍有其他入口，当时 Memfit 可达路由仍为 45 个。
+
+## SCOPE-21 增量复核
+
+2026-12-25 · [产品补充要求](../records/product-questions.md#scope-21-复核)仅调整 Memfit。对照源码基线 `3000410f7` 与当前提交 `2d809b97d`，业务源码未变。本地只更新拆版资料，未运行客户端，未验证安装包。
+
+- **两页归属**　[插件编辑器和 BAS 实验室](../../knowledge-base/edition-split/startup.md#db_chaosmaker)原先各有一条 Memfit 试验性菜单路径。两条路径保留在 `scopeExcludedPaths`，原判定和源码依据仍可追溯。两页现在六版均排除，其他五版的记录不变。
+- **关联功能**　没有其他已核实的独立页或直接视图依赖这两个页面作为首次入口。新建插件、插件仓库、插件执行及相邻的流量分析入口保持原判定。拆版时检查菜单、工作区消息、旧标签和共用编辑器，避免把试验性菜单项暴露给其他版本。
+- **清单复验**　生成校验、54 组筛选和 15 对版本差异通过。两页由“单版独有”转为“六版均排除”。[拆版对照复验](PLAN-03.md#清单复验)覆盖详情与统计。正式开工时由页面负责人复查实际入口。
+
+## SCOPE-22 增量复核
+
+**历史记录，已由 [SCOPE-23](#scope-23-增量复核) 替代。**
+
+2026-12-25 · [产品标注](../records/product-questions.md#scope-22-复核)仅排除 IRify 社区版的 [B07 DNSLog 独立页](../records/review-ab.md#b07-复核记录)。对照基线 `3000410f7` 与 `2d809b97d`，业务源码未变。仅更新本地清单和文档。
+
+- **入口与影响**　IRify 社区版原有一条[共用菜单路径](../../knowledge-base/edition-split/entry-points.md#dnslog-独立页)，涵盖“详情”和“查看访问记录”。仅排除 `irify`，保留 `yakit` 和 `memfit`。已核实路径总数仍为 559 条，其他页面和直接视图没有以该页为来源的入口。
+- **结果**　IRify 社区版的独立页从 37 个减到 36 个，仅非菜单入口从 14 个减到 13 个。其他五版不变。[清单复验](PLAN-03.md#清单复验)通过。正式拆版时由页面负责人检查不同宽度的菜单和工作区跳转，客户端和安装包留待开发后验证。
+
+## SCOPE-23 增量复核
+
+2026-12-25 · [产品最新要求](../records/product-questions.md#scope-23-复核)替代 SCOPE-22，IRify 社区版保留 [B07 DNSLog 独立页](../records/review-ab.md#b07-复核记录)和现有跳转。源码基线 `3000410f7` 到 `2d809b97d` 及本地工作区均无业务改动。
+
+- **入口与影响**　[共用菜单路径](../../knowledge-base/edition-split/entry-points.md#dnslog-独立页)恢复 `irify`，仍与 `yakit`、`memfit` 共用。当时已核实路由入口仍为 559 条。后续回归有记录时的“详情”和窄屏下的“查看访问记录”。
+- **结果**　IRify 社区版可达独立页恢复到 37 个，仅非菜单入口恢复到 14 个。其他五版不变。[清单复验](PLAN-03.md#清单复验)通过，未运行客户端。
+
+## I02 内嵌 AI 入口复核
+
+2026-12-25 · 对照 `3000410f7`、`2d809b97d` 和本地工作区，业务源码未变。Yakit、Yakit EE 和 Memfit 共用一条从 Web Fuzzer 内嵌 AI 发包统计卡片打开独立流量分析器的路径。补录后入口从 559 条增至 560 条，页面归属和产品决定不变。
+
+- 用模拟的页面状态和运行记录调用[两处点击处理函数](../../knowledge-base/edition-split/entry-points.md#ai-工作区与-http-流量)。结果区「流量分析」展开当前页面板。主窗口中，AI 卡片「查看详情」携带本次运行 ID 请求打开独立标签页。缺少 ID 或在子窗口时没有打开独立页。
+- 已完成[清单复验](PLAN-03.md#清单复验)。未启动客户端。后续用实际会产生发包统计卡片的任务核对卡片显示和流量筛选。
 
 ## 逐项确认记录 <a id="待核实逐项确认计划"></a>
 
@@ -195,7 +226,7 @@
 - [x] B04 CVE 管理 `DB_CVE` · yakitSE、irify、irifyEE · [已确认不可达](../records/review-ab.md#b04-复核记录) · [知识条目](../../knowledge-base/edition-split/entry-points.md#cve-管理页) <a id="b04-复核记录"></a>
 - [x] B05 空间引擎 `Space_Engine` · yakitSE、irify、irifyEE、memfit · [已确认不可达](../records/review-ab.md#b05-复核记录) · [知识条目](../../knowledge-base/edition-split/entry-points.md#空间引擎页) <a id="b05-复核记录"></a>
 - [x] B06 指纹库 `FingerprintManage` · yakitSE、irify、irifyEE · [已确认不可达](../records/review-ab.md#b06-复核记录) · [知识条目](../../knowledge-base/edition-split/entry-points.md#指纹库页) <a id="b06-复核记录"></a>
-- [x] B07 DNSLog `DNSLog` · yakitSE、irifyEE · [已确认不可达](../records/review-ab.md#b07-复核记录) · [知识条目](../../knowledge-base/edition-split/entry-points.md#dnslog-独立页) <a id="b07-复核记录"></a>
+- [x] B07 DNSLog `DNSLog` · [yakitSE、irifyEE 无入口](../records/review-ab.md#b07-复核记录) · [irify 保留](#scope-23-增量复核) · [知识条目](../../knowledge-base/edition-split/entry-points.md#dnslog-独立页) <a id="b07-复核记录"></a>
 - [x] B08 ICMP-SizeLog `ICMPSizeLog` · yakitSE、irify、irifyEE、memfit · [已确认不可达](../records/review-ab.md#b08-复核记录) · [知识条目](../../knowledge-base/edition-split/entry-points.md#icmp-sizelog-页) <a id="b08-复核记录"></a>
 - [x] B09 TCP-PortLog `TCPPortLog` · yakitSE、irify、irifyEE、memfit · [已确认不可达](../records/review-ab.md#b09-复核记录) · [知识条目](../../knowledge-base/edition-split/entry-points.md#tcp-portlog-页) <a id="b09-复核记录"></a>
 - [x] B10 反连服务器 `ReverseServer_New` · yakitSE、irify、irifyEE、memfit · [已确认不可达](../records/review-ab.md#b10-复核记录) · [知识条目](../../knowledge-base/edition-split/entry-points.md#反连服务器页) <a id="b10-复核记录"></a>

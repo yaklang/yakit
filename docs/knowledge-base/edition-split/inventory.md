@@ -3,16 +3,20 @@
 基线 `3000410f7`，范围和验收结果见 [DEV-01 交付检查](../../edition-split/tasks/DEV-01.md#交付检查)。先查[六版清单](../../edition-split/inventory/index.html)和[公共决策](../../edition-split/README.md#公共决策记录)，再按编号追查[复核证据](../../edition-split/tasks/DEV-01.md#逐项清单)。早期结论和 `original` 只用于对照。
 
 - [底稿](../../edition-split/archive/step-0.md#01-结果与验收)和[源码复核](../../edition-split/archive/step-0.md#02-六版证据复核)区分页面、实现和入口。共用组件要按实际挂载位置分别查。
-- [B 组](../../edition-split/records/review-ab.md#b01b12-二次复核)覆盖 12 项、72 格。Memfit 的菜单内嵌 Codec 在 `otherPaths` 单列。B10、B12 到 B02 按来源分别登记，每版只计一个可达页面。
+- [B 组](../../edition-split/records/review-ab.md#b01b12-二次复核)覆盖 12 项、72 格。按 [SCOPE-23](entry-points.md#dnslog-独立页) 保留 IRify 社区版的 B07 DNSLog 独立页。共用菜单路径的 `editions` 包含 `yakit`、`irify`、`memfit`，这条路径只计一次。Memfit 的菜单内嵌 Codec 在 `otherPaths` 单列。B10、B12 到 B02 按来源分别登记，每版只计一个可达页面。
 - [C 组](../../edition-split/records/review-c.md#c01c10-二次复核)覆盖 9 个路由和 1 个直接视图，共 60 格。SCOPE-07 后原有 29 格可达、31 格不可达。SCOPE-15 后 21 格可达、39 格不可达，C09 独立 AI 会话仅两版 IRify 和 Memfit 保留。C01～C08、C10 仅两版 IRify 保留，C07 风险详情按直接视图计。
 
 ## 页面、实现和入口
 
 查当前版本用 [pages.json](../../edition-split/inventory/pages.json)，在 `routes` 中同时核对路由键、组件和实现路径。具体入口看 `paths`，每版判定看 `editions`。追溯初版看[底稿对账](../../edition-split/archive/step-0.md#01-结果与验收)。旧记录 `original` 缺失不能单独证明本版无法打开。
 
-**清单搜索**　[入口关键词](../../edition-split/inventory/build.mjs#L548)只匹配所选版本已核实且未排除的路径。单版查本版，两版对比查所选两版，总览查六版。功能名、路由和组件仍可独立检索。查已排除但源码仍有的入口，用[拆版对照](../../edition-split/inventory/index.html#review)。
+**清单状态**　[六版总览](../../edition-split/inventory/index.html)、单版清单、[两版对比](../../edition-split/inventory/index.html#compare)、[直接视图](../../edition-split/inventory/index.html#side)及详情里的版本切换按钮按[同一规则](../../edition-split/inventory/build.mjs#L346)显示“可达”“待移除”“不可达”。点击“不可达”可查[具体原因](../../edition-split/inventory/build.mjs#L610)，包括产品明确不提供、未发现正常入口和随上游页面移除。若有新记录待核实，单独显示，避免误算为不可达。
 
-**入口摘要**　[清单](../../edition-split/inventory/build.mjs#L623)默认展示本版第一条已核实路径。维护 `paths` 时把首次可用的入口排在依赖已有标签的操作之前。例如 Memfit 可从 HTTP History 进入 Web Fuzzer，已有标签才能右键恢复历史配置。回归样例见 [PLAN-03](../../edition-split/tasks/PLAN-03.md#清单复验)。
+**筛选和对比**　总表只要有一个版本符合就保留该行。单版按展示状态分别计数和筛选。只有可达项显示入口摘要。两版对比选择“仅看差异”时，同一页在一版待移除、另一版不可达也会列出。
+
+**清单搜索**　单版、两版对比和总览的[入口关键词](../../edition-split/inventory/build.mjs#L604)只匹配对应版本已核实且未排除的路径。功能名、路由和组件仍可独立检索。查已排除但源码仍有的入口，用[拆版对照](../../edition-split/inventory/index.html#review)。该页还会[搜索详情中适用于本版的分组标题和操作说明](../../edition-split/inventory/build.mjs#L762)。搜「进行 AI 审计」可找到两版 Yakit 的独立 AI 会话，搜「Java 反编译 → 编译进度」只在企业版命中这条会话记录。
+
+**入口摘要**　[清单](../../edition-split/inventory/build.mjs#L686)默认展示本版第一条已核实路径。维护 `paths` 时把首次可用的入口排在依赖已有标签的操作之前。例如 Memfit 可从 HTTP History 进入 Web Fuzzer，已有标签才能右键恢复历史配置。回归样例见 [PLAN-03](../../edition-split/tasks/PLAN-03.md#清单复验)。
 
 | 改动点 | 影响范围 | 回归检查 |
 | --- | --- | --- |
@@ -25,25 +29,39 @@
 
 在产品范围内，有完整入口才判为可达。正常入口已排除或产品明确排除的页面标为不可达，写清原因。产品已排除但源码仍能跳转时，保留原始证据和回归要求。证据不足且无明确产品决定时保留待核实。某条路径待查时，其他已核实的入口仍可证明页面可达。页面能否进入与模块是否打入安装包需要分别验证。
 
-修改判定后同步 `implementationAudit.reconciliation.merged` 的版本格统计，从仓库根目录运行 `node docs/edition-split/inventory/build.mjs`。生成器会核对明细与汇总并覆盖 [index.html](../../edition-split/inventory/index.html)，请勿单独维护生成页。[checkSources](../../edition-split/inventory/build.mjs#L15) 校验引用位置，[ownership 和 trigger](../../edition-split/inventory/build.mjs#L307) 负责归属和入口筛选。生成成功后仍要复查受影响版本的实际条件和待核实分组。
+修改判定后同步 `implementationAudit.reconciliation.merged` 的版本格统计。先按仓库的 Prettier 规则格式化 `build.mjs` 和 `pages.json`，再从仓库根目录运行 `node docs/edition-split/inventory/build.mjs`。生成器会核对明细与汇总并覆盖 [index.html](../../edition-split/inventory/index.html)。[格式化忽略规则](../../../.prettierignore)已排除这个生成页，避免反复改写内嵌数据。请勿手改生成页。
 
-**增量怎么写**　按[复核分工](../../edition-split/README.md#基线与增量复核)先查本分支，合并后再查实际合入的代码。用任务卡或知识条目追溯局部复核的提交及证据，完整基线保持不变。
+改动生成器后，按函数名复查本页的行号链接。[checkSources](../../edition-split/inventory/build.mjs#L30) 校验引用位置，[ownership 和 trigger](../../edition-split/inventory/build.mjs#L362) 负责归属和入口筛选。生成成功后仍要复查受影响版本的实际条件和待核实分组。
+
+**增量怎么写**　按[复核分工](../../edition-split/README.md#基线与增量复核)先查本分支，合并后再查实际合入的代码。用任务卡或知识条目追溯局部复核的提交及证据，完整基线保持不变。 [PLAN-01 第 5 项](../../edition-split/tasks/PLAN-01.md#验收)留到正式开工时，比较 `baseline.projectCommit` 与实际开工提交，并核对本地改动和最新产品答复。沿用未受影响的结论，复核变化涉及的版本、入口与共用代码。
 
 - 新入口先查来源版本、触发条件和目标实现，再查其他入口。涉及共用组件或上游消失时，分别确认哪些版本还能进入。对照 `paths`、视图 `entries` 或 `startup`，同步证据和[拆版对照](#拆版对照)。产品已排除的版本即使仍有跳转，也不能计入已保留的入口。
 - 只改部分版本时，按受影响的版本拆开共用的 `splitReview` 规则，避免覆盖其他版本。已有要求落地后，核实旧入口、正常替代路径和共用功能，再把对应项转为“回归验证”，注明未做的运行检查。若仍有缺口，保留待处理。
 - 多人改到同一功能时，由约定的写入者合并证据和 JSON，重新生成 HTML，逐版核对命中项、相邻版本和统计。将结果回链到原卡或主题，未解决的项保留接手人。见[两例走查](../../edition-split/tasks/PLAN-04.md#走查结果)。
 
+### 清单自动化测试
+
+在仓库根目录运行 `yarn test:vitest run --config docs/edition-split/inventory/vitest.config.mjs --no-cache`。[独立配置](../../edition-split/inventory/vitest.config.mjs)只运行[清单用例](../../edition-split/inventory/__test__/build.test.mjs)。测试在内存中生成页面，检查数据校验、搜索、分版筛选和详情切换，不覆盖 `pages.json` 或 `index.html`。
+
+- 路由要填 `route`，直接视图要填 `identifier`，两者都要填 `component` 和 `path`。启动与工作区记录不要求组件。
+- 每个待核实版本格都要在 `implementationAudit.reconciliation.unresolved` 中出现一次。用标识和组件定位唯一实现，写清版本和缺少的证据。同一实现的不同版本可以分别说明。
+- 查看「账号权限」分组时，路由可用已核实的 `paths` 作对照。弹窗等直接视图按 `entries` 核对入口，详情显示当前版本的待核实原因和下一步。
+
 ### 拆版对照
 
-[打开拆版对照](../../edition-split/inventory/index.html#review)默认看待处理。按版本、记录类型或关键词筛选，点击行查原判定与源码。每个实现或行为在一个版本计一条。总览中的“不可达”仍是范围判定，不能据此认定当前代码没有入口。
+[打开拆版对照](../../edition-split/inventory/index.html#review)默认看「待处理合计」。产品复核时同时看「待移除」「已要求但缺入口」和「其他调整」。可达页面也可能有按钮要去掉，例如 [Memfit 的端口表和域名表](../../edition-split/records/product-questions.md#q06-资产操作复核)。这类调整在「产品要求」里写清操作位置和按钮名，点击记录可查当前源码、原判定和依据。
+
+每个实现或行为在一个版本计一条。“待移除”表示产品已排除、开发还需移除入口，仍按拆版目标计入“不可达”。清单和详情中，这类记录只标“待移除”。
 
 | 要回答的问题 | 如何维护 |
 | --- | --- |
 | 产品要求是什么 | `splitReview` 的 `requirement` 写已确认范围或明确标注的待确认事项，`basis` 引用 [SCOPE 决定](../../edition-split/README.md#公共决策记录)或[问题编号](../../edition-split/records/product-questions.md#答复记录)。未单独约定时沿用盘点，不推断产品已逐项确认。 |
 | 现在能否进入 | `current` 写基线操作、条件和限制。已排除的独立页逐版查，区分正常入口、旧协议、历史配置或无正常入口。保留项可沿用已核实路径。证据复用对应版本的 `review.sources`、`sources` 和路径记录。 |
-| 拆版时做什么 | `kind` 用于筛选，`action` 写操作与回归边界。待处理只合计“仍有入口”“缺少入口”“其他调整”。仅回归、沿用盘点和需要确认单列。已知行为不符合要求时记为待处理。缺少证据或产品答复时才记为需要确认，旧的待核实页面和行为也会进入该组。 |
+| 拆版时做什么 | `kind` 用于筛选，`action` 写操作与回归边界。待处理只合计“待移除”“缺少入口”“其他调整”。仅回归、沿用盘点和需要确认单列。已知行为不符合要求时记为待处理。缺少证据或产品答复时才记为需要确认，旧的待核实页面和行为也会进入该组。 |
 
-[匹配规则](../../edition-split/inventory/build.mjs#L99)按 `targets` 和 `editions` 展开。独立页用路由键，同一路由有多种实现时加 `component`。直接视图用 `identifier`，启动行为用名称。每个版本格只匹配一条规则。每次改动核对相关要求与实际入口，原 `status`、`paths` 和 `original` 仍各管原有内容。生成时会检查重复、歧义和排除依据。回归样例见 [PLAN-03](../../edition-split/tasks/PLAN-03.md#验收)。
+**详情里的入口分组**　[生成器](../../edition-split/inventory/build.mjs#L1136)合并页面和 `splitReview` 中的 `entryGroups`，详情和拆版对照搜索共用同一份分版结果。沿用盘点的页面可直接补入口说明，例如[流量分析器](entry-points.md#ai-工作区与-http-流量)在 Yakit、Yakit EE 和 Memfit 的入口。每组默认适用于该条记录的所有版本，`editions` 可限定其中一部分。例如[独立 AI 会话](ai-resources.md#q02-独立-ai-会话的现有入口)仅在 Yakit 企业版额外列出审计项目管理和 Java 反编译。“当前行为”说明源码中的实际表现，不代表产品新增了保留或移除的要求。分组本身不增加统计条数。已核实的入口在 `paths` 中另计。
+
+[匹配规则](../../edition-split/inventory/build.mjs#L151)按 `targets` 和 `editions` 展开。独立页用路由键，同一路由有多种实现时加 `component`。直接视图用 `identifier`，启动行为用名称。每个版本格只匹配一条规则。每次改动核对相关要求与实际入口，原 `status`、`paths` 和 `original` 仍各管原有内容。生成时会检查重复、歧义和排除依据。回归样例见 [PLAN-03](../../edition-split/tasks/PLAN-03.md#验收)。
 
 ### 0.7 交付字段
 
@@ -86,4 +104,5 @@
 | [审计与 AI](entry-points.md#审计独立页产品范围scope-07) · SCOPE-07、[SCOPE-10](../../edition-split/records/product-questions.md#scope-10-复核)、[SCOPE-14](../../edition-split/records/product-questions.md#scope-14-复核)、[SCOPE-15](../../edition-split/records/product-questions.md#scope-15-复核) | 两版 IRify 保留两个 SSA 页面、C01、C07、C08、C10 和手动迁移入口。两版 Yakit 去掉独立 AI 会话，保留内嵌 AI。 |
 | [简易版安全检测](startup.md#simpledetect-自动打开) · SCOPE-08 | H01 首次打开项目未自动进入，手动入口可用。不要根据打开请求推断首屏已显示。 |
 | [弱口令与资产操作](entry-points.md#弱口令检测页) · SCOPE-09、20 | Memfit 排除弱口令检测页，保留两张资产表。两表到 `PoC` 和 `Mod_Brute` 的路径均排除 Memfit，`PoC` 仍可从其他功能进入。 |
+| [插件编辑器和 BAS 实验室](startup.md#db_chaosmaker) · SCOPE-21 | 两个独立页均列入“六版均排除”。总表中 Memfit 标为“待移除”，其余五版标为“不可达”，详情说明未发现正常入口。检查新建插件和共用编辑器。 |
 | [MCP 调用历史与设置](entry-points.md#mcp-调用历史) · SCOPE-16、17 | 便携版排除历史页及整个 Yak MCP 面板。`Settings` 仍可达，面板限制见 `editions.yakitSE.review.condition`，不另计路由。 |

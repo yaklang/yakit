@@ -1,4 +1,4 @@
-# 启动、首页与 BAS 实验室
+# 启动、首页与 Memfit 试验性菜单
 
 来源为 [0.5](../../edition-split/archive/step-0.md#05-补齐页面实现弹窗与窗口) 和 [0.7](../../edition-split/tasks/DEV-01.md#还要核对什么)。源码基线为 `3000410f7`，静态核对，未运行客户端。
 
@@ -13,11 +13,16 @@
 
 ## DB_ChaosMaker
 
-Memfit 的手动入口使用 [ChaosMakerPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1036)。更改组件、路由键或单开标签处理时，需核对以下入口。
+**[SCOPE-21](../../edition-split/records/product-questions.md#scope-21-复核) · 2026-12-25**　Memfit 去掉 BAS 实验室和插件编辑器两个独立页。新决定取代了 SCOPE-01 中保留 BAS 实验室的要求。独立 BreachTrace 仍在本轮范围外，其[启动分支](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2994)不计入六版入口。
 
-| 版本 | 入口与依赖 | 回归检查 |
+当前源码中两项都在顶栏设置的“试验性功能”下。[菜单键](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L780)和[版本过滤](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L935)表明六版中仅 Memfit 显示。拆版时需移除菜单项并限制工作区打开和恢复这两页。仅从 Memfit 专属键集合中删掉两个键，会让其他使用该菜单的版本也看到入口。
+
+| 独立页 | 当前入口和工作区 | 拆版后回归 |
 | --- | --- | --- |
-| Memfit | [试验性菜单过滤](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L935) → [发送 `**chaos-maker`](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1287) → [工作区接收](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1658) | 从菜单打开 BAS 实验室，检查重复打开是否仍复用标签 |
+| BAS 实验室 `DB_ChaosMaker` | [菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L898) → [消息](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1287) → [工作区](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1658) → [ChaosMakerPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1036) | 六版都不能从菜单或旧标签打开该页。保留其他功能仍使用的[结果组件](../../../app/renderer/src/main/src/pages/chaosmaker/ChaosMakerRunningSteps.tsx#L162)。 |
+| 插件编辑器 `Beta_DebugMonacoEditor` | [菜单名“(DEV)调试Playground”](../../../app/renderer/src/main/src/locales/zh/layout.json#L492) → [消息](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1290) → [工作区](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1659) → [DebugMonacoEditorPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1040) | 六版均不提供该独立页。Memfit 仍能[新建插件](../../../app/renderer/src/main/src/pages/pluginEditor/addYakitPlugin/AddYakitPlugin.tsx#L62)和[编辑代码](../../../app/renderer/src/main/src/pages/pluginEditor/editorCode/EditorCode.tsx#L566)。 |
+
+[试验页](../../../app/renderer/src/main/src/pages/debugMonaco/DebugMonacoEditorPage.tsx#L100)和新建插件共用 `YakitEditor`。另有[弹窗容器](../../../app/renderer/src/main/src/components/playground/thirdPartyBinary/ThirdPartyBinaryManager.tsx#L392)使用试验页路由键定位挂载点，不算打开页面的入口。删除路由键前复查该引用。静态复核结果见 [DEV-01](../../edition-split/tasks/DEV-01.md#scope-21-增量复核)。
 
 调整初始化顺序还可能影响简易版启动时对 `SimpleDetect` 的打开请求。检查自动打开与手动菜单时分别记录结果，见 [H01 复核记录](../../edition-split/records/review-h.md#h01-复核记录)。
 
