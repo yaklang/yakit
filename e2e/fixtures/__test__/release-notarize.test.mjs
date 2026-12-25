@@ -106,6 +106,53 @@ describe('white-box macOS notarization helpers', () => {
     expect(authError).toHaveBeenCalledTimes(1)
   })
 
+  it('backs off outside the upload slot before reacquiring it', async () => {
+    const events = []
+    const execute = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('network connection lost'))
+      .mockResolvedValueOnce('{"id":"recovered"}')
+    const acquireLock = async (fn) => {
+      events.push('acquire')
+      try {
+        return await fn()
+      } finally {
+        events.push('release')
+      }
+    }
+    const result = await submitNotarization('/tmp/test.zip', auth, {
+      execute,
+      acquireLock,
+      wait: async () => events.push('backoff'),
+      log: vi.fn(),
+    })
+    expect(result.submissionId).toBe('recovered')
+    expect(events).toEqual(['acquire', 'release', 'backoff', 'acquire', 'release'])
+  })
+
+  it.each([1, 3])('recovers a reported submission on disconnect (maxAttempts=%i)', async (maxAttempts) => {
+    const execute = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('NSURLErrorDomain -1005'), { stdout: '{"id":"already-uploaded"}' }))
+    const wait = vi.fn()
+    const result = await submitNotarization('/tmp/test.zip', auth, { execute, wait, log: vi.fn(), maxAttempts })
+    expect(result.submissionId).toBe('already-uploaded')
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(wait).not.toHaveBeenCalled()
+  })
+
+  it('does not mistake a local lock error for an upload failure', async () => {
+    const execute = vi.fn()
+    const wait = vi.fn()
+    const acquireLock = vi.fn().mockRejectedValue(new Error('NSURLErrorDomain -1005'))
+    await expect(
+      submitNotarization('/tmp/test.zip', auth, { execute, wait, acquireLock, log: vi.fn() }),
+    ).rejects.toThrow('NSURLErrorDomain')
+    expect(acquireLock).toHaveBeenCalledTimes(1)
+    expect(execute).not.toHaveBeenCalled()
+    expect(wait).not.toHaveBeenCalled()
+  })
+
   it('polls In Progress with heartbeats and recovers transient info network errors without re-uploading', async () => {
     const execute = vi
       .fn()
