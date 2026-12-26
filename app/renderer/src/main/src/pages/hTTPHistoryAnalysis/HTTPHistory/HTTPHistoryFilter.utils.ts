@@ -20,6 +20,19 @@ export interface HTTPHistoryFilterLegacyValues {
   statusCode?: string
 }
 
+/** 序列每个节点可能执行多次，runtimeId 列表会很长；查询统一用 RuntimeIDs/RuntimeId 两个互斥字段。 */
+export const buildRuntimeIdQueryFilter = (runtimeId: string[] = []) => ({
+  RuntimeIDs: runtimeId.length > 1 ? runtimeId : undefined,
+  RuntimeId: runtimeId.length === 1 ? runtimeId[0] : undefined,
+})
+
+/** 头部标签不能直出整段 runtimeId 列表，否则会撑爆标题栏并挤掉右侧操作区。 */
+export const formatRuntimeIdTagText = (runtimeId: string[] = []) => {
+  if (runtimeId.length === 0) return ''
+  if (runtimeId.length === 1) return runtimeId[0]
+  return `runtimeId (${runtimeId.length})`
+}
+
 export interface HTTPHistoryFilterPagination {
   Page: number
   Limit: number
