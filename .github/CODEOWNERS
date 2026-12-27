@@ -1,0 +1,40 @@
+# CODEOWNERS 路径路由骨架
+#
+# 路径分组按本仓库实际结构整理；owner 需由维护者确认后填入真实
+# GitHub 团队（@yaklang/<team>）或用户名，再取消对应行注释启用。
+# 未指定 owner 的规则无效，因此这里不预填任何团队名，避免错误路由。
+#
+# 启用后建议同时在 GitHub 仓库设置中：
+#   1) 开启 "Require code owner reviews"；
+#   2) 将 "PR 上下文与影响面门禁"(pr-context-gate) 设为 required status check；
+#   3) 保持禁止 self-merge（提案者 ≠ 审批者）。
+#
+# 顺序：后匹配的规则覆盖先匹配的规则，故全局兜底放最前、细粒度放后面。
+
+# 全局兜底
+# * @yaklang/<maintainers>
+
+# Agent 上下文与文档（AGENTS.md / skill / 检查表）
+# /AGENTS.md @yaklang/<agent-infra>
+# /.agents/ @yaklang/<agent-infra>
+# /docs/ @yaklang/<agent-infra>
+# /.github/PULL_REQUEST_TEMPLATE.md @yaklang/<agent-infra>
+# /.github/CODEOWNERS @yaklang/<agent-infra>
+
+# CI 与工程化
+# /.github/workflows/ @yaklang/<ci>
+# /scripts/ @yaklang/<ci>
+# /cli/ @yaklang/<ci>
+# /build/ @yaklang/<ci>
+# /buildHooks/ @yaklang/<ci>
+# /package.json @yaklang/<ci>
+# /yarn.lock @yaklang/<ci>
+
+# Electron 主进程与 preload
+# /app/main/ @yaklang/<electron>
+# /e2e/ @yaklang/<electron>
+
+# 渲染端（含 Link 与 Memfit / AI 页面，细粒度规则在下方）
+# /app/renderer/ @yaklang/<renderer>
+# /app/renderer/src/main/src/engineLinkStartup/ @yaklang/<link>
+# /app/renderer/src/main/src/pages/ai-re-act/ @yaklang/<ai-agent>
