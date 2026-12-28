@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
     invoke,
     healthCheck: vi.fn(),
     probe: vi.fn(),
+    cache: vi.fn(),
     visionProbe: vi.fn(),
     save: vi.fn(),
     config: {} as AIGlobalConfig,
@@ -78,7 +79,8 @@ vi.mock('@/pages/ai-agent/aiModelList/utils', async () => {
     }),
     grpcAIConfigHealthCheck: mocks.healthCheck,
     grpcQueryAIProviderAll: async () => ({ Providers: [] }),
-    grpcProbeReasoningEffort: mocks.probe,
+    grpcProbeReasoningEffort: (params, hidden) =>
+      params.CacheOnly ? mocks.cache(params, hidden) : mocks.probe(params, hidden),
     grpcProbeModelVision: mocks.visionProbe,
     sortMemfitNameFirst: (names: string[]) => names,
   }
@@ -87,6 +89,7 @@ vi.mock('@/pages/ai-agent/aiModelList/utils', async () => {
 beforeEach(() => {
   mocks.invoke.mockReset().mockResolvedValue({ ModelName: ['remote-model'] })
   mocks.healthCheck.mockReset().mockResolvedValue({ Success: true })
+  mocks.cache.mockReset().mockResolvedValue({ Probed: false, SupportedEfforts: [] })
   mocks.probe.mockReset().mockResolvedValue({ MaxSupported: false, XhighSupported: true })
   mocks.visionProbe.mockReset().mockResolvedValue({})
   mocks.save.mockReset().mockResolvedValue(undefined)
@@ -180,7 +183,7 @@ describe('Yak script model configuration', () => {
       />,
     )
     expect(await screen.findByLabelText('yak-model-script')).toHaveValue(script)
-    expect(screen.queryByLabelText('Reasoning Effort')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('AIReasoningEffort.selectQuality')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('ConfigNetworkPage.APItype')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'ConfigNetworkPage.modelNameRefreshBtn' })).not.toBeInTheDocument()
     let values: any
@@ -347,7 +350,7 @@ describe('Yak script model configuration', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'ConfigNetworkPage.typeLabel' }), {
       target: { value: 'openai' },
     })
-    await screen.findByText('Reasoning Effort')
+    await screen.findByText('AIReasoningEffort.selectQuality')
     expect(screen.queryByLabelText('yak-model-script')).not.toBeInTheDocument()
     expect(formValueToAIConfigProvider(ref.current!.form.getFieldsValue()).ExtraParams).toEqual([])
     fireEvent.change(screen.getByRole('combobox', { name: 'ConfigNetworkPage.typeLabel' }), {
@@ -423,6 +426,89 @@ describe('NewAIThirdPartyApplicationConfigBase model discovery', () => {
 })
 
 describe('Saved reasoning effort results', () => {
+  it('展开时快速切换模型只探测最后一个模型，忽略旧模型的迟到缓存', async () => {
+    const ref = createRef<{ form: FormInstance }>()
+    let finishOld!: (response: object) => void
+    mocks.cache.mockImplementation(({ Model }) =>
+      Model === 'first'
+        ? new Promise((resolve) => {
+            finishOld = resolve
+          })
+        : Promise.resolve({ Probed: false }),
+    )
+    mocks.probe.mockResolvedValue({ Probed: true, SupportedEfforts: ['low', 'high'] })
+    render(
+      <NewAIThirdPartyApplicationConfigBase
+        ref={ref}
+        formValues={{ Type: 'custom', model: 'first', model_type: AIModelTypeEnum.TierIntelligent }}
+      />,
+    )
+    fireEvent.click(screen.getByText('ConfigNetworkPage.modelConfigTitle'))
+    await waitFor(() => expect(finishOld).toBeDefined())
+    await act(async () => ref.current!.form.setFieldValue('model', 'second'))
+    await act(async () => ref.current!.form.setFieldValue('model', 'last'))
+    await act(async () => finishOld({ Probed: true, SupportedEfforts: ['max'] }))
+    await waitFor(() => expect(screen.getByRole('slider')).toHaveAttribute('max', '2'), { timeout: 2000 })
+    expect(mocks.probe).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ Model: 'last' }), true)
+  })
+
+  it('挂载时仅读缓存，缓存命中时自动对齐且不请求上游', async () => {
+    const ref = createRef<{ form: FormInstance }>()
+    mocks.cache.mockResolvedValue({ Probed: true, SupportedEfforts: ['low', 'high'] })
+    render(
+      <NewAIThirdPartyApplicationConfigBase
+        ref={ref}
+        formValues={{
+          Type: 'custom',
+          model: 'cached',
+          model_type: AIModelTypeEnum.TierIntelligent,
+          ReasoningEffort: 'max',
+        }}
+      />,
+    )
+    await waitFor(() => expect(ref.current!.form.getFieldValue('ReasoningEffort')).toBe('high'))
+    expect(mocks.cache).toHaveBeenCalledWith(expect.objectContaining({ CacheOnly: true, Model: 'cached' }), true)
+    fireEvent.click(screen.getByText('ConfigNetworkPage.modelConfigTitle'))
+    await waitFor(() => expect(screen.getByRole('slider')).toBeEnabled())
+    expect(screen.getByRole('slider')).toHaveAttribute('max', '2')
+    expect(mocks.probe).not.toHaveBeenCalled()
+  })
+
+  it('缓存未命中只在展开模型配置后读取完整档位，按模型支持的档位保存，并可恢复默认', async () => {
+    const ref = createRef<{ form: FormInstance }>()
+    mocks.probe.mockResolvedValue({ Probed: true, SupportedEfforts: ['none', 'low', 'high'] })
+    render(
+      <NewAIThirdPartyApplicationConfigBase
+        ref={ref}
+        formValues={{
+          Type: 'custom',
+          api_key: 'fixture-key',
+          model: 'current-model',
+          model_type: AIModelTypeEnum.TierIntelligent,
+          ReasoningEffort: 'max',
+        }}
+      />,
+    )
+    await waitFor(() =>
+      expect(mocks.cache).toHaveBeenCalledWith(
+        expect.objectContaining({ CacheOnly: true, Model: 'current-model' }),
+        true,
+      ),
+    )
+    expect(mocks.probe).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('ConfigNetworkPage.modelConfigTitle'))
+    await waitFor(() => expect(screen.getByRole('slider')).toHaveAttribute('max', '3'), { timeout: 2000 })
+    expect(screen.getByRole('slider', { name: 'AIReasoningEffort.selectQuality' })).toHaveAccessibleDescription(
+      'ConfigNetworkPage.reasoningEffortHelp',
+    )
+    expect(ref.current!.form.getFieldValue('ReasoningEffort')).toBe('high')
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '1' } })
+    expect(ref.current!.form.getFieldValue('ReasoningEffort')).toBe('off')
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '0' } })
+    expect(formValueToAIConfigProvider(ref.current!.form.getFieldsValue()).ReasoningEffort).toBeUndefined()
+    expect(mocks.probe).toHaveBeenCalledOnce()
+  })
+
   it.each([
     { changeBaseURL: false, reprobe: false, expectedEfforts: ['max'] },
     { changeBaseURL: true, reprobe: false, expectedEfforts: undefined },
@@ -444,12 +530,14 @@ describe('Saved reasoning effort results', () => {
       if (changeBaseURL) fireEvent.change(baseURL, { target: { value: 'https://new-gateway.example/v1' } })
       if (reprobe) {
         fireEvent.click(screen.getByText('ConfigNetworkPage.modelConfigTitle'))
-        fireEvent.mouseDown(screen.getByText('ConfigNetworkPage.effortDefault'))
-        expect(await screen.findByTitle('ConfigNetworkPage.effortXhigh')).toBeInTheDocument()
-        expect(mocks.probe).toHaveBeenCalledExactlyOnceWith({
-          Config: expect.objectContaining({ BaseURL: 'https://new-gateway.example/v1' }),
-          Model: item.ModelName,
-        })
+        await waitFor(() => expect(screen.getByRole('slider')).toHaveAttribute('max', '5'))
+        expect(mocks.probe).toHaveBeenCalledExactlyOnceWith(
+          {
+            Config: expect.objectContaining({ BaseURL: 'https://new-gateway.example/v1' }),
+            Model: item.ModelName,
+          },
+          true,
+        )
       }
       fireEvent.click(screen.getByRole('button', { name: 'AIModelList.testAndAddBtn' }))
       await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce())
@@ -537,7 +625,7 @@ describe('Ordinary provider extension parameters', () => {
     await screen.findByLabelText('yak-model-script')
     expect(ref.current!.form.getFieldValue('ExtraParams')).toEqual([])
     fireEvent.change(type, { target: { value: 'openai' } })
-    await screen.findByText('Reasoning Effort')
+    await screen.findByText('AIReasoningEffort.selectQuality')
     const values = ref.current!.form.getFieldsValue()
     expect(values.ExtraParams).toEqual([])
     expect(formValueToAIConfigProvider(values).ExtraParams).toEqual([])

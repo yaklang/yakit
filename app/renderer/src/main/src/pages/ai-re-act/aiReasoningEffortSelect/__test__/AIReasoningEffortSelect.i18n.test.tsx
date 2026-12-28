@@ -1,5 +1,5 @@
 import React from 'react'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 // 组件依赖链上有模块在顶层 window.require('electron')，测试环境注入 stub
@@ -17,12 +17,12 @@ vi.hoisted(() => {
 vi.mock('i18next-resources-to-backend', () => {
   const resources: Record<string, Record<string, unknown>> = {
     zh: {
-      aiAgent: { AIReasoningEffort: { selectQuality: '思考强度', effortDefault: '默认' } },
-      configNetwork: { ConfigNetworkPage: { effortMedium: '中' } },
+      aiAgent: { AIReasoningEffort: { selectQuality: '思考强度' } },
+      configNetwork: { ConfigNetworkPage: { effortDefault: '默认' } },
     },
     en: {
-      aiAgent: { AIReasoningEffort: { selectQuality: 'Thinking effort', effortDefault: 'Default' } },
-      configNetwork: { ConfigNetworkPage: { effortMedium: 'Medium' } },
+      aiAgent: { AIReasoningEffort: { selectQuality: 'Thinking effort' } },
+      configNetwork: { ConfigNetworkPage: { effortDefault: 'Default' } },
     },
   }
   return {
@@ -47,7 +47,9 @@ const captured: { i18n?: any } = {}
 const Probe: React.FC = () => {
   const { i18n } = useI18nNamespaces(['aiAgent', 'configNetwork'] as any)
   captured.i18n = i18n
-  return <AIReasoningEffortSelect onChange={() => undefined} />
+  return (
+    <AIReasoningEffortSelect probeResponse={{ Probed: true, SupportedEfforts: ['low'] }} onChange={() => undefined} />
+  )
 }
 
 describe('AIReasoningEffortSelect 语言切换', () => {
@@ -60,16 +62,13 @@ describe('AIReasoningEffortSelect 语言切换', () => {
           <Probe />
         </React.Suspense>,
       )
-      const group = await screen.findByRole('group', { name: '思考强度' }, { timeout: 5000 })
-      expect(within(group).getByRole('button', { name: '默认' })).toHaveAttribute('aria-pressed', 'true')
-      expect(within(group).getByRole('button', { name: '中' })).toBeInTheDocument()
-
+      const slider = await screen.findByRole('slider', { name: '思考强度' }, { timeout: 5000 })
+      expect(slider).toHaveAttribute('aria-valuetext', '默认')
       await act(async () => {
         await captured.i18n?.changeLanguage('en')
       })
-      const translatedGroup = await screen.findByRole('group', { name: 'Thinking effort' }, { timeout: 5000 })
-      expect(within(translatedGroup).getByRole('button', { name: 'Default' })).toHaveAttribute('aria-pressed', 'true')
-      expect(within(translatedGroup).getByRole('button', { name: 'Medium' })).toBeInTheDocument()
+      const translated = await screen.findByRole('slider', { name: 'Thinking effort' }, { timeout: 5000 })
+      expect(translated).toHaveAttribute('aria-valuetext', 'Default')
     },
   )
 })

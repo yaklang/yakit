@@ -1189,12 +1189,14 @@
   },
   "AIReasoningEffort": {
     "probeUnsupported": "此模型不支援該檔位",
+    "unknown": "尚未取得可用檔位",
     "selectQuality": "思考強度",
-    "effortDefault": "默認",
-    "effortLow": "低 (快)",
-    "effortMax": "最高 (最慢)",
-    "tooltip": "關閉不進行思考；默認則跟隨模型默認；極高 / 最高 為擴展檔位，僅探測確認支援後展示",
-    "probing": "探測中..."
+    "tooltip": "預設沿用模型設定。向右拖曳可增加思考強度，回應可能較慢。",
+    "probing": "正在取得可用檔位…",
+    "refresh": "重新偵測可用檔位",
+    "error": "檢視詳情",
+    "unsupported": "目前的模型不支援調整思考強度",
+    "failed": "無法取得檔位，請點選重新整理再試一次"
   },
   "HistoryChat": {
     "title": "歷史會話",

@@ -1189,12 +1189,14 @@
   },
   "AIReasoningEffort": {
     "probeUnsupported": "This model does not support this effort level",
+    "unknown": "Available effort levels have not been checked yet",
     "selectQuality": "Thinking effort",
-    "effortDefault": "Default",
-    "effortLow": "Low (fast)",
-    "effortMax": "Max (slowest)",
-    "tooltip": "Off disables thinking; default follows the model default; Very High / Maximum are extended tiers shown only after probe confirmation",
-    "probing": "Probing..."
+    "tooltip": "Default uses the model settings. Drag right for deeper reasoning, which may take longer.",
+    "probing": "Checking available levels…",
+    "refresh": "Check available levels again",
+    "error": "Details",
+    "unsupported": "This model does not support adjustable reasoning effort",
+    "failed": "Could not load levels. Refresh to try again."
   },
   "HistoryChat": {
     "title": "History Chat",

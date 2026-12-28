@@ -24,11 +24,13 @@ const mocks = vi.hoisted(() => ({
   notify: vi.fn(),
   configure: vi.fn(),
   probe: vi.fn(),
+  cache: vi.fn(),
 }))
 vi.mock('../../utils', () => ({
   isForcedSetAIModal: mocks.load,
   grpcListAiModel: mocks.names,
-  grpcProbeReasoningEffort: mocks.probe,
+  grpcProbeReasoningEffort: (params, hidden) =>
+    params.CacheOnly ? mocks.cache(params, hidden) : mocks.probe(params, hidden),
   getModelName: (name?: string) => name ?? '',
   isMemfitStart: () => false,
   isFreeEnd: () => false,
@@ -123,7 +125,8 @@ beforeEach(() => {
     return Promise.resolve()
   })
   mocks.latest.mockReset().mockImplementation(() => Promise.resolve(latestConfig))
-  mocks.probe.mockReset().mockRejectedValue(new Error('probe unavailable'))
+  mocks.cache.mockReset().mockResolvedValue({ Probed: false, SupportedEfforts: [] })
+  mocks.probe.mockReset().mockResolvedValue({ Probed: true, SupportedEfforts: ['none', 'low', 'medium', 'high'] })
   mocks.names.mockReset().mockImplementation(({ Config }) =>
     Promise.resolve({
       ModelName:
@@ -544,6 +547,97 @@ describe('AIModelSelect', () => {
     expect(mocks.latest).not.toHaveBeenCalled()
   })
 
+  it('在线模型挂载只查缓存，打开后在空缓存下按模型探测', async () => {
+    const model = config.IntelligentModels[0]
+    model.IsOnline = true
+    mocks.cache.mockResolvedValue({ XhighSupported: false, MaxSupported: false, SupportedEfforts: [] })
+    mocks.probe.mockResolvedValue({ Probed: true, SupportedEfforts: ['high'] })
+    render(<AIModelSelect />)
+    await waitFor(() =>
+      expect(mocks.cache).toHaveBeenCalledWith(
+        { Config: model.Provider, Model: model.ModelName, CacheOnly: true },
+        true,
+      ),
+    )
+    expect(mocks.probe).not.toHaveBeenCalled()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
+    expect(mocks.probe).toHaveBeenCalledExactlyOnceWith({ Config: model.Provider, Model: model.ModelName }, true)
+    expect(screen.getByRole('slider')).toHaveAttribute('max', '1')
+  })
+
+  it('快速从 A 切换到 B 再切回 A 时复用尚未完成的请求', async () => {
+    let finish!: (response: { Probed: boolean; SupportedEfforts: string[] }) => void
+    mocks.probe.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    mocks.names.mockResolvedValueOnce({ ModelName: ['configured-a', 'remote-model-2'] })
+    const dropdown = await openModels()
+    await act(async () => fireEvent.click(within(dropdown).getByRole('option', { name: 'remote-model-2' })))
+    fireEvent.click(within(dropdown).getByRole('option', { name: 'configured-a' }))
+    expect(mocks.probe).toHaveBeenCalledTimes(2)
+    await act(async () => finish({ Probed: true, SupportedEfforts: ['low', 'high'] }))
+    expect(within(dropdown).getByRole('slider')).toHaveAttribute('max', '2')
+  })
+
+  it('完整档位探测对齐已选值，刷新后按新档位保存，重新打开读取引擎最新缓存', async () => {
+    const model = config.IntelligentModels[0]
+    model.Provider.ReasoningEffort = 'max'
+    mocks.probe
+      .mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['none', 'low', 'high'] })
+      .mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['medium', 'max'] })
+    const dropdown = await openModels()
+    const slider = within(dropdown).getByRole('slider')
+    expect(slider).toHaveAttribute('max', '3')
+    expect(slider).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortHigh')
+    fireEvent.click(within(dropdown).getByRole('button', { name: 'AIReasoningEffort.refresh' }))
+    await waitFor(() => expect(slider).toHaveAttribute('max', '2'))
+    expect(mocks.probe.mock.lastCall?.[0]).toMatchObject({ Model: model.ModelName, ForceRefresh: true })
+    fireEvent.change(slider, { target: { value: '2' } })
+    closeModels()
+    // 配置页对同模型重探后，模型面板必须读取新的引擎缓存。
+    mocks.cache.mockResolvedValue({ Probed: true, SupportedEfforts: ['medium', 'high'] })
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortHigh')
+    expect(mocks.probe).toHaveBeenCalledTimes(2)
+  })
+
+  it('空能力列表清除旧值，缓存读取失败则保留上次确认的能力', async () => {
+    const model = config.IntelligentModels[0]
+    model.Provider.ReasoningEffort = 'high'
+    mocks.cache.mockResolvedValue({ Probed: true, SupportedEfforts: ['low', 'high'] })
+    const dropdown = await openModels()
+    expect(within(dropdown).getByRole('slider')).toHaveAttribute('max', '2')
+    closeModels()
+    mocks.cache.mockRejectedValueOnce(new Error('engine unavailable'))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortHigh')
+    expect(screen.getByRole('slider')).toHaveAttribute('max', '2')
+    expect(screen.getByText('AIReasoningEffort.error')).toBeVisible()
+    mocks.probe.mockResolvedValueOnce({ Probed: true, SupportedEfforts: [] })
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'AIReasoningEffort.refresh' })))
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument()
+    closeModels()
+    expect(mocks.save.mock.lastCall?.[0].IntelligentModels[0].Provider.ReasoningEffort).toBeUndefined()
+    expect(mocks.save).toHaveBeenCalledOnce()
+  })
+
+  it('首次探测失败时可手动重试，空档位表示模型不支持调节', async () => {
+    config.IntelligentModels[0].EffortProbed = false
+    config.IntelligentModels[0].ProbedExtendedEfforts = []
+    mocks.probe
+      .mockResolvedValueOnce({ ErrorMessage: 'upstream unavailable' })
+      .mockResolvedValueOnce({ Probed: true, SupportedEfforts: [] })
+    const dropdown = await openModels()
+    expect(within(dropdown).getByText('AIReasoningEffort.failed')).toBeVisible()
+    fireEvent.click(within(dropdown).getByRole('button', { name: 'AIReasoningEffort.refresh' }))
+    expect(await within(dropdown).findByText('AIReasoningEffort.unsupported')).toBeVisible()
+    expect(within(dropdown).queryByRole('slider')).not.toBeInTheDocument()
+    expect(mocks.probe).toHaveBeenCalledTimes(2)
+  })
+
   it('刷新同时更新模型名称和当前模型的思考档位', async () => {
     const currentModel = {
       ...config.IntelligentModels[0],
@@ -552,7 +646,9 @@ describe('AIModelSelect', () => {
     }
     config = { ...config, IntelligentModels: [currentModel, config.IntelligentModels[1]] }
     useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
+    mocks.probe.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['high', 'max'] })
     const dropdown = await openModels()
+    mocks.probe.mockClear()
     expect(within(dropdown).getByText('AIModelSelect.modelTitle')).toBeVisible()
     mocks.names.mockResolvedValueOnce({ ModelName: ['refreshed-model'] })
     mocks.probe.mockResolvedValueOnce({
@@ -568,22 +664,22 @@ describe('AIModelSelect', () => {
     expect(mocks.latest).not.toHaveBeenCalled()
     expectModelRequest('current-provider')
     expect(mocks.probe).toHaveBeenCalledExactlyOnceWith(
-      { Config: config.IntelligentModels[0].Provider, Model: 'configured-a' },
+      { Config: config.IntelligentModels[0].Provider, Model: 'configured-a', ForceRefresh: true },
       true,
     )
-    fireEvent.mouseEnter(within(dropdown).getByText('Error'))
+    fireEvent.mouseEnter(within(dropdown).getByText('AIReasoningEffort.error'))
     expect(await screen.findByText('最高档位需要升级客户端')).toBeInTheDocument()
-    expect(within(dropdown).getByRole('button', { name: 'ConfigNetworkPage.effortXhigh' })).toBeInTheDocument()
-    expect(within(dropdown).queryByRole('button', { name: 'AIReasoningEffort.effortMax' })).not.toBeInTheDocument()
+    // 刷新临时失败，保留上次确认的两个可选档位和当前值。
+    expect(within(dropdown).getByRole('slider')).toHaveAttribute('max', '2')
+    expect(within(dropdown).getByRole('slider')).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortMax')
   })
 
-  it('重新打开有 Error 的模型时探测一次，恢复后再次打开不探测', async () => {
+  it('重新打开有 Error 的模型时探测一次，恢复后再次打开命中引擎缓存', async () => {
     mocks.probe
       .mockResolvedValueOnce({ MaxSupported: false, XhighSupported: true, MaxErrorMessage: 'probe failed' })
       .mockResolvedValueOnce({ MaxSupported: true, XhighSupported: true })
     const dropdown = await openModels()
-    fireEvent.click(within(dropdown).getByRole('button', { name: 'YakitButton.refresh' }))
-    expect(await within(dropdown).findByText('Error')).toBeVisible()
+    expect(await within(dropdown).findByText('AIReasoningEffort.error')).toBeVisible()
     expect(mocks.probe).toHaveBeenCalledTimes(1)
     closeModels()
 
@@ -593,7 +689,8 @@ describe('AIModelSelect', () => {
       { Config: config.IntelligentModels[0].Provider, Model: 'configured-a' },
       true,
     )
-    expect(screen.queryByText('Error')).not.toBeInTheDocument()
+    expect(screen.queryByText('AIReasoningEffort.error')).not.toBeInTheDocument()
+    mocks.cache.mockResolvedValue({ Probed: true, SupportedEfforts: ['low', 'medium'] })
     closeModels()
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
@@ -608,19 +705,20 @@ describe('AIModelSelect', () => {
       XhighErrorMessage: JSON.stringify({ error: { message: '极高档位的错误' } }),
     })
     const dropdown = await openModels()
-    fireEvent.click(within(dropdown).getByRole('button', { name: 'YakitButton.refresh' }))
-    fireEvent.mouseEnter(await within(dropdown).findByText('Error'))
+    fireEvent.mouseEnter(await within(dropdown).findByText('AIReasoningEffort.error'))
     const maxError = await screen.findByText('最高档位的错误')
     const xhighError = screen.getByText('极高档位的错误')
     expect(maxError.parentElement).toHaveTextContent('ConfigNetworkPage.effortMax')
     expect(xhighError.parentElement).toHaveTextContent('ConfigNetworkPage.effortXhigh')
 
     await act(async () => fireEvent.click(within(dropdown).getByRole('option', { name: 'remote-model-2' })))
-    expect(within(dropdown).queryByText('Error')).not.toBeInTheDocument()
+    expect(within(dropdown).queryByText('AIReasoningEffort.error')).not.toBeInTheDocument()
     expect(dropdown).toBeVisible()
   })
 
   it('切换模型后只提示当前模型的探测失败，忽略旧请求迟到的错误', async () => {
+    const dropdown = await openModels()
+    mocks.probe.mockClear()
     let rejectPreviousProbe!: (error: Error) => void
     mocks.probe
       .mockImplementationOnce(
@@ -630,17 +728,15 @@ describe('AIModelSelect', () => {
           }),
       )
       .mockRejectedValueOnce(new Error('current probe failed'))
-    const dropdown = await openModels()
-    fireEvent.click(within(dropdown).getByRole('option', { name: 'remote-model-1' }))
+    await act(async () => fireEvent.click(within(dropdown).getByRole('option', { name: 'remote-model-1' })))
     expect(mocks.probe).toHaveBeenNthCalledWith(1, expect.objectContaining({ Model: 'remote-model-1' }), true)
 
     await act(async () => fireEvent.click(within(dropdown).getByRole('option', { name: 'remote-model-2' })))
     expect(mocks.probe).toHaveBeenNthCalledWith(2, expect.objectContaining({ Model: 'remote-model-2' }), true)
     await act(async () => rejectPreviousProbe(new Error('previous probe failed')))
-    expect(mocks.notify).toHaveBeenCalledExactlyOnceWith(
-      'error',
-      'grpcProbeReasoningEffort 失败:Error: current probe failed',
-    )
+    fireEvent.mouseEnter(within(dropdown).getByText('AIReasoningEffort.error'))
+    await waitFor(() => expect(screen.getByText('Error: current probe failed')).toBeVisible())
+    expect(screen.queryByText('Error: previous probe failed')).not.toBeInTheDocument()
   })
 
   it('选择接口返回的名称时保留连接配置和其他条目，清除旧模型的探测状态', async () => {
@@ -899,7 +995,7 @@ describe('AIModelSelect', () => {
     expect(mocks.names).toHaveBeenCalledTimes(2)
     await act(async () => fireEvent.click(refreshButton))
     expect(mocks.names).toHaveBeenCalledTimes(3)
-    expect(mocks.probe).toHaveBeenCalledTimes(2)
+    expect(mocks.probe.mock.calls.filter(([p]) => p.ForceRefresh)).toHaveLength(2)
     expect(mocks.latest).not.toHaveBeenCalled()
   })
 
@@ -912,8 +1008,13 @@ describe('AIModelSelect', () => {
     await openModels()
     expect(mocks.probe).toHaveBeenCalledExactlyOnceWith({ Config: first.Provider, Model: first.ModelName }, true)
     closeModels()
+    mocks.cache.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['low', 'high'] })
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
+    expect(mocks.cache).toHaveBeenLastCalledWith(
+      { Config: first.Provider, Model: first.ModelName, CacheOnly: true },
+      true,
+    )
     fireEvent.click(screen.getByRole('option', { name: first.ModelName }))
     expect(mocks.probe).toHaveBeenCalledTimes(1)
     await act(async () => fireEvent.click(screen.getByRole('option', { name: second.ModelName })))
@@ -967,23 +1068,23 @@ describe('AIModelSelect', () => {
     vi.useFakeTimers()
     const refreshButton = within(dropdown).getByRole('button', { name: 'YakitButton.refresh' })
     const resetButton = within(dropdown).getByRole('button', { name: 'AIModelSelect.resetModel' })
-    const highEffort = within(dropdown).getByRole('button', { name: 'ConfigNetworkPage.effortHigh' })
+    const highEffort = within(dropdown).getByRole('slider')
     expect(refreshButton).toBeDisabled()
     expect(resetButton).toBeDisabled()
     expect(highEffort).toBeDisabled()
     await act(async () => vi.advanceTimersByTimeAsync(1000))
     fireEvent.click(refreshButton)
     fireEvent.click(resetButton)
-    fireEvent.click(highEffort)
-    expect(highEffort).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.change(highEffort, { target: { value: '4' } })
+    expect(highEffort).not.toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortHigh')
     expect(mocks.names).toHaveBeenCalledTimes(1)
     expect(mocks.latest).not.toHaveBeenCalled()
     await act(async () => resolveNames({ ModelName: ['remote-model-1'] }))
     expect(refreshButton).toBeEnabled()
     expect(resetButton).toBeEnabled()
     expect(highEffort).toBeEnabled()
-    fireEvent.click(highEffort)
-    expect(highEffort).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(highEffort, { target: { value: '4' } })
+    expect(highEffort).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortHigh')
   })
 
   it('重置获取配置和模型列表期间持续禁用两个按钮，完成后恢复', async () => {
@@ -1050,13 +1151,13 @@ describe('AIModelSelect', () => {
 
   it('在同一面板直接选择模型和思考档位，关闭时保存草稿', async () => {
     const dropdown = await openModels()
-    fireEvent.click(within(dropdown).getByRole('option', { name: 'remote-model-2' }))
-    const highEffort = within(dropdown).getByRole('button', { name: 'ConfigNetworkPage.effortHigh' })
-    fireEvent.click(highEffort)
+    await act(async () => fireEvent.click(within(dropdown).getByRole('option', { name: 'remote-model-2' })))
+    const highEffort = within(dropdown).getByRole('slider')
+    fireEvent.change(highEffort, { target: { value: '4' } })
     expect(screen.getByTestId('selected-model')).toHaveTextContent('remote-model-2')
     expect(dropdown).toBeVisible()
     expect(within(screen.getByTestId('selected-model')).getByText('ConfigNetworkPage.effortHigh')).toBeVisible()
-    expect(highEffort).toHaveAttribute('aria-pressed', 'true')
+    expect(highEffort).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortHigh')
     expect(mocks.save).not.toHaveBeenCalled()
     expect(useAIGlobalConfigStore.getState().aiGlobalConfig).toEqual(config)
 
@@ -1092,23 +1193,20 @@ describe('AIModelSelect', () => {
     useAIGlobalConfigStore.getState().setAIGlobalConfig(config)
     mocks.names.mockResolvedValueOnce({ ModelName: ['remote-model-1', 'remote-model-2', 'new-model'] })
     const dropdown = await openModels()
+    mocks.probe.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['low', 'xhigh'] })
     await act(async () => fireEvent.click(within(dropdown).getByRole('option', { name: 'remote-model-2' })))
     expect(screen.getByTestId('selected-model')).toHaveTextContent('ConfigNetworkPage.effortXhigh')
-    expect(within(dropdown).getByRole('button', { name: 'ConfigNetworkPage.effortXhigh' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    expect(within(dropdown).getByRole('slider')).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortXhigh')
     await act(async () => fireEvent.click(within(dropdown).getByRole('option', { name: 'new-model' })))
     expect(screen.getByTestId('selected-model')).toHaveTextContent('ConfigNetworkPage.effortDefault')
     await waitFor(() => expect(mocks.probe).toHaveBeenCalledWith(expect.objectContaining({ Model: 'new-model' }), true))
-    expect(within(dropdown).getByRole('button', { name: 'AIReasoningEffort.effortDefault' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    expect(within(dropdown).queryByRole('button', { name: 'ConfigNetworkPage.effortXhigh' })).not.toBeInTheDocument()
+    expect(within(dropdown).getByRole('slider')).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortDefault')
+    expect(within(dropdown).getByRole('slider')).toHaveAttribute('max', '4')
 
+    mocks.cache.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['low', 'high'] })
     await act(async () => fireEvent.click(within(dropdown).getByRole('option', { name: 'remote-model-1' })))
     expect(screen.getByTestId('selected-model')).toHaveTextContent('ConfigNetworkPage.effortHigh')
+    expect(mocks.probe).toHaveBeenCalledTimes(3)
     closeModels()
     expect(mocks.save).not.toHaveBeenCalled()
     expect(mocks.names).toHaveBeenCalledTimes(1)
