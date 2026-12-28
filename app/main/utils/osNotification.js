@@ -277,8 +277,13 @@ const registerChannel = (win) => {
     activeSession = ''
     win.webContents.send(ACTION_CHANNEL, { actionId: 'open', sessionId })
   }
-  win.on?.('focus', readActive)
-  win.on?.('restore', readActive)
+  const onWindowActive = () => {
+    // Windows 在处理原生窗口恢复消息时同步 close 可能留下通知，下一轮再核对可见会话。
+    if (process.platform === 'win32') setImmediate(readActive)
+    else readActive()
+  }
+  win.on?.('focus', onWindowActive)
+  win.on?.('restore', onWindowActive)
   win.webContents.on?.('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
     if (!mainFrame || inPlace) return
     activeSession = ''

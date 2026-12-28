@@ -58,6 +58,7 @@ function loadOsNotification({
     exports: {},
     require: (id) => stubs[id] ?? require(id),
     process: { platform, env: {}, execPath },
+    setImmediate,
   }
   vm.runInNewContext(source, context)
   return {
@@ -108,6 +109,35 @@ describe('osNotification', () => {
     expect(app.setBadgeCount).toHaveBeenLastCalledWith(1)
     select({}, 'b')
     expect(app.setBadgeCount).toHaveBeenLastCalledWith(0)
+  })
+
+  it('dismisses Windows toasts after native restore returns and rechecks which chat is visible', async () => {
+    const { api, handlers, instances } = loadOsNotification()
+    const win = winStub()
+    const events = new Map()
+    win.on = (name, fn) => events.set(name, fn)
+    win.setOverlayIcon = vi.fn()
+    win.webContents.executeJavaScriptInIsolatedWorld = async () => 'badge'
+    api.register(win)
+    const select = handlers.get('set-os-notification-session')
+    const notify = handlers.get('show-os-notification')
+    select({}, 'a')
+    notify({}, { sessionId: 'a', body: 'complete' })
+    win.isFocused = () => true
+    events.get('restore')()
+    events.get('focus')()
+    expect(instances[0].close).not.toHaveBeenCalled()
+    await new Promise(setImmediate)
+    expect(instances[0].close).toHaveBeenCalledOnce()
+    expect(win.setOverlayIcon).toHaveBeenLastCalledWith(null, '')
+
+    win.isFocused = () => false
+    notify({}, { sessionId: 'a', body: 'interrupted' })
+    win.isFocused = () => true
+    events.get('focus')()
+    select({}, 'b')
+    await new Promise(setImmediate)
+    expect(instances[1].close).not.toHaveBeenCalled()
   })
 
   it('keeps a minimized chat unread when Windows reports focus until restore', () => {
