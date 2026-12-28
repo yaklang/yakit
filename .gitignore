@@ -66,6 +66,7 @@ pr-ci-changed-files-list.txt
 /reports/mitm-perf/
 /reports/e2e-electron/
 /reports/junit.xml
+/.edition-coordinator
 *.tsbuildinfo
 .mimosa/
 .omx/

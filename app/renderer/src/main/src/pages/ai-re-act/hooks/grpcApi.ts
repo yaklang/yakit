@@ -1260,7 +1260,7 @@ export declare namespace AIAgentGrpcApi {
     /** 工具执行总结(不论成功失败) */
     summary?: string
     /** 工具名和工具描述 */
-    tool?: { name?: string; description?: string; verbose_name_i18n?: AIOutputI18n }
+    tool?: { name?: string; description?: string; verbose_name_i18n?: AIOutputI18n; mcp_tool_name?: string }
     /** 间隔时间(ms) */
     duration_ms: number
     /** 间隔时间(s) */

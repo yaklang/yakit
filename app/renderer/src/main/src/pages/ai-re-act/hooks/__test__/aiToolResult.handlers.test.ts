@@ -27,6 +27,23 @@ describe('aiToolResult handlers', () => {
     expect(item?.stageSettled).toBe(false)
   })
 
+  it('preserves the MCP tool identity separately from the translated name', () => {
+    const labels = { Zh: '读取文档', En: 'Read document' }
+    const original = 'read_document_page (MCP:local_library)'
+    const req = makeHandlerRequest({
+      res: makeGrpcJsonRes('tool_call_start', {
+        call_tool_id: 'mcp-call',
+        tool: { name: 'call_mcp_tool', verbose_name_i18n: labels, mcp_tool_name: original },
+      }),
+    })
+    aiToolResultDataHandlers.tool_call_start(req)
+    expect(req.rawData.contents.get('mcp-call')?.data).toMatchObject({
+      toolName: 'call_mcp_tool',
+      verboseName: labels,
+      mcpToolName: original,
+    })
+  })
+
   it('D6: tool_call_param updates params', async () => {
     const req = makeHandlerRequest({
       res: makeGrpcJsonRes('tool_call_param', {

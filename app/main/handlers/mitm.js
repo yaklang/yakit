@@ -230,6 +230,7 @@ module.exports = (win, getClient) => {
       const { DisableTrafficGuard } = params
       stream.write({
         DisableTrafficGuard: DisableTrafficGuard,
+        UpdateDisableTrafficGuard: true,
       })
     }
   })

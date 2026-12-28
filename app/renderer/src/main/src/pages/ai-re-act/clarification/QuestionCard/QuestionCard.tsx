@@ -260,6 +260,8 @@ export function QuestionCard({
     if (event.key === 'Enter' && !event.shiftKey && !busy) {
       event.stopPropagation()
       event.preventDefault()
+      // A tool form can authorize a write. Only the submit button should confirm it.
+      if (form && request.replyTo?.kind === 'tool') return
       nextPage()
     } else if (!typing && !busy && q) {
       if (/^[0-9]$/.test(event.key)) {

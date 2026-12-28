@@ -79,7 +79,7 @@ import {
 } from './HTTPHistoryAnalysis.utils'
 import { showByRightContext } from '@/components/yakitUI/YakitMenu/showByRightContext'
 import classNames from 'classnames'
-import { cloneDeep } from 'lodash'
+import { cloneDeep, isEqual } from 'lodash'
 import {
   ColorSelect,
   MatcherAndExtractionDrawer,
@@ -128,6 +128,15 @@ export const HTTPHistoryAnalysis: React.FC<HTTPHistoryAnalysisProps> = React.mem
     return resolveHTTPHistoryAnalysisPageInfo(params, currentItem)
   })
   const [pageInfo, setPageInfo] = useState<HTTPHistoryAnalysisPageInfo>(initPageInfo())
+  // 序列执行过程中 runtimeId 会持续增长，参数变化后需要同步到过滤条件，避免流量分析停留在打开时的快照
+  useEffect(() => {
+    if (!params) return
+    const nextPageInfo = resolveHTTPHistoryAnalysisPageInfo(
+      params,
+      queryPagesDataById(YakitRoute.DB_HTTPHistoryAnalysis, pageId),
+    )
+    setPageInfo((prev) => (isEqual(prev, nextPageInfo) ? prev : nextPageInfo))
+  }, [params, pageId, queryPagesDataById])
 
   const [refreshHttpTable, setRefreshHttpTable] = useState<boolean>(false)
   const [isResetSelect, setIsResetSelect] = useState<boolean>(true)
