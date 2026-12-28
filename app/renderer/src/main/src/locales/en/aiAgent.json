@@ -457,6 +457,7 @@
     "title": "Memfit",
     "imageTitle": "Image",
     "complete": "AI task finished",
+    "interrupted": "Task interrupted",
     "needUser": "AI needs your reply",
     "runNow": "Run now",
     "rejectRun": "Reject execution",

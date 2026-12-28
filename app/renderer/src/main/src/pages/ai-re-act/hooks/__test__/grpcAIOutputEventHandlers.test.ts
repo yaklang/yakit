@@ -39,6 +39,21 @@ describe('grpcAIMessageHandlers', () => {
     expect(typeof grpcAIMessageHandlers.skip_subtask_in_plan).toBe('function')
   })
 
+  it('does not notify when restoring questions from history or receiving live updates to the same prompt', async () => {
+    vi.mocked(notifyAISystemFromChat).mockClear()
+    const payload = { id: 'saved', state: 'pending', questions: [] }
+    const req = makeHandlerRequest({ res: makeGrpcJsonRes('ui_question', payload, { IsSync: true, ID: 1 }) })
+    await aiInteractiveUIHandlers.ui_question(req)
+    expect(notifyAISystemFromChat).not.toHaveBeenCalled()
+    for (const ID of [2, 3]) {
+      await aiInteractiveUIHandlers.ui_question({
+        ...req,
+        res: makeGrpcJsonRes('ui_question', { ...payload, id: 'new' }, { IsSync: false, ID }),
+      })
+    }
+    expect(notifyAISystemFromChat).toHaveBeenCalledTimes(1)
+  })
+
   it('notifies needUser for a live pending ui_question', async () => {
     const req = makeHandlerRequest({
       res: makeGrpcJsonRes(

@@ -3,6 +3,7 @@ import {
   dismissOSNotification,
   osNotificationBridgeTest,
   setOSNotificationActionHandler,
+  setOSNotificationSession,
   showOSNotification,
 } from '../osNotification'
 
@@ -53,6 +54,15 @@ describe('renderer osNotification bridge', () => {
     listener({}, { actionId: 'continue', sessionId: 's1' })
     expect(first).not.toHaveBeenCalled()
     expect(second).toHaveBeenCalledWith({ actionId: 'continue', sessionId: 's1' })
+  })
+
+  it('reports active chat changes including leaving the AI page', () => {
+    setOSNotificationSession('chat-a')
+    setOSNotificationSession('')
+    expect(ipcRenderer.invoke.mock.calls).toEqual([
+      ['set-os-notification-session', 'chat-a'],
+      ['set-os-notification-session', ''],
+    ])
   })
 
   it('invokes dismiss over IPC', () => {

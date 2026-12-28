@@ -8,7 +8,7 @@ const MAX_BODY = 180
 const MAX_TITLE = 80
 const IMAGE_MARKUP = /!\[[^\]]*\]\([^)]*\)|<img\b[^>]*>/i
 
-export type AISystemNotificationKind = 'complete' | 'needUser' | 'error'
+export type AISystemNotificationKind = 'complete' | 'needUser' | 'error' | 'interrupted'
 
 const AUDIT_REVIEW_TYPES = new Set([
   AIChatQSDataTypeEnum.TOOL_USE_REVIEW_REQUIRE,
@@ -66,7 +66,18 @@ const clipNoticeText = (value: string, max: number) => value.replace(/\s+/g, ' '
 const textField = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
 /** 审核通知展示工具名/计划名，避免只看到「继续」和「需要你回答」 */
-const formatAuditReviewNotice = (review: AIChatQSData) => {
+const formatReviewNotice = (review: AIChatQSData): Pick<NotifyOptions, 'title' | 'body'> | undefined => {
+  if (review.type === AIChatQSDataTypeEnum.UI_QUESTION) {
+    const { form, questions } = review.data.request
+    const first = questions?.[0]
+    const detail = review.data.browserHandoff
+      ? textField(first?.title)
+      : textField(form?.title) || textField(first?.prompt) || textField(first?.title)
+    return { body: formatAISystemNotificationTitle(detail) }
+  }
+  if (review.type === AIChatQSDataTypeEnum.REQUIRE_USER_INTERACTIVE) {
+    return { body: formatAISystemNotificationTitle(review.data.prompt) }
+  }
   if (review.type === AIChatQSDataTypeEnum.TOOL_USE_REVIEW_REQUIRE) {
     const data = review.data as { tool?: string; reason?: string; tool_description?: string }
     const tool = textField(data.tool)
@@ -128,12 +139,7 @@ const resolveAuditReviewActions = (source?: ChatNotifySource, review?: AIChatQSD
   } else {
     actions.push({ id: 'dismiss', text: tAgent('AISystemNotification.dismissToast') })
   }
-  return {
-    sessionId: source.sessionId,
-    reviewId: review.id,
-    actions,
-    ...formatAuditReviewNotice(review),
-  }
+  return actions
 }
 
 export const notifyAISystem = (kind: AISystemNotificationKind, options?: string | NotifyOptions) => {
@@ -144,7 +150,7 @@ export const notifyAISystem = (kind: AISystemNotificationKind, options?: string 
   showOSNotification({
     title: customTitle || formatAISystemNotificationTitle(parsed.question, tAgent('AISystemNotification.title')),
     body: extra ? (customTitle ? extra : `${kindText}: ${extra}`).slice(0, MAX_BODY) : kindText,
-    urgency: kind === 'error' ? 'critical' : 'normal',
+    urgency: kind === 'error' || kind === 'interrupted' ? 'critical' : 'normal',
     actions: parsed.actions,
     sessionId: parsed.sessionId,
     reviewId: parsed.reviewId,
@@ -180,21 +186,23 @@ export const notifyAISystemFromChat = (kind: AISystemNotificationKind, source?: 
   const questionID = source?.store?.getState().currentChatStatus?.questionID
   const question = questionID ? source?.rawData?.contents.get(questionID) : undefined
   const explicitReviewId = kind === 'needUser' ? source?.reviewId : undefined
-  const review = kind === 'needUser' ? getCurrentReview(source) : undefined
-  const reviewMatchesExplicit = !explicitReviewId || !review || review.id === explicitReviewId
-  const matchedReview = reviewMatchesExplicit ? review : undefined
-  const audit = kind === 'needUser' ? resolveAuditReviewActions(source, matchedReview) : undefined
-  const notice = matchedReview ? formatAuditReviewNotice(matchedReview) : undefined
-  if ((kind === 'complete' || kind === 'error') && source?.sessionId) {
-    if (statusToastDedupe.shouldSkip(kind, source.sessionId, questionID)) return
+  const matchedReview = explicitReviewId
+    ? source?.rawData?.contents.get(explicitReviewId)
+    : kind === 'needUser'
+      ? getCurrentReview(source)
+      : undefined
+  const notice = matchedReview ? formatReviewNotice(matchedReview) : undefined
+  if (kind !== 'needUser' && source?.sessionId) {
+    // 连接错误和任务中断可能来自同一轮收尾。
+    if (statusToastDedupe.shouldSkip(kind === 'interrupted' ? 'error' : kind, source.sessionId, questionID)) return
   }
   notifyAISystem(kind, {
-    title: audit?.title || notice?.title,
-    body: audit?.body ?? notice?.body ?? source?.body,
+    title: notice?.title,
+    body: notice?.body ?? source?.body,
     question,
-    actions: audit?.actions,
-    sessionId: audit?.sessionId || source?.sessionId,
-    reviewId: kind === 'needUser' ? explicitReviewId || audit?.reviewId || review?.id : undefined,
+    actions: resolveAuditReviewActions(source, matchedReview),
+    sessionId: source?.sessionId,
+    reviewId: explicitReviewId || matchedReview?.id,
   })
 }
 
@@ -204,5 +212,6 @@ export const aiSystemNotificationTest = {
 
 export const notifyAIRunStatus = (status: string, source?: ChatNotifySource) => {
   if (status === 'completed') notifyAISystemFromChat('complete', source)
-  else if (status === 'aborted') notifyAISystemFromChat('error', source)
+  // 这里只收到当前问题的终态。引擎用 skipped 表示用户停止，用 aborted 表示异常中止。
+  else if (status === 'aborted' || status === 'skipped') notifyAISystemFromChat('interrupted', source)
 }

@@ -12,7 +12,7 @@ import { convertNodeIdToVerbose } from '../defaultConstant'
 import cloneDeep from 'lodash/cloneDeep'
 import { persistGetSessionContent, persistIndependentItem } from '../persist/contentPersistHelper'
 import { browserHandoffQuestion } from '../../interactive-ui/browserHandoff'
-import { syncQuestionPanel } from '../../interactive-ui/questionPanel'
+import { syncReceivedQuestion } from './aiInteractiveUI'
 import { handleToolImageAttachments, handleToolImageRegistration } from './aiToolResult'
 import { notifyAISystemFromChat } from '../aiSystemNotification'
 
@@ -444,7 +444,7 @@ const handleBrowserHandoff: AIMessageHandler = async (requestInfo) => {
     },
   })
   if (existing) store.getState().incrementNodeVersion(chatData.id, 'item')
-  syncQuestionPanel(store, chatData)
+  syncReceivedQuestion(requestInfo, chatData, existing)
 }
 
 const handlePushTask: AIMessageHandler = (requestInfo) => {

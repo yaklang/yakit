@@ -47,6 +47,15 @@ export const setOSNotificationActionHandler = (handler?: OSNotificationActionHan
   if (handler) listenNotificationActions()
 }
 
+export const setOSNotificationSession = (sessionId: string) => {
+  try {
+    const { ipcRenderer } = window.require('electron')
+    void ipcRenderer.invoke('set-os-notification-session', sessionId).catch(() => undefined)
+  } catch {
+    // 非 Electron 环境不显示系统角标。
+  }
+}
+
 /** 经主进程弹出操作系统通知 */
 export const showOSNotification = (payload: OSNotificationPayload) => {
   try {

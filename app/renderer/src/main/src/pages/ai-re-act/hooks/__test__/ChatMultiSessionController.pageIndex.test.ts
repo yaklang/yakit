@@ -1168,6 +1168,31 @@ describe('ChatMultiSessionController review notification cleanup', async () => {
     expect(dismissOSNotification).not.toHaveBeenCalledWith({ sessionId: 's-page' })
   })
 
+  it('运行中断流发出一次提醒，已完成的会话不误报中断', async () => {
+    for (const status of [AITaskStatus.inProgress, AITaskStatus.success]) {
+      const { store } = await prepareSession(status)
+      store.getState().updateCurrentChatStatus({ status, questionID: 'q' })
+      await ctrl.handleSessionEnd(status)
+    }
+    expect(notifyAISystemFromChat).toHaveBeenCalledTimes(1)
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith(
+      'interrupted',
+      expect.objectContaining({ sessionId: AITaskStatus.inProgress }),
+    )
+  })
+
+  it('连接取消按中断提醒，后续 end 不再重复通知', async () => {
+    const { store } = await prepareSession('cancelled')
+    store.getState().updateCurrentChatStatus({ status: AITaskStatus.inProgress, questionID: 'q' })
+    ctrl.handleSessionError('cancelled', new Error('Call cancelled'))
+    await ctrl.handleSessionEnd('cancelled')
+    expect(notifyAISystemFromChat).toHaveBeenCalledTimes(1)
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith(
+      'interrupted',
+      expect.objectContaining({ sessionId: 'cancelled', body: undefined }),
+    )
+  })
+
   it('报错收尾保留错误通知，只撤回审核提醒', async () => {
     vi.useFakeTimers()
     const { store } = await prepareSession('s-error')

@@ -192,6 +192,24 @@ describe('aiOther task plan gate', () => {
     })
   })
 
+  it('ignores a removed queued task but reports cancellation of the active question', () => {
+    const skipped = (id: string) =>
+      makeGrpcJsonRes(
+        'structured',
+        { react_task_id: id, react_task_now_status: 'skipped' },
+        { NodeId: 'react_task_status_changed' },
+      )
+    const req = makeHandlerRequest({ res: skipped('queued'), chatType: 'reAct' })
+    req.store.getState().updateState({
+      currentChatStatus: { questionID: 'active', status: AITaskStatus.inProgress, coordinatorId: '' },
+    })
+    vi.mocked(notifyAIRunStatus).mockClear()
+    aiOtherDataHandlers.react_task_status_changed(req)
+    expect(notifyAIRunStatus).not.toHaveBeenCalled()
+    aiOtherDataHandlers.react_task_status_changed({ ...req, res: skipped('active') })
+    expect(notifyAIRunStatus).toHaveBeenCalledWith('skipped', expect.objectContaining({ sessionId: req.sessionId }))
+  })
+
   it('D2: dequeue reason=normal updates chat status and refreshes plan list', () => {
     const sendRequest = vi.fn()
     const req = makeHandlerRequest({

@@ -1,3 +1,5 @@
+import { YakitRoute } from '@/enums/yakitRoute'
+import emiter from '@/utils/eventBus/eventBus'
 import {
   dismissOSNotification,
   setOSNotificationActionHandler,
@@ -33,6 +35,17 @@ export const handleOSNotificationAction = (engine: ReviewActionEngine, payload: 
   if (!payload.sessionId) return
   const key = `${payload.sessionId}:${payload.reviewId || ''}:${payload.actionId}`
   if (actionDedupe.shouldSkip(key)) return
+  if (payload.actionId === 'open') {
+    // 交给已有的 AI 页签路由定位会话。点击通知正文不会提交审核。
+    emiter.emit(
+      'openPage',
+      JSON.stringify({
+        route: YakitRoute.AI_Agent,
+        params: { aiAgentPageInfo: { session: { SessionID: payload.sessionId } } },
+      }),
+    )
+    return
+  }
   if (payload.actionId === 'continue' || payload.actionId === 'cancel') {
     const ok = engine.respondCurrentReview(payload.sessionId, payload.actionId, payload.reviewId)
     if (!ok) dismissOSNotification({ sessionId: payload.sessionId, reviewId: payload.reviewId })

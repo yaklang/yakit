@@ -9,7 +9,7 @@ import {
 } from '../persist/contentPersistHelper'
 import { getUIDraft } from '../persist/uiDraftStore'
 import type { QuestionRequest, UISubmission } from '../../interactive-ui/types'
-import { isQueuedQuestion, syncQuestionPanel } from '../../interactive-ui/questionPanel'
+import { isQueuedQuestion, syncQuestionPanel, type PanelQuestion } from '../../interactive-ui/questionPanel'
 import { notifyAISystemFromChat } from '../aiSystemNotification'
 import { dismissOSNotification } from '@/utils/osNotification'
 
@@ -112,14 +112,17 @@ const handleInteractiveUI: AIMessageHandler = async (info) => {
     node: { token: id, kind: 'item', type: item.type, isHistory: res.IsSync },
   })
   if (previous) store.getState().incrementNodeVersion(id, 'item')
-  if (item.type === AIChatQSDataTypeEnum.UI_QUESTION) {
-    syncQuestionPanel(store, item)
-    if (res.IsSync) return
-    if (isQueuedQuestion(item)) {
-      if (!previous) notifyAISystemFromChat('needUser', { ...info, reviewId: id })
-      return
-    }
-    dismissOSNotification({ sessionId, reviewId: id })
+  if (item.type === AIChatQSDataTypeEnum.UI_QUESTION) syncReceivedQuestion(info, item, previous)
+}
+
+export function syncReceivedQuestion(info: AIMessageHandlerParams, item: PanelQuestion, previous?: AIChatQSData) {
+  syncQuestionPanel(info.store, item)
+  if (info.res.IsSync) return
+  const reviewId = item.id
+  if (!isQueuedQuestion(item)) {
+    dismissOSNotification({ sessionId: info.sessionId, reviewId })
+  } else if (!previous && item.data.request.state === 'pending') {
+    notifyAISystemFromChat('needUser', { ...info, reviewId })
   }
 }
 

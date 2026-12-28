@@ -2445,14 +2445,18 @@ export class ChatMultiSessionController {
   public handleSessionError(sessionId: string, error: unknown) {
     const meta = this.metaPool.get(sessionId)
     if (!meta || meta.lifecycle.closing) return
-    const message = tAgent('ChatSessionNotify.connectFailed', { error: formatNotifyError(error) })
+    const detail = formatNotifyError(error)
+    const interrupted = /^(?:1 CANCELLED: )?Call cancelled$/i.test(detail.trim())
+    const message = interrupted
+      ? tAgent('AISystemNotification.interrupted')
+      : tAgent('ChatSessionNotify.connectFailed', { error: detail })
     yakitNotify('error', message)
-    notifyAISystemFromChat('error', {
+    notifyAISystemFromChat(interrupted ? 'interrupted' : 'error', {
       store: this.storePool.get(sessionId),
       rawData: this.rawDataPool.get(sessionId),
       request: this.requestPool.get(sessionId),
       sessionId,
-      body: message,
+      body: interrupted ? undefined : message,
     })
     this.forceCloseSession({ sessionIds: [sessionId] })
   }
@@ -2510,6 +2514,7 @@ export class ChatMultiSessionController {
       return Promise.resolve()
     }
     const { lifecycle } = meta
+    const endedByStream = !lifecycle.closing
     lifecycle.closing = true
     this.closeSessionTimers(meta)
     this.clearSessionRenderPersistTimer(sessionId)
@@ -2530,6 +2535,11 @@ export class ChatMultiSessionController {
         const data = this.ensureSession(sessionId)
         const { store } = data
         if (lifecycle.current && this.pendingDisposeSessions.get(sessionId) !== true) {
+          // 收完在途事件后仍在执行，且并非主动关页或已处理的连接错误。
+          const { currentChatStatus } = store.getState()
+          if (endedByStream && currentChatStatus.questionID && currentChatStatus.status === AITaskStatus.inProgress) {
+            notifyAISystemFromChat('interrupted', { ...data, sessionId })
+          }
           handleTaskPlanEnd({ ...data, sessionId }, true)
           // 收尾快照前冻结中断流，保证最终落库与 UI 都不再处于流式态
           this.freezeUnfinishedStreams(sessionId)
@@ -2708,6 +2718,7 @@ export class ChatMultiSessionController {
       }
       // 页签监听 Deleted 后会清空会话绑定，等远端删除和页签同步完成后再通知。
       await beforeDeleted?.()
+      for (const sessionId of ids) dismissOSNotification({ sessionId })
       sessionStatusStore.getState().setSessionsDeleteStatus(ids, SessionDeleteStatus.Deleted)
     } catch (error) {
       sessionStatusStore.getState().setSessionsDeleteStatus(ids, SessionDeleteStatus.Idle)

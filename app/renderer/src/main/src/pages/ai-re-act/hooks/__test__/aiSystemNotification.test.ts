@@ -64,6 +64,22 @@ describe('notifyAISystem', () => {
     expect(formatAISystemNotificationTitle(question('看这张图 ![x](blob:1) 有没有漏洞'))).toBe('看这张图 有没有漏洞')
   })
 
+  it.each([
+    { request: { form: { title: '选择文件', initial: { password: 'secret' } } }, expected: '选择文件' },
+    { request: { questions: [{ title: '语言', prompt: '选择目标语言' }] }, expected: '选择目标语言' },
+  ])('shows the question text without prefilled answers or unrelated review actions', ({ request, expected }) => {
+    const id = 'ui-question:q1'
+    const item = { ...question(''), id, type: AIChatQSDataTypeEnum.UI_QUESTION, data: { request } } as AIChatQSData
+    notifyAISystemFromChat('needUser', {
+      sessionId: 's',
+      reviewId: id,
+      rawData: { contents: new Map([[id, item]]) },
+    })
+    expect(show.mock.calls[0][0].body).toContain(expected)
+    expect(show.mock.calls[0][0].body).not.toContain('secret')
+    expect(show.mock.calls[0][0].actions).toBeUndefined()
+  })
+
   it('reads the current question from the chat session', () => {
     const contents = new Map<string, AIChatQSData>([['q1', question('当前问题')]])
     notifyAISystemFromChat('needUser', {
@@ -73,14 +89,24 @@ describe('notifyAISystem', () => {
     expect(show.mock.calls[0][0].title).toBe('当前问题')
   })
 
-  it('notifies completed and aborted run status only', () => {
+  it('notifies completion and interruption but ignores intermediate status', () => {
     notifyAIRunStatus('completed', { sessionId: 's1' })
     notifyAIRunStatus('aborted', { sessionId: 's1' })
-    notifyAIRunStatus('skipped', { sessionId: 's1' })
     notifyAIRunStatus('processing', { sessionId: 's1' })
     expect(show).toHaveBeenCalledTimes(2)
     expect(show.mock.calls[0][0].body).toBe('AISystemNotification.complete')
+    expect(show.mock.calls[1][0].body).toBe('AISystemNotification.interrupted')
     expect(show.mock.calls[1][0].urgency).toBe('critical')
+  })
+
+  it('reports a user-cancelled run as interrupted once even if an abort follows', () => {
+    const source = { sessionId: 'cancelled' }
+    notifyAIRunStatus('skipped', source)
+    expect(show).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: 'cancelled', body: 'AISystemNotification.interrupted' }),
+    )
+    notifyAIRunStatus('aborted', source)
+    expect(show).toHaveBeenCalledOnce()
   })
 
   it('skips a duplicate error toast for the same session within 2s', () => {
