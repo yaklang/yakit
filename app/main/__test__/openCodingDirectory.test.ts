@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { EventEmitter } from 'node:events'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -94,7 +94,7 @@ beforeEach(async () => {
     PATH: process.env.PATH,
     SystemRoot: process.env.SystemRoot,
   }
-  folder = await mkdtemp(join(tmpdir(), 'memfit demo ; & '))
+  folder = await realpath(await mkdtemp(join(tmpdir(), 'memfit demo ; & ')))
 })
 
 afterEach(async () => {

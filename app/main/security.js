@@ -155,18 +155,19 @@ const normalizeRelativeApiPath = (value) => {
 }
 
 const getNormalizedExtension = (filePath) => {
-  const baseName = path.basename(filePath).replace(/[. ]+$/, '')
-  return path.extname(baseName).toLowerCase()
+  const baseName = path.basename(filePath)
+  const normalized = process.platform === 'win32' ? baseName.replace(/[. ]+$/, '') : baseName
+  return path.extname(normalized).toLowerCase()
 }
 
 const hasAlternateDataStream = (filePath) => {
-  const withoutDrive = filePath.replace(/^[a-zA-Z]:/, '')
+  if (process.platform !== 'win32') return false
+  // Allow ordinary and extended-length Windows drive prefixes.
+  const withoutDrive = filePath.replace(/^(?:\\\\\?\\)?[a-zA-Z]:/, '')
   return withoutDrive.includes(':')
 }
 
-const validateOpenPath = (targetPath, options = {}) => {
-  const { allowBlockedExtensions = false } = options
-
+const validateExistingPath = (targetPath) => {
   if (typeof targetPath !== 'string') {
     throw new Error('path must be a string')
   }
@@ -181,29 +182,37 @@ const validateOpenPath = (targetPath, options = {}) => {
   }
 
   const resolvedPath = path.resolve(trimmed)
-  const initialStats = fs.statSync(resolvedPath)
-  if (initialStats.isFile() && !allowBlockedExtensions) {
-    const ext = getNormalizedExtension(resolvedPath)
-    if (BLOCKED_OPEN_PATH_EXTENSIONS.has(ext)) {
-      throw new Error(`opening ${ext} files is blocked`)
-    }
-  }
-
-  const realPath = fs.realpathSync(resolvedPath)
-  const stats = fs.statSync(realPath)
-  if (stats.isFile() && !allowBlockedExtensions) {
-    const ext = getNormalizedExtension(realPath)
-    if (BLOCKED_OPEN_PATH_EXTENSIONS.has(ext)) {
-      throw new Error(`opening ${ext} files is blocked`)
-    }
-  }
-
+  const stats = fs.statSync(resolvedPath)
   if (!stats.isFile() && !stats.isDirectory()) {
     throw new Error('only files and directories can be opened')
   }
+  return { resolvedPath, stats }
+}
 
+const assertOpenableExtension = (filePath, stats) => {
+  if (!stats.isFile()) return
+  const ext = getNormalizedExtension(filePath)
+  if (BLOCKED_OPEN_PATH_EXTENSIONS.has(ext)) {
+    throw new Error('opening ' + ext + ' files is blocked')
+  }
+}
+
+const validateOpenPath = (targetPath) => {
+  const { resolvedPath, stats } = validateExistingPath(targetPath)
+  assertOpenableExtension(resolvedPath, stats)
+
+  const realPath = process.platform === 'win32' ? fs.realpathSync.native(resolvedPath) : fs.realpathSync(resolvedPath)
+  const realStats = fs.statSync(realPath)
+  if (!realStats.isFile() && !realStats.isDirectory()) {
+    throw new Error('only files and directories can be opened')
+  }
+  assertOpenableExtension(realPath, realStats)
   return realPath
 }
+
+// Revealing a file does not open it. Preserve the requested alias and allow
+// locating any existing regular file or directory, including installers.
+const validateRevealPath = (targetPath) => validateExistingPath(targetPath).resolvedPath
 
 const normalizePid = (value) => {
   const raw = `${value ?? ''}`.trim()
@@ -227,4 +236,5 @@ module.exports = {
   normalizeRelativeApiPath,
   normalizePid,
   validateOpenPath,
+  validateRevealPath,
 }

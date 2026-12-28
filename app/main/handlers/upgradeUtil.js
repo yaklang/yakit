@@ -10,7 +10,7 @@ const https = require('https')
 const EventEmitter = require('events')
 const zip = require('node-stream-zip')
 const crypto = require('crypto')
-const { assertTrustedAppSender, validateOpenPath } = require('../security')
+const { assertTrustedAppSender, validateRevealPath } = require('../security')
 const { getEngineSession } = require('./utils/engineSessionRuntime')
 const { restoreBuiltinEngine } = require('./utils/engineRestore')
 
@@ -757,7 +757,7 @@ module.exports = {
     // 打开指定路径文件
     ipcMain.handle('open-specified-file', async (e, path) => {
       assertTrustedAppSender(e, 'open-specified-file')
-      const resolvedPath = validateOpenPath(path, { allowBlockedExtensions: true })
+      const resolvedPath = validateRevealPath(path)
       return shell.showItemInFolder(resolvedPath)
     })
 
@@ -1359,7 +1359,7 @@ module.exports = {
     // 打开指定路径文件
     ipcMain.handle(ipcEventPre + 'open-specified-file', async (e, path) => {
       assertTrustedAppSender(e, ipcEventPre + 'open-specified-file')
-      const resolvedPath = validateOpenPath(path, { allowBlockedExtensions: true })
+      const resolvedPath = validateRevealPath(path)
       return shell.showItemInFolder(resolvedPath)
     })
 
