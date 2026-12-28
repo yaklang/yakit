@@ -481,7 +481,11 @@ it.each(['拒绝', '允许本次共享'])(
     expect(details.textContent).toContain(paths[11])
     fireEvent.keyDown(details, { key: 'Enter' })
     expect(answers()).toHaveLength(0)
-    fireEvent.click(screen.getByRole('radio', { name: choice }))
+    const option = screen.getByRole('radio', { name: choice })
+    fireEvent.click(option)
+    await act(async () => {
+      fireEvent.keyDown(option, { key: 'Enter' })
+    })
     expect(answers()).toHaveLength(0)
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '提交' }))
@@ -492,3 +496,18 @@ it.each(['拒绝', '允许本次共享'])(
     expect(JSON.parse(reply.UserInteraction)).toMatchObject({ requestId: 'form', values: { file_access: choice } })
   },
 )
+
+it('keeps the tool question and registered recipient visible in history without repeating local paths', () => {
+  const data = item()
+  const request = data.data.request
+  request.replyTo = { kind: 'tool', serverName: 'files-local' }
+  request.state = 'submitted'
+  request.form!.title = '允许 example.test 使用本地文件吗？'
+  request.form!.schema.description = 'C:\\Work\\private.png'
+  request.values = { name: '允许本次共享' }
+  render(<QuestionSummary item={data} readOnly />)
+  expect(screen.getByText(request.form!.title)).toBeInTheDocument()
+  expect(screen.getByText(/files-local/)).toBeInTheDocument()
+  expect(screen.getByText(/允许本次共享/)).toBeInTheDocument()
+  expect(screen.queryByText(/private.png/)).toBeNull()
+})

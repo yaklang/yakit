@@ -33,6 +33,12 @@ export function QuestionSummary({
         )}
         <div className={styles.content}>
           <span className={styles.status}>{status}</span>
+          {request.replyTo?.kind === 'tool' && request.form && summaryLines.length > 0 && (
+            <div className={styles.secondary}>
+              <div>{request.form.title}</div>
+              {request.replyTo.serverName && t('InteractiveUI.mcpAnswered', { server: request.replyTo.serverName })}
+            </div>
+          )}
           {summaryLines.length > 0 ? (
             <ol className={styles.questionSummary}>
               {summaryLines.map((line, index) => (

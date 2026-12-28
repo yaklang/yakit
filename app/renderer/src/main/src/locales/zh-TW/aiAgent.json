@@ -1428,7 +1428,7 @@
     "aiCallTokenLimit": "壓力 token 閾值",
     "aiCallTokenLimitDesc": "Token pressure limit，當 AI 對話的 token 數量超過這個限制時，需要警告",
     "userInteractLimit": "使用者互動上限",
-    "userInteractLimitDesc": "每個任務的同步、非同步提問共用額度。0 使用階段預設值：一般任務 1 次、PLAN 3 次；大於 0 時也限制 PLAN，取兩項較小值。",
+    "userInteractLimitDesc": "每個任務中，同步與非同步提問共用額度，工具確認單獨計數。設為 0 時使用引擎預設值，一般提問 1 次，PLAN 提問 3 次。設為正數時，兩類提問分別受此上限約束，若階段上限更低則取較小值。",
     "modelRPM": "模型呼叫頻率",
     "modelRPMDesc": "目前引擎所有模型及重試共用限額：任意連續 60 秒最多發起指定次數。回應結束不返還額度，0 關閉主動限頻；排隊不占單次逾時，429 仍遵守 Retry-After。",
     "retryForever": "無限重試",
@@ -1564,6 +1564,7 @@
   },
   "InteractiveUI": {
     "questionRegion": "模型追問",
+    "mcpAnswered": "已答覆 {{server}}",
     "mcpRecipient": "答覆將傳送給 {{server}}",
     "questionQueue": "問卷隊列",
     "queueRefresh": "重新整理",
