@@ -90,63 +90,56 @@
   @include themeify.color-mix-alpha(background, var(--Colors-Use-Basic-Background), 76%);
 }
 
+@property --browser-card-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes browser-card-spin {
+  to {
+    --browser-card-angle: 360deg;
+  }
+}
+
 .browser-card {
+  --browser-card-bg: var(--Colors-Use-Basic-Background);
+
   overflow: hidden;
   padding: 10px;
   display: flex;
   gap: 10px;
   align-items: stretch;
-  border: 1px solid var(--Colors-Use-Neutral-Border);
+  border: 1px solid var(--Colors-Use-Neutral-Bg-Hover);
   border-radius: 10px;
-  background: var(--Colors-Use-Basic-Background);
+  background: var(--browser-card-bg);
   transition:
     border-color 0.16s ease,
     box-shadow 0.16s ease;
 
-  &:hover {
-    border-color: var(--Colors-Use-Main-Border);
-  }
-
-  &[data-identity='A'],
-  &[data-identity='B'],
-  &[data-identity='C'],
-  &[data-identity='D'],
-  &[data-identity='E'],
-  &[data-identity='F'],
-  &[data-identity='G'] {
-    border-color: rgba(var(--instance-rgb), 0.26);
+  &.online-card {
+    border-color: transparent;
     background:
-      linear-gradient(rgba(var(--instance-rgb), 0.1), rgba(var(--instance-rgb), 0.1)),
-      var(--Colors-Use-Basic-Background);
+      linear-gradient(var(--browser-card-bg), var(--browser-card-bg)) padding-box,
+      conic-gradient(
+          from var(--browser-card-angle),
+          var(--Colors-Use-Neutral-Bg-Hover),
+          var(--Colors-Use-Success-Hover),
+          var(--Colors-Use-Blue-Hover),
+          var(--yakit-colors-Magenta-50),
+          var(--yakit-colors-Yellow-50) 90deg,
+          var(--Colors-Use-Neutral-Bg-Hover) 90deg 360deg
+        )
+        border-box;
+    animation: browser-card-spin 2s linear infinite;
 
-    &:hover {
-      border-color: rgba(var(--instance-rgb), 0.4);
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
     }
   }
 
-  &[data-identity='A'],
-  &[data-identity='G'] {
-    --instance-rgb: 242, 98, 21;
-  }
-
-  &[data-identity='B'] {
-    --instance-rgb: 37, 99, 235;
-  }
-
-  &[data-identity='C'] {
-    --instance-rgb: 22, 163, 74;
-  }
-
-  &[data-identity='D'] {
-    --instance-rgb: 124, 58, 237;
-  }
-
-  &[data-identity='E'] {
-    --instance-rgb: 190, 24, 93;
-  }
-
-  &[data-identity='F'] {
-    --instance-rgb: 15, 118, 110;
+  &:hover {
+    --browser-card-bg: var(--Colors-Use-Neutral-Bg-Hover);
   }
 }
 

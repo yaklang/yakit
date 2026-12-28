@@ -414,7 +414,10 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({
 
   return (
     <div
-      className={classNames(styles['browser-card'], { [styles['material-card']]: isMaterial })}
+      className={classNames(styles['browser-card'], {
+        [styles['material-card']]: isMaterial,
+        [styles['online-card']]: instance.online && !isMaterial,
+      })}
       data-identity={instance.identity || undefined}
     >
       <BrowserPreviewPopover instance={instance} thumbnail={thumbnail} refreshThumbnail={refreshThumbnail}>
