@@ -20,7 +20,7 @@ export interface YakitSelectProps<
   ValueType = any,
   OptionType extends BaseOptionType | DefaultOptionType | YakitOptionTypeProps = DefaultOptionType,
 > extends SelectProps {
-  /** Tab moves focus without toggling the active option. Opt in for form fields that require native Tab navigation. */
+  /** Tab 移动焦点并保留已选项，表单内的 tags 模式默认开启。 */
   tabMovesFocus?: boolean
   wrapperClassName?: string
   wrapperStyle?: CSSProperties

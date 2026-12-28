@@ -1,6 +1,7 @@
 ## YakitButton
 
-主窗口、辅助窗口和引擎连接页均已加载 `@yakit-libs/yakit-ui/style.css`。新代码可直接使用组件库。
+主窗口、辅助窗口和引擎连接页均已加载 `@yakit-libs/yakit-ui/style.css`，由 PostCSS 移除库内的全局 reset。
+当前 `0.3.0` 通过 `vite.yakitUi.mts` 仅加载 `Button` 和 `Button.Group`。接入其他组件前需更新入口适配。
 
 ```tsx
 import { Button } from '@yakit-libs/yakit-ui'

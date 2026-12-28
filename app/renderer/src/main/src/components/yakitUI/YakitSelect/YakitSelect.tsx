@@ -1,4 +1,4 @@
-import { Select } from 'antd'
+import { Form, Select } from 'antd'
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type {
   YakitBaseSelectRef,
@@ -38,7 +38,7 @@ export const YakitSelectCustom = <ValueType, OptionType>(
   {
     className,
     size = 'middle',
-    tabMovesFocus = false,
+    tabMovesFocus,
     wrapperClassName = '',
     wrapperStyle,
     cacheHistoryDataKey = '',
@@ -59,6 +59,8 @@ export const YakitSelectCustom = <ValueType, OptionType>(
 ) => {
   const { t, i18n } = useI18nNamespaces(['yakitUi'])
   const emptyImageTarget = useEmptyImage('empty')
+  const form = Form.useFormInstance()
+  const moveFocusOnTab = tabMovesFocus ?? (props.mode === 'tags' && !!form)
   const selectRef = useRef<HTMLDivElement>(null)
   const [inViewport = true] = useInViewport(selectRef)
   // 鼠标移入项 用于判断是否显示 ×
@@ -284,7 +286,7 @@ export const YakitSelectCustom = <ValueType, OptionType>(
     <div
       ref={selectRef}
       onKeyDownCapture={
-        tabMovesFocus
+        moveFocusOnTab
           ? (event) => {
               // rc-select handles Tab as a selection toggle while the popup is open.
               // Stop that handler without preventing the browser's native focus traversal.

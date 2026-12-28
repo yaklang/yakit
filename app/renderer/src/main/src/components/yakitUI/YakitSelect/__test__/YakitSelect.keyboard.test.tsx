@@ -52,9 +52,9 @@ async function chooseAddress() {
   return input
 }
 
-describe('YakitSelect opt-in native Tab navigation', () => {
+describe('YakitSelect native Tab navigation in forms', () => {
   it('preserves a clicked tag on Tab and moves focus to the next field', async () => {
-    render(<Fixture tabMovesFocus />)
+    render(<Fixture />)
     const input = await chooseAddress()
     expect(fireEvent.keyDown(input, { key: 'Tab', code: 'Tab', keyCode: 9, which: 9 })).toBe(true)
     expect(screen.getByTestId('patterns')).toHaveTextContent(JSON.stringify([ADDRESS]))
@@ -63,11 +63,22 @@ describe('YakitSelect opt-in native Tab navigation', () => {
     expect(screen.getByTestId('patterns')).toHaveTextContent(JSON.stringify([ADDRESS]))
   })
 
-  it('reproduces the original Tab toggle without the opt-in', async () => {
-    render(<Fixture />)
+  it('allows fields to opt back into toggling the active tag on Tab', async () => {
+    render(<Fixture tabMovesFocus={false} />)
     const input = await chooseAddress()
     expect(fireEvent.keyDown(input, { key: 'Tab', code: 'Tab', keyCode: 9, which: 9 })).toBe(false)
     await waitFor(() => expect(screen.getByTestId('patterns')).toHaveTextContent('[]'))
+  })
+
+  it('leaves Tab selection unchanged outside forms', async () => {
+    const onChange = vi.fn()
+    render(<YakitSelect mode="tags" virtual={false} onChange={onChange} />)
+    const input = screen.getByRole('combobox')
+    await userEvent.click(input)
+    fireEvent.change(input, { target: { value: ADDRESS } })
+    await screen.findByRole('option', { name: ADDRESS })
+    fireEvent.keyDown(input, { key: 'Tab', code: 'Tab', keyCode: 9, which: 9 })
+    expect(onChange).toHaveBeenCalledWith([ADDRESS], expect.anything())
   })
 
   it('still accepts tags with Enter', async () => {

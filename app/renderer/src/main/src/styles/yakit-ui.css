@@ -1,4 +1,5 @@
 @import 'antd/dist/reset.css' layer(reset);
+/* PostCSS 在此层剔除组件库的全局 reset，保留 antd 和浏览器的基础排版。 */
 @import '@yakit-libs/yakit-ui/style.css' layer(yakit-ui);
 
 /* 仅校准迁移前的按钮，页面自定义样式和新组件继续使用各自的规则。 */

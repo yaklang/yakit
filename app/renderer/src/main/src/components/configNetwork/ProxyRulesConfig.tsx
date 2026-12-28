@@ -732,6 +732,7 @@ export const ProxyTest = memo((props: ProxyTestProps) => {
                 disabled={disabled}
                 options={Endpoints.map(({ Url, Id }) => ({ label: Url, value: Id }))}
                 mode="tags"
+                tabMovesFocus
                 placeholder={t('ProxyConfig.proxy_address_placeholder')}
               />
             </Form.Item>
