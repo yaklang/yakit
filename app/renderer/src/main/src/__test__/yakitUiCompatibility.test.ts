@@ -26,9 +26,13 @@ describe('yakit-ui 迁移兼容性', () => {
       layers[layer.params] = selectors
     })
     expect(layers.reset).toContain('h1')
-    expect(layers['yakit-ui']).toEqual(expect.arrayContaining([':root', '.yakit-btn', '.yakit-btn-group']))
+    expect(layers['yakit-ui']).toEqual(
+      expect.arrayContaining([':root', '.yakit-btn', '.yakit-btn-group', '.yakit-dropdown-menu']),
+    )
     const globalTags = /^(html|body|h[1-6]|strong|small|ol|ul|blockquote|q|table)(:|$)/
     expect(layers['yakit-ui'].filter((selector) => globalTags.test(selector))).toEqual([])
+    const unscopedAnt = (selector: string) => /\.ant-/.test(selector) && !/yakit-/.test(selector)
+    expect(layers['yakit-ui'].filter(unscopedAnt)).toEqual([])
   })
 
   it.each(['', '?v=123abc'])('Button 入口 index.js%s 只依赖 React、classnames 和 outline 图标', async (query) => {
