@@ -36,6 +36,7 @@ import {
 const routeMenuI18n = vi.hoisted(() => ({ t: (key: string) => key }))
 const routeMenuSource = vi.hoisted(() => ({ getPublicRouteMenu: vi.fn<(mode?: unknown) => PublicRouteMenuProps[]>() }))
 const routeMenuServices = vi.hoisted(() => ({ notify: vi.fn() }))
+const routeMenuEdition = vi.hoisted(() => ({ memfit: false }))
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => routeMenuI18n.t(key) }),
@@ -46,8 +47,8 @@ vi.mock('@/store/softMode', () => ({
 }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: routeMenuServices.notify }))
 vi.mock('@/utils/envfile', () => ({
-  isYakitOrEnpriTrace: () => true,
-  isMemfit: () => false,
+  isYakitOrEnpriTrace: () => !routeMenuEdition.memfit,
+  isMemfit: () => routeMenuEdition.memfit,
 }))
 
 // 执行实际初始化 Effect、AI 恢复方法和新开入口；不加载 Electron、Monaco，也不模拟浏览器的 inert 行为。
@@ -336,6 +337,7 @@ const enCatalog = ['AI Agent', 'Tools', ...extraRouteLabels.en]
 
 describe('MainOperatorContent route picker', () => {
   afterEach(() => {
+    routeMenuEdition.memfit = false
     cleanup()
     vi.restoreAllMocks()
     useConfigManagementTab.setState({ configManagementActiveTab: 'payload' })
@@ -354,6 +356,7 @@ describe('MainOperatorContent route picker', () => {
         'Layout.ExtraMenu.proxyManagement': '代理管理',
         'Layout.ExtraMenu.hotPatchManagement': '热加载管理',
         'YakitRoute.YakRunner': 'Yak Runner',
+        'YakitRoute.WebFuzzer': 'WebFuzzer',
         'YakitRoute.range': '靶场',
       },
       en: {
@@ -383,7 +386,7 @@ describe('MainOperatorContent route picker', () => {
       shallow: () => true,
       useMemoizedFn: (fn: unknown) => fn,
       isCommunityEdition: () => community,
-      isMemfit: () => false,
+      isMemfit: () => routeMenuEdition.memfit,
       MENU_VISIBILITY_GUIDE_TAB_ADD_TARGET: 'menu-visibility-guide-tab-add',
       styles: new Proxy({}, { get: (_, key) => key }),
       classNames,
@@ -805,6 +808,17 @@ describe('MainOperatorContent route picker', () => {
     expect(screen.getByRole('button', { name: 'YakitButton.add' })).toBeInTheDocument()
     expect(screen.getByRole('textbox')).toHaveValue('助手')
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  it('Memfit 从「+」搜索并打开 WebFuzzer', async () => {
+    routeMenuEdition.memfit = true
+    const app = setupPicker()
+    const emit = vi.spyOn(emiter, 'emit')
+    await app.open()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'webfuzzer' } })
+    await waitFor(() => expect(screen.getByRole('listitem')).toHaveTextContent('WebFuzzer'))
+    fireEvent.click(screen.getByRole('listitem'))
+    expect(emit).toHaveBeenCalledExactlyOnceWith('menuOpenPage', JSON.stringify({ route: YakitRoute.HTTPFuzzer }))
   })
 
   it('opens payload, proxy, hot patch, Yak Runner and the range from the route menu', async () => {

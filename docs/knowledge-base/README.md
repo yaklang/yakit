@@ -66,6 +66,7 @@
 | `CustomizeMenu`、`MenuPlugin`、`open-customize-menu`、`PublicMenu`、`HeardMenu` | 常用插件、企业菜单编辑及旧导航刷新 | [自定义菜单](edition-split/menu.md#自定义菜单) · DEV-01 K01 |
 | `privateUnionMenus`、`UserDeleteMenu`、`IsImportJSONMenu`、`AddToNavigation` | SCOPE-13 隐藏旧菜单项，保留分组、别名、插件及导入配置 | [企业菜单读写](edition-split/menu.md#企业菜单读写) · PLAN-01 |
 | `toggleMenuVisibility`、`MenuVisible`、`MenuExpand`、`useMenuHeight` | 整个菜单栏的显隐与企业系二级菜单折叠 | [菜单显示与隐藏](edition-split/menu.md#菜单显示与隐藏) · DEV-01 K02 |
+| `HTTPFuzzer`、`getExtraMenu`、`OrdinaryMenu`、`getFirstTabExtraRoutes` | Memfit 顶栏和「+」菜单打开 WebFuzzer | [Memfit 的 WebFuzzer 入口](edition-split/menu.md#memfit-的-webfuzzer-入口) · SCOPE-03、K03 |
 | `FirstTabRouteMenu`、`getPublicRouteMenu`、`getFirstTabExtraRoutes`、`appendFirstTabExtraRoutes`、`menuOpenPage` | 一级标签栏「+」、页面搜索去重和已打开标签定位 | [新建标签](edition-split/menu.md#新建标签) · DEV-01 K03 |
 | `AI_Worktrees`、`CodingWorktreesPage`、`CodingSessionControls`、`openCodingWorktrees` | 工作树独立页、Memfit 菜单、Coding Agent 开关与会话入口 | [会话工作树](edition-split/ai-resources.md#会话工作树) · [DEV-01 增量复核](../edition-split/tasks/DEV-01.md#工作树入口复核) |
 | `ExtraMenu`、`ImportLocalPlugin`、`ShareImport`、`ImportHTTPFlowStream`、导入插件/流量 | 顶栏资源导入、共用插件弹窗、分享分发和历史列表刷新 | [菜单栏资源导入](edition-split/menu.md#菜单栏资源导入) · DEV-01 K04，关联 H11、H13 |

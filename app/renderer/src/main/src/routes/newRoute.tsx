@@ -124,6 +124,7 @@ import {
 } from './deprecatedMenu'
 import { YakitRoute } from '../enums/yakitRoute'
 import { getNotepadManage, getNotepadNameByEditionMulLang } from '@/pages/layout/NotepadMenu/utils'
+import { MemfitWebFuzzerIcon } from '@/pages/layout/publicMenu/memfitMenuIcon'
 import { CodecSolid, TerminalSolid } from '@yakit-libs/yakit-ui-icons/solid'
 import { PublicToolDataCompareIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PublicToolDataCompareIcon'
 import { PublicToolVulinboxIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PublicToolVulinboxIcon'
@@ -1722,6 +1723,11 @@ export const getExtraMenu: (softMode: SoftMode) => ExtraMenuItem[] = (softMode) 
 
   if (isMemfit()) {
     return [
+      {
+        page: YakitRoute.HTTPFuzzer,
+        icon: <MemfitWebFuzzerIcon />,
+        ...YakitRouteToPageInfo[YakitRoute.HTTPFuzzer],
+      },
       {
         page: YakitRoute.YakScript,
         icon: <TerminalSolid color="currentColor" />,

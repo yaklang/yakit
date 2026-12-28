@@ -42,6 +42,8 @@ import { useEffect } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, waitFor, within } from '@testing-library/react'
 import type React from 'react'
+import { YakitRoute } from '@/enums/yakitRoute'
+import { ExtraMenu } from '../ExtraMenu'
 
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({
@@ -51,17 +53,25 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
   }),
 }))
 
+const edition = vi.hoisted(() => ({ memfit: false }))
 vi.mock('@/utils/envfile', () => ({
-  isYakit: () => true,
-  isMemfit: () => false,
+  isYakit: () => !edition.memfit,
+  isMemfit: () => edition.memfit,
+  isIRify: () => false,
+  isEnpriTrace: () => false,
+  isCommunityYakit: () => !edition.memfit,
+  isCommunityEdition: () => true,
+  isEnpriTraceAgent: () => false,
 }))
 
 vi.mock('@/store/softMode', () => ({
-  useSoftMode: () => ({ softMode: 'normal' }),
+  YakitModeEnum: { Classic: 'classic' },
+  useSoftMode: () => ({ softMode: 'classic' }),
 }))
 
-vi.mock('@/routes/newRoute', () => ({
-  getExtraMenu: () => [],
+vi.mock('@/pages/layout/NotepadMenu/utils', () => ({
+  getNotepadManage: () => '记事本管理',
+  getNotepadNameByEditionMulLang: () => '记事本',
 }))
 
 vi.mock('@/components/managementTab', () => ({
@@ -104,7 +114,12 @@ vi.mock('@/components/yakitUI/YakitPopover/YakitPopover', () => ({
 }))
 
 vi.mock('@/components/yakitUI/YakitButton/YakitButton', () => ({
-  YakitButton: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
+  YakitButton: ({ children, icon, onClick, type, className }: any) => (
+    <button onClick={onClick} data-type={type} className={className}>
+      {icon}
+      {children}
+    </button>
+  ),
 }))
 
 vi.mock('@/components/yakitUI/YakitMenu/YakitMenu', () => ({
@@ -174,6 +189,35 @@ const setupToImportButton = async () => {
   fireEvent.click(within(modalContainer).getByText('YakitButton.import'))
   return input
 }
+
+it.each([true, false])('仅 Memfit 在导入和 Yak Runner 之间提供 WebFuzzer 入口（Memfit: %s）', (memfit) => {
+  edition.memfit = memfit
+  const onMenuSelect = vi.fn()
+  const view = render(<ExtraMenu onMenuSelect={onMenuSelect} />)
+  const menu = within(view.container)
+  try {
+    if (!memfit) {
+      expect(menu.queryByText('YakitRoute.WebFuzzer')).toBeNull()
+      return
+    }
+    const [importResources, webFuzzer, yakRunner] = menu.getAllByRole('button')
+    expect(importResources.textContent).toBe('YakitButton.importResources')
+    expect(webFuzzer.textContent).toBe('YakitRoute.WebFuzzer')
+    expect(yakRunner.textContent).toBe('YakitRoute.YakRunner')
+    expect(webFuzzer).toHaveAttribute('data-type', 'secondary2')
+    expect(webFuzzer.dataset.type).toBe(yakRunner.dataset.type)
+    expect(webFuzzer.className).toBe(yakRunner.className)
+    const icon = webFuzzer.querySelector('svg')
+    expect(icon).toHaveAttribute('viewBox', '0 0 20 20')
+    expect(icon).toHaveStyle({ width: '16px', height: '16px' })
+    expect(icon).toHaveAttribute('fill', 'currentColor')
+    fireEvent.click(webFuzzer)
+    expect(onMenuSelect).toHaveBeenCalledExactlyOnceWith({ route: YakitRoute.HTTPFuzzer })
+  } finally {
+    edition.memfit = false
+    view.unmount()
+  }
+})
 
 describe('ExtraMenu HAR 导入预热时序', () => {
   beforeEach(() => {
