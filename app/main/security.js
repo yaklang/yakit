@@ -181,14 +181,20 @@ const validateOpenPath = (targetPath, options = {}) => {
   }
 
   const resolvedPath = path.resolve(trimmed)
+  const initialStats = fs.statSync(resolvedPath)
+  if (initialStats.isFile() && !allowBlockedExtensions) {
+    const ext = getNormalizedExtension(resolvedPath)
+    if (BLOCKED_OPEN_PATH_EXTENSIONS.has(ext)) {
+      throw new Error(`opening ${ext} files is blocked`)
+    }
+  }
+
   const realPath = fs.realpathSync(resolvedPath)
   const stats = fs.statSync(realPath)
   if (stats.isFile() && !allowBlockedExtensions) {
-    for (const candidate of [resolvedPath, realPath]) {
-      const ext = getNormalizedExtension(candidate)
-      if (BLOCKED_OPEN_PATH_EXTENSIONS.has(ext)) {
-        throw new Error(`opening ${ext} files is blocked`)
-      }
+    const ext = getNormalizedExtension(realPath)
+    if (BLOCKED_OPEN_PATH_EXTENSIONS.has(ext)) {
+      throw new Error(`opening ${ext} files is blocked`)
     }
   }
 
