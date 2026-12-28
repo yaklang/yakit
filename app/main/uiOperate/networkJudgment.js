@@ -2,18 +2,9 @@ const { ipcMain } = require('electron')
 const childProcess = require('child_process')
 const { HttpSetting } = require('../state')
 const axios = require('axios')
-const https = require('https')
-const { HttpsProxyAgent } = require('hpagent')
+const { createHttpsAgent } = require('../httpsAgent')
 
-const add_proxy = process.env.https_proxy || process.env.HTTPS_PROXY
-const agent = !!add_proxy
-  ? new HttpsProxyAgent({
-      proxy: add_proxy,
-      rejectUnauthorized: false, // 忽略 HTTPS 错误
-    })
-  : new https.Agent({
-      rejectUnauthorized: false, // 忽略 HTTPS 错误
-    })
+const agent = createHttpsAgent()
 
 /**
  * @name 判断当前网络通信状态

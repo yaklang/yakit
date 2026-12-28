@@ -1,9 +1,8 @@
 const axios = require('axios')
-const https = require('https')
+const { createHttpsAgent } = require('./httpsAgent')
 const { ipcMain } = require('electron')
 const { USER_INFO, HttpSetting } = require('./state')
 const url = require('url')
-const { HttpsProxyAgent } = require('hpagent')
 const { printLogOutputFile } = require('./logFile')
 const { pickAxiosErrorCore } = require('./toolsFunc')
 const { assertTrustedAppSender, normalizeHttpBaseUrl } = require('./security')
@@ -49,15 +48,7 @@ ipcMain.on('sync-edit-baseUrl', (event, arg) => {
   }
 })
 
-const add_proxy = process.env.https_proxy || process.env.HTTPS_PROXY
-const agent = !!add_proxy
-  ? new HttpsProxyAgent({
-      proxy: add_proxy,
-      rejectUnauthorized: false, // 忽略 HTTPS 错误
-    })
-  : new https.Agent({
-      rejectUnauthorized: false, // 忽略 HTTPS 错误
-    })
+const agent = createHttpsAgent()
 
 const service = axios.create({
   // baseURL: "http://onlinecs.vaiwan.cn/api/",
@@ -194,4 +185,5 @@ module.exports = {
   service,
   httpApi,
   getSocketUrl,
+  createHttpsAgent,
 }
