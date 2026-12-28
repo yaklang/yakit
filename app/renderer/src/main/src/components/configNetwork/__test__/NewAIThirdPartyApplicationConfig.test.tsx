@@ -502,9 +502,9 @@ describe('Saved reasoning effort results', () => {
       'ConfigNetworkPage.reasoningEffortHelp',
     )
     expect(ref.current!.form.getFieldValue('ReasoningEffort')).toBe('high')
-    fireEvent.change(screen.getByRole('slider'), { target: { value: '1' } })
-    expect(ref.current!.form.getFieldValue('ReasoningEffort')).toBe('off')
     fireEvent.change(screen.getByRole('slider'), { target: { value: '0' } })
+    expect(ref.current!.form.getFieldValue('ReasoningEffort')).toBe('off')
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '1' } })
     expect(formValueToAIConfigProvider(ref.current!.form.getFieldsValue()).ReasoningEffort).toBeUndefined()
     expect(mocks.probe).toHaveBeenCalledOnce()
   })

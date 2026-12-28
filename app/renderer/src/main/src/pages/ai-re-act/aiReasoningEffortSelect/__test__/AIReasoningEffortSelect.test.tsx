@@ -53,20 +53,23 @@ describe('模型列表内的思考强度', () => {
     await waitFor(() => expect(slider).toBeVisible())
     expect(slider).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortLow')
     const track = slider.parentElement!
-    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 228, 44))
+    const rail = slider.previousElementSibling!
+    expect(rail.querySelectorAll('[data-filled]')).toHaveLength(3)
+    vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(11, 6, 200, 22))
     track.setPointerCapture = vi.fn()
     track.hasPointerCapture = vi.fn(() => true)
     // jsdom 25 没有 PointerEvent 构造器。
     const pointer = (type: string, clientX: number) =>
       Object.assign(new MouseEvent(type, { bubbles: true, clientX }), { pointerId: 1, isPrimary: true })
-    fireEvent(slider, pointer('pointerdown', 114))
+    fireEvent(slider, pointer('pointerdown', 111))
     expect(track.setPointerCapture).toHaveBeenCalledWith(1)
     expect(slider).toHaveFocus()
-    fireEvent(track, pointer('pointermove', 198))
+    fireEvent(track, pointer('pointermove', 195))
     expect(track.style.getPropertyValue('--pb-drag')).toBe('0.92')
-    fireEvent(track, pointer('lostpointercapture', 198))
+    fireEvent(track, pointer('lostpointercapture', 195))
     expect(track.style.getPropertyValue('--pb-drag')).toBe('')
     expect(slider).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortHigh')
+    expect(rail.querySelectorAll('[data-filled]')).toHaveLength(5)
     expect(slider).toBeVisible()
     fireEvent.mouseDown(document.body)
     await waitFor(() => expect(screen.queryByRole('slider')).not.toBeInTheDocument())

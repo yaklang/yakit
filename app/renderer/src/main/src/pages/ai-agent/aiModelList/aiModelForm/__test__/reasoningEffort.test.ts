@@ -53,23 +53,23 @@ describe('buildReasoningEffortOptions', () => {
 
   it('探测通过后追加对应扩展档位', () => {
     const options = buildReasoningEffortOptions(t, ['xhigh'])
-    expect(options.map((o) => o.value)).toEqual(['no-set', 'off', 'low', 'medium', 'high', 'xhigh'])
+    expect(options.map((o) => o.value)).toEqual(['off', 'no-set', 'low', 'medium', 'high', 'xhigh'])
   })
 
   it('已有扩展档时不重复', () => {
     const options = buildReasoningEffortOptions(t, ['max', 'max'])
-    expect(options.map((o) => o.value)).toEqual(['no-set', 'off', 'low', 'medium', 'high', 'max'])
+    expect(options.map((o) => o.value)).toEqual(['off', 'no-set', 'low', 'medium', 'high', 'max'])
   })
 
   it('旧引擎确认无扩展时保留基础档位', () => {
     const options = buildReasoningEffortOptions(t, undefined, { XhighSupported: false, MaxSupported: false })
-    expect(options.map((o) => o.value)).toEqual(['no-set', 'off', 'low', 'medium', 'high'])
+    expect(options.map((o) => o.value)).toEqual(['off', 'no-set', 'low', 'medium', 'high'])
   })
 
   it('基础档位 label 经由 t 翻译', () => {
     const options = buildReasoningEffortOptions(t, [])
-    expect(options[0].label).toBe('ConfigNetworkPage.effortDefault')
-    expect(options[1].label).toBe('ConfigNetworkPage.effortOff')
+    expect(options[0].label).toBe('ConfigNetworkPage.effortOff')
+    expect(options[1].label).toBe('ConfigNetworkPage.effortDefault')
     expect(options[2].label).toBe('ConfigNetworkPage.effortLow')
     expect(options[3].label).toBe('ConfigNetworkPage.effortMedium')
     expect(options[4].label).toBe('ConfigNetworkPage.effortHigh')

@@ -22,6 +22,13 @@
 
 .title {
   justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.help {
+  display: inline-flex;
   cursor: help;
 }
 
@@ -45,7 +52,7 @@
   --pb-accent: #2d7ce7;
   --pb-fill: var(--pb-accent);
 
-  &[data-max] {
+  &[data-colorful] {
     --pb-accent: color-mix(in srgb, var(--pb-spark) 62%, var(--pb-ink));
     --pb-fill: linear-gradient(105deg, #1a8d9d, #2d7ce7 25%, #dc5cdf 85%, #ffc921);
   }
@@ -76,10 +83,12 @@
   animation: prompt-bar-pop 150ms var(--pb-ease-out) both;
 }
 
+$rail-height: 22px;
+$rail-radius: $rail-height * 0.5;
+
 .track {
   position: relative;
-  height: 44px;
-  margin-top: 4px;
+  display: flow-root;
   cursor: pointer;
   outline: none;
   touch-action: none;
@@ -88,8 +97,10 @@
 }
 
 .rail {
-  position: absolute;
-  inset: 8px 14px;
+  position: relative;
+  display: block;
+  height: $rail-height;
+  margin: 6px $rail-radius;
   pointer-events: none;
 }
 
@@ -116,20 +127,19 @@
   }
 
   .track {
-    height: 28px;
-    margin-top: 0;
+    max-width: 400px;
   }
 
   .rail {
-    inset-block: 0;
+    margin-block: 0;
   }
 }
 
 .rail::before,
 .fill {
   position: absolute;
-  inset: 0 -14px;
-  border-radius: 14px;
+  inset: 0 (-$rail-radius);
+  border-radius: $rail-radius;
 }
 
 .rail::before {
@@ -140,14 +150,13 @@
 .fill {
   // 渐变随已选区间缩放，让金色末端始终跟随滑块。
   right: auto;
-  width: calc(100% * var(--pb-position) + 28px);
+  width: calc(100% * var(--pb-position) + $rail-height);
   overflow: hidden;
   background: var(--pb-fill);
   transition: width 200ms var(--pb-ease-out);
 
-  // 只有极限档的彩色填充区生成白点。
-  .effort[data-max] &::before,
-  .effort[data-max] &::after {
+  .effort[data-colorful] &::before,
+  .effort[data-colorful] &::after {
     content: '';
   }
 
@@ -156,7 +165,7 @@
     position: absolute;
     inset: 0 0 0 -160px;
     background-size: 160px 100%;
-    animation: dot-drift 2s linear infinite;
+    animation: dot-drift calc(2s / var(--pb-dot-speed, 1)) linear infinite;
   }
 
   &::before {
@@ -197,7 +206,7 @@
   animation: prompt-bar-tide 3.4s ease-in-out infinite alternate paused;
 }
 
-.effort[data-max] .tint {
+.effort[data-colorful] .tint {
   opacity: 1;
   animation-play-state: running;
 }
@@ -215,16 +224,20 @@
   height: 4px;
   margin: -2px 0 0 -2px;
   border-radius: 50%;
-  background: var(--Colors-Use-Neutral-Disable, #c0c6d1);
+  background: var(--Colors-Use-Neutral-Disable);
+
+  &[data-filled] {
+    background: var(--Colors-Use-Main-Border);
+  }
 }
 
 .thumb {
   position: absolute;
   top: 50%;
   left: calc(100% * var(--pb-position));
-  width: 22px;
-  height: 22px;
-  margin: -11px 0 0 -11px;
+  width: $rail-height - 6px;
+  height: $rail-height - 6px;
+  transform: translate(-50%, -50%);
   border-radius: 50%;
   background: white;
   transition: left 200ms var(--pb-ease-out);
@@ -262,8 +275,8 @@
 
   &::-webkit-slider-thumb {
     appearance: none;
-    width: 28px;
-    height: 28px;
+    width: $rail-height;
+    height: $rail-height;
   }
 
   &:disabled {

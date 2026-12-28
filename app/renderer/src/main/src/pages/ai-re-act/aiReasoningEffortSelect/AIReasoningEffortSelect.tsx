@@ -1,6 +1,6 @@
 import type { CSSProperties, FC, PointerEvent } from 'react'
 import { useId, useRef } from 'react'
-import { ExclamationOutlined, RefreshOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { ExclamationOutlined, QuestionMarkCircleOutlined, RefreshOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import YakitSolidLoading from '@/components/yakitUI/YakitSolidLoading/YakitSolidLoading'
@@ -14,6 +14,9 @@ import {
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import type { AIReasoningEffortSelectProps } from './type'
 import styles from './AIReasoningEffortSelect.module.scss'
+
+const COLOR_THRESHOLD = 0.75
+const MIN_DOT_SPEED = 0.5
 
 const getProbeErrorMessage = (message: string) => {
   try {
@@ -48,22 +51,25 @@ export const ReasoningEffortSlider: FC<SliderProps> = ({
   const { t } = useI18nNamespaces(['aiAgent', 'configNetwork'])
   const titleId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
+  const railRef = useRef<HTMLSpanElement>(null)
   const current = normalizeReasoningEffort(value)
   const status = effortStatus(probeResponse)
   const options = probing && !probeResponse ? [] : buildReasoningEffortOptions(t, extended, probeResponse)
-  const index = Math.max(
-    0,
-    options.findIndex((option) => option.value === current),
-  )
+  const selectedIndex = options.findIndex((option) => option.value === current)
+  const index = selectedIndex >= 0 ? selectedIndex : options.findIndex((option) => option.value === 'no-set')
   const label = String(options[index]?.label ?? '')
   const max = options.length - 1
-  const maxed = options[index]?.value === 'max'
+  const progress = max > 0 ? index / max : 0
+  const colorful = progress >= COLOR_THRESHOLD
+  const dotSpeed = colorful
+    ? MIN_DOT_SPEED + ((progress - COLOR_THRESHOLD) / (1 - COLOR_THRESHOLD)) * (1 - MIN_DOT_SPEED)
+    : undefined
   // Prompt Bar 拖动时连续跟随指针，仅在跨过刻度中点时更新模型值，松开后吸附到选中的档位。
   const moveThumb = (event: PointerEvent<HTMLDivElement>) => {
-    if (disabled || probing) return
+    if (disabled || probing || !railRef.current) return
     const track = event.currentTarget
-    const { left, width } = track.getBoundingClientRect()
-    const position = Math.min(1, Math.max(0, (event.clientX - left - 14) / Math.max(1, width - 28)))
+    const { left, width } = railRef.current.getBoundingClientRect()
+    const position = Math.min(1, Math.max(0, (event.clientX - left) / Math.max(1, width)))
     track.style.setProperty('--pb-drag', String(position))
     const next = Math.round(position * max)
     if (next !== index) onChange?.(options[next].value)
@@ -84,16 +90,19 @@ export const ReasoningEffortSlider: FC<SliderProps> = ({
   return (
     <div
       className={classNames(styles.effort, inline && styles.inline)}
-      data-max={maxed ? '' : undefined}
+      data-colorful={colorful ? '' : undefined}
       aria-busy={!!probing}
     >
       <div className={styles['effort-heading']}>
         {!inline && (
-          <Tooltip title={t('AIReasoningEffort.tooltip')}>
-            <span id={titleId} className={styles.title}>
-              {t('AIReasoningEffort.selectQuality')}
-            </span>
-          </Tooltip>
+          <div className={styles.title}>
+            <span id={titleId}>{t('AIReasoningEffort.selectQuality')}</span>
+            <Tooltip title={t('AIReasoningEffort.tooltip')} trigger={['hover', 'focus']}>
+              <span role="img" aria-label={t('AIReasoningEffort.selectQuality')} tabIndex={0} className={styles.help}>
+                <QuestionMarkCircleOutlined size={14} color="currentColor" />
+              </span>
+            </Tooltip>
+          </div>
         )}
         {max > 0 && (
           <div className={styles.level}>
@@ -152,7 +161,7 @@ export const ReasoningEffortSlider: FC<SliderProps> = ({
       {max > 0 ? (
         <div
           className={styles.track}
-          style={{ '--pb-position': `var(--pb-drag, ${index / max})` } as CSSProperties}
+          style={{ '--pb-position': `var(--pb-drag, ${progress})`, '--pb-dot-speed': dotSpeed } as CSSProperties}
           onPointerDown={(event) => {
             if (event.button !== 0 || !event.isPrimary || disabled || probing) return
             event.preventDefault()
@@ -165,12 +174,17 @@ export const ReasoningEffortSlider: FC<SliderProps> = ({
           }}
           onLostPointerCapture={(event) => event.currentTarget.style.removeProperty('--pb-drag')}
         >
-          <span className={styles.rail} aria-hidden="true">
+          <span ref={railRef} className={styles.rail} aria-hidden="true">
             <span className={styles.fill}>
               <span className={styles.tint} />
             </span>
             {options.map((item, i) => (
-              <span key={item.value} className={styles.tick} style={{ left: (100 * i) / max + '%' }} />
+              <span
+                key={item.value}
+                className={styles.tick}
+                data-filled={i <= index ? '' : undefined}
+                style={{ left: (100 * i) / max + '%' }}
+              />
             ))}
             <span className={styles.thumb} />
           </span>

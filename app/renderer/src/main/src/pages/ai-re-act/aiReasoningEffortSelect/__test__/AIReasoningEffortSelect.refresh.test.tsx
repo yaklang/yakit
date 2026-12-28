@@ -1,5 +1,5 @@
 import type React from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AIReasoningEffortSelect } from '../AIReasoningEffortSelect'
 import type { AIModelConfig } from '@/pages/ai-agent/aiModelList/utils'
@@ -17,6 +17,7 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 vi.mock('@yakit-libs/yakit-ui-icons/outline', () => ({
   RefreshOutlined: () => null,
   ExclamationOutlined: () => null,
+  QuestionMarkCircleOutlined: () => null,
 }))
 vi.mock('@/components/yakitUI/YakitTag/YakitTag', () => ({
   YakitTag: ({ children }: React.PropsWithChildren) => <span>{children}</span>,
@@ -26,20 +27,41 @@ vi.mock('@/components/yakitUI/YakitSolidLoading/YakitSolidLoading', () => ({ def
 afterEach(cleanup)
 
 describe('AIReasoningEffortSelect', () => {
-  it.each(['high', 'xhigh', 'max'])('最高可选档位为 %s 时仅极限启用彩色渐变', (effort) => {
+  it('悬浮标题不显示提示，悬浮问号图标显示思考强度说明', async () => {
+    vi.useFakeTimers()
+    try {
+      render(<AIReasoningEffortSelect model={{ ...baseModel, EffortProbed: true }} onChange={vi.fn()} />)
+      fireEvent.mouseEnter(screen.getByText('AIReasoningEffort.selectQuality'))
+      await act(() => vi.advanceTimersByTimeAsync(300))
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+      fireEvent.mouseEnter(screen.getByRole('img', { name: 'AIReasoningEffort.selectQuality' }))
+      await act(() => vi.advanceTimersByTimeAsync(300))
+      expect(screen.getByRole('tooltip')).toHaveTextContent('AIReasoningEffort.tooltip')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    { effort: 'high', extended: ['xhigh', 'max'], speed: 0 },
+    { effort: 'medium', extended: [], speed: 0.5 },
+    { effort: 'xhigh', extended: ['xhigh', 'max'], speed: 2 / 3 },
+    { effort: 'high', extended: [], speed: 1 },
+    { effort: 'max', extended: ['xhigh', 'max'], speed: 1 },
+  ])('选中 $effort 且扩展档为 $extended 时，按刻度进度显示渐变并控制白点速度', ({ effort, extended, speed }) => {
     render(
       <AIReasoningEffortSelect
         model={{ ...baseModel, Provider: { ...baseModel.Provider, ReasoningEffort: effort } }}
-        probeResponse={{ Probed: true, SupportedEfforts: ['low', effort] }}
+        probeResponse={{ Probed: true, SupportedEfforts: ['off', 'low', 'medium', 'high', ...extended] }}
         onChange={vi.fn()}
       />,
     )
     const slider = screen.getByRole('slider')
-    expect(slider).toHaveValue('2')
-    expect(!!slider.closest('[data-max]')).toBe(effort === 'max')
+    expect(!!slider.closest('[data-colorful]')).toBe(speed > 0)
+    expect(Number(slider.parentElement!.style.getPropertyValue('--pb-dot-speed'))).toBeCloseTo(speed)
   })
 
-  it('支持的档位按强度排序，默认是第一档，none 映射为关闭', () => {
+  it('支持的档位按强度排序，none 映射为关闭并排在默认之前', () => {
     render(
       <AIReasoningEffortSelect
         model={baseModel}
@@ -56,9 +78,22 @@ describe('AIReasoningEffortSelect', () => {
     expect(slider).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortLow')
   })
 
+  it('当前档位不可用时回退到默认', () => {
+    render(
+      <AIReasoningEffortSelect
+        model={baseModel}
+        probeResponse={{ Probed: true, SupportedEfforts: ['off', 'high'] }}
+        onChange={vi.fn()}
+      />,
+    )
+    const slider = screen.getByRole('slider')
+    expect(slider).toHaveValue('1')
+    expect(slider).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortDefault')
+  })
+
   it.each([
-    ['0', undefined],
-    ['1', 'off'],
+    ['0', 'off'],
+    ['1', undefined],
     ['4', 'high'],
     ['5', 'max'],
   ])('选择第 %s 档时保留连接配置', (index, expected) => {
