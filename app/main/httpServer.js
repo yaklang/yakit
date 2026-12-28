@@ -49,15 +49,23 @@ ipcMain.on('sync-edit-baseUrl', (event, arg) => {
   }
 })
 
-const add_proxy = process.env.https_proxy || process.env.HTTPS_PROXY
-const agent = !!add_proxy
-  ? new HttpsProxyAgent({
-      proxy: add_proxy,
-      rejectUnauthorized: false, // 忽略 HTTPS 错误
-    })
-  : new https.Agent({
-      rejectUnauthorized: false, // 忽略 HTTPS 错误
-    })
+const createHttpsAgent = (env = process.env) => {
+  const proxyUrl = env.https_proxy || env.HTTPS_PROXY
+  const allowInsecureTls = ['1', 'true'].includes(
+    String(env.YAKIT_INSECURE_TLS || '').trim().toLowerCase(),
+  )
+  const rejectUnauthorized = !allowInsecureTls
+  return !!proxyUrl
+    ? new HttpsProxyAgent({
+        proxy: proxyUrl,
+        rejectUnauthorized,
+      })
+    : new https.Agent({
+        rejectUnauthorized,
+      })
+}
+
+const agent = createHttpsAgent()
 
 const service = axios.create({
   // baseURL: "http://onlinecs.vaiwan.cn/api/",
@@ -194,4 +202,5 @@ module.exports = {
   service,
   httpApi,
   getSocketUrl,
+  createHttpsAgent,
 }
