@@ -1,9 +1,8 @@
 const axios = require('axios')
-const https = require('https')
+const { createHttpsAgent } = require('./httpsAgent')
 const { ipcMain } = require('electron')
 const { USER_INFO, HttpSetting } = require('./state')
 const url = require('url')
-const { HttpsProxyAgent } = require('hpagent')
 const { printLogOutputFile } = require('./logFile')
 const { pickAxiosErrorCore } = require('./toolsFunc')
 const { assertTrustedAppSender, normalizeHttpBaseUrl } = require('./security')
@@ -48,22 +47,6 @@ ipcMain.on('sync-edit-baseUrl', (event, arg) => {
     }
   }
 })
-
-const createHttpsAgent = (env = process.env) => {
-  const proxyUrl = env.https_proxy || env.HTTPS_PROXY
-  const allowInsecureTls = ['1', 'true'].includes(
-    String(env.YAKIT_INSECURE_TLS || '').trim().toLowerCase(),
-  )
-  const rejectUnauthorized = !allowInsecureTls
-  return !!proxyUrl
-    ? new HttpsProxyAgent({
-        proxy: proxyUrl,
-        rejectUnauthorized,
-      })
-    : new https.Agent({
-        rejectUnauthorized,
-      })
-}
 
 const agent = createHttpsAgent()
 
