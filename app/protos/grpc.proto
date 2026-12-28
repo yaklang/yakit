@@ -8053,6 +8053,8 @@ message MITMRequest {
 
   // disable built-in TrafficGuard sensitive-info scanning
   bool DisableTrafficGuard = 69;
+  // Runtime update trigger for DisableTrafficGuard on the MITM stream.
+  bool UpdateDisableTrafficGuard = 71;
 }
 
 message FilterDataItem {
@@ -10045,6 +10047,9 @@ message MITMV2Request{
   // the genuine upstream certificate chain. This intentionally breaks certificate
   // validation for non-vulnerable clients and does not affect HTTP/3.
   bool BoringFail = 61;
+
+  // Runtime update trigger for DisableTrafficGuard on the MITMV2 stream.
+  bool UpdateDisableTrafficGuard = 62;
 }
 
 // Zero fields select engine defaults. Upstream limits cover HTTP, WebSocket,
