@@ -1428,7 +1428,7 @@
     "aiCallTokenLimit": "Pressure token threshold",
     "aiCallTokenLimitDesc": "Warn when AI dialogue tokens exceed this limit",
     "userInteractLimit": "User interaction limit",
-    "userInteractLimitDesc": "Shared blocking/async question budget per task. 0 uses phase defaults: 1 for ordinary tasks, 3 for PLAN. A positive value also caps PLAN; the smaller limit applies.",
+    "userInteractLimitDesc": "Blocking and asynchronous questions share a per-task limit. Tool confirmations are counted separately. Use 0 for engine defaults (1 ordinary question or 3 in PLAN). A positive limit applies to each group, subject to any lower phase limit.",
     "modelRPM": "Model requests per minute",
     "modelRPMDesc": "All models and retries on this engine share a rolling 60-second start limit. Responses do not refund permits. 0 disables proactive limiting. Queueing excludes attempt timeouts; 429 still respects Retry-After.",
     "retryForever": "Unlimited retry",
@@ -1564,6 +1564,7 @@
   },
   "InteractiveUI": {
     "questionRegion": "AI questions",
+    "mcpAnswered": "Replied to {{server}}",
     "mcpRecipient": "Your reply goes to {{server}}",
     "questionQueue": "Queue",
     "queueRefresh": "Refresh",
