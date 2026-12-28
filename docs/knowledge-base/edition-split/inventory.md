@@ -6,6 +6,8 @@
 - [B 组](../../edition-split/records/review-ab.md#b01b12-二次复核)覆盖 12 项、72 格。按 [SCOPE-23](entry-points.md#dnslog-独立页) 保留 IRify 社区版的 B07 DNSLog 独立页。共用菜单路径的 `editions` 包含 `yakit`、`irify`、`memfit`，这条路径只计一次。Memfit 的菜单内嵌 Codec 在 `otherPaths` 单列。B10、B12 到 B02 按来源分别登记，每版只计一个可达页面。
 - [C 组](../../edition-split/records/review-c.md#c01c10-二次复核)覆盖 9 个路由和 1 个直接视图，共 60 格。SCOPE-07 后原有 29 格可达、31 格不可达。SCOPE-15 后 21 格可达、39 格不可达，C09 独立 AI 会话仅两版 IRify 和 Memfit 保留。C01～C08、C10 仅两版 IRify 保留，C07 风险详情按直接视图计。
 
+- [SCOPE-24 工作树](ai-resources.md#会话工作树)仅两版 IRify 和 Memfit 保留。核对 2 条 Memfit 菜单和搜索入口、1 条共用的会话入口，以及从工作树返回 AI 会话的 2 条路径。往返跳转不能单独证明可以首次进入。
+
 ## 页面、实现和入口
 
 查当前版本用 [pages.json](../../edition-split/inventory/pages.json)，在 `routes` 中同时核对路由键、组件和实现路径。具体入口看 `paths`，每版判定看 `editions`。追溯初版看[底稿对账](../../edition-split/archive/step-0.md#01-结果与验收)。旧记录 `original` 缺失不能单独证明本版无法打开。
@@ -31,7 +33,9 @@
 
 修改判定后同步 `implementationAudit.reconciliation.merged` 的版本格统计。先按仓库的 Prettier 规则格式化 `build.mjs` 和 `pages.json`，再从仓库根目录运行 `node docs/edition-split/inventory/build.mjs`。生成器会核对明细与汇总并覆盖 [index.html](../../edition-split/inventory/index.html)。[格式化忽略规则](../../../.prettierignore)已排除这个生成页，避免反复改写内嵌数据。请勿手改生成页。
 
-改动生成器后，按函数名复查本页的行号链接。[checkSources](../../edition-split/inventory/build.mjs#L30) 校验引用位置，[ownership 和 trigger](../../edition-split/inventory/build.mjs#L362) 负责归属和入口筛选。生成成功后仍要复查受影响版本的实际条件和待核实分组。
+改动生成器后，按函数名复查本页的行号链接。[checkSources](../../edition-split/inventory/build.mjs#L30) 会跳过历史字段 `original`，只检查当前源码引用的 `#L` 行存在且非空。调整路由时，用 `newRoute.tsx` 中的 `case YakitRoute.*` 核对 `implementationAudit.routeEnums.renderCaseWithoutOwnRow[].caseLine` 和对应的 `sources`。说明文字直接描述结论，行号统一放在证据字段。
+
+[ownership 和 trigger](../../edition-split/inventory/build.mjs#L362) 负责归属和入口筛选。生成成功后仍要复查受影响版本的实际条件和待核实分组。
 
 **增量怎么写**　按[复核分工](../../edition-split/README.md#基线与增量复核)先查本分支，合并后再查实际合入的代码。用任务卡或知识条目追溯局部复核的提交及证据，完整基线保持不变。 [PLAN-01 第 5 项](../../edition-split/tasks/PLAN-01.md#验收)留到正式开工时，比较 `baseline.projectCommit` 与实际开工提交，并核对本地改动和最新产品答复。沿用未受影响的结论，复核变化涉及的版本、入口与共用代码。
 
@@ -41,7 +45,7 @@
 
 ### 清单自动化测试
 
-在仓库根目录运行 `yarn test:vitest run --config docs/edition-split/inventory/vitest.config.mjs --no-cache`。[独立配置](../../edition-split/inventory/vitest.config.mjs)只运行[清单用例](../../edition-split/inventory/__test__/build.test.mjs)。测试在内存中生成页面，检查数据校验、搜索、分版筛选和详情切换，不覆盖 `pages.json` 或 `index.html`。
+[CI 的通用测试筛选](../../../scripts/ci-select-vitest-tests.js#L127)不包含这个文档目录。在仓库根目录单独运行 `yarn test:vitest run --config docs/edition-split/inventory/vitest.config.mjs --no-cache`。[独立配置](../../edition-split/inventory/vitest.config.mjs)只运行[清单用例](../../edition-split/inventory/__test__/build.test.mjs)。测试在内存中生成页面，检查数据校验、搜索、分版筛选和详情切换，不覆盖 `pages.json` 或 `index.html`。
 
 - 路由要填 `route`，直接视图要填 `identifier`，两者都要填 `component` 和 `path`。启动与工作区记录不要求组件。
 - 每个待核实版本格都要在 `implementationAudit.reconciliation.unresolved` 中出现一次。用标识和组件定位唯一实现，写清版本和缺少的证据。同一实现的不同版本可以分别说明。
@@ -86,11 +90,11 @@
 
 | 改动点 | 可能影响的已有功能和版本 | 如何回归 |
 | --- | --- | --- |
-| [刷新菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L946)、[插件下载刷新](../../../app/renderer/src/main/src/pages/plugins/utils.ts#L457)、[HeardMenu 读取已保存导航](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L192)、[PrivateAllMenus 还原](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenuType.ts#L235) | irifyEE 的 D01～D03，以及 B 组已记录的历史导航风险 | 按 [SCOPE-13](menu.md#企业菜单读写) 验证 irifyEE 刷新和重进后仍隐藏不支持的旧项，原始配置不丢失，旧导航不能打开受限页面。IRify 社区版走 PublicMenu，已保存导航只更新常用插件。 |
+| [刷新菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1025)、[插件下载刷新](../../../app/renderer/src/main/src/pages/plugins/utils.ts#L457)、[HeardMenu 读取已保存导航](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L192)、[PrivateAllMenus 还原](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenuType.ts#L235) | irifyEE 的 D01～D03，以及 B 组已记录的历史导航风险 | 按 [SCOPE-13](menu.md#企业菜单读写) 验证 irifyEE 刷新和重进后仍隐藏不支持的旧项，原始配置不丢失，旧导航不能打开受限页面。IRify 社区版走 PublicMenu，已保存导航只更新常用插件。 |
 | [PortTable 从 PortAssetPage 导入](../../../app/renderer/src/main/src/pages/assetViewer/PortTable/PortTable.tsx#L14)、[SimpleDetect 从 NewPortScan 导入默认配置](../../../app/renderer/src/main/src/pages/simpleDetect/SimpleDetect.tsx#L23) | 可达版本的端口表、简易版 SimpleDetect | 移除 `DB_Ports` 或 `Mod_ScanPort` 路由前，先分离公共组件和配置。简易版 SimpleDetect 仍应能启动扫描。 |
-| [头像菜单 platform 与角色](../../../app/renderer/src/main/src/components/layout/userMenu/useUserMenu.tsx#L311)、[私有域设置](../../../app/renderer/src/main/src/pages/settings/settingsContent/general/GeneralSettings.tsx#L172)、[社区版 token 恢复](../../../app/renderer/src/main/src/newApp/NewApp.tsx#L196) | F01～F08 的头像菜单页 | 维持标准登录场景判定。实际裁剪前明确私有域和旧 token 恢复是否限制到对应版本。平台或角色变化时按各 F 项回查。 |
+| [头像菜单 platform 与角色](../../../app/renderer/src/main/src/components/layout/userMenu/useUserMenu.tsx#L311)、[私有域设置](../../../app/renderer/src/main/src/pages/settings/settingsContent/general/GeneralSettings.tsx#L175)、[社区版 token 恢复](../../../app/renderer/src/main/src/newApp/NewApp.tsx#L196) | F01～F08 的头像菜单页 | 维持标准登录场景判定。实际裁剪前明确私有域和旧 token 恢复是否限制到对应版本。平台或角色变化时按各 F 项回查。 |
 | [DynamicControl.tsx](../../../app/renderer/src/main/src/pages/dynamicControl/DynamicControl.tsx#L352)、[UserMenuModals](../../../app/renderer/src/main/src/components/layout/userMenu/UserMenuModals.tsx#L20)、[MainOperator 远程控制](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L45)、[OnlineJudgment](../../../app/renderer/src/main/src/pages/plugins/onlineJudgment/OnlineJudgment.tsx#L19) | F03 远程管理、L03 发起远程、F08 插件商店和笔记页登录判断 | 不要整文件剔除 `DynamicControl.tsx` 或 `OnlineJudgment`。简易版非 admin 的发起远程弹窗和公共登录判断仍需保留。 |
-| [刷新菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L946)、[PrivateAllMenus 的 MITMHacker](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1995)、[MITMPage](../../../app/renderer/src/main/src/pages/hacker/httpHacker.tsx#L11)、[HTTPFuzzerPage 引用](../../../app/renderer/src/main/src/pages/fuzzer/HTTPFuzzerPage.tsx#L226)、[RuleManagement 引用](../../../app/renderer/src/main/src/pages/ruleManagement/RuleManagement.tsx#L58) | irifyEE 的 G02、六版 MITM 共享组件 | 按 [SCOPE-13](menu.md#企业菜单读写) 验证 irifyEE 刷新后不能从旧导航打开 MITM V2，保留原始配置。不要按 `pages/mitm` 目录整块剔除。G01 的 `HTTPHacker` 未登记进 PrivateAllMenus。 |
+| [刷新菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1025)、[PrivateAllMenus 的 MITMHacker](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2002)、[MITMPage](../../../app/renderer/src/main/src/pages/hacker/httpHacker.tsx#L11)、[HTTPFuzzerPage 引用](../../../app/renderer/src/main/src/pages/fuzzer/HTTPFuzzerPage.tsx#L229)、[RuleManagement 引用](../../../app/renderer/src/main/src/pages/ruleManagement/RuleManagement.tsx#L58) | irifyEE 的 G02、六版 MITM 共享组件 | 按 [SCOPE-13](menu.md#企业菜单读写) 验证 irifyEE 刷新后不能从旧导航打开 MITM V2，保留原始配置。不要按 `pages/mitm` 目录整块剔除。G01 的 `HTTPHacker` 未登记进 PrivateAllMenus。 |
 
 ### 跨功能回归
 

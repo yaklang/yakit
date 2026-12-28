@@ -87,7 +87,7 @@
 
 **建议**　尽早按版本分开存放构建结果。主窗口、引擎连接页、主进程和打包脚本都按同一个版本取文件。用上面的顺序实际打两次包，再试一次中途构建失败的情况。
 
-**原因**　各版目前共用[主窗口目录](../../app/renderer/src/main/vite.config.mts#L10)和[引擎连接页目录](../../app/renderer/src/main/vite.link.config.mts#L12)，构建时会[清空对应目录](../../app/renderer/src/main/vite.shared.mts#L184)。后打的版本可能覆盖前一次结果，影响发版和体积对比。
+**原因**　各版目前共用[主窗口目录](../../app/renderer/src/main/vite.config.mts#L11)和[引擎连接页目录](../../app/renderer/src/main/vite.link.config.mts#L13)，构建时会[清空对应目录](../../app/renderer/src/main/vite.shared.mts#L184)。后打的版本可能覆盖前一次结果，影响发版和体积对比。
 
 - [x] **原则上同意**　按版本隔离构建与打包产物。具体目录和接入时机根据开发、发版情况安排。
 

@@ -209,6 +209,34 @@ describe('离线清单交互', () => {
     expect(find('#detail h2 .pill').textContent).toBe('可达')
   })
 
+  it('工作树只在两版 IRify 和 Memfit 保留，只有 Memfit 提供菜单和标签搜索', () => {
+    const { find, search, rows } = openPage('all')
+    search('CodingWorktreesPage')
+    expect(rows()).toHaveLength(1)
+    const cells = rows()[0].querySelectorAll('button.pill[data-e]')
+    const statuses = Object.fromEntries(Array.from(cells, (el) => [el.dataset.e, el.textContent]))
+    expect(statuses).toEqual({
+      yakit: '待移除',
+      yakitEE: '待移除',
+      yakitSE: '不可达',
+      irify: '可达',
+      irifyEE: '可达',
+      memfit: '可达',
+    })
+    for (const cell of cells) {
+      cell.click()
+      const entries = Array.from(find('#detail').querySelectorAll('.list .item'), (item) => item.textContent)
+      const edition = cell.dataset.e
+      if (statuses[edition] !== '可达') {
+        expect(entries).toEqual([])
+        continue
+      }
+      expect(entries.filter((text) => text.includes('会话工作树'))).toHaveLength(1)
+      expect(entries.some((text) => text.includes('AI 菜单'))).toBe(edition === 'memfit')
+      expect(entries.some((text) => text.includes('标签栏'))).toBe(edition === 'memfit')
+    }
+  })
+
   it.each([
     ['yakit', 0],
     ['yakitEE', 1],

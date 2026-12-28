@@ -31,7 +31,7 @@
 
 ### 例一　共用设置新增历史快捷入口
 
-假设业务 PR 在[通用设置](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1129)新增直达 [MCP 调用历史](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1074)的按钮。[原入口](../../../app/renderer/src/main/src/pages/settings/settingsContent/yakMcp/YakMcpSettings.tsx#L515)在 Yak MCP 面板内。
+假设业务 PR 在[通用设置](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1135)新增直达 [MCP 调用历史](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1078)的按钮。[原入口](../../../app/renderer/src/main/src/pages/settings/settingsContent/yakMcp/YakMcpSettings.tsx#L515)在 Yak MCP 面板内。
 
 - **发现**　对照六版，`Settings` 六版可达，`MCP_History` 只保留五版。新增入口会在简易版绕开面板限制。按 [SCOPE-16、17](../../knowledge-base/edition-split/entry-points.md#mcp-调用历史)保留排除决定。
 - **交接**　业务 PR 负责人核对新按钮的版本条件，清单写入者补入口和依据。若需求要求简易版也能打开，交发起人找产品确认，原决定继续有效。

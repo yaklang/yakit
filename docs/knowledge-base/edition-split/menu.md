@@ -35,10 +35,11 @@
 
 [DEV-01 K03](../../edition-split/tasks/DEV-01.md#还要核对什么) · [六版复核记录](../../edition-split/records/review-menu.md#k03-新建标签) · [K02 菜单显示与隐藏](#菜单显示与隐藏)
 
-- 仅 yakit、irify、memfit 在[一级标签栏](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L4802)提供「+」搜索入口。隐藏菜单后仍可使用。yakitEE、yakitSE、irifyEE 无此按钮，仍可通过原有入口打开页面。
+- 仅 yakit、irify、memfit 在[一级标签栏](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L4826)提供「+」搜索入口。隐藏菜单后仍可使用。yakitEE、yakitSE、irifyEE 无此按钮，仍可通过原有入口打开页面。
 - [追加选项时按页面去重](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L64)。若菜单已包含 Yak Runner，搜索结果应只出现一次。资源管理的不同页签仍各自保留。
-- [列表来自内置菜单](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/FirstTabRouteMenu.tsx#L19)，排除[单插件执行项](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L10)，另有[按版本追加的选项](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L55)。yakit 经典与安全专家各 29 项，扫描 23 项，资源管理的三个页签分别计数。irify 有 8 项，memfit 含 Yak Runner 共 14 项。自定义分组不会增加选项。
-- [选中后按路由处理](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2755)，已打开的单实例页面会切回原标签。修改菜单或路由时回归搜索、资源管理页签定位、单实例复用、隐藏菜单后的入口，以及 [Memfit 的 Codec 独立页限制](entry-points.md#codec-独立页与菜单内工具)和 [Yak Runner 版本范围](entry-points.md#yak-runner-独立页)。
+- [列表来自内置菜单](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/FirstTabRouteMenu.tsx#L24)，排除[单插件执行项](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L10)，另有[按版本追加的选项](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L55)。原基线中 yakit 经典与安全专家各 29 项，扫描 23 项，资源管理的三个页签分别计数。irify 有 8 项，memfit 含 Yak Runner 共 14 项。自定义分组不会增加选项。
+- **工作树**　仅 Memfit [内置菜单](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1321)列出 `AI_Worktrees`。[AI 分组](../../../app/renderer/src/main/src/pages/layout/publicMenu/MenuMode.tsx#L546)和[「+」搜索](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/FirstTabRouteMenu.tsx#L27)只在开启实验性 Coding Agent 时显示该项。开启后 Memfit 的搜索选项从 14 项增至 15 项。按 [SCOPE-24](ai-resources.md#会话工作树) 保留两版 IRify 和 Memfit 的会话入口。
+- [选中后按路由处理](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2767)，已打开的单实例页面会切回原标签。修改菜单或路由时回归搜索、资源管理页签定位、单实例复用、隐藏菜单后的入口，以及 [Memfit 的 Codec 独立页限制](entry-points.md#codec-独立页与菜单内工具)和 [Yak Runner 版本范围](entry-points.md#yak-runner-独立页)。
 
 ## 菜单栏资源导入
 

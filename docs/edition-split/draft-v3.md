@@ -2,7 +2,7 @@
 
 **当前技术方向 · [十道评审题](review-v3.md)均原则上同意，尚未开工。** 发起人受前端组长委托负责拆版。具体做法要在开发中验证，发现不合理就调整。本文中的目录、接口、代码示例和 PR 划分都可调整。
 
-2026-12-24 初稿，2026-12-25 更新 Memfit 和 IRify 社区版范围，并记录本轮原则性意见。保留 [v2 六版讨论稿](archive/draft-v2.md)供对照。
+2026-12-24 初稿，2026-12-25 更新 Memfit 和 IRify 社区版范围，并记录本轮原则性意见。2026-12-28 补充[工作树范围](records/product-questions.md#scope-24-复核)。保留 [v2 六版讨论稿](archive/draft-v2.md)供对照。
 
 [设计目标](#设计目标) · [拆分顺序与依赖检查](#拆分顺序与依赖检查) · [版本入口](#版本入口) · [菜单与客户数据](#菜单与客户数据) · [路由切换](#路由切换) · [渐进式合并 PR](#渐进式合并-pr) · [试点与验证](#试点与验证)
 
@@ -12,7 +12,7 @@
 
 发起人认可共用窗口控制、各版可替换工作区的方向。菜单、首页、标签栏和整体布局相同就复用，有差异再单独实现。目前没有为同一业务页面开发多套 UI 的需求。优先解决影响体积、首屏或版本隔离的依赖，保留现有业务目录和调用方式。
 
-拆版范围以[公共决策记录](README.md#公共决策记录)中最新生效的决定为准，各版页面和入口见[步骤 0 六版盘点](inventory/index.html)。独立 BreachTrace 不在本轮范围内。文中源码举例基于 `3000410f7` 的静态检查，页面可达性不能证明代码已进入或移出安装包。开工前按[增量复核规则](README.md#基线与增量复核)核对最新源码和产品决定。
+拆版范围以[公共决策记录](README.md#公共决策记录)中最新生效的决定为准，各版页面和入口见[步骤 0 六版盘点](inventory/index.html)。独立 BreachTrace 不在本轮范围内。六版完整盘点基于 `3000410f7`，源码引用和工作树入口按 `d1ad75637` 更新。页面可达性不能证明代码已进入或移出安装包。开工前按[增量复核规则](README.md#基线与增量复核)核对最新源码和产品决定。
 
 ### 相比 v2 调整了什么
 
@@ -54,7 +54,7 @@
 | --- | --- | --- |
 | 公共外壳 | 窗口控制、引擎连接、全局状态、项目切换和工作区挂载 | 沿用 [NewApp](../../app/renderer/src/main/src/newApp/NewApp.tsx#L327) 和 [UILayout](../../app/renderer/src/main/src/components/layout/UILayout.tsx#L2049) 的启动流程。切换项目时保留缓存保存与工作区重建。 |
 | 版本入口 | 选择启动流程、工作区、首页、菜单、标签策略、业务模块和专属弹窗 | 从 [MainOperator](../../app/renderer/src/main/src/pages/MainOperator.tsx#L495) 移出具体布局选择。角色、登录状态、软件模式和用户偏好仍在运行时判断。 |
-| 默认布局和标签管理 | 复用菜单区、内容区、打开、关闭、拖动、缓存和恢复 | 先复用 [MainOperatorContent](../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L4453)，由工作区传入标签外观和策略。版本可替换局部组件，也可完全自定布局。 |
+| 默认布局和标签管理 | 复用菜单区、内容区、打开、关闭、拖动、缓存和恢复 | 先复用 [MainOperatorContent](../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L4477)，由工作区传入标签外观和策略。版本可替换局部组件，也可完全自定布局。 |
 | 业务功能 | 定义稳定的路由标识、默认名称、图标、参数与按需加载的页面实现 | 保留 `src/pages/`。一项功能可以提供多个页面，部分版本只需要其中一页时按真实使用范围拆小。 |
 
 **一个入口，按需分文件。** 功能信息在所属模块定义一次。版本选择功能后即可生成路由表。普通菜单项引用功能标识，特殊操作与内嵌工具可自定义。首页、固定标签顺序和激活项按版本或模式选择，避免在各处重复写页面名称和组件路径。
@@ -68,15 +68,17 @@
 | IRify 企业版 `irifyEE` | 企业菜单外观与 IRify 专家菜单 | 保留企业启动流程和 IRify 首页。 |
 | Memfit `memfit` | 默认菜单外观配合 AI 分组，使用独立分栏、会话标签和更新说明 | 自动选择默认项目，固定 AI Agent 和知识库，激活 AI Agent。没有独立首页。按 [SCOPE-21](records/product-questions.md#scope-21-复核) 去掉插件编辑器和 BAS 实验室独立页。 |
 
+按 [SCOPE-24](records/product-questions.md#scope-24-复核)，工作树独立页只在两版 IRify 和 Memfit 保留。三版共用会话内的跳转，只有 Memfit 配置菜单和标签搜索入口。
+
 ## 菜单与客户数据
 
 **功能注册决定能用什么，菜单决定从哪里进入。** 隐藏菜单仍可能从分享、历史标签、快捷键或引擎事件打开页面。反过来，客户保存的一条旧菜单也不能让本版获得未注册的页面。
 
 ### 普通菜单如何减少重复
 
-以 Memfit 为例，假设产品希望把已有的 Yak Runner 加到 AI 分组。只需在该组引用已有功能，复用名称、图标和点击处理。[新建标签搜索](../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/FirstTabRouteMenu.tsx#L19) 目前会补充菜单里没有的选项。沿用[按页面去重的逻辑](../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L64)，验证调整后 Yak Runner 只出现一次，保留插件过滤和特殊入口规则。
+以 Memfit 为例，假设产品希望把已有的 Yak Runner 加到 AI 分组。只需在该组引用已有功能，复用名称、图标和点击处理。[新建标签搜索](../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/FirstTabRouteMenu.tsx#L22) 目前会补充菜单里没有的选项。沿用[按页面去重的逻辑](../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L64)，验证调整后 Yak Runner 只出现一次，保留插件过滤和特殊入口规则。
 
-- **数据**规定分组、顺序和指向的功能。默认菜单根据数据渲染，减少 [MenuMode](../../app/renderer/src/main/src/pages/layout/publicMenu/MenuMode.tsx#L499) 中按文案再写一遍按钮的情况。
+- **数据**规定分组、顺序和指向的功能。默认菜单根据数据渲染，减少 [MenuMode](../../app/renderer/src/main/src/pages/layout/publicMenu/MenuMode.tsx#L502) 中按文案再写一遍按钮的情况。
 - **操作**按需复用页面跳转、插件检查与下载、标题映射和菜单偏好。提取 [PublicMenu](../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L120) 的插件初始化时，保留[首页读取插件 ID](../../app/renderer/src/main/src/pages/home/Home.tsx#L141) 的能力。
 - **外观**优先共用默认菜单。特殊项可以只换一个组件。若 Memfit 改成左侧导航，替换自己的菜单和工作区即可。保留内嵌 Codec、DNSLog 的交互，避免把内嵌工具当成独立页面注册。
 
@@ -97,7 +99,7 @@ IRify 企业版[没有编辑菜单入口](../../app/renderer/src/main/src/pages/
 
 ## 路由切换
 
-**方案 C 的关键是保留业务方熟悉的路由名称和参数。** 例如 Yakit 和 IRify 的菜单、固定标签都可以继续指向 `NewHome`。切换前由[旧分支](../../app/renderer/src/main/src/routes/newRoute.tsx#L931)选择首页，切换后由各自的版本入口提供首页。菜单不必随渲染机制再改一遍。
+**方案 C 的关键是保留业务方熟悉的路由名称和参数。** 例如 Yakit 和 IRify 的菜单、固定标签都可以继续指向 `NewHome`。切换前由[旧分支](../../app/renderer/src/main/src/routes/newRoute.tsx#L935)选择首页，切换后由各自的版本入口提供首页。菜单不必随渲染机制再改一遍。
 
 | 改动边界 | 为什么这样分 |
 | --- | --- |

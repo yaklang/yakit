@@ -73,7 +73,7 @@ git status --porcelain=v1 --ignored -- .edition-coordinator
 | [PLAN-02 产品范围与源码差异专项复核](tasks/PLAN-02.md) | 发起人 | `split-edition-1` | 🟢 已验收 | 3/3 | [Q01～Q07 均已确认](records/product-questions.md#答复记录) |
 | [PLAN-03 优化六版页面清单](tasks/PLAN-03.md) | 发起人 | `split-edition-1` | 🟢 已验收 | 3/3 | [展示及筛选样例](tasks/PLAN-03.md#验收) · [产品复看前的清单复验](tasks/PLAN-03.md#产品复看前的清单复验) |
 | [PLAN-04 完善持续开发期间的增量复核机制](tasks/PLAN-04.md) | 发起人 | `split-edition-1` | 🟢 已验收 | 3/3 | [复核分工与两个走查案例](tasks/PLAN-04.md#走查结果) |
-| [DEV-01 六版页面归属盘点](tasks/DEV-01.md) | 发起人 | `split-edition-1` | 🟢 已验收 | 7/7 | [原验收](tasks/DEV-01.md#交付检查) · [SCOPE-21](tasks/DEV-01.md#scope-21-增量复核) · [SCOPE-23 清单复验](tasks/DEV-01.md#scope-23-增量复核) |
+| [DEV-01 六版页面归属盘点](tasks/DEV-01.md) | 发起人 | `split-edition-1` | 🟢 已验收 | 7/7 | [交付检查](tasks/DEV-01.md#交付检查) · [SCOPE-21](tasks/DEV-01.md#scope-21-增量复核) · [SCOPE-23 清单复验](tasks/DEV-01.md#scope-23-增量复核) · [SCOPE-24 工作树复验](tasks/DEV-01.md#工作树入口复核) |
 
 ⚪ 未开始 · 🔵 进行中 · 🟡 等待依赖或确认 · 🔴 遇到阻塞 · 🟣 待验收 · 🟢 已完成并通过验收
 
@@ -107,7 +107,7 @@ git status --porcelain=v1 --ignored -- .edition-coordinator
 
 ## 基线与增量复核
 
-初始基线固定为 `3000410f7`。最近一次六版完整复核的源码提交以 [pages.json](inventory/pages.json) 的 `baseline.projectCommit` 为准。某项可能已有更新，先看任务卡、知识条目和最新[产品决定](#公共决策记录)。跨版本新增入口和多人改动同一功能的处理方式见[两个走查案例](tasks/PLAN-04.md#走查结果)。
+初始基线固定为 `3000410f7`。最近一次六版完整复核的源码提交以 [pages.json](inventory/pages.json) 的 `baseline.projectCommit` 为准。2026-12-28 按 `d1ad75637` 更新源码引用，并[复核工作树入口](tasks/DEV-01.md#工作树入口复核)。这次局部复核未更新六版完整基线。查看单项结论时，先看任务卡、知识条目和最新[产品决定](#公共决策记录)。跨版本新增入口和多人改动同一功能的处理方式见[两个走查案例](tasks/PLAN-04.md#走查结果)。
 
 **先找变化**　每次开始或接手拆版任务、正式开工和拆版发布前，都查三处。
 
@@ -192,3 +192,4 @@ git status --porcelain=v1 --ignored -- .edition-coordinator
 | [SCOPE-22](records/product-questions.md#scope-22-复核) / 2026-12-25 | 去掉 DNSLog 独立页和通往该页的操作。 | 发起人提供产品标注截图，圈选 IRify 列的 DNSLog | IRify 社区版 `irify` | 已由 [SCOPE-23](records/product-questions.md#scope-23-复核) 替代。保留[原复核记录](tasks/DEV-01.md#scope-22-增量复核)。 |
 | [SCOPE-23](records/product-questions.md#scope-23-复核) / 2026-12-25 | 保留 DNSLog 独立页和菜单工具中的现有入口。 | 发起人转述产品最新要求 | IRify 社区版 `irify` | 替代 SCOPE-22。[复核 B07 共用菜单入口](tasks/DEV-01.md#scope-23-增量复核)。其余五版不变。 |
 | [ARCH-02](review-v3.md) / 2026-12-25 | v3 十题均原则上同意。执行计划分阶段细化，具体实现依据开发和验证结果调整。 | 发起人受前端组长委托负责拆版，由发起人确认 | 六版技术方向 | 补充 ARCH-01，保留既有产品决定。[PLAN-01](tasks/PLAN-01.md#验收) 保持 4/5，正式开工时做增量复核，再确定第一阶段的范围、分工和验收方式。 |
+| [SCOPE-24](records/product-questions.md#scope-24-复核) / 2026-12-28 | 工作树独立页仅两版 IRify 和 Memfit 保留。 | 发起人确认 | 六版 | 补充 SCOPE-15。[工作树入口复核](tasks/DEV-01.md#工作树入口复核)覆盖菜单、标签搜索、独立会话和返回会话的跳转。 |

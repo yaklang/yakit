@@ -22,7 +22,7 @@
 ### 入口依据
 
 1. [主工作区](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L522)按[发行版](../../../app/renderer/src/main/src/utils/envfile.tsx#L71)选用 PublicMenu 或 HeardMenu。仅找到两个发送 `open-customize-menu` 的入口，均通过[主进程转发](../../../app/main/handlers/communication.js#L53)、[工作台接收](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L309)后[显示编辑器](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L510)。共用监听器本身不能证明入口可达。
-2. **PublicMenu**。[Yakit 经典模式](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1421)和[扫描模式](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1580)有「插件」分组，[安全专家模式](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L425)直接提供常用插件。两种布局都可以从[下拉中的自定义按钮](../../../app/renderer/src/main/src/pages/layout/publicMenu/MenuPlugin.tsx#L346)[打开编辑器](../../../app/renderer/src/main/src/pages/layout/publicMenu/MenuPlugin.tsx#L75)。[IRify 社区版菜单](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1257)没有「插件」分组。[Memfit 虽有此分组](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1319)，但[渲染条件](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L497)明确排除 Memfit。
+2. **PublicMenu**。[Yakit 经典模式](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1428)和[扫描模式](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1587)有「插件」分组，[安全专家模式](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L425)直接提供常用插件。两种布局都可以从[下拉中的自定义按钮](../../../app/renderer/src/main/src/pages/layout/publicMenu/MenuPlugin.tsx#L346)[打开编辑器](../../../app/renderer/src/main/src/pages/layout/publicMenu/MenuPlugin.tsx#L75)。[IRify 社区版菜单](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1263)没有「插件」分组。[Memfit 虽有此分组](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1326)，但[渲染条件](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L497)明确排除 Memfit。
 3. **HeardMenu**。[简易版固定菜单](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L144)随角色变化，但[右侧分支](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L733)始终排除简易版，内层再排除 IRify 企业版。只有 yakitEE 能点[编辑菜单](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L767)并[发出打开事件](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L561)。
 
 ### 保存效果与拆版影响
@@ -49,9 +49,9 @@
 
 ### 入口与偏好
 
-- **公共菜单**。[引擎连接后](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1709)，[社区系三版](../../../app/renderer/src/main/src/utils/envfile.tsx#L71)读取 `menu-visible`。[顶栏开关](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1838)在项目管理界面不显示，读取中禁用。macOS [直接渲染](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1898)，Windows 和 Linux [通过 FuncDomain](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1985) [显示同一开关](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L392)。[菜单右侧](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L561)只负责隐藏。
+- **公共菜单**。[引擎连接后](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1709)，[社区系三版](../../../app/renderer/src/main/src/utils/envfile.tsx#L71)读取 `menu-visible`。[顶栏开关](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1838)在项目管理界面不显示，读取中禁用。macOS [直接渲染](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1898)，Windows 和 Linux [通过 FuncDomain](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1985) [显示同一开关](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L471)。[菜单右侧](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L561)只负责隐藏。
 - **默认值**。[已保存的 true 或 false 优先](../../../app/renderer/src/main/src/store/menuHeight.ts#L19)。无有效值时按[窗口内部宽高](../../../app/renderer/src/main/src/store/menuHeight.ts#L12)判断，任一维刚好等于阈值也隐藏。只在初始化时判断，单纯缩放窗口不会自动切换。[切换后先更新界面再保存](../../../app/renderer/src/main/src/store/menuHeight.ts#L60)，保存失败会提示，当前显示状态不回滚。
-- **企业系菜单**。[工作台读取](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L385)独立的 `menu-expand`。[HeardMenu 切换时保存](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L537)，[展开和折叠按钮](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L813)位于简易版和 IRify 版自定义入口限制之外。折叠后保留[一级菜单及悬停入口](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L943)。[两个偏好键](../../../app/renderer/src/main/src/yakitGV.ts#L142)分别通过[引擎读写](../../../app/renderer/src/main/src/utils/kv.tsx#L11)，在同一引擎能读回原值时恢复。首次引导的[本地已读标记](../../../app/renderer/src/main/src/components/layout/menuVisibilityGuide/MenuVisibilityGuide.tsx#L58)不决定显隐。
+- **企业系菜单**。[工作台读取](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L385)独立的 `menu-expand`。[HeardMenu 切换时保存](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L537)，[展开和折叠按钮](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L813)位于简易版和 IRify 版自定义入口限制之外。折叠后保留[一级菜单及悬停入口](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L943)。[两个偏好键](../../../app/renderer/src/main/src/yakitGV.ts#L142)分别通过[引擎读写](../../../app/renderer/src/main/src/utils/kv.tsx#L11)，在同一引擎能读回原值时恢复。首次引导的[本地已读标记](../../../app/renderer/src/main/src/components/layout/menuVisibilityGuide/MenuVisibilityGuide.tsx#L60)不决定显隐。
 
 ### 拆版影响与验证
 
@@ -67,22 +67,22 @@
 | --- | --- | --- |
 | yakit | 有 | 经典、安全专家各 29 项，扫描 23 项。均含字典、代理、热加载管理、Yak Runner 和靶场 |
 | irify | 有 | 8 项，来自代码审计和数据库分组，无额外项 |
-| memfit | 有 | 14 项，来自 AI、插件、数据库分组，另加 Yak Runner |
+| memfit | 有 | 默认 14 项，来自 AI、插件、数据库分组，另加 Yak Runner。按 [SCOPE-24 增量复核](../../knowledge-base/edition-split/menu.md#新建标签)，开启 Coding Agent 后增加工作树，共 15 项 |
 | yakitEE、yakitSE、irifyEE | 无 | 仍可通过各版本原有的菜单等入口打开页面 |
 
 已保留前 3 格并补充隐藏菜单后的行为。其余 3 格已补录为「行为已核实」，注明没有一级标签栏「+」搜索入口。数量按当前搜索选项统计，资源管理的三个页签分别列出，不能直接当成独立页面数。
 
 ### 从加号到页面
 
-1. [工作台初始化完成](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L4300)后，[标签栏](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L4802)仅对[社区系三版](../../../app/renderer/src/main/src/utils/envfile.tsx#L71)渲染「+」。[主工作区](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L545)在菜单容器外，[K02 隐藏整栏](#k02-菜单显示与隐藏)后仍可使用「+」。未找到企业系打开同一搜索面板的其他入口。
-2. [候选列表](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/FirstTabRouteMenu.tsx#L19)取自当前版本的内置菜单，排除[单插件执行项](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L10)，再[追加特定页面](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L55)。[安全专家模式沿用经典列表](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/FirstTabRouteMenu.tsx#L19)，扫描模式少了[反连分组](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1436)的 6 项。资源管理和靶场的辅助判断包含 yakitEE，但外层已排除企业系，不能据此判为可用。
-3. [按当前语言的显示名搜索](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L70)，忽略首尾空格和大小写。[选中选项](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/FirstTabRouteMenu.tsx#L26)后关闭列表，通过 [menuOpenPage](../../../app/renderer/src/main/src/pages/layout/publicMenu/openMenuRoute.ts#L6)进入[页面打开逻辑](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2755)。已打开的单实例页面会切回原标签，支持多开的页面按自身规则处理。Memfit 的 AI 会话走[欢迎页分支](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2708)。
+1. [工作台初始化完成](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L4324)后，[标签栏](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L4826)仅对[社区系三版](../../../app/renderer/src/main/src/utils/envfile.tsx#L71)渲染「+」。[主工作区](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L545)在菜单容器外，[K02 隐藏整栏](#k02-菜单显示与隐藏)后仍可使用「+」。未找到企业系打开同一搜索面板的其他入口。
+2. [候选列表](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/FirstTabRouteMenu.tsx#L24)取自当前版本的内置菜单，排除[单插件执行项](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L10)，再[追加特定页面](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L55)。[安全专家模式沿用经典列表](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/FirstTabRouteMenu.tsx#L22)，扫描模式少了[反连分组](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1443)的 6 项。资源管理和靶场的辅助判断包含 yakitEE，但外层已排除企业系，不能据此判为可用。
+3. [按当前语言的显示名搜索](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/utils.ts#L70)，忽略首尾空格和大小写。[选中选项](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/FirstTabRouteMenu/FirstTabRouteMenu.tsx#L30)后关闭列表，通过 [menuOpenPage](../../../app/renderer/src/main/src/pages/layout/publicMenu/openMenuRoute.ts#L6)进入[页面打开逻辑](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2767)。已打开的单实例页面会切回原标签，支持多开的页面按自身规则处理。Memfit 的 AI 会话走[欢迎页分支](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2720)。
 
 ### 拆版影响与验证
 
-修改 [getPublicRouteMenu](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1257) 或额外选项时，同步检查菜单与标签栏搜索。回归 Yakit 三种模式和资源管理页签选择、IRify 不追加 [Yak Runner](../../knowledge-base/edition-split/entry-points.md#yak-runner-独立页)、Memfit 有 Yak Runner 但没有 [Codec 独立页](../../knowledge-base/edition-split/entry-points.md#codec-独立页与菜单内工具)，以及三个企业系版本不出现此按钮。K01 的自定义分组不会扩充该列表。
+修改 [getPublicRouteMenu](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1263) 或额外选项时，同步检查菜单与标签栏搜索。回归 Yakit 三种模式和资源管理页签选择、IRify 不追加 [Yak Runner](../../knowledge-base/edition-split/entry-points.md#yak-runner-独立页)、Memfit 有 Yak Runner 但没有 [Codec 独立页](../../knowledge-base/edition-split/entry-points.md#codec-独立页与菜单内工具)，以及三个企业系版本不出现此按钮。K01 的自定义分组不会扩充该列表。
 
-离线提取版本判断、路由表、搜索与点击分支，六版各输入三种模式，共 18 组。模式参数仅用于验证分支。对有入口的组合逐项模拟搜索和选择，共 147 次，含跨模式重复项。候选路由均符合现有清单。另验证三个有入口的版本再次选择已打开的报告页时定位原标签。5 个相关测试文件共 208 项通过，包含[菜单隐藏时保留加号及搜索状态](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/__test__/MainOperatorContent.test.tsx#L767)。未启动客户端，未实机逐页打开。
+**原基线验证**　离线提取版本判断、路由表、搜索与点击分支，六版各输入三种模式，共 18 组。模式参数仅用于验证分支。对有入口的组合逐项模拟搜索和选择，共 147 次，含跨模式重复项。候选路由均符合当时的清单。此次未包含后来新增的[工作树入口](../tasks/DEV-01.md#工作树入口复核)。另验证三个有入口的版本再次选择已打开的报告页时定位原标签。5 个相关测试文件共 208 项通过，包含[菜单隐藏时保留加号及搜索状态](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/__test__/MainOperatorContent.test.tsx#L794)。未启动客户端，未实机逐页打开。
 
 ## K04 菜单栏资源导入
 
@@ -101,8 +101,8 @@
 
 | 类别 | 操作与去向 |
 | --- | --- |
-| 插件 | [本地插件、插件 ID、线上 Nuclei、本地 Nuclei](../../../app/renderer/src/main/src/pages/layout/publicMenu/ExtraMenu.tsx#L45) 打开同一弹窗，按所选模式导入。成功回调请求打开插件中心的[本地插件列表并刷新](../../../app/renderer/src/main/src/pages/mitm/MITMPage.tsx#L1280)，[插件 ID](../../../app/renderer/src/main/src/pages/mitm/MITMPage.tsx#L1453) 单独发送同一请求。 |
-| 分享数据 | [ShareImport](../../../app/renderer/src/main/src/pages/fuzzer/components/ShareImport/index.tsx#L105) 按返回的模块分发。普通分享可转到 Web Fuzzer 或 HTTP History。两种 MITM 格式还依赖[流量提取成功](../../../app/renderer/src/main/src/pages/fuzzer/components/ShareImport/index.tsx#L145)，服务端是否仍返回这些格式未验证。 |
+| 插件 | [本地插件、插件 ID、线上 Nuclei、本地 Nuclei](../../../app/renderer/src/main/src/pages/layout/publicMenu/ExtraMenu.tsx#L45) 打开同一弹窗，按所选模式导入。成功回调请求打开插件中心的[本地插件列表并刷新](../../../app/renderer/src/main/src/pages/mitm/MITMPage.tsx#L1282)，[插件 ID](../../../app/renderer/src/main/src/pages/mitm/MITMPage.tsx#L1455) 单独发送同一请求。 |
+| 分享数据 | [ShareImport](../../../app/renderer/src/main/src/pages/fuzzer/components/ShareImport/index.tsx#L106) 按返回的模块分发。普通分享可转到 Web Fuzzer 或 HTTP History。两种 MITM 格式还依赖[流量提取成功](../../../app/renderer/src/main/src/pages/fuzzer/components/ShareImport/index.tsx#L142)，服务端是否仍返回这些格式未验证。 |
 | HAR 流量 | [单选文件](../../../app/renderer/src/main/src/pages/layout/publicMenu/ExtraMenu.tsx#L69)，路径须以小写 `.har` 结尾。[进度组件](../../../app/renderer/src/main/src/components/HTTPFlowTable/components/importExportProgress.tsx#L44) 根据最后一条进度是否等于 1 判断完成。只有完成时才[打开 HTTP History](../../../app/renderer/src/main/src/pages/layout/publicMenu/ExtraMenu.tsx#L205) 并通知[历史列表刷新](../../../app/renderer/src/main/src/components/HTTPHistory.tsx#L568)，提前关闭不跳转。 |
 
 ### 拆版影响与验证

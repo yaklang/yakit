@@ -8,7 +8,7 @@
 
 - **目标**　沿用已验收的六版清单，正式开工时查清此后发生的变化，确认第一阶段怎么做、交给谁、怎么验收。
 - **已确认**　前端组长委托发起人负责拆版。2026-12-25 发起人对 [v3 十道题](../review-v3.md)均原则上同意，具体实现根据开发验证调整，执行计划[分阶段细化](../draft-v3.md#拆分顺序与依赖检查)。见[公共决策记录](../README.md#公共决策记录) ARCH-02。
-- **进度**　[六版盘点](DEV-01.md#交付检查)和下方三项补充分析均已验收，[SCOPE-21](DEV-01.md#scope-21-增量复核) 和 [SCOPE-23](DEV-01.md#scope-23-增量复核) 已同步到清单和 v3。旧方案和步骤 0 底稿已[归档](#历史依据)，本卡仍为 4/5。
+- **进度**　[六版盘点](DEV-01.md#交付检查)和下方三项补充分析均已验收，[SCOPE-21](DEV-01.md#scope-21-增量复核) 和 [SCOPE-23](DEV-01.md#scope-23-增量复核) 已同步到清单和 v3。[SCOPE-24 工作树](DEV-01.md#工作树入口复核)已完成局部复验。旧方案和步骤 0 底稿已[归档](#历史依据)，本卡仍为 4/5。
 - **下一步**　等发起人明确启动拆版，再按[第 5 项](#验收)做开工增量复核。当前不重做步骤 0，不启动步骤 1.1。
 
 ## 个人范围
@@ -44,7 +44,7 @@
 
 [简易版首次打开项目的问题](../../knowledge-base/edition-split/startup.md#simpledetect-自动打开)和[标签搜索去重](../../knowledge-base/edition-split/menu.md#新建标签)已在 v3 中说明。
 
-**实测时注意**　当前各版共用[主窗口输出目录](../../../app/renderer/src/main/vite.config.mts#L10)和 [Link 输出目录](../../../app/renderer/src/main/vite.link.config.mts#L12)，构建会[清空对应目录](../../../app/renderer/src/main/vite.shared.mts#L184)。同一工作区逐版测量时，先按版本保存结果再构建下一版。还要检查[公共菜单引用 MITM](../../../app/renderer/src/main/src/pages/layout/publicMenu/ExtraMenu.tsx#L11)等间接依赖，实际包内内容以构建结果为准。
+**实测时注意**　当前各版共用[主窗口输出目录](../../../app/renderer/src/main/vite.config.mts#L11)和 [Link 输出目录](../../../app/renderer/src/main/vite.link.config.mts#L13)，构建会[清空对应目录](../../../app/renderer/src/main/vite.shared.mts#L184)。同一工作区逐版测量时，先按版本保存结果再构建下一版。还要检查[公共菜单引用 MITM](../../../app/renderer/src/main/src/pages/layout/publicMenu/ExtraMenu.tsx#L11)等间接依赖，实际包内内容以构建结果为准。
 
 [清单中的已知差异](../inventory/index.html#review)交实施阶段处理。[真实分享、工作区恢复等运行验证](DEV-01.md#交付检查)随相关功能回归。
 

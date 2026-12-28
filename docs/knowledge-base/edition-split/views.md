@@ -4,8 +4,8 @@
 
 ## Settings 与历史入口
 
-- [ShortcutKey](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1090) 通过 `anchor="shortcut-key"` 打开设置。修改设置分组键时，要同时验证普通设置导航和快捷键入口能否定位到 [ShortcutKeySettings](../../../app/renderer/src/main/src/pages/settings/settingsContent/SettingsContent.tsx#L27)。
-- 右键插件管理使用设置内的 [RightClickPluginsSettings](../../../app/renderer/src/main/src/pages/settings/settingsContent/SettingsContent.tsx#L33)。旧 `ManageRightClickPlugins` 仍有[打开分支](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1050)和[恢复分支](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2349)。修改路由或缓存格式时分别核对当前入口和历史标签恢复。
+- [ShortcutKey](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1094) 通过 `anchor="shortcut-key"` 打开设置。修改设置分组键时，要同时验证普通设置导航和快捷键入口能否定位到 [ShortcutKeySettings](../../../app/renderer/src/main/src/pages/settings/settingsContent/SettingsContent.tsx#L27)。
+- 右键插件管理使用设置内的 [RightClickPluginsSettings](../../../app/renderer/src/main/src/pages/settings/settingsContent/SettingsContent.tsx#L33)。旧 `ManageRightClickPlugins` 仍有[打开分支](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1050)和[恢复分支](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2350)。修改路由或缓存格式时分别核对当前入口和历史标签恢复。
 - [DEV-01 H22](../../edition-split/records/review-h.md#h22-复核记录) 已核实六版。编辑器右键「管理右键插件」会打开设置页的 `right-click-plugins` 面板，并定位到数据包右键分组。改设置锚点或右键插件面板时，同时回归编辑器管理入口、流量表管理入口和顶栏设置。
 - [DEV-01 H23](../../edition-split/records/review-h.md#h23-复核记录) 已确认。AI 模型选择器的管理模型会打开设置页的 `ai-model` 面板。SCOPE-15 后独立 AI 会话仅计两版 IRify 和 Memfit。两版 Yakit 和 Memfit 仍可从 Web Fuzzer AI 面板进入。改设置锚点或 AI 模型面板时，同时回归这两处选择器和顶栏设置。
 - [DEV-01 H15～H23 二次复核](../../edition-split/records/review-h.md#h15h23-二次复核) 保留当时的交互问题。[Web Fuzzer](entry-points.md#报文编辑器发送到-web-fuzzer) 和 [WebSocket Fuzzer](entry-points.md#报文编辑器发送到-websocket-fuzzer) 仅 yakit、yakitEE、memfit 保留。回归 [H22 引擎版本检查](entry-points.md#编辑器插件管理打开设置)和 [H23 无模型提示](entry-points.md#ai-模型选择器打开设置)时按各自的现行入口验证。
@@ -17,14 +17,14 @@
 
 | 入口 | 影响范围和回归检查 |
 | --- | --- |
-| [顶栏设置](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1277) | [简易版设置](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L798)没有 CVE 分组，缓存管理不触发更新。新增 `onUIOpSettingMenuSelect` 发送方时检查是否能绕过菜单触发弹窗。其他五版检查全量和增量选项。 |
+| [顶栏设置](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1356) | [简易版设置](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L877)没有 CVE 分组，缓存管理不触发更新。新增 `onUIOpSettingMenuSelect` 发送方时检查是否能绕过菜单触发弹窗。其他五版检查全量和增量选项。 |
 | [DB_CVE → CVEViewer](../../../app/renderer/src/main/src/pages/cve/CVEViewer.tsx#L62) | 已证实 yakit、yakitEE、memfit 可从管理页打开同一弹窗。数据库就绪时查[更新按钮](../../../app/renderer/src/main/src/pages/cve/CVETable.tsx#L428)，未就绪时查[初始化按钮](../../../app/renderer/src/main/src/pages/cve/CVETable.tsx#L481)。 |
 
 [B04](../../edition-split/records/review-ab.md#b04-复核记录) 已确认 yakitSE、irify、irifyEE 不能进入 CVE 管理页。A01 的简易版不可达结论保持不变。irify、irifyEE 仍可从顶栏打开更新弹窗。管理页入口见 [CVE 管理页](entry-points.md#cve-管理页)。
 
 ## 项目加密导出与另存
 
-[DEV-01 A02](../../edition-split/records/review-ab.md#a02-复核记录) 已确认。基线 `3000410f7`，静态核对。两项操作都复用 `NewProjectAndFolder`。简易版 `yakitSE` 的[专用菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L798)没有项目分组，[连接后跳过项目管理](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1748)，也[隐藏返回按钮](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1827)，两项操作均不可达。
+[DEV-01 A02](../../edition-split/records/review-ab.md#a02-复核记录) 已确认。基线 `3000410f7`，静态核对。两项操作都复用 `NewProjectAndFolder`。简易版 `yakitSE` 的[专用菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L877)没有项目分组，[连接后跳过项目管理](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1748)，也[隐藏返回按钮](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1827)，两项操作均不可达。
 
 | 打开方式 | 受影响版本和回归检查 |
 | --- | --- |
@@ -48,15 +48,15 @@
 
 | 改动点 | 可能影响的已有流程 | 回归检查 |
 | --- | --- | --- |
-| [主进程加载地址](../../../app/main/index.js#L226) | Link 使用 `engine-link.html`，[主窗口](../../../app/main/index.js#L294)加载主渲染端 | 分别检查引擎连接页与主界面，开发地址和打包文件都要考虑 |
-| [aux-bootstrap.ts](../../../app/renderer/src/main/src/auxWindow/aux-bootstrap.ts#L2) | 普通 Aux 启动 `aux-entry`，Child 借用 `yakit-aux.html?mode=child-loading` 作为占位 | 检查 Aux 内容正常，Child 发出 `ready-to-load-child` 后[切换到正式页面](../../../app/main/handlers/openNewChildWindow/index.js#L126)，不滞留在加载提示 |
-| [index.tsx 的 windowType 分发](../../../app/renderer/src/main/src/index.tsx#L87) | 默认 `NewApp`、`window=child` 的 `ChildNewApp`、`window=markdown-pdf-print` 的 `MarkdownPdfPrintPage` | 回归主界面、独立子窗口和 [Markdown PDF 打印](../../../app/main/handlers/assets.js#L1045)，防止取错视图 |
+| [主进程加载地址](../../../app/main/index.js#L227) | Link 使用 `engine-link.html`，[主窗口](../../../app/main/index.js#L295)加载主渲染端 | 分别检查引擎连接页与主界面，开发地址和打包文件都要考虑 |
+| [aux-bootstrap.ts](../../../app/renderer/src/main/src/auxWindow/aux-bootstrap.ts#L2) | 普通 Aux 启动 `aux-entry`，Child 借用 `yakit-aux.html?mode=child-loading` 作为占位 | 检查 Aux 内容正常，Child 发出 `ready-to-load-child` 后[切换到正式页面](../../../app/main/handlers/openNewChildWindow/index.js#L127)，不滞留在加载提示 |
+| [index.tsx 的 windowType 分发](../../../app/renderer/src/main/src/index.tsx#L94) | 默认 `NewApp`、`window=child` 的 `ChildNewApp`、`window=markdown-pdf-print` 的 `MarkdownPdfPrintPage` | 回归主界面、独立子窗口和 [Markdown PDF 打印](../../../app/main/handlers/assets.js#L1046)，防止取错视图 |
 
 报告模板 PDF 和导出资源各有自己的加载点。详见[窗口配对](../../edition-split/archive/step-0.md#弹窗与窗口配对)。版本范围按实际发起方核对，不能仅凭共用窗口推断六版均有业务入口。
 
 ## 账号菜单用户管理
 
-[DEV-01 F01](../../edition-split/records/review-df.md#f01-复核记录) 已确认。基线 `3000410f7`，静态核对。企业账号用户管理页是 [YakitRoute.AccountAdminPage → AccountAdminPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1018)。yakit、irify、memfit 当前正常操作不可达。yakitEE、yakitSE、irifyEE 保持可达。同名的平台用户管理页是 `TrustListPage`，见 [F04](#账号菜单平台用户管理)。
+[DEV-01 F01](../../edition-split/records/review-df.md#f01-复核记录) 已确认。基线 `3000410f7`，静态核对。企业账号用户管理页是 [YakitRoute.AccountAdminPage → AccountAdminPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1022)。yakit、irify、memfit 当前正常操作不可达。yakitEE、yakitSE、irifyEE 保持可达。同名的平台用户管理页是 `TrustListPage`，见 [F04](#账号菜单平台用户管理)。
 
 | 改动点 | 可能影响的已有功能和版本 | 如何回归 |
 | --- | --- | --- |
@@ -84,7 +84,7 @@
 
 ## 账号菜单角色管理
 
-[DEV-01 F02](../../edition-split/records/review-df.md#f02-复核记录) 已确认。基线 `3000410f7`，静态核对。角色管理页是 [YakitRoute.RoleAdminPage → RoleAdminPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1020)。yakit、irify、memfit 当前正常操作不可达。yakitEE、yakitSE、irifyEE 保持可达。登录分流与 [F01](#账号菜单用户管理) 相同。
+[DEV-01 F02](../../edition-split/records/review-df.md#f02-复核记录) 已确认。基线 `3000410f7`，静态核对。角色管理页是 [YakitRoute.RoleAdminPage → RoleAdminPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1024)。yakit、irify、memfit 当前正常操作不可达。yakitEE、yakitSE、irifyEE 保持可达。登录分流与 [F01](#账号菜单用户管理) 相同。
 
 | 改动点 | 可能影响的已有功能和版本 | 如何回归 |
 | --- | --- | --- |
@@ -96,7 +96,7 @@
 
 ## 账号菜单远程管理
 
-[DEV-01 F03](../../edition-split/records/review-df.md#f03-复核记录) 已确认。基线 `3000410f7`，静态核对。远程管理页是 [YakitRoute.ControlAdminPage → ControlAdminPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1028)。yakit、yakitSE、irify、memfit 当前正常操作不可达。yakitEE、irifyEE 保持可达。头像菜单里的「发起远程」打开弹窗，不是本页。
+[DEV-01 F03](../../edition-split/records/review-df.md#f03-复核记录) 已确认。基线 `3000410f7`，静态核对。远程管理页是 [YakitRoute.ControlAdminPage → ControlAdminPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1032)。yakit、yakitSE、irify、memfit 当前正常操作不可达。yakitEE、irifyEE 保持可达。头像菜单里的「发起远程」打开弹窗，不是本页。
 
 | 改动点 | 可能影响的已有功能和版本 | 如何回归 |
 | --- | --- | --- |
@@ -116,7 +116,7 @@
 
 ## 账号菜单平台用户管理
 
-[DEV-01 F04](../../edition-split/records/review-df.md#f04-复核记录) 已确认。基线 `3000410f7`，静态核对。平台用户管理页是 [YakitRoute.TrustListPage → TrustListPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1026)。yakitEE、yakitSE、irifyEE 当前正常操作不可达。yakit、irify、memfit 保持可达。同名的企业账号用户管理页是 `AccountAdminPage`，见 [F01](#账号菜单用户管理)。
+[DEV-01 F04](../../edition-split/records/review-df.md#f04-复核记录) 已确认。基线 `3000410f7`，静态核对。平台用户管理页是 [YakitRoute.TrustListPage → TrustListPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1030)。yakitEE、yakitSE、irifyEE 当前正常操作不可达。yakit、irify、memfit 保持可达。同名的企业账号用户管理页是 `AccountAdminPage`，见 [F01](#账号菜单用户管理)。
 
 | 改动点 | 可能影响的已有功能和版本 | 如何回归 |
 | --- | --- | --- |
@@ -128,7 +128,7 @@
 
 ## 账号菜单License管理
 
-[DEV-01 F05](../../edition-split/records/review-df.md#f05-复核记录) 已确认。基线 `3000410f7`，静态核对。License 管理页是 [YakitRoute.LicenseAdminPage → LicenseAdminPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1024)。yakitEE、yakitSE、irifyEE 当前正常操作不可达。yakit、irify、memfit 保持可达。企业激活页是 [LicensePage](../../../app/renderer/src/main/src/pages/LicensePage.tsx#L22)，属于启动登录流程，不是本页。
+[DEV-01 F05](../../edition-split/records/review-df.md#f05-复核记录) 已确认。基线 `3000410f7`，静态核对。License 管理页是 [YakitRoute.LicenseAdminPage → LicenseAdminPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1028)。yakitEE、yakitSE、irifyEE 当前正常操作不可达。yakit、irify、memfit 保持可达。企业激活页是 [LicensePage](../../../app/renderer/src/main/src/pages/LicensePage.tsx#L22)，属于启动登录流程，不是本页。
 
 | 改动点 | 可能影响的已有功能和版本 | 如何回归 |
 | --- | --- | --- |
@@ -140,13 +140,13 @@
 
 ## 账号菜单数据统计
 
-[DEV-01 F06](../../edition-split/records/review-df.md#f06-复核记录) 已确认。基线 `3000410f7`，静态核对。数据统计页是 [YakitRoute.Data_Statistics → DataStatistics](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1056)。yakitEE、yakitSE、irifyEE 当前正常操作不可达。yakit、irify、memfit 保持可达。CE 头像里的用量统计打开的是 [CeUsageStatisticsModal](../../../app/renderer/src/main/src/components/layout/userMenu/UserMenuModals.tsx#L142)，不是本页。
+[DEV-01 F06](../../edition-split/records/review-df.md#f06-复核记录) 已确认。基线 `3000410f7`，静态核对。数据统计页是 [YakitRoute.Data_Statistics → DataStatistics](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1060)。yakitEE、yakitSE、irifyEE 当前正常操作不可达。yakit、irify、memfit 保持可达。CE 头像里的用量统计打开的是 [CeUsageStatisticsModal](../../../app/renderer/src/main/src/components/layout/userMenu/UserMenuModals.tsx#L142)，不是本页。
 
 | 改动点 | 可能影响的已有功能和版本 | 如何回归 |
 | --- | --- | --- |
 | [Login 的企业/社区分流](../../../app/renderer/src/main/src/pages/Login.tsx#L81)、[企业登录](../../../app/renderer/src/main/src/pages/EnterpriseJudgeLogin.tsx#L110)、[urm/login 写入 from_platform](../../../app/renderer/src/main/src/components/ConfigPrivateDomain/ConfigPrivateDomain.tsx#L97) | 三个企业系版本的本页 | 确认企业版仍走企业域登录。企业登录返回 company 时不应出现数据统计页。 |
 | [头像菜单 platform 分支](../../../app/renderer/src/main/src/components/layout/userMenu/useUserMenu.tsx#L311)、[CE 超管菜单](../../../app/renderer/src/main/src/components/layout/userMenu/useUserMenu.tsx#L441)、[CE 管理员菜单](../../../app/renderer/src/main/src/components/layout/userMenu/useUserMenu.tsx#L462)、[CE 操作员菜单](../../../app/renderer/src/main/src/components/layout/userMenu/useUserMenu.tsx#L479)、[data-statistics 打开本页](../../../app/renderer/src/main/src/components/layout/userMenu/useUserMenu.tsx#L710) | 六版头像菜单 | company 账号不应出现数据统计页。非 company 且 admin、superAdmin 或 operate 时应能打开本页。不要把管理员结果套用给其他角色。用量统计弹窗仍应单独打开。 |
-| [company-sign-in 写入 from_platform](../../../app/main/handlers/userInfo.js#L293)、[企业登录跳过](../../../app/renderer/src/main/src/components/ConfigPrivateDomain/ConfigPrivateDomain.tsx#L358)、[未登录关闭本页](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2958) | 三个企业系版本的本页 | 若企业登录返回非 company 且角色为 admin、superAdmin 或 operate，回查 F06。跳过登录后不应出现已登录对应角色菜单。 |
+| [company-sign-in 写入 from_platform](../../../app/main/handlers/userInfo.js#L293)、[企业登录跳过](../../../app/renderer/src/main/src/components/ConfigPrivateDomain/ConfigPrivateDomain.tsx#L358)、[未登录关闭本页](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2970) | 三个企业系版本的本页 | 若企业登录返回非 company 且角色为 admin、superAdmin 或 operate，回查 F06。跳过登录后不应出现已登录对应角色菜单。 |
 
 改登录分流、头像菜单或 `from_platform` 写入时，同时检查 F01 用户管理、F02 角色管理、F03 远程管理、F04 平台用户管理、F05 License 管理、F07 误报记录和 F08 插件管理。
 
@@ -160,7 +160,7 @@
 
 ## 账号菜单误报记录
 
-[DEV-01 F07](../../edition-split/records/review-df.md#f07-复核记录) 已确认。基线 `3000410f7`，静态核对。误报记录页是 [YakitRoute.Misstatement → Misstatement](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1004)。yakitSE 当前正常操作不可达。yakit、yakitEE、irify、irifyEE、memfit 保持可达。风险表和审计漏洞表的误报反馈只提交记录，不打开本页。
+[DEV-01 F07](../../edition-split/records/review-df.md#f07-复核记录) 已确认。基线 `3000410f7`，静态核对。误报记录页是 [YakitRoute.Misstatement → Misstatement](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1008)。yakitSE 当前正常操作不可达。yakit、yakitEE、irify、irifyEE、memfit 保持可达。风险表和审计漏洞表的误报反馈只提交记录，不打开本页。
 
 | 改动点 | 可能影响的已有功能和版本 | 如何回归 |
 | --- | --- | --- |
@@ -172,7 +172,7 @@
 
 ## 账号菜单插件管理
 
-[DEV-01 F08](../../edition-split/records/review-df.md#f08-复核记录) 已确认。基线 `3000410f7`，静态核对。插件管理页是 [YakitRoute.Plugin_Audit → OnlineJudgment / PluginManage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1046)。irify 当前正常操作不可达。yakit、yakitEE、yakitSE、irifyEE、memfit 保持可达。插件商店 `Plugin_Hub` 是另一页。插件商店里的 `OnlineJudgment` 只做登录判断，不打开本页。
+[DEV-01 F08](../../edition-split/records/review-df.md#f08-复核记录) 已确认。基线 `3000410f7`，静态核对。插件管理页是 [YakitRoute.Plugin_Audit → OnlineJudgment / PluginManage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1050)。irify 当前正常操作不可达。yakit、yakitEE、yakitSE、irifyEE、memfit 保持可达。插件商店 `Plugin_Hub` 是另一页。插件商店里的 `OnlineJudgment` 只做登录判断，不打开本页。
 
 | 改动点 | 可能影响的已有功能和版本 | 如何回归 |
 | --- | --- | --- |
@@ -188,11 +188,11 @@
 
 | 改动点 | 可能影响的已有功能和版本 | 如何回归 |
 | --- | --- | --- |
-| [简易版顶栏 UIOpRisk](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L376)、[IRify 顶栏挂载条件](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L378)、[简易版设置菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L798)、[启动时请求打开 SimpleDetect](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2968) | yakitSE 的本组件 | 简易版顶栏若收到[符合条件的普通风险](entry-points.md#c05-简易版历史风险)，点击后显示代码扫描风险详情。IRify 顶栏审计风险仍只在 IRify 挂载。简易版设置菜单仍没有 SSA 结果对比。 |
+| [简易版顶栏 UIOpRisk](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L455)、[IRify 顶栏挂载条件](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L457)、[简易版设置菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L877)、[启动时请求打开 SimpleDetect](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2980) | yakitSE 的本组件 | 简易版顶栏若收到[符合条件的普通风险](entry-points.md#c05-简易版历史风险)，点击后显示代码扫描风险详情。IRify 顶栏审计风险仍只在 IRify 挂载。简易版设置菜单仍没有 SSA 结果对比。 |
 | SimpleDetect 的 [普通 risk 标签](../../../app/renderer/src/main/src/pages/simpleDetect/SimpleDetect.tsx#L153)、[ssa-risk 标签](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L173)、[审计漏洞表](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/YakitAuditHoleTable.tsx#L1187) | yakitSE 的本组件 | 确认 SimpleDetect 默认结果仍用普通风险表。若结果出现 `ssa-risk` 标签，选中记录会展示本组件。 |
 | IRify 顶栏审计风险、SSA 结果对比、审计漏洞表选中记录 | irify、irifyEE 的本组件 | 按各版已核实入口打开本组件。顶栏与审计漏洞独立页的入口仅计两版 IRify。顶栏需有 SSA 风险记录。从结果对比进入时需有对比结果。 |
 
-[C01～C10 二次复核](../../edition-split/records/review-c.md#c01c10-二次复核)已分别登记审计漏洞页、代码扫描结果和规则编辑结果中的表内详情。验证 [C07 附加操作](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/YakitAuditHoleTable.tsx#L1559)时，分别检查进入代码审计的条件与 AI 按钮。简易版顶栏挂载的是 [YakitCodeScanRiskDetails](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L2843)，未传 `isShowExtra`。若异常恢复或切库后能通过扫描规则进入 C05，需再验证规则结果中的 C07。
+[C01～C10 二次复核](../../edition-split/records/review-c.md#c01c10-二次复核)已分别登记审计漏洞页、代码扫描结果和规则编辑结果中的表内详情。验证 [C07 附加操作](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/YakitAuditHoleTable.tsx#L1559)时，分别检查进入代码审计的条件与 AI 按钮。简易版顶栏挂载的是 [YakitCodeScanRiskDetails](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L2977)，未传 `isShowExtra`。若异常恢复或切库后能通过扫描规则进入 C05，需再验证规则结果中的 C07。
 
 
 SCOPE-03：Web Fuzzer 仅 yakit、yakitEE、memfit。其它三版原有 Web Fuzzer 页内调用仅作拆版回归依据，独立页面与共享组件按真实调用方判断。

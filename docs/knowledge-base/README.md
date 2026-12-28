@@ -15,7 +15,7 @@
 
 | 改动点或搜索词 | 可能受影响的已有功能 | 主题与来源 |
 | --- | --- | --- |
-| `pages.json`、`build.mjs`、`build.test.mjs`、`.prettierignore`、`original`、`implementationAudit` | 六版清单、启动与工作区、按版本筛选、后续导入审计 | [页面归属与证据](edition-split/inventory.md) · [格式化与生成清单](edition-split/inventory.md#清单更新) · [清单自动化测试](edition-split/inventory.md#清单自动化测试) · [0.7 交付字段](edition-split/inventory.md#07-交付字段) · DEV-01 0.1、0.2、[0.7 验收与回归范围](../edition-split/tasks/DEV-01.md#交付检查) |
+| `pages.json`、`build.mjs`、`build.test.mjs`、`.prettierignore`、`original`、`implementationAudit`、`caseLine` | 六版清单、启动与工作区、按版本筛选、后续导入审计 | [页面归属与证据](edition-split/inventory.md) · [格式化与生成清单](edition-split/inventory.md#清单更新) · [清单自动化测试](edition-split/inventory.md#清单自动化测试) · [0.7 交付字段](edition-split/inventory.md#07-交付字段) · DEV-01 0.1、0.2、[0.7 验收与回归范围](../edition-split/tasks/DEV-01.md#交付检查) |
 | `splitReview`、`entryGroups`、产品要求、待处理合计、待移除、拆版处理 | 核对页面和页内操作的调整，按版本搜索详情里的入口和按钮名称 | [拆版对照](edition-split/inventory.md#拆版对照) · [PLAN-03](../edition-split/tasks/PLAN-03.md#验收) |
 | 总表状态、单版清单、清单搜索、入口摘要、两版对比、详情版本切换 | 核对三种状态的展示、计数、筛选、不可达原因和各版首次打开方式 | [页面、实现和入口](edition-split/inventory.md#页面实现和入口) · [PLAN-03 清单复验](../edition-split/tasks/PLAN-03.md#清单复验) |
 | `baseline.projectCommit`、开工增量复核、合并前后 | 新入口、多人修改同一功能、局部结论与完整基线 | [PLAN-01 第 5 项](../edition-split/tasks/PLAN-01.md#验收) · [复核分工](../edition-split/README.md#基线与增量复核) · [PLAN-04 走查](../edition-split/tasks/PLAN-04.md#走查结果) |
@@ -67,6 +67,7 @@
 | `privateUnionMenus`、`UserDeleteMenu`、`IsImportJSONMenu`、`AddToNavigation` | SCOPE-13 隐藏旧菜单项，保留分组、别名、插件及导入配置 | [企业菜单读写](edition-split/menu.md#企业菜单读写) · PLAN-01 |
 | `toggleMenuVisibility`、`MenuVisible`、`MenuExpand`、`useMenuHeight` | 整个菜单栏的显隐与企业系二级菜单折叠 | [菜单显示与隐藏](edition-split/menu.md#菜单显示与隐藏) · DEV-01 K02 |
 | `FirstTabRouteMenu`、`getPublicRouteMenu`、`getFirstTabExtraRoutes`、`appendFirstTabExtraRoutes`、`menuOpenPage` | 一级标签栏「+」、页面搜索去重和已打开标签定位 | [新建标签](edition-split/menu.md#新建标签) · DEV-01 K03 |
+| `AI_Worktrees`、`CodingWorktreesPage`、`CodingSessionControls`、`openCodingWorktrees` | 工作树独立页、Memfit 菜单、Coding Agent 开关与会话入口 | [会话工作树](edition-split/ai-resources.md#会话工作树) · [DEV-01 增量复核](../edition-split/tasks/DEV-01.md#工作树入口复核) |
 | `ExtraMenu`、`ImportLocalPlugin`、`ShareImport`、`ImportHTTPFlowStream`、导入插件/流量 | 顶栏资源导入、共用插件弹窗、分享分发和历史列表刷新 | [菜单栏资源导入](edition-split/menu.md#菜单栏资源导入) · DEV-01 K04，关联 H11、H13 |
 | `SetPassword`、`set-password`、`requestPasswordReset`、`forceChangePwd`、`useUserMenu` | 头像菜单修改密码、企业首次登录和到期强制改密、注销 | [账号菜单修改密码](edition-split/views.md#账号菜单修改密码) · DEV-01 L01，关联 J02、F01 |
 | `SelectUpload`、`upload-data`、`ExportProject`、`split-upload`、`autoUploadProject` | 头像菜单手动上传项目、自动上传、分片取消 | [账号菜单上传数据](edition-split/views.md#账号菜单上传数据) · DEV-01 L02 |

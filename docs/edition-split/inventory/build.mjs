@@ -595,7 +595,7 @@ function app(reviewIndex) {
     } else
       intro = title(
         name,
-        '当前源码基线 ' + p.baseline.projectCommit + '，旧清单基线 ' + p.baseline.sourceCommit + '。本次只做静态盘点。',
+        `六版完整复核基线 ${p.baseline.projectCommit}，旧清单基线 ${p.baseline.sourceCommit}。${p.baseline.scope || ''}`,
       )
     $('intro').innerHTML = intro
     $('controls').innerHTML = controls
@@ -608,7 +608,7 @@ function app(reviewIndex) {
   const openButton = (x, e = '', txt = displayName(x)) =>
     '<button class="link" data-open="' + id(x) + '" data-e="' + e + '">' + esc(txt) + '</button>'
   function unavailableReason(x, e) {
-    if (x.editions[e].review?.decision) return '产品已确认该版本不提供这个页面。'
+    if (x.editions[e].review?.decision) return '按已确认的拆版范围，该版本不提供这个页面。'
     if (rules.get(x)[e]) return '原来能打开它的页面将被移除，入口也会随之消失。'
     return '在该版本的正常使用流程中未发现入口。'
   }
@@ -1179,7 +1179,7 @@ function app(reviewIndex) {
           ' 可达家族　' +
           esc(family(x, keys(x, yes))) +
           '</div>') +
-      '<p class="sub">源码基于 ' +
+      '<p class="sub">六版完整复核基线 ' +
       p.baseline.projectCommit +
       '，实际运行及安装包需另行验证。点击版本切换依据。</p><div class="row compact">' +
       E.map((k) => {

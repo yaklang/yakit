@@ -1,6 +1,6 @@
 # Yakit 六版拆分与首屏优化
 
-2026-12-25 · [拆版首页](README.md) · [六版清单](inventory/index.html#review) · [十道评审题](review-v3.md)
+2026-12-28 · [拆版首页](README.md) · [六版清单](inventory/index.html#review) · [十道评审题](review-v3.md)
 
 ## 半分钟汇报示例
 
@@ -12,9 +12,10 @@
 
 ## 已经做完了什么
 
-- [六版盘点](tasks/DEV-01.md#交付检查)已验收。查了 76 个路由页面实现和 13 个直接显示的界面（如弹窗），另核对了 41 项功能、24 条打开路径和 20 项启动与工作区行为。
+- [六版盘点](tasks/DEV-01.md#交付检查)已验收。含新增工作树在内，现有 77 个路由页面实现和 13 个直接显示的界面（如弹窗），另核对了 41 项功能、24 条打开路径和 20 项启动与工作区行为。
 - [产品的七组答复](records/product-questions.md#答复记录)已落实到清单。12 月 24 日验收了[当时的清单展示和筛选](tasks/PLAN-03.md#验收)及[后续业务变更的复核规则](tasks/PLAN-04.md#验收)。12 月 25 日的[清单更新](tasks/PLAN-03.md#清单复验)已复核，待产品复看。
-- [Memfit](records/product-questions.md#scope-21-复核) 要去掉插件编辑器和 BAS 实验室两个独立页，[IRify 社区版](records/product-questions.md#scope-23-复核) 按产品最新要求保留 DNSLog 独立页和现有入口。[拆版对照](inventory/index.html#review)共 58 条待处理，含 44 条待移除、1 条已要求但缺入口、13 条其他调整。业务代码尚未调整。
+- [Memfit](records/product-questions.md#scope-21-复核) 要去掉插件编辑器和 BAS 实验室两个独立页，[IRify 社区版](records/product-questions.md#scope-23-复核) 按产品最新要求保留 DNSLog 独立页和现有入口。[拆版对照](inventory/index.html#review)共 60 条待处理，含 46 条待移除、1 条已要求但缺入口、13 条其他调整。业务代码尚未调整。
+- 12 月 28 日按发起人确认的范围补录[工作树页面](tasks/DEV-01.md#工作树入口复核)。两版 IRify 和 Memfit 保留，Yakit 社区版和企业版待移除，简易企业版没有正常入口。
 - 两版 Yakit 的[独立 AI 会话详情](inventory/index.html#review-yakitEE)已区分随审计页面移除的入口和保留的内嵌 AI。搜 `AI_Agent` 可查看。
 - [六版总表](inventory/index.html)、单版清单、[两版对比](inventory/index.html#compare)和详情里的版本按钮统一显示“可达”“待移除”“不可达”。[拆版对照支持按按钮名搜索](tasks/PLAN-03.md#产品复看前的清单复验)。搜 `DB_HTTPHistory` 可查各版保留的流量表和报文详情。搜 `DB_HTTPHistoryAnalysis` 可查各版流量分析器入口。Yakit、Yakit EE 和 Memfit 已区分 Web Fuzzer 结果区的页内分析和内嵌 AI 卡片打开的独立页。
 - 前端组长委托发起人负责拆版。发起人已确认 [v3 的技术方向](review-v3.md)，具体实现随试点和开发结果调整。[产品范围](README.md#公共决策记录)沿用已确认的决定。
