@@ -35,11 +35,11 @@
       width: 16px;
       height: 16px;
       flex-shrink: 0;
+      color: var(--Colors-Use-Neutral-Text-4-Help-text);
 
       svg {
         width: 100%;
         height: 100%;
-        color: var(--Colors-Use-Neutral-Text-4-Help-text);
       }
     }
 
@@ -54,6 +54,10 @@
       max-width: 14em;
       color: var(--Colors-Use-Neutral-Text-4-Help-text);
       @include mixin.text-ellipsis(1, false, false, true);
+
+      &-wide {
+        max-width: clamp(14em, 70%, 26em);
+      }
     }
 
     &-extra {

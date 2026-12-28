@@ -193,6 +193,36 @@ beforeEach(() => {
   streaming.stream.data.selectors.InteractiveId = 'review-1'
 })
 
+it.each(['create', 'stream', 'result'] as const)('工具卡片在 %s 阶段区分 MCP 和普通工具', (type) => {
+  const item = createItem(type)
+  const original = 'read_document_page (MCP:local_library)'
+  item.data.toolName = 'call_mcp_tool'
+  item.data.mcpToolName = original
+  item.data.verboseName = { Zh: '读取文档', En: 'Read document' }
+  item.data.tool.reason = '查看目录'
+
+  const view = render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+  expect(screen.getByText('读取文档').getAttribute('title')).toBe(`读取文档 · ${original}`)
+  expect(screen.getByLabelText('MCP')).toBeTruthy()
+  expect(screen.queryByText(original)).toBeNull()
+  expect(screen.queryByText('call_mcp_tool')).toBeNull()
+  expect(screen.getByText('查看目录')).toBeTruthy()
+
+  language.current = 'en'
+  view.rerender(<ToolInvokerCard itemData={item} renderNum={2} fileList={[]} />)
+  expect(screen.getByText('Read document').getAttribute('title')).toContain(original)
+  view.rerender(<ToolInvokerCard itemData={createItem(type)} renderNum={3} fileList={[]} />)
+  expect(screen.queryByLabelText('MCP')).toBeNull()
+  expect(screen.getByText('测试工具')).toBeTruthy()
+})
+
+it.each(['call_mcp_tool', 'mcp_local_library_read_document_page'])('旧事件 %s 仍使用 MCP 图标', (name) => {
+  const item = createItem('result')
+  item.data.toolName = name
+  render(<ToolInvokerCard itemData={item} renderNum={1} fileList={[]} />)
+  expect(screen.getByLabelText('MCP')).toBeTruthy()
+})
+
 it('shows a tool image in the collapsed result and reads its original when opened', async () => {
   const createObjectURL = URL.createObjectURL
   const revokeObjectURL = URL.revokeObjectURL
