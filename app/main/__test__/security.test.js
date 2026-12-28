@@ -108,8 +108,10 @@ describe('validateOpenPath', () => {
       fs.writeFileSync(exeFile, '@echo off\r\n')
       expect(() => validateOpenPath(exeFile)).toThrow('opening .bat files is blocked')
       expect(() => validateOpenPath(`${exeFile}::$DATA`)).toThrow('alternate data streams are not allowed')
-      if (process.platform === 'win32') {
-        expect(() => validateOpenPath(`${exeFile}.`)).toThrow('opening .bat files is blocked')
+      if (process.platform !== 'win32') {
+        const dottedExe = path.join(tempDir, 'payload.sh.')
+        fs.writeFileSync(dottedExe, '#!/bin/sh\n')
+        expect(() => validateOpenPath(dottedExe)).toThrow('opening .sh files is blocked')
       }
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true })
