@@ -245,6 +245,34 @@ describe('safeParseFuzzerCache', () => {
     expect(defaultPostTemplate.trim().startsWith('POST')).toBe(true)
     expect(HotPatchDefaultContent.trim().length).toBeGreaterThan(0)
   })
+
+  it('recovers cache containing invalid JSON escape sequences without losing payload data', () => {
+    const withBadEscapes =
+      '[{"groupChildren":[],"groupId":"0","id":"httpFuzzer-bad-escape","sortFieId":1,"verbose":"sqli","pageParams":{"actualHost":"","id":"httpFuzzer-bad-escape","isHttps":true,"request":"POST /login HTTP/1.1\\r\\n\\r\\nuser=\\x27 OR \\1=1-- &path=C:\\users\\demo&badu=\\u12ZZ","params":[],"extractors":[],"matchers":[],"repeatTimes":0,"concurrent":20,"proxy":[],"minDelaySeconds":0,"maxDelaySeconds":0,"hotPatchCode":"handle = func(p) { return p }"}}]'
+    const parsed = safeParseFuzzerCache(withBadEscapes)
+    expect(parsed).toHaveLength(1)
+    expect(parsed[0].id).toBe('httpFuzzer-bad-escape')
+    expect(parsed[0].verbose).toBe('sqli')
+    expect(parsed[0].pageParams.request).toBe(
+      'POST /login HTTP/1.1\r\n\r\nuser=\\x27 OR \\1=1-- &path=C:\\users\\demo&badu=\\u12ZZ',
+    )
+    expect(parsed[0].pageParams.hotPatchCode).toBe('handle = func(p) { return p }')
+    expect(debugToPrintLogs).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'WARN',
+        title: expect.stringContaining('非法 JSON 转义字符'),
+      }),
+    )
+  })
+
+  it('recovers cache that has both invalid escapes and a truncated trailing string', () => {
+    const combined =
+      '[{"groupChildren":[],"groupId":"0","id":"httpFuzzer-both","sortFieId":1,"verbose":"both","pageParams":{"actualHost":"","id":"httpFuzzer-both","isHttps":false,"request":"GET /?q=\\x27test","hotPatchCode":"unclosed'
+    const parsed = safeParseFuzzerCache(combined)
+    expect(parsed).toHaveLength(1)
+    expect(parsed[0].pageParams.request).toBe('GET /?q=\\x27test')
+    expect(parsed[0].pageParams.hotPatchCode).toBeUndefined()
+  })
 })
 
 const goodMatcher: HTTPResponseMatcher = {

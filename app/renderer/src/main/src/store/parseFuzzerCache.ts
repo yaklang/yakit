@@ -17,8 +17,24 @@ export const safeParseFuzzerCache = (raw: string): any[] => {
   try {
     return parseCache(raw)
   } catch (error) {
+    const sanitized = sanitizeInvalidStringEscapes(raw)
+    if (sanitized !== raw) {
+      try {
+        const parsed = parseCache(sanitized)
+        debugToPrintLogs({
+          page: 'MainOperatorContent',
+          fun: 'safeParseFuzzerCache',
+          status: 'WARN',
+          title: 'Web Fuzzer 缓存包含非法 JSON 转义字符，已自动转义修复并完整恢复',
+          content: { originalError: `${error}` },
+        })
+        return parsed
+      } catch {
+        // Still broken (e.g. also truncated) — fall through to truncation repair with sanitized input
+      }
+    }
     try {
-      return parseCache(replaceBrokenTabStrings(raw))
+      return parseCache(replaceBrokenTabStrings(sanitized))
     } catch (repairError) {
       debugToPrintLogs({
         page: 'MainOperatorContent',
@@ -30,6 +46,58 @@ export const safeParseFuzzerCache = (raw: string): any[] => {
       throw error
     }
   }
+}
+
+const VALID_JSON_ESCAPES = new Set(['"', '\\', '/', 'b', 'f', 'n', 'r', 't'])
+const HEX_4_RE = /^[0-9a-fA-F]{4}$/
+
+/**
+ * 修复 JSON 字符串值中的非法反斜杠转义（如 `\x`、`\'`、`\s` 或残缺的 `\u` 序列）。
+ * 仅在原始 JSON.parse 失败时作为兜底调用，通过将非法转义的反斜杠双写为 `\\` 保留原始数据包内容。
+ */
+const sanitizeInvalidStringEscapes = (raw: string): string => {
+  if (!raw || !raw.includes('\\')) return raw
+  let out = ''
+  let inString = false
+  let changed = false
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]
+    if (!inString) {
+      if (ch === '"') inString = true
+      out += ch
+      continue
+    }
+    if (ch === '"') {
+      inString = false
+      out += ch
+      continue
+    }
+    if (ch === '\\') {
+      const next = raw[i + 1]
+      if (next === undefined) {
+        out += ch
+        continue
+      }
+      if (VALID_JSON_ESCAPES.has(next)) {
+        out += ch + next
+        i++
+        continue
+      }
+      if (next === 'u' && HEX_4_RE.test(raw.slice(i + 2, i + 6))) {
+        out += raw.slice(i, i + 6)
+        i += 5
+        continue
+      }
+      // Invalid escape sequence: escape the backslash itself so the literal sequence is preserved.
+      out += '\\\\'
+      changed = true
+      continue
+    }
+    out += ch
+  }
+
+  return changed ? out : raw
 }
 
 /**
