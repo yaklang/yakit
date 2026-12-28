@@ -28,6 +28,7 @@ import {
   ExclamationOutlined,
   RefreshOutlined,
   ShieldCheckOutlined,
+  MCPOutlined,
   Wrench2Outlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 
@@ -224,6 +225,20 @@ const ToolInvokerCard: FC<ToolInvokerCardProps> = (props) => {
 
 export default memo(ToolInvokerCard)
 
+function useToolCardTitle({ toolName, mcpToolName, verboseName }: AIToolResult) {
+  const { nodeLabel } = useAINodeLabel(verboseName)
+  // Older events carry only the wrapper or the registered MCP identifier.
+  const isMCP = !!mcpToolName || toolName === 'call_mcp_tool' || toolName?.startsWith('mcp_')
+  const titleText = nodeLabel || mcpToolName || toolName
+  const original = mcpToolName || toolName
+  return {
+    wideTitle: true,
+    titleText,
+    titleTooltip: isMCP && original !== titleText ? `${titleText} · ${original}` : titleText,
+    titleIcon: isMCP ? <MCPOutlined aria-label="MCP" color="currentColor" /> : <Wrench2Outlined color="currentColor" />,
+  }
+}
+
 /** tool loading - processing params */
 const ToolLoadingCard: React.FC<Omit<ToolInvokerCardProps, 'fileList'>> = memo((props) => {
   const { itemData, renderNum } = props
@@ -232,7 +247,7 @@ const ToolLoadingCard: React.FC<Omit<ToolInvokerCardProps, 'fileList'>> = memo((
     return itemData.data
   }, [renderNum])
 
-  const { nodeLabel } = useAINodeLabel(data.verboseName)
+  const title = useToolCardTitle(data)
 
   const reason = useCreation(() => {
     return data?.tool?.reason || ''
@@ -240,8 +255,7 @@ const ToolLoadingCard: React.FC<Omit<ToolInvokerCardProps, 'fileList'>> = memo((
 
   return (
     <ChatCard
-      titleIcon={<Wrench2Outlined color="currentColor" />}
-      titleText={nodeLabel || data.toolName}
+      {...title}
       titleExtra={
         reason ? (
           <span className={styles['tool-invoker-card-reason']} title={reason}>
@@ -275,7 +289,7 @@ const ToolStdoutCard: React.FC<ToolStdoutCardProps> = memo((props) => {
     return itemData.data
   }, [renderNum])
 
-  const { nodeLabel } = useAINodeLabel(data.verboseName)
+  const title = useToolCardTitle(data)
 
   const operationInfo = useCreation(() => {
     return {
@@ -320,8 +334,7 @@ const ToolStdoutCard: React.FC<ToolStdoutCardProps> = memo((props) => {
   })
   return (
     <ChatCard
-      titleText={nodeLabel || data.toolName}
-      titleIcon={<Wrench2Outlined color="currentColor" />}
+      {...title}
       onClickTitle={expandToggle}
       titleMore={
         <div className={styles['tool-invoker-card-extra']}>
@@ -407,7 +420,7 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
     return itemData.data
   }, [renderNum])
 
-  const { nodeLabel } = useAINodeLabel(data.verboseName)
+  const title = useToolCardTitle(data)
 
   const modalInfo = useCreation(() => {
     return {
@@ -569,8 +582,7 @@ const ToolResultCard: React.FC<ToolResultCardProps> = memo((props) => {
       className={
         guardAction ? classNames(styles['bash-guard-card'], styles[`bash-guard-card-${guardAction}`]) : undefined
       }
-      titleText={nodeLabel || data.toolName}
-      titleIcon={<Wrench2Outlined color="currentColor" />}
+      {...title}
       onClickTitle={expandToggle}
       titleMore={
         <div className={styles['tool-invoker-card-extra']}>

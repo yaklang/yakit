@@ -266,6 +266,8 @@ export interface AIToolResult {
   callToolId: string
   /** 工具名称 */
   toolName: string
+  /** MCP 原始工具名及服务名，用于悬停查看 */
+  mcpToolName?: string
   /** 工具显示名称（多语言） */
   verboseName?: AIOutputI18n
   /** 工具介绍 */

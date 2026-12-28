@@ -190,6 +190,7 @@ const handleToolCallStart: AIMessageHandler = (requestInfo) => {
     callToolId: call_tool_id,
     toolName: tool?.name || '-',
     verboseName: tool?.verbose_name_i18n,
+    mcpToolName: tool?.mcp_tool_name,
     toolDescription: tool?.description || '',
     startTime: start_time || 0,
     startTimeMS: start_time_ms || 0,
