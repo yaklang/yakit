@@ -69,8 +69,9 @@ const isTrustedAppSender = (event) => {
 
   try {
     const parsed = new URL(senderUrl)
+    if (parsed.protocol !== 'http:') return false
     // URL 会省略 http 的默认端口 80
-    const port = parsed.port || (parsed.protocol === 'http:' ? '80' : '')
+    const port = parsed.port || '80'
     return TRUSTED_DEV_HOSTS.has(parsed.hostname) && TRUSTED_DEV_PORTS.has(port)
   } catch (error) {
     return false
@@ -153,6 +154,16 @@ const normalizeRelativeApiPath = (value) => {
   return trimmed.replace(/^\/+/, '')
 }
 
+const getNormalizedExtension = (filePath) => {
+  const baseName = path.basename(filePath).replace(/[. ]+$/, '')
+  return path.extname(baseName).toLowerCase()
+}
+
+const hasAlternateDataStream = (filePath) => {
+  const withoutDrive = filePath.replace(/^[a-zA-Z]:/, '')
+  return withoutDrive.includes(':')
+}
+
 const validateOpenPath = (targetPath, options = {}) => {
   const { allowBlockedExtensions = false } = options
 
@@ -165,12 +176,19 @@ const validateOpenPath = (targetPath, options = {}) => {
     throw new Error('absolute path is required')
   }
 
+  if (hasAlternateDataStream(trimmed)) {
+    throw new Error('alternate data streams are not allowed')
+  }
+
   const resolvedPath = path.resolve(trimmed)
-  const stats = fs.statSync(resolvedPath)
-  if (stats.isFile()) {
-    const ext = path.extname(resolvedPath).toLowerCase()
-    if (!allowBlockedExtensions && BLOCKED_OPEN_PATH_EXTENSIONS.has(ext)) {
-      throw new Error(`opening ${ext} files is blocked`)
+  const realPath = fs.realpathSync(resolvedPath)
+  const stats = fs.statSync(realPath)
+  if (stats.isFile() && !allowBlockedExtensions) {
+    for (const candidate of [resolvedPath, realPath]) {
+      const ext = getNormalizedExtension(candidate)
+      if (BLOCKED_OPEN_PATH_EXTENSIONS.has(ext)) {
+        throw new Error(`opening ${ext} files is blocked`)
+      }
     }
   }
 
@@ -178,7 +196,7 @@ const validateOpenPath = (targetPath, options = {}) => {
     throw new Error('only files and directories can be opened')
   }
 
-  return resolvedPath
+  return realPath
 }
 
 const normalizePid = (value) => {
