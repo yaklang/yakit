@@ -8,6 +8,8 @@ import {
   buildHTTPFlowQueryRequestParams,
   buildHTTPHistoryFilterQueryFromConfig,
   buildLegacyHTTPHistoryFilterConfig,
+  buildRuntimeIdQueryFilter,
+  formatRuntimeIdTagText,
   getHTTPFlowExportPageSize,
   mergeHTTPFlowsById,
   toggleHTTPFlowSelectedRowKeys,
@@ -276,6 +278,33 @@ describe('getHTTPFlowExportPageSize', () => {
 
   it('rounds medium exports to the nearest hundred block', () => {
     expect(getHTTPFlowExportPageSize(3200)).toBe(300)
+  })
+})
+
+describe('buildRuntimeIdQueryFilter', () => {
+  it('uses RuntimeId for a single id and RuntimeIDs for multiple sequence executions', () => {
+    expect(buildRuntimeIdQueryFilter(['runtime-1'])).toEqual({
+      RuntimeIDs: undefined,
+      RuntimeId: 'runtime-1',
+    })
+    expect(buildRuntimeIdQueryFilter(['runtime-1', 'runtime-2', 'runtime-3'])).toEqual({
+      RuntimeIDs: ['runtime-1', 'runtime-2', 'runtime-3'],
+      RuntimeId: undefined,
+    })
+    expect(buildRuntimeIdQueryFilter([])).toEqual({
+      RuntimeIDs: undefined,
+      RuntimeId: undefined,
+    })
+  })
+})
+
+describe('formatRuntimeIdTagText', () => {
+  it('keeps a single id readable and summarizes a sequence execution list', () => {
+    expect(formatRuntimeIdTagText([])).toBe('')
+    expect(formatRuntimeIdTagText(['runtime-1'])).toBe('runtime-1')
+    expect(formatRuntimeIdTagText(Array.from({ length: 250 }, (_, index) => `runtime-${index}`))).toBe(
+      'runtimeId (250)',
+    )
   })
 })
 

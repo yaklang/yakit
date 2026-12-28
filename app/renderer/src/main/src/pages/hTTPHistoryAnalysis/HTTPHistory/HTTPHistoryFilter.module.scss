@@ -1,5 +1,18 @@
 @use '../../../components/TableVirtualResize/styleFunction.scss' as tools;
 
+.http-history-runtime-id-overlay:global(.ant-tooltip) {
+  max-width: min(320px, calc(100vw - 24px));
+}
+
+.http-history-runtime-id-tooltip {
+  max-height: min(240px, 40vh);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
 .HTTPHistoryFilter {
   height: 100%;
 
@@ -105,14 +118,22 @@
           display: flex;
           align-items: center;
           flex: 1;
+          min-width: 0;
+          overflow: hidden;
+        }
+
+        .http-history-runtime-id-tag {
+          max-width: 240px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
 
         .http-history-table-right {
           display: flex;
           justify-content: flex-end;
           align-items: center;
-          flex: 1;
-          width: 100%;
+          flex: 0 0 auto;
 
           gap: 8px;
 
