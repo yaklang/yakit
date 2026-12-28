@@ -2684,7 +2684,14 @@ const HTTPFlowFilterTable: React.FC<HTTPFlowTableProps> = React.memo((props) => 
                 {!!runtimeId.length && (
                   <>
                     <Divider type="vertical" />
-                    <Tooltip title={runtimeId.join('\n')}>
+                    <Tooltip
+                      classNames={{ root: styles['http-history-runtime-id-overlay'] }}
+                      title={
+                        <div className={styles['http-history-runtime-id-tooltip']} tabIndex={0}>
+                          {runtimeId.join('\n')}
+                        </div>
+                      }
+                    >
                       <YakitTag color="info" className={styles['http-history-runtime-id-tag']}>
                         {formatRuntimeIdTagText(runtimeId)}
                       </YakitTag>

@@ -1,5 +1,18 @@
 @use '../../../components/TableVirtualResize/styleFunction.scss' as tools;
 
+.http-history-runtime-id-overlay:global(.ant-tooltip) {
+  max-width: min(320px, calc(100vw - 24px));
+}
+
+.http-history-runtime-id-tooltip {
+  max-height: min(240px, 40vh);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
 .HTTPHistoryFilter {
   height: 100%;
 
