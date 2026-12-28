@@ -239,6 +239,7 @@ async function parsePackageLedger({ ts, packageRoot }) {
 
 async function scanSourceImports({ ts, roots = [], files: providedFiles }) {
   const imports = Object.fromEntries(FAMILIES.map((family) => [family, new Set()]))
+  const requiredImports = Object.fromEntries(FAMILIES.map((family) => [family, new Set()]))
   const forbidden = []
   const files = []
 
@@ -257,6 +258,7 @@ async function scanSourceImports({ ts, roots = [], files: providedFiles }) {
   files.splice(0, files.length, ...[...new Set(files)].sort())
 
   for (const path of files) {
+    const isUiEntry = path.replaceAll('\\', '/').endsWith('/node_modules/@yakit-libs/yakit-ui/dist/index.js')
     const code = await readFile(path, 'utf8')
     const file = sourceFile(ts, path, code)
 
@@ -288,6 +290,8 @@ async function scanSourceImports({ ts, roots = [], files: providedFiles }) {
                   forbidden.push(`${relative(REPO_ROOT, path)}: unsupported aliased or mismatched ${source} import`)
                 } else {
                   imports[family].add(name)
+                  // Unused UI components can be dropped, but a direct app import still requires retention.
+                  if (!isUiEntry) requiredImports[family].add(name)
                 }
               }
             }
@@ -321,6 +325,7 @@ async function scanSourceImports({ ts, roots = [], files: providedFiles }) {
 
   return {
     imports: Object.fromEntries(FAMILIES.map((family) => [family, [...imports[family]].sort()])),
+    requiredImports,
     forbidden,
     files,
   }
@@ -435,8 +440,9 @@ export async function auditPackageBundle(options) {
         const message = `${family}: ${publicName} -> ${mapping.display_name}`
         // oldicon imports are frequently edition-gated; the Vite plugin checks the processed module graph.
         // The offline audit still rejects retained-unimported oldicons and records this source-superset delta.
-        if (family === 'oldicon') observations.source_imported_not_retained.push(message)
-        else findings.imported_not_retained.push(message)
+        if (family === 'oldicon' || !sourceLedger.requiredImports[family].has(publicName)) {
+          observations.source_imported_not_retained.push(message)
+        } else findings.imported_not_retained.push(message)
       }
     }
     for (const displayName of retainedByFamily[family]) {

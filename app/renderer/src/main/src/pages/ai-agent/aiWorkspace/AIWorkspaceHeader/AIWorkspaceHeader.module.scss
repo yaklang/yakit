@@ -9,7 +9,7 @@
   flex-shrink: 0;
 }
 
-.workspace-select:global(.ant-btn.ant-btn-default) {
+.workspace-select:global(.yakit-btn) {
   flex: 1;
   min-width: 0;
   justify-content: flex-start;

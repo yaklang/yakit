@@ -1,21 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { GlobalProxyRulesConfig } from '@/apiUtils/grpc'
+import type * as UseProxyModule from '@/hook/useProxy'
 import { yakitNotify } from '@/utils/notification'
-import type { default as ProxyRulesConfigType } from '../ProxyRulesConfig'
+import ProxyRulesConfig, { ProxyTest } from '../ProxyRulesConfig'
 
-let ProxyRulesConfig: typeof ProxyRulesConfigType
-
-vi.hoisted(() => Object.assign(window, { require: () => ({ ipcRenderer: {} }) }))
+const invoke = vi.hoisted(() => {
+  const invoke = vi.fn()
+  Object.assign(window, { require: () => ({ ipcRenderer: { invoke } }) })
+  return invoke
+})
 vi.mock('@/i18n/useI18nNamespaces', () => ({
   useI18nNamespaces: () => ({ t: (key: string) => key, i18n: { language: 'zh' } }),
 }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn(), yakitFailed: vi.fn() }))
-vi.mock('@/apiUtils/grpc', () => ({
-  grpcGetGlobalProxyRulesConfig: async () => config,
-  grpcSetGlobalProxyRulesConfig: async (value: GlobalProxyRulesConfig) => {
-    config = value
-  },
+vi.mock('@/apiUtils/grpc', () => ({ grpcFetchLocalYakVersion: async () => '1.4.4' }))
+// 隔离 useProxy 的模块级缓存，保留真实的节点判重逻辑。
+vi.mock('@/hook/useProxy', async (importOriginal) => ({
+  ...(await importOriginal<typeof UseProxyModule>()),
+  useProxy: () => ({
+    proxyConfig: config,
+    saveProxyConfig: async (value: GlobalProxyRulesConfig, onSaved?: () => void) => {
+      config = value
+      onSaved?.()
+    },
+  }),
 }))
 
 const Url = 'socks5://127.0.0.1:1080'
@@ -27,16 +37,31 @@ const getEndpointRow = (id: string) => document.querySelector<HTMLTableRowElemen
 const clickEndpointEdit = (id: string) =>
   fireEvent.click(within(getEndpointRow(id)).getByRole('button', { name: 'YakitButton.edit' }))
 
-beforeEach(async () => {
-  vi.resetModules()
+beforeEach(() => {
   config = { Endpoints: [endpoint, other], Routes: [] }
-  ProxyRulesConfig = (await import('../ProxyRulesConfig')).default
   vi.stubGlobal('matchMedia', () => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() }))
 })
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
+})
+
+it('代理检测选中节点后按 Tab 移至目标输入框，保留原节点', async () => {
+  const user = userEvent.setup()
+  invoke.mockResolvedValueOnce({ Ok: true, Reason: 'OK' })
+  render(<ProxyTest />)
+  await user.click(screen.getByText('ProxyConfig.proxyDetection'))
+  const input = await screen.findByRole('combobox')
+  await user.click(input)
+  await user.click(await screen.findByText(Url, { selector: '.ant-select-item-option-content' }))
+  expect(fireEvent.keyDown(input, { key: 'Tab', code: 'Tab', keyCode: 9, which: 9 })).toBe(true)
+  await user.tab()
+  expect(screen.getByDisplayValue('cip.cc')).toHaveFocus()
+  await user.click(screen.getByText('ProxyConfig.detectionStart'))
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith('CheckProxyAlive', { Target: 'cip.cc', EndpointId: endpoint.Id }),
+  )
 })
 
 describe('ProxyRulesConfig duplicate endpoints', () => {

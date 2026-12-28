@@ -56,7 +56,6 @@ export const OperationCardFooter: React.FC<OperationCardFooterProps> = ({ copySt
           <YakitButton
             size="small"
             type="text2"
-            color="default"
             icon={<DocumentDuplicateOutlined size={16} />}
             onClick={() => setClipboardText(copyStr)}
           />
@@ -67,7 +66,6 @@ export const OperationCardFooter: React.FC<OperationCardFooterProps> = ({ copySt
           <YakitButton
             size="small"
             type="text2"
-            color="default"
             icon={<Compilation2Outlined color="currentColor" />}
             onClick={handleViewFile}
           />
@@ -78,7 +76,6 @@ export const OperationCardFooter: React.FC<OperationCardFooterProps> = ({ copySt
           <YakitButton
             size="small"
             type="text2"
-            color="default"
             icon={<LogOutlined color="currentColor" size={16} />}
             onClick={handleDetails}
           />

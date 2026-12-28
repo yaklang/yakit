@@ -70,8 +70,8 @@
   gap: 8px;
 }
 .questionSecondaryActions {
-  :global(.yakit-button.yakit-button-text2:not([disabled])) {
-    color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  :global(.yakit-btn-text2:not([disabled])) {
+    --yakit-btn-neutral-text: var(--Colors-Use-Neutral-Text-3-Secondary);
   }
 }
 .questionProgress {

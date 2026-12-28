@@ -607,7 +607,7 @@ describe('Vision capabilities for the model connection', () => {
     await waitFor(() => expect(mocks.visionProbe).toHaveBeenCalledOnce())
     fireEvent.change(baseURL, { target: { value: 'https://new-gateway.example/v1' } })
     await act(async () => finishProbe({ SupportsImageInput: true }))
-    await waitFor(() => expect(submit).not.toHaveClass('ant-btn-loading'))
+    await waitFor(() => expect(submit).not.toHaveClass('yakit-btn-loading'))
     expect(mocks.save).not.toHaveBeenCalled()
     expect(screen.getAllByText('ModelVision.unknown')).toHaveLength(2)
   })

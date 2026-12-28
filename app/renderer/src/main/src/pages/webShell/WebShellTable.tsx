@@ -17,7 +17,8 @@ import {
   ScorpioSuccessIcon,
 } from '@yakit-libs/yakit-ui-icons/oldicon'
 import { TableVirtualResize } from '@/components/TableVirtualResize/TableVirtualResize'
-import { Button, Space, Tooltip } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Space, Tooltip } from 'antd'
 import type { ColumnsTypeProps, SortProps } from '@/components/TableVirtualResize/TableVirtualResizeType'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { useDebounceEffect, useDebounceFn, useInViewport, useMemoizedFn, useUpdateEffect } from 'ahooks'
@@ -168,7 +169,7 @@ const WebShellTableList: React.FC<WebShellTableListProps> = React.memo((props) =
           <>
             {i.Proxy.length > 0 ? (
               <Space>
-                <Button size={'small'} type="link" icon={<RocketIconFromPagesWebShellIcon />} />
+                <Button type="link1" size="medium" icon={<RocketIconFromPagesWebShellIcon />} />
                 {i.Url}{' '}
               </Space>
             ) : (
@@ -470,8 +471,8 @@ const WebShellTableList: React.FC<WebShellTableListProps> = React.memo((props) =
                   <Space>
                     <Tooltip title="刷新会重置所有查询条件">
                       <Button
-                        size={'small'}
-                        type={'link'}
+                        type="link1"
+                        size="medium"
                         onClick={() => {
                           refList()
                         }}

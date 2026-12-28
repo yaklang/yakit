@@ -187,6 +187,10 @@
         overflow-x: auto;
         overflow-y: scroll;
       }
+      .local-table-box {
+        min-height: 0;
+        overflow: hidden;
+      }
     }
   }
 }

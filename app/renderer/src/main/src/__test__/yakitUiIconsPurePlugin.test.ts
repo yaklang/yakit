@@ -45,6 +45,34 @@ function collectImports(code: string, names = importedNames()) {
 }
 
 describe('yakitUiIconsPurePlugin consumer import guard', () => {
+  it.each([
+    ['node_modules/@yakit-libs/yakit-ui/dist/index.js', null],
+    ['src/direct.js', 'imported public name was not retained: VariableOutlined'],
+    ['node_modules/other/dist/index.js', 'bundle retained unimported factories: LoadingOutlined'],
+  ] as const)('checks partial icon retention in %s', async (file, error) => {
+    const root = fileURLToPath(new URL('../../', import.meta.url))
+    const input = path.resolve(root, file).replaceAll('\\', '/')
+    const result = build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [
+        {
+          name: 'partial-icon-imports',
+          resolveId: (id) => (id === input ? input : null),
+          load: (id) =>
+            id === input
+              ? "import { LoadingOutlined, VariableOutlined } from '@yakit-libs/yakit-ui-icons/outline'; console.log(LoadingOutlined)"
+              : null,
+        },
+        yakitUiIconsPurePlugin(),
+      ],
+      build: { write: false, rollupOptions: { input } },
+    })
+    if (error) await expect(result).rejects.toThrow(error)
+    else await expect(result).resolves.toBeDefined()
+  })
+
   it('accepts the AI stream icon mapping imports', async () => {
     const source = await readFile(
       new URL('../pages/ai-agent/components/aiStreamChatContent/icons.tsx', import.meta.url),

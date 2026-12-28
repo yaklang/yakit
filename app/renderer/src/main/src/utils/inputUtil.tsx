@@ -1,7 +1,7 @@
 import type React from 'react'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { Button } from '@yakit-libs/yakit-ui'
 import {
-  Button,
   Checkbox,
   Col,
   Form,
@@ -377,17 +377,18 @@ export const InputStringOrJsonItem: React.FC<InputStringOrJsonItemProps> = (prop
                   </Col>
                   <Col span={8}>
                     <Button
-                      type={'dashed'}
+                      type="outline1"
+                      size="huge"
+                      style={{ borderStyle: 'dashed' }}
+                      icon={<DeleteOutlined />}
                       onClick={() => {
                         if (index > 0) {
                           items.splice(index, 1)
                           setItems([...items])
                         }
                       }}
-                      danger={true}
-                    >
-                      <DeleteOutlined />
-                    </Button>
+                      danger
+                    />
                   </Col>
                 </Row>
               </Form.Item>
@@ -395,7 +396,9 @@ export const InputStringOrJsonItem: React.FC<InputStringOrJsonItemProps> = (prop
           })}
           <Item label={' '} colon={false}>
             <Button
-              type={'dashed'}
+              type="outline2"
+              size="huge"
+              style={{ borderStyle: 'dashed' }}
               onClick={(e) => {
                 setItems([...items, { key: '', value: undefined }])
               }}
@@ -863,9 +866,10 @@ export const EditableTagsGroup: React.FC<EditableTagsGroupProps> = (p) => {
             open={p.noOperations ? false : undefined}
             content={[
               <Button
-                danger={true}
-                type={'dashed'}
-                size={'small'}
+                type="outline1"
+                size="medium"
+                style={{ borderStyle: 'dashed' }}
+                danger
                 onClick={(e) => {
                   const index = tags.indexOf(tag)
                   if (index > -1) {

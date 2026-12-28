@@ -309,14 +309,14 @@ describe('EnterpriseAIModelSelect', () => {
     const refresh = within(screen.getByRole('region', { name: '模型列表' })).getByRole('button', {
       name: 'YakitButton.refresh',
     })
-    expect(refresh).toHaveClass('ant-btn-loading')
+    expect(refresh).toHaveClass('yakit-btn-loading')
 
     await act(async () => completions[latestFirst ? 1 : 0]())
     await act(async () => vi.advanceTimersByTimeAsync(500))
-    expect(refresh).toHaveClass('ant-btn-loading')
+    expect(refresh).toHaveClass('yakit-btn-loading')
     await act(async () => completions[latestFirst ? 0 : 1]())
     await act(async () => vi.advanceTimersByTimeAsync(500))
-    expect(refresh).not.toHaveClass('ant-btn-loading')
+    expect(refresh).not.toHaveClass('yakit-btn-loading')
   })
 
   it('请求在组件卸载后才完成时不再安排延迟收尾', async () => {
@@ -594,7 +594,7 @@ describe('EnterpriseAIModelSelect', () => {
     const refreshButton = within(dropdown).getByRole('button', { name: 'YakitButton.refresh' })
     expect(within(dropdown).getByRole('button', { name: 'AIModelList.addModel' })).toBeVisible()
     expect(mocks.configure).not.toHaveBeenCalled()
-    await waitFor(() => expect(refreshButton).not.toHaveClass('ant-btn-loading'))
+    await waitFor(() => expect(refreshButton).not.toHaveClass('yakit-btn-loading'))
     fireEvent.click(refreshButton)
     await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(mocks.probe).toHaveBeenCalledTimes(2))
@@ -892,7 +892,9 @@ describe('EnterpriseAIModelSelect', () => {
     fireEvent.click(within(editor).getByText('standard'))
     // 等待模型列表刷新结束，否则思考档位按钮仍处于禁用状态
     await waitFor(() =>
-      expect(within(dropdown).getByRole('button', { name: 'YakitButton.refresh' })).not.toHaveClass('ant-btn-loading'),
+      expect(within(dropdown).getByRole('button', { name: 'YakitButton.refresh' })).not.toHaveClass(
+        'yakit-btn-loading',
+      ),
     )
     // 制造一个与权威配置不同的改动，确保关闭时真的进入保存流程
     fireEvent.click(within(dropdown).getByRole('button', { name: 'ConfigNetworkPage.effortHigh' }))

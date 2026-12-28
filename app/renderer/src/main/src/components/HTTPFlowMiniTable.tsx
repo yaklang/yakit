@@ -3,7 +3,8 @@ import type { YakQueryHTTPFlowRequest } from '../utils/yakQueryHTTPFlow'
 import { genDefaultPagination, type QueryGeneralResponse } from '../pages/invoker/schema'
 import { type HTTPFlow, onExpandHTTPFlow, StatusCodeToColor } from './HTTPFlowTable/HTTPFlowTable'
 // import * as antd from "antd";
-import { Button, Space, Tag, Tooltip } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Space, Tag, Tooltip } from 'antd'
 import { BaseTable, features, useTablePipeline } from '../alibaba/ali-react-table-dist'
 import { CopyableField } from '../utils/inputUtil'
 import { showDrawer } from '../utils/showModal'
@@ -126,8 +127,8 @@ export const HTTPFlowMiniTable: React.FC<HTTPFlowMiniTableProp> = React.memo((pr
                   <>
                     <Space>
                       <Button
-                        type={'link'}
-                        size={'small'}
+                        type="link1"
+                        size="medium"
                         onClick={() => {
                           const m = showDrawer({
                             width: '80%',
@@ -192,8 +193,8 @@ export const HTTPFlowMiniTable: React.FC<HTTPFlowMiniTableProp> = React.memo((pr
                     <Space>
                       {props.onSendToWebFuzzer && (
                         <Button
-                          type={'link'}
-                          size={'small'}
+                          type="link1"
+                          size="medium"
                           onClick={() => {
                             const req = findHTTPFlowById(i)
                             if (req) {
@@ -208,8 +209,8 @@ export const HTTPFlowMiniTable: React.FC<HTTPFlowMiniTableProp> = React.memo((pr
                         </Button>
                       )}
                       <Button
-                        type={'link'}
-                        size={'small'}
+                        type="link1"
+                        size="medium"
                         onClick={() => {
                           const m = showDrawer({
                             width: '80%',

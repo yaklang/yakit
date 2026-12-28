@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Button, Form } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Form } from 'antd'
 import { InputInteger } from '@/utils/inputUtil'
 import { info } from '@/utils/notification'
 
@@ -94,7 +95,8 @@ export const PacketScanForm: React.FC<PacketScanFormProp> = (props) => {
       <Form.Item style={{ marginBottom: 4 }}>
         {loading && (
           <Button
-            type={'primary'}
+            type="primary"
+            size="huge"
             danger={true}
             onClick={() => {
               ipcRenderer.invoke('cancel-ExecPacketScan', token)
@@ -104,7 +106,7 @@ export const PacketScanForm: React.FC<PacketScanFormProp> = (props) => {
           </Button>
         )}
         {!loading && (
-          <Button type="primary" htmlType="submit">
+          <Button type="primary" size="huge" htmlType="submit">
             {' '}
             开始扫描{' '}
           </Button>

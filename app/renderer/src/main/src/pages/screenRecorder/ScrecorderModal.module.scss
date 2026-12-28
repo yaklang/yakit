@@ -1,9 +1,6 @@
 .screcorder-modal-content {
-  :global {
-    .ant-btn > .anticon + span,
-    .ant-btn > span + .anticon {
-      margin-left: 4px;
-    }
+  :global(.yakit-btn:has(.yakit-icon)) {
+    gap: 8px;
   }
   .tip {
     padding: 8px 24px;

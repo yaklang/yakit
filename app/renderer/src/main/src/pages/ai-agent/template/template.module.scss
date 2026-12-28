@@ -29,7 +29,7 @@ textarea.qs-input-textarea {
 
   border-radius: 12px;
   position: relative;
-  .settings-button:global(.ant-btn-icon-only) {
+  .settings-button:global(.yakit-btn-icon-only) {
     width: 24px;
   }
   .ai-chat-textarea-footer {
@@ -133,7 +133,7 @@ textarea.qs-input-textarea {
   }
 }
 
-.material-side-add:global(.ant-btn.ant-btn-default.ant-btn-icon-only) {
+.material-side-add:global(.yakit-btn.yakit-btn-icon-only) {
   flex-shrink: 0;
   width: 24px;
   height: 24px;
@@ -234,7 +234,7 @@ textarea.qs-input-textarea {
           display: none;
         }
 
-        .settings-button:global(.ant-btn) {
+        .settings-button:global(.yakit-btn) {
           width: 24px;
           padding: 0;
           gap: 0;
@@ -269,7 +269,7 @@ textarea.qs-input-textarea {
         height: 24px;
       }
 
-      :global(.ant-btn.ant-btn-default.ant-btn-icon-only) {
+      :global(.yakit-btn.yakit-btn-icon-only) {
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -278,7 +278,7 @@ textarea.qs-input-textarea {
         padding: 0;
         border-radius: 50%;
 
-        :global(.ant-btn-icon) {
+        :global(.yakit-btn-icon) {
           display: flex;
           align-items: center;
         }
@@ -298,7 +298,7 @@ textarea.qs-input-textarea {
       .footer-more-button {
         flex-shrink: 0;
 
-        &[aria-expanded='true']:global(.ant-btn) {
+        &[aria-expanded='true']:global(.yakit-btn) {
           background: var(--Colors-Use-Neutral-Bg-Hover);
           border-color: transparent;
 
@@ -308,7 +308,7 @@ textarea.qs-input-textarea {
         }
       }
 
-      .material-add:global(.ant-btn.ant-btn-default.ant-btn-icon-only) {
+      .material-add:global(.yakit-btn.yakit-btn-icon-only) {
         flex-shrink: 0;
         border: 0;
         background: var(--Colors-Use-Neutral-Bg-Hover);
@@ -353,7 +353,7 @@ textarea.qs-input-textarea {
           }
         }
 
-        .settings-button:global(.ant-btn) {
+        .settings-button:global(.yakit-btn) {
           width: 24px;
           padding: 0;
           gap: 0;
@@ -395,7 +395,7 @@ textarea.qs-input-textarea {
     min-width: 0;
   }
 
-  > .settings-button:global(.ant-btn) {
+  > .settings-button:global(.yakit-btn) {
     justify-content: flex-start;
     padding-inline: 5px;
   }
@@ -403,7 +403,7 @@ textarea.qs-input-textarea {
 
 .ai-chat-textarea,
 .footer-more-menu {
-  .settings-button:global(.ant-btn.ant-btn-default)[aria-expanded] {
+  .settings-button:global(.yakit-btn)[aria-expanded] {
     border: 0;
     border-radius: 9999px;
 

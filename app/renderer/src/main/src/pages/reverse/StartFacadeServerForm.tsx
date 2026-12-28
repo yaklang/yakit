@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Button, Form } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Form } from 'antd'
 import { InputInteger, InputItem, SwitchItem } from '../../utils/inputUtil'
 
 export interface GetTunnelServerExternalIPParams {
@@ -103,7 +104,7 @@ export const StartFacadeServerForm: React.FC<StartFacadeServerFormProp> = (props
           </>
         )}
         <Form.Item colon={false} label={' '}>
-          <Button type="primary" htmlType="submit">
+          <Button type="primary" size="huge" htmlType="submit">
             {' '}
             启动反连服务器{' '}
           </Button>

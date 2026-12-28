@@ -157,7 +157,7 @@ describe('SessionSpaceItem 更多菜单', () => {
     fireEvent.click(await screen.findByText('HistoryChatList.delete'))
     fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
     const button = screen.getByRole('button', { name: 'HistoryChatList.more' })
-    await waitFor(() => expect(button).not.toHaveClass('ant-btn-loading'))
+    await waitFor(() => expect(button).not.toHaveClass('yakit-btn-loading'))
     expect(onDelete).toHaveBeenCalledOnce()
   })
 })

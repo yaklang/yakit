@@ -1,5 +1,6 @@
 import React, { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Space, Table, Tag, Form, Typography, Descriptions, Tooltip } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Space, Table, Tag, Form, Typography, Descriptions, Tooltip } from 'antd'
 import type { Risk } from './schema'
 import { mergeFieldNames } from './riskFieldNames'
 import { genDefaultPagination, type QueryGeneralRequest, type QueryGeneralResponse } from '../invoker/schema'
@@ -421,8 +422,8 @@ export const RiskTable: React.FC<RiskTableProp> = (props) => {
         return (
           <Space>
             <Button
-              size="small"
-              type={'link'}
+              type="link1"
+              size="medium"
               onClick={() => {
                 const m = showModal({
                   width: '80%',
@@ -437,7 +438,7 @@ export const RiskTable: React.FC<RiskTableProp> = (props) => {
             >
               详情
             </Button>
-            <Button size="small" type={'link'} danger onClick={() => delRisk(i.Hash)}>
+            <Button type="link1" size="medium" danger onClick={() => delRisk(i.Hash)}>
               删除
             </Button>
           </Space>
@@ -520,8 +521,8 @@ export const RiskTable: React.FC<RiskTableProp> = (props) => {
                     漏洞与风险
                     <Tooltip title="刷新会重置所有查询条件">
                       <Button
-                        size={'small'}
-                        type={'link'}
+                        type="link1"
+                        size="medium"
                         onClick={() => {
                           refList()
                         }}
@@ -539,7 +540,7 @@ export const RiskTable: React.FC<RiskTableProp> = (props) => {
                       }
                       onConfirm={onRemove}
                     >
-                      <Button size="small" danger={true}>
+                      <Button type="outline1" size="medium" danger>
                         删除数据
                       </Button>
                     </YakitPopconfirm>
@@ -722,10 +723,12 @@ export const TableFilterDropdownString: React.FC<FilterDropdownStringProp> = (pr
 
         <Form.Item style={{ marginBottom: 0, marginTop: 0 }} colon={false} label={' '}>
           <Space>
-            <Button type="primary" htmlType="submit">
+            <Button type="primary" size="medium" htmlType="submit">
               搜索
             </Button>
             <Button
+              type="outline2"
+              size="medium"
               onClick={() => {
                 setSelectedKeys && setSelectedKeys([])
                 if (params && setParams) {
@@ -899,8 +902,8 @@ export const RiskDetails: React.FC<RiskDetailsProp> = React.memo((props: RiskDet
               <Space>
                 {info?.TitleVerbose || info.Title}
                 <Button
-                  type={'link'}
-                  size={'small'}
+                  type="link1"
+                  size="medium"
                   onClick={() => {
                     setShrink(!shrink)
                   }}

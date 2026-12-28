@@ -143,6 +143,8 @@
   display: inline-block;
   :global {
     .ant-dropdown-menu {
+      // 恢复旧 YakitMenu 的自定义宽度，避免继承 yakit-ui 对 Antd Dropdown 的 160px 最小宽度。
+      min-width: 0;
       padding: 4px;
       box-shadow: none;
     }

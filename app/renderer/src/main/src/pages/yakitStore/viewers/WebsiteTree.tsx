@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useState, useRef } from 'react'
-import { Button, Card, Col, Form, Pagination, Row, Space, Spin, Tree, Menu, Popover, Checkbox } from 'antd'
+import { Button } from '@yakit-libs/yakit-ui'
+import { Card, Col, Form, Pagination, Row, Space, Spin, Tree, Menu, Popover, Checkbox } from 'antd'
 import { type AntDTreeData, ConvertWebsiteForestToTreeData, type WebsiteForest } from '../../../components/WebsiteTree'
 import { HTTPFlowMiniTable } from '../../../components/HTTPFlowMiniTable'
 import { genDefaultPagination, type QueryGeneralResponse } from '../../invoker/schema'
@@ -219,8 +220,8 @@ export const WebsiteTreeViewer: React.FC<WebsiteTreeViewerProp> = (props) => {
                       <Space>
                         业务结构
                         <Button
-                          type={'link'}
-                          size={'small'}
+                          type="link1"
+                          size="medium"
                           icon={<ReloadOutlined />}
                           onClick={() => {
                             refresh()
@@ -260,8 +261,8 @@ export const WebsiteTreeViewer: React.FC<WebsiteTreeViewerProp> = (props) => {
                         <InputItem label={'URL关键字'} value={searchTarget} setValue={setSearchTarget} />
                         <Form.Item style={{ marginLeft: 0, marginRight: 0 }}>
                           <Button
-                            size={'small'}
-                            type="link"
+                            type="link1"
+                            size="medium"
                             htmlType="submit"
                             icon={<SearchOutlined />}
                             style={{ marginLeft: 0, marginRight: 0 }}
@@ -285,14 +286,16 @@ export const WebsiteTreeViewer: React.FC<WebsiteTreeViewerProp> = (props) => {
                       </Checkbox>
                       {delUrlArr.length === 0 ? (
                         <Button
-                          size="small"
+                          type="outline2"
+                          size="medium"
+                          icon={<ChevronDownOutlined size={16} style={{ color: '#85899E' }} />}
+                          iconPosition="end"
                           disabled={true}
                           onClick={(e) => {
                             e.stopPropagation()
                           }}
                         >
                           批量操作
-                          <ChevronDownOutlined size={16} style={{ color: '#85899E' }} />
                         </Button>
                       ) : (
                         <Popover
@@ -333,13 +336,15 @@ export const WebsiteTreeViewer: React.FC<WebsiteTreeViewerProp> = (props) => {
                           placement="bottomLeft"
                         >
                           <Button
-                            size="small"
+                            type="outline2"
+                            size="medium"
+                            icon={<ChevronDownOutlined size={16} style={{ color: '#85899E' }} />}
+                            iconPosition="end"
                             onClick={(e) => {
                               e.stopPropagation()
                             }}
                           >
                             批量操作
-                            <ChevronDownOutlined size={16} style={{ color: '#85899E' }} />
                           </Button>
                         </Popover>
                       )}

@@ -81,7 +81,7 @@
   letter-spacing: 0.5px;
 }
 
-.open-local-item:global(.yakit.ant-btn.ant-btn-default) {
+.open-local-item:global(.yakit-btn) {
   @include rows.item;
 }
 

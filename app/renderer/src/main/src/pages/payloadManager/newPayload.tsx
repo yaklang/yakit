@@ -3480,7 +3480,7 @@ export const PayloadLocalContent: React.FC<PayloadLocalContentProps> = (props) =
           </div>
         )}
         {showContentType === 'table' && (
-          <div className={styles['table-box']}>
+          <div className={classNames(styles['table-box'], styles['local-table-box'])}>
             <NewPayloadTable
               onCopyToOtherPayload={onCopyToOtherPayload}
               onMoveToOtherPayload={onMoveToOtherPayload}

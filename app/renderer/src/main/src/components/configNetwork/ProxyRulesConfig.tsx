@@ -498,7 +498,7 @@ const ProxyRulesConfig = (props: ProxyRulesConfigProps) => {
                 extra={t('ProxyConfig.destination_address_tips')}
                 className={styles['destination-address']}
               >
-                <YakitSelect mode="tags" placeholder={t('ProxyConfig.destination_address_placeholder')} />
+                <YakitSelect mode="tags" tabMovesFocus placeholder={t('ProxyConfig.destination_address_placeholder')} />
               </Form.Item>
 
               <Form.Item
@@ -732,6 +732,7 @@ export const ProxyTest = memo((props: ProxyTestProps) => {
                 disabled={disabled}
                 options={Endpoints.map(({ Url, Id }) => ({ label: Url, value: Id }))}
                 mode="tags"
+                tabMovesFocus
                 placeholder={t('ProxyConfig.proxy_address_placeholder')}
               />
             </Form.Item>

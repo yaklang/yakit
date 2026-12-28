@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import '@ant-design/v5-patch-for-react-19'
 import { createRoot } from 'react-dom/client'
-import 'antd/dist/reset.css'
+import '@/styles/yakit-ui.css'
 import '@/theme/yakit.scss'
 import './styles/aux-base.scss'
 import '@/theme/scrollbar.scss'

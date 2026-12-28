@@ -3,11 +3,13 @@ import react from '@vitejs/plugin-react'
 import path from 'path'
 import { fileURLToPath } from 'node:url'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
+import { yakitUiButtonPlugin } from './vite.yakitUi.mjs'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
   plugins: [
+    yakitUiButtonPlugin(),
     react(),
     nodePolyfills({
       include: ['buffer', 'process'],
@@ -35,6 +37,7 @@ export default defineConfig({
     ],
   },
   test: {
+    server: { deps: { inline: ['@yakit-libs/yakit-ui'] } },
     environment: 'jsdom',
     globals: true,
     setupFiles: [path.resolve(rootDir, 'src/setupVitest.ts')],

@@ -226,13 +226,13 @@ describe('AISkillLoadingPane session skills', () => {
     await act(async () => vi.advanceTimersByTimeAsync(100))
     expect(screen.getByRole('list').closest('.ant-spin-container')).not.toHaveClass('ant-spin-blur')
     expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).not.toHaveClass('ant-btn-loading')
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).not.toHaveClass('yakit-btn-loading')
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.refresh' }))
     expect(onSend).toHaveBeenCalledTimes(1)
     act(() => acknowledge(onSend.mock.lastCall![0].params.SyncID))
     await act(async () => vi.advanceTimersByTimeAsync(300))
     expect(screen.getByRole('status')).toHaveTextContent('YakitSpin.loadMore')
-    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).not.toHaveClass('ant-btn-loading')
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).not.toHaveClass('yakit-btn-loading')
     act(() => {
       const current = sessions.get('session-1')!
       current.availableSkills = { ...current.availableSkills, page: 2, has_more: false }
@@ -367,7 +367,7 @@ describe('AISkillLoadingPane session skills', () => {
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.refresh' }))
     await act(async () => vi.advanceTimersByTimeAsync(100))
     expect(screen.getByRole('list').closest('.ant-spin-container')).toHaveClass('ant-spin-blur')
-    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveClass('ant-btn-loading')
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveClass('yakit-btn-loading')
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
@@ -376,13 +376,13 @@ describe('AISkillLoadingPane session skills', () => {
     fireEvent.scroll(screen.getByTestId('skill-virtuoso'))
     result.rerender(<AISkillLoadingPane loadState="loaded" />)
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.refresh' }))
-    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveClass('ant-btn-loading')
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).toHaveClass('yakit-btn-loading')
     act(() => acknowledge(onSend.mock.lastCall![0].params.SyncID))
     await act(async () => vi.advanceTimersByTimeAsync(300))
-    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).not.toHaveClass('ant-btn-loading')
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).not.toHaveClass('yakit-btn-loading')
     result.rerender(<AISkillLoadingPane loadState="metadata" />)
     expect(screen.getByRole('status')).toHaveTextContent('YakitSpin.loadMore')
-    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).not.toHaveClass('ant-btn-loading')
+    expect(screen.getByRole('button', { name: 'YakitButton.refresh' })).not.toHaveClass('yakit-btn-loading')
     expect(onSend).toHaveBeenCalledTimes(2)
   })
 

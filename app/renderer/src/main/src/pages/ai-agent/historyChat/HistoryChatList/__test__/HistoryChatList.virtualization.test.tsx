@@ -622,10 +622,10 @@ describe('HistoryChatList viewport rendering', () => {
       await openDeleteConfirm('Session 0')
       fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
       fireEvent.mouseLeave(rowFor('Session 0'))
-      expect(button).toHaveClass('ant-btn-loading')
+      expect(button).toHaveClass('yakit-btn-loading')
       expect(actions).toHaveStyle({ display: 'flex' })
       await act(async () => finishDelete())
-      await waitFor(() => expect(button).not.toHaveClass('ant-btn-loading'))
+      await waitFor(() => expect(button).not.toHaveClass('yakit-btn-loading'))
       expect(actions.style.display).toBe('')
       expect(mocks.setActiveChat).not.toHaveBeenCalled()
     },

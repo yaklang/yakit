@@ -228,7 +228,7 @@ it('outcome-unknown 旧回执确认已被接收但当前草稿已改动时，留
 
   submit.mockImplementationOnce(async ({ SubmissionID }) => ({ SubmissionID, Status: 'accepted' }))
   const sendButton = secondPreview.getByRole('button', { name: 'CodingReview.send' })
-  await waitFor(() => expect(sendButton).not.toHaveClass('ant-btn-loading'))
+  await waitFor(() => expect(sendButton).not.toHaveClass('yakit-btn-loading'))
   fireEvent.click(sendButton)
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
   expect(submit).toHaveBeenCalledTimes(3)
@@ -236,8 +236,12 @@ it('outcome-unknown 旧回执确认已被接收但当前草稿已改动时，留
 })
 
 it('首次草稿加载失败后重新打开评审页时自动重试拉取', async () => {
-  load.mockRejectedValueOnce(new Error('network error')).mockResolvedValueOnce(saved(2, 'recovered'))
+  const pending = Promise.withResolvers<ReturnType<typeof saved>>()
+  load.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(saved(2, 'recovered'))
   const first = render(<CodingReviewPage sessionID="retry-after-remount" onClose={vi.fn()} />)
+  // 等首次挂载完成再模拟请求失败，避免挂载时的重试逻辑提前消费第二次响应。
+  await waitFor(() => expect(load).toHaveBeenCalledOnce())
+  pending.reject(new Error('network error'))
   await screen.findByText('Error: network error')
   first.unmount()
 
