@@ -235,11 +235,7 @@ function useToolCardTitle({ toolName, mcpToolName, verboseName }: AIToolResult) 
     wideTitle: true,
     titleText,
     titleTooltip: isMCP && original !== titleText ? `${titleText} · ${original}` : titleText,
-    titleIcon: isMCP ? (
-      <MCPOutlined aria-label="MCP" color="var(--Colors-Use-Main-Primary)" />
-    ) : (
-      <Wrench2Outlined color="currentColor" />
-    ),
+    titleIcon: isMCP ? <MCPOutlined aria-label="MCP" color="currentColor" /> : <Wrench2Outlined color="currentColor" />,
   }
 }
 
