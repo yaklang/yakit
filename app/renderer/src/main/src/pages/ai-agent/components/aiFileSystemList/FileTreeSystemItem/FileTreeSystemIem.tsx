@@ -5,6 +5,7 @@ import {
   XOutlined,
   FolderOpenOutlined,
   FolderOutlined,
+  PaperAirplaneOutlined,
   SearchOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import { useContext, useEffect, useRef, useState } from 'react'
@@ -252,8 +253,8 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
   const FolderIcon = expanded ? FolderOpenOutlined : FolderOutlined
 
   // 菜单数据
+  const canSendToChat = usePageInfo(selectCanSendToAIChat)
   const getMenuData = () => {
-    const canSendToChat = selectCanSendToAIChat(usePageInfo.getState())
     const showRootActions = data.depth === 1 && isOpen
     const menu = [
       {
@@ -356,6 +357,7 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
   })
 
   const showRootSearch = !!onRootSearch && isOpen && data.isFolder && data.depth === 1 && !isInput
+  const isAdded = addedFilePaths?.includes(data.path)
 
   const onClickRootSearch = useMemoizedFn((e: MouseEvent) => {
     e.preventDefault()
@@ -415,14 +417,28 @@ const FileTreeSystemItem: FC<FileTreeSystemItemProps> = ({
         <YakitButton
           type="text2"
           size="small"
-          className={styles['root-search-btn']}
+          className={styles['hover-action']}
           title={t('YakitInput.search')}
           data-testid="file-tree-root-search"
           icon={<SearchOutlined color="currentColor" />}
           onClick={onClickRootSearch}
         />
       ) : null}
-      {!isInput && addedFilePaths?.includes(data.path) && (
+      {isOpen && !isInput && !isAdded && canSendToChat && (
+        <YakitButton
+          type="text2"
+          size="small"
+          className={styles['hover-action']}
+          title={t('FileTreeSystemItem.sendToChat')}
+          aria-label={t('FileTreeSystemItem.sendToChat')}
+          icon={<PaperAirplaneOutlined color="currentColor" size={14} />}
+          onClick={(event) => {
+            event.stopPropagation()
+            handleDropdown('sendToChat')
+          }}
+        />
+      )}
+      {!isInput && isAdded && (
         <div className={styles['added-file-action']}>
           <span className={styles['added-file-check']} data-testid="added-file-check">
             <CheckCheckOutlined color="currentColor" size={16} />

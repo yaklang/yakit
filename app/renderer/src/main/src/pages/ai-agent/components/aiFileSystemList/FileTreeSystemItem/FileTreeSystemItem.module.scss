@@ -75,14 +75,14 @@
     }
   }
 
-  .root-search-btn {
+  .hover-action {
     flex-shrink: 0;
     margin-left: auto;
     margin-right: 8px;
     opacity: 0;
     pointer-events: none;
 
-    &:has(+ .added-file-action) {
+    &:has(+ .added-file-action, + .hover-action) {
       margin-right: 6px;
 
       &:global(.yakit-btn) {
@@ -91,15 +91,15 @@
     }
   }
 
-  &:hover .root-search-btn,
-  .root-search-btn:focus-visible {
+  &:hover .hover-action,
+  .hover-action:focus-visible {
     opacity: 1;
     pointer-events: auto;
   }
 }
 
 /* 仅悬浮显示，选中不常驻 */
-:global(.ant-tree-treenode:hover) .root-search-btn {
+:global(.ant-tree-treenode:hover) .hover-action {
   opacity: 1;
   pointer-events: auto;
 }

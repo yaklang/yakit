@@ -70,6 +70,12 @@
 - 分栏时[读取展开偏好](../../../app/renderer/src/main/src/pages/MemfitWorkspace/MemfitWorkspace.tsx#L46)，收起仍保留[标签栏](../../../app/renderer/src/main/src/pages/ai-agent/AIAgentSideList.tsx#L103)。[宽度不足](../../../app/renderer/src/main/src/pages/MemfitWorkspace/MemfitWorkspace.tsx#L75)时切换为浮层，浮层开关不改写分栏偏好。改布局时回归展开、收起、自动隐藏、宽窄屏切换及右侧页面状态。
 - 共享工作台[静态导入外壳](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L31)。拆分时检查其他五版不渲染该侧栏，按 C09 回归会话入口，并另查构建产物是否包含相关模块。
 
+### 工作区文件发送到对话
+
+Memfit 左侧的 [AIWorkspace](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/AIWorkspace.tsx) 从当前会话草稿读取 `addedFilePaths`。[FileTreeSystemItem](../../../app/renderer/src/main/src/pages/ai-agent/components/aiFileSystemList/FileTreeSystemItem/FileTreeSystemIem.tsx) 在支持自由对话的页面为未引用的文件和文件夹显示悬浮按钮，与右键菜单共用 `sendToChat`，将路径作为引用插入输入框。双勾表示草稿已引用该路径，悬浮可取消。
+
+来源为文件树悬浮发送需求，基于 `3641cd002` 和本地未提交修改。[组件测试](../../../app/renderer/src/main/src/pages/ai-agent/components/aiFileSystemList/FileTreeSystemItem/__test__/FileTreeSystemIem.test.tsx) 覆盖页面切换、编辑态和点击不触发节点选择。无头 Chrome 验证了移入显示、移出隐藏和根目录搜索可独立点击。
+
 ### 会话工作区选择器
 
 Memfit 侧栏的活跃会话和历史会话通过 [useSessionWorkspaceModal](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/useSessionMenu.tsx) 共用 [WorkspacePicker](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/WorkspacePicker/WorkspacePicker.tsx)。添加和移动会话时，[搜索框与选项高亮](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/WorkspacePicker/WorkspacePicker.module.scss)左右各留 20px。虚拟列表在右侧额外预留 [8px 滚动条](../../../app/renderer/src/main/src/theme/scrollbar.scss)和 4px 间距。

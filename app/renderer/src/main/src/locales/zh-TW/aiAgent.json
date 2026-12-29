@@ -991,7 +991,7 @@
     "joinPathFailed": "路徑拼接失敗",
     "renameSame": "重新命名相同",
     "renameJoinPathFailed": "重新命名路徑拼接失敗",
-    "sendToChat": "傳送到自由對話"
+    "sendToChat": "傳送到對話"
   },
   "FileTreeSystem": {
     "myOpenedFiles": "我開啟的檔案",

@@ -11,6 +11,7 @@ import { CodingDirectoryContext } from '@/pages/ai-agent/coding/directoryMenu'
 import { onOpenLocalFileByPath } from '@/pages/notepadManage/notepadManage/utils'
 import { setClipboardText } from '@/utils/clipboard'
 import { YakitRoute } from '@/enums/yakitRoute'
+import { usePageInfo } from '@/store/pageInfo'
 import {
   getPathJoin,
   grpcFetchCreateFile,
@@ -18,11 +19,11 @@ import {
   grpcFetchRenameFileTree,
 } from '@/pages/yakRunner/utils'
 
-const pageState = vi.hoisted(() => ({
-  currentPageTabRouteKey: '',
-  queryPagesDataById: vi.fn(),
-}))
-vi.mock('@/store/pageInfo', () => ({ usePageInfo: { getState: () => pageState } }))
+const queryPagesDataById = vi.hoisted(() => vi.fn())
+vi.mock('@/store/pageInfo', async () => {
+  const { create } = await import('zustand')
+  return { usePageInfo: create(() => ({ currentPageTabRouteKey: '', queryPagesDataById })) }
+})
 vi.mock('@/pages/yakRunner/FileTree/icon', () => ({ KeyToIcon: { file: { iconPath: 'file.svg' } } }))
 vi.mock('@/components/yakitUI/YakitMenu/showByRightContext', () => ({
   showByRightContext: vi.fn(),
@@ -66,8 +67,8 @@ const base: FileNodeProps = {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  pageState.currentPageTabRouteKey = YakitRoute.AI_Agent
-  pageState.queryPagesDataById.mockReset()
+  usePageInfo.setState({ currentPageTabRouteKey: YakitRoute.AI_Agent })
+  queryPagesDataById.mockReset()
   vi.useFakeTimers()
 })
 afterEach(() => {
@@ -94,6 +95,33 @@ const getLastMenuData = () => {
 }
 
 describe('FileTreeSystemItem（启用 React Compiler）', () => {
+  it.each(['file', 'folder'])('未添加的 %s 可直接发送到对话，不触发树节点选择', (type) => {
+    const onSelect = vi.fn()
+    const data = { ...base, isFolder: type === 'folder', depth: 2 }
+    render(
+      <div onClick={onSelect}>
+        <FileTreeSystemItem watchToken="watch" isOpen data={data} setSelected={vi.fn()} addedFilePaths={[]} />
+      </div>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'FileTreeSystemItem.sendToChat' }))
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(emiter.emit).toHaveBeenCalledTimes(1)
+    expect(emiter.emit).toHaveBeenCalledWith(
+      'setAIInputByType',
+      JSON.stringify({
+        type: 'mention',
+        params: { mentionId: data.path, mentionType: type, mentionName: data.path },
+      }),
+    )
+  })
+
+  it('非工作区文件树和正在重命名的节点不展示快捷发送按钮', () => {
+    const { rerender } = render(<FileTreeSystemItem watchToken="watch" data={base} setSelected={vi.fn()} />)
+    expect(screen.queryByTitle('FileTreeSystemItem.sendToChat')).toBeNull()
+    rerender(<FileTreeSystemItem watchToken="watch" isOpen data={{ ...base, isRename: true }} setSelected={vi.fn()} />)
+    expect(screen.queryByTitle('FileTreeSystemItem.sendToChat')).toBeNull()
+  })
+
   it('已添加项展示双勾和 hover 取消入口，取消不触发树节点选择', () => {
     const onRemoveAddedFile = vi.fn()
     const onSelect = vi.fn()
@@ -101,6 +129,7 @@ describe('FileTreeSystemItem（启用 React Compiler）', () => {
       <div onClick={onSelect}>
         <FileTreeSystemItem
           watchToken="watch"
+          isOpen
           data={base}
           setSelected={vi.fn()}
           addedFilePaths={[base.path]}
@@ -109,11 +138,13 @@ describe('FileTreeSystemItem（启用 React Compiler）', () => {
       </div>,
     )
     expect(screen.getByTestId('added-file-check')).toBeInTheDocument()
+    expect(screen.queryByTitle('FileTreeSystemItem.sendToChat')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.cancel' }))
     expect(onRemoveAddedFile).toHaveBeenCalledWith(base.path)
     expect(onSelect).not.toHaveBeenCalled()
-    rerender(<FileTreeSystemItem watchToken="watch" data={base} setSelected={vi.fn()} addedFilePaths={[]} />)
+    rerender(<FileTreeSystemItem watchToken="watch" isOpen data={base} setSelected={vi.fn()} addedFilePaths={[]} />)
     expect(screen.queryByRole('button', { name: 'YakitButton.cancel' })).toBeNull()
+    expect(screen.getByTitle('FileTreeSystemItem.sendToChat')).toBeInTheDocument()
   })
   it('我打开的文件根文件夹展示搜索按钮并可回调路径', () => {
     const onRootSearch = vi.fn()
@@ -339,33 +370,36 @@ describe('FileTreeSystemItem（启用 React Compiler）', () => {
       ['ai-session-page', true],
       [YakitRoute.HTTPHacker, false],
       [YakitRoute.AI_REPOSITORY, false],
-    ])('页面 %s 的发送到自由对话菜单可见性为 %s', (routeKey, visible) => {
-      pageState.currentPageTabRouteKey = routeKey
-      pageState.queryPagesDataById.mockImplementation((route, pageId) =>
+    ])('页面 %s 的发送到对话菜单和快捷按钮可见性为 %s', (routeKey, visible) => {
+      usePageInfo.setState({ currentPageTabRouteKey: routeKey })
+      queryPagesDataById.mockImplementation((route, pageId) =>
         route === YakitRoute.AI_Agent && pageId === 'ai-session-page' ? { pageId } : undefined,
       )
-      render(<FileTreeSystemItem watchToken="watch" data={base} setSelected={vi.fn()} />)
+      render(<FileTreeSystemItem watchToken="watch" isOpen data={base} setSelected={vi.fn()} />)
 
       fireEvent.contextMenu(screen.getByText('old.txt'))
 
       const data = getLastMenuData()
       expect(data.some((item) => item?.key === 'sendToChat')).toBe(visible)
+      expect(!!screen.queryByTitle('FileTreeSystemItem.sendToChat')).toBe(visible)
       expect(data[0]?.type).not.toBe('divider')
     })
 
     it('页面切换后再次打开右键菜单读取当前页面，不保留旧的发送入口', () => {
-      render(<FileTreeSystemItem watchToken="watch" data={base} setSelected={vi.fn()} />)
+      render(<FileTreeSystemItem watchToken="watch" isOpen data={{ ...base, depth: 2 }} setSelected={vi.fn()} />)
       const item = screen.getByText('old.txt')
       fireEvent.contextMenu(item)
       expect(getLastMenuData().some((entry) => entry.key === 'sendToChat')).toBe(true)
 
-      pageState.currentPageTabRouteKey = YakitRoute.HTTPHacker
+      act(() => usePageInfo.setState({ currentPageTabRouteKey: YakitRoute.HTTPHacker }))
+      expect(screen.queryByTitle('FileTreeSystemItem.sendToChat')).toBeNull()
       fireEvent.contextMenu(item)
       const menu = getLastMenuData()
       expect(menu?.some((entry) => entry?.key === 'sendToChat')).toBe(false)
       expect(menu?.[0]?.key).toBe('path')
 
-      pageState.currentPageTabRouteKey = YakitRoute.AI_Agent
+      act(() => usePageInfo.setState({ currentPageTabRouteKey: YakitRoute.AI_Agent }))
+      expect(screen.getByTitle('FileTreeSystemItem.sendToChat')).toBeInTheDocument()
       fireEvent.contextMenu(item)
       expect(getLastMenuData().some((entry) => entry.key === 'sendToChat')).toBe(true)
     })
