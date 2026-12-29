@@ -439,8 +439,8 @@ describe('submission identity', () => {
     })
   })
 
-  it('首次没有工作空间时成功回调保持未绑定', () => {
-    mocks.workspace = undefined
+  it.each([undefined, { id: '0' }])('首次发送时工作区为 %j，成功回调保持未绑定', (workspace) => {
+    mocks.workspace = workspace
     const { result } = renderHook(() => useStartAIChat())
     act(() => result.current({ qs: 'hello', target: { kind: 'new', sessionId: 'client-session' } }))
     expect(mocks.onStart.mock.calls[0][0].params.Params.WorkSpaceId).toBe(0)

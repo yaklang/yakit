@@ -29,7 +29,7 @@ import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { MessageCirclePlusOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useCurrentWorkspace, useWorkspaceNames } from '../currentWorkspace'
-import { alignCurrentWorkspace } from '../alignCurrentWorkspace'
+import { alignCurrentWorkspace, markWorkspaceSelected } from '../alignCurrentWorkspace'
 import { engineSupportsOnlyUnboundWorkspace } from '../../historyChat/engineOnlyUnboundWorkspace'
 import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE_ID } from '../defaultWorkspace'
 import { useSessionItemKinds } from './sessionActivity'
@@ -189,6 +189,11 @@ const SessionSpace: FC = () => {
   }, [idleSessions, statusFilter, searchDebounce])
   const listEmpty = visibleActiveSessions.length === 0 && visibleIdleSessions.length === 0
   const handleNewChat = useMemoizedFn(() => {
+    if (sourceFilter === 'local' && scope === 'all') {
+      // 首次发送会读取当前工作区，避免旧会话的异步查询把选择切回去。
+      markWorkspaceSelected()
+      alignCurrentWorkspace(UNBOUND_WORKSPACE_ID)
+    }
     if (isCodingAgent(setting)) onNewChat(true, pageId, setting)
     else onNewChat(shouldOpenChatInNewTab, pageId)
   })

@@ -76,6 +76,14 @@ Memfit 左侧的 [AIWorkspace](../../../app/renderer/src/main/src/pages/ai-agent
 
 来源为文件树悬浮发送需求，基于 `3641cd002` 和本地未提交修改。[组件测试](../../../app/renderer/src/main/src/pages/ai-agent/components/aiFileSystemList/FileTreeSystemItem/__test__/FileTreeSystemIem.test.tsx) 覆盖页面切换、编辑态和点击不触发节点选择。无头 Chrome 验证了移入显示、移出隐藏和根目录搜索可独立点击。
 
+### 侧栏新建会话的工作区
+
+Memfit 的 [SessionSpace](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/SessionSpace.tsx) 在「本空间」下新建时沿用当前工作区。点击「全部」只筛选列表，在该范围点击新建才[切到未绑定工作区](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/alignCurrentWorkspace.ts)。工具栏、紧凑菜单和空列表共用此操作。飞书、钉钉筛选沿用原行为。
+
+[useStartAIChat](../../../app/renderer/src/main/src/pages/ai-re-act/hooks/useStartAIChat.ts) 在普通会话首次发送时读取当前工作区，未绑定时 `WorkSpaceId` 为 0。发送前手动切换工作区会改变归属。编程模式仍要求选择含源目录的工作区。
+
+来源为「全部」下新建会话默认未绑定的需求，基于 `9064584de` 和本地未提交修改。[侧栏测试](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/__test__/SessionSpace.test.tsx) 验证点击新建前后的工作区，[首次发送测试](../../../app/renderer/src/main/src/pages/ai-re-act/hooks/__test__/useStartAIChat.test.tsx) 验证连接成功后保留提交时的归属。
+
 ### 会话工作区选择器
 
 Memfit 侧栏的活跃会话和历史会话通过 [useSessionWorkspaceModal](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/useSessionMenu.tsx) 共用 [WorkspacePicker](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/WorkspacePicker/WorkspacePicker.tsx)。添加和移动会话时，[搜索框与选项高亮](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/WorkspacePicker/WorkspacePicker.module.scss)左右各留 20px。虚拟列表在右侧额外预留 [8px 滚动条](../../../app/renderer/src/main/src/theme/scrollbar.scss)和 4px 间距。

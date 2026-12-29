@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AISession } from '../../../type/aiChat'
 import type * as HistoryChatUtils from '../../../historyChat/utils'
 import type * as SessionActivity from '../sessionActivity'
+import { getCurrentWorkspace, setCurrentWorkspace, setWorkspaceNames } from '../../currentWorkspace'
+import { UNBOUND_WORKSPACE_ID } from '../../defaultWorkspace'
 import SessionSpace from '../SessionSpace'
 
 const makeSession = (id: string, title: string, workSpaceId = 11): AISession =>
@@ -41,7 +43,6 @@ const mocks = vi.hoisted(() => {
     notify: vi.fn(),
     syncPage: vi.fn(),
     AISessionDeleteCancelledError,
-    currentWorkspace: { id: '11', name: '213', directories: [] as string[] },
     useSessionListArgs: [] as unknown[],
     supportsOnlyUnbound: true,
     supportsOnlyUnboundPromise: undefined as Promise<boolean> | undefined,
@@ -157,14 +158,7 @@ vi.mock('../../../utils/syncAIAgentPageInfo', () => ({
 vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({
   default: () => '',
 }))
-vi.mock('../../currentWorkspace', () => ({
-  useCurrentWorkspace: () => mocks.currentWorkspace,
-  useWorkspaceNames: () => ({}),
-  getWorkspaceNames: () => ({}),
-  getCurrentWorkspace: () => mocks.currentWorkspace,
-  useWorkspaceCatalog: () => [mocks.currentWorkspace],
-  getWorkspaceCatalog: () => [mocks.currentWorkspace],
-}))
+vi.mock('@/utils/kv', () => ({ setRemoteValue: vi.fn() }))
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -175,7 +169,9 @@ beforeEach(() => {
   mocks.getSessions.mockReturnValue([])
   mocks.updateTitle.mockResolvedValue(undefined)
   mocks.remove.mockResolvedValue(undefined)
-  mocks.currentWorkspace = { id: '11', name: '213', directories: [] }
+  const workspace = { id: '11', name: '213', directories: ['/project'] }
+  setWorkspaceNames([workspace])
+  setCurrentWorkspace(workspace)
   mocks.useSessionListArgs = []
   mocks.supportsOnlyUnbound = true
   mocks.supportsOnlyUnboundPromise = undefined
@@ -244,7 +240,7 @@ describe('SessionSpace', () => {
   })
 
   it('未绑定本空间只展示未绑定本地会话，并传 OnlyUnboundWorkspace', async () => {
-    mocks.currentWorkspace = { id: '0', name: '', directories: [] }
+    setCurrentWorkspace({ id: '0', name: '', directories: [] })
     mocks.sessions = [
       { ...makeSession('unbound-ai', '未绑定', 0) },
       makeSession('bound', '已绑定', 11),
@@ -273,7 +269,7 @@ describe('SessionSpace', () => {
 
   it('旧引擎未绑定本空间不传 OnlyUnboundWorkspace，仍只展示未绑定会话', async () => {
     mocks.supportsOnlyUnbound = false
-    mocks.currentWorkspace = { id: '0', name: '', directories: [] }
+    setCurrentWorkspace({ id: '0', name: '', directories: [] })
     mocks.sessions = [{ ...makeSession('unbound-ai', '未绑定', 0) }, makeSession('bound', '已绑定', 11)]
     let resolveSupport!: (ok: boolean) => void
     mocks.supportsOnlyUnboundPromise = new Promise((resolve) => {
@@ -349,10 +345,31 @@ describe('SessionSpace', () => {
     expect(update([])).toEqual([created])
   })
 
-  it('新建会话会发事件', () => {
+  it('本空间新建会话沿用当前工作区', () => {
     render(<SessionSpace />)
     fireEvent.click(screen.getByRole('button', { name: 'HistoryChat.newChat' }))
     expect(mocks.onNewChat).toHaveBeenCalledWith(false, 'page-1')
+    expect(getCurrentWorkspace()?.id).toBe('11')
+  })
+
+  it('切到全部只筛选列表，点击新建才切到未绑定工作区并打开新标签', () => {
+    mocks.openChatInNewTab = undefined
+    mocks.onNewChat.mockImplementationOnce(getCurrentWorkspace)
+    render(<SessionSpace />)
+    fireEvent.click(screen.getByText('SessionSpace.all'))
+    expect(getCurrentWorkspace()?.id).toBe('11')
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChat.newChat' }))
+    expect(mocks.onNewChat).toHaveBeenCalledWith(true, 'page-1')
+    expect(mocks.onNewChat).toHaveReturnedWith(expect.objectContaining({ id: UNBOUND_WORKSPACE_ID, directories: [] }))
+  })
+
+  it('从全部切到飞书筛选后新建会话，保留当前工作区', () => {
+    render(<SessionSpace />)
+    fireEvent.click(screen.getByText('SessionSpace.all'))
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChat.feishuSessions' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'HistoryChat.newChat' })[0])
+    expect(mocks.onNewChat).toHaveBeenCalledWith(false, 'page-1')
+    expect(getCurrentWorkspace()?.id).toBe('11')
   })
 
   it('侧栏没有聊天页 openChatInNewTab 时，点击历史会话打开对应 Tab', () => {
