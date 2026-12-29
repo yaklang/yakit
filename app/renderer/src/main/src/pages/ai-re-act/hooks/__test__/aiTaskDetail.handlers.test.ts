@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { aiTaskDetailDataHandlers } from '../grpcStreamHandler/aiTaskDetail'
+import { aiInteractiveUIHandlers } from '../grpcStreamHandler/aiInteractiveUI'
 import { makeGrpcJsonRes, makeHandlerRequest } from './fixtures'
 import { AIToDoListStatusEnum } from '@/pages/ai-agent/defaultConstant'
 import { yakitNotify } from '@/utils/notification'
@@ -23,6 +24,8 @@ const makeSkillEntry = (
 
 vi.mock('../persist/contentPersistHelper', () => ({
   persistIndependentItem: vi.fn(),
+  persistGetSessionContent: vi.fn(async () => undefined),
+  deletePersistedContent: vi.fn(),
 }))
 
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
@@ -1374,5 +1377,230 @@ describe('aiTaskDetail handlers', () => {
     })
     aiTaskDetailDataHandlers.async_execution(missingCountReq)
     expect(missingCountReq.rawData.asyncExecution).toMatchObject({ revision: 0, running_count: 1 })
+  })
+
+  it('ui_question 与 user_message 实时写入对应任务的 clarifications 状态与回答摘要', async () => {
+    const taskId = 'task-live-q'
+    const baseReq = makeHandlerRequest({
+      res: makeGrpcJsonRes(
+        'ui_question',
+        {
+          id: 'q-1',
+          taskId,
+          mode: 'blocking',
+          state: 'pending',
+          touched: false,
+          questions: [
+            {
+              id: 'workspace',
+              title: '选择目标工作区',
+              prompt: '请选择要移动到的工作区',
+              multiple: false,
+              allowFreeText: false,
+              options: [
+                { id: '1', label: 'default' },
+                { id: '6', label: '789' },
+              ],
+            },
+          ],
+        },
+        { ID: 10, Timestamp: 1700000010, IsJson: true },
+      ),
+    })
+
+    await aiInteractiveUIHandlers.ui_question(baseReq)
+    expect(baseReq.rawData.taskDetailsMap.get(taskId)?.clarifications).toMatchObject({
+      stats: { total: 1, pending: 1, submitted: 0, skipped: 0 },
+      items: [
+        {
+          id: 'q-1',
+          task_id: taskId,
+          mode: 'blocking',
+          kind: 'choice',
+          title: '选择目标工作区',
+          state: 'pending',
+        },
+      ],
+    })
+
+    await aiInteractiveUIHandlers.user_message({
+      ...baseReq,
+      res: makeGrpcJsonRes(
+        'user_message',
+        {
+          id: 'sub-1',
+          text: '对追问的回答：\n1. 选择目标工作区（请选择要移动到的工作区）：789',
+          metadata: {
+            id: 'sub-1',
+            source: 'questionnaire',
+            requestId: 'q-1',
+            answers: [{ questionId: 'workspace', selected: ['6'], text: '' }],
+          },
+        },
+        { ID: 11, Timestamp: 1700000020, IsJson: true },
+      ),
+    })
+
+    const detail = baseReq.rawData.taskDetailsMap.get(taskId)
+    expect(detail?.clarifications?.stats).toMatchObject({ total: 1, pending: 0, submitted: 1 })
+    expect(detail?.clarifications?.items[0]).toMatchObject({
+      id: 'q-1',
+      state: 'submitted',
+      answer: '选择目标工作区（请选择要移动到的工作区）：789',
+    })
+  })
+
+  it('session_snapshot 与 task_snapshot 同步 clarifications，并支持跨任务更新已结束任务的补答状态', () => {
+    const firstReq = makeHandlerRequest({
+      res: makeGrpcJsonRes(
+        'structured',
+        {
+          revision: 1,
+          execution: { http_flow_count: 0 },
+          background_processes: [],
+          clarifications: {
+            stats: {
+              total: 1,
+              pending: 0,
+              submitted: 0,
+              skipped: 0,
+              expired: 0,
+              cancelled: 0,
+              resolved: 0,
+              deferred: 1,
+            },
+            by_task: [
+              {
+                task_id: 'task-1',
+                stats: {
+                  total: 1,
+                  pending: 0,
+                  submitted: 0,
+                  skipped: 0,
+                  expired: 0,
+                  cancelled: 0,
+                  resolved: 0,
+                  deferred: 1,
+                },
+                items: [
+                  {
+                    id: 'q-defer',
+                    task_id: 'task-1',
+                    mode: 'async',
+                    kind: 'choice',
+                    title: '后续补充配置',
+                    summary: '后续补充配置',
+                    state: 'pending',
+                    resolution: 'deferred',
+                    resolve_reason: '先交付主流程',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        { NodeId: 'session_snapshot', TaskId: 'task-1', IsJson: true, IsSystem: true },
+      ),
+    })
+    aiTaskDetailDataHandlers.session_snapshot(firstReq)
+    expect(firstReq.rawData.taskDetailsMap.get('task-1')?.clarifications?.stats.deferred).toBe(1)
+
+    // 在 task-2 的 session_snapshot 中携带 task-1 延迟追问被回答后的快照
+    aiTaskDetailDataHandlers.session_snapshot({
+      ...firstReq,
+      res: makeGrpcJsonRes(
+        'structured',
+        {
+          revision: 2,
+          execution: { http_flow_count: 0 },
+          background_processes: [],
+          clarifications: {
+            stats: {
+              total: 1,
+              pending: 0,
+              submitted: 1,
+              skipped: 0,
+              expired: 0,
+              cancelled: 0,
+              resolved: 0,
+              deferred: 0,
+            },
+            by_task: [
+              {
+                task_id: 'task-1',
+                stats: {
+                  total: 1,
+                  pending: 0,
+                  submitted: 1,
+                  skipped: 0,
+                  expired: 0,
+                  cancelled: 0,
+                  resolved: 0,
+                  deferred: 0,
+                },
+                items: [
+                  {
+                    id: 'q-defer',
+                    task_id: 'task-1',
+                    mode: 'async',
+                    kind: 'choice',
+                    title: '后续补充配置',
+                    summary: '后续补充配置',
+                    state: 'submitted',
+                    answer: '后续补充配置：开启',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        { NodeId: 'session_snapshot', TaskId: 'task-2', IsJson: true, IsSystem: true },
+      ),
+    })
+    expect(firstReq.rawData.taskDetailsMap.get('task-1')?.clarifications?.items[0]).toMatchObject({
+      state: 'submitted',
+      answer: '后续补充配置：开启',
+    })
+
+    // task_snapshot 独立回包写入历史任务 clarifications
+    aiTaskDetailDataHandlers.task_snapshot({
+      ...firstReq,
+      res: makeGrpcJsonRes(
+        'structured',
+        {
+          task_id: 'task-history-q',
+          attempt: 1,
+          status: 'completed',
+          is_final: true,
+          revision: 3,
+          updated_at: 100,
+          clarifications: {
+            stats: {
+              total: 1,
+              pending: 0,
+              submitted: 0,
+              skipped: 1,
+              expired: 0,
+              cancelled: 0,
+              resolved: 0,
+              deferred: 0,
+            },
+            items: [
+              {
+                id: 'q-hist',
+                task_id: 'task-history-q',
+                mode: 'blocking',
+                kind: 'choice',
+                title: '历史跳过提问',
+                summary: '历史跳过提问',
+                state: 'skipped',
+              },
+            ],
+          },
+        },
+        { NodeId: 'task_snapshot', TaskId: 'task-history-q', IsJson: true, IsSystem: true },
+      ),
+    })
+    expect(firstReq.rawData.taskDetailsMap.get('task-history-q')?.clarifications?.stats.skipped).toBe(1)
   })
 })

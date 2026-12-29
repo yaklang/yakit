@@ -7,9 +7,12 @@ import type { AITaskStatisticsStatusProps } from './type'
 import styles from './AITaskStatisticsStatus.module.scss'
 
 export const AITaskStatisticsStatus: React.FC<AITaskStatisticsStatusProps> = React.memo((props) => {
-  const { list, hiddenKeys = [], onToggle, onReorder } = props
+  const { list, hiddenKeys = [], filterKeys = TODO_STATUS_FILTER_KEYS, onToggle, onReorder } = props
   const hiddenSet = useCreation(() => new Set(hiddenKeys), [hiddenKeys])
-  const allHidden = useCreation(() => TODO_STATUS_FILTER_KEYS.every((key) => hiddenSet.has(key)), [hiddenSet])
+  const allHidden = useCreation(
+    () => filterKeys.length > 0 && filterKeys.every((key) => hiddenSet.has(key)),
+    [filterKeys, hiddenSet],
+  )
   return (
     <div className={styles['stats-overview']}>
       {list.map((item) => {

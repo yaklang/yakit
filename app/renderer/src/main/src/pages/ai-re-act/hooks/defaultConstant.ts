@@ -3,6 +3,7 @@ import type {
   AgentLoadingTitle,
   AIQuestionQueues,
   AIToolResult,
+  ClarificationCardData,
   CurrentExecTaskTree,
   PlanItemDetailsData,
   TodoListCardData,
@@ -197,12 +198,31 @@ export const DefaultTodoListCardData: TodoListCardData = {
   uuid: '',
 }
 
+/** 任务级提问与交互状态-默认值 */
+export const DefaultClarificationCardData: ClarificationCardData = {
+  items: [],
+  stats: {
+    total: 0,
+    pending: 0,
+    submitted: 0,
+    skipped: 0,
+    expired: 0,
+    cancelled: 0,
+    resolved: 0,
+    deferred: 0,
+  },
+}
+
 export const DefaultPlanItemDetailsData: PlanItemDetailsData = {
   uuid: '',
   sessionSnapshotRevision: 0,
   taskSnapshotRevision: 0,
   taskId: '',
   todoList: { ...DefaultTodoListCardData },
+  clarifications: {
+    items: [],
+    stats: { ...DefaultClarificationCardData.stats },
+  },
   tool: {
     fixed: [],
     dynamic: [],

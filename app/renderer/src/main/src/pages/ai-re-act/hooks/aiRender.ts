@@ -84,6 +84,12 @@ export interface TodoListCardData {
   uuid: string
 }
 
+/** UI：任务级提问与用户交互状态数据 */
+export interface ClarificationCardData {
+  items: AIAgentGrpcApi.SessionSnapshotClarificationItem[]
+  stats: AIAgentGrpcApi.SessionSnapshotClarificationStats
+}
+
 /** 用户输入框上的AI提示消息 */
 export interface AIInputNotifyMessage {
   type: AIAgentGrpcApi.Notify['type']
@@ -107,6 +113,7 @@ export interface PlanItemDetailsData {
   /** 任务id */
   taskId: string
   todoList: TodoListCardData
+  clarifications?: ClarificationCardData
   tool: {
     fixed: AIAgentGrpcApi.PlanItemDetailsFixedItem[]
     dynamic: AIAgentGrpcApi.PlanItemDetailsDynamicToolItem[]
