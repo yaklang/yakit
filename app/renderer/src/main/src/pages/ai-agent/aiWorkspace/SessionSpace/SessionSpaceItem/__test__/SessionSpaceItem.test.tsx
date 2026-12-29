@@ -39,7 +39,7 @@ const item = {
 const ActiveSession = ({ onClick }: { onClick?: () => void }) => {
   const { openWorkspaceDialog, workspaceModal } = useSessionWorkspaceModal()
   return (
-    <VirtuosoMockContext.Provider value={{ viewportHeight: 264, itemHeight: 32 }}>
+    <VirtuosoMockContext.Provider value={{ viewportHeight: 264, itemHeight: 38 }}>
       <SessionSpaceItem item={item} onClick={onClick} onWorkspaceDialog={openWorkspaceDialog} />
       {workspaceModal}
     </VirtuosoMockContext.Provider>

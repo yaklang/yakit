@@ -61,6 +61,7 @@
 | `ConfigPrivateDomain`、`EnterpriseJudgeLogin`、`get-login-user-info`、企业域登录 | 企业启动登录、工作台登录与私有域地址回填 | [企业域配置与登录](edition-split/startup.md#企业域配置与登录) · DEV-01 J02，关联 J01 |
 | `DownloadAllPlugin`、`QueryYakScript`、`SimpleDetect`、`GlobalState` | 简易版导入插件弹窗、状态栏下载提示 | [插件下载提示](edition-split/startup.md#插件下载提示) · DEV-01 J03，关联 H01 |
 | `MemfitWorkspace`、`AIAgentSideList`、`AIAgentSideShowStatus`、`MainOperator` | Memfit 工作区 AI 侧栏、分栏与浮层 | [AI 工作台外壳](edition-split/startup.md#ai-工作台外壳) · DEV-01 J04，关联 C09 |
+| `WorkspacePicker`、`SessionSpace`、添加到工作区、移动到工作区 | Memfit 会话工作区选择器的搜索框、选项和滚动条 | [会话工作区选择器](edition-split/startup.md#会话工作区选择器) |
 | `IRifyUpdateProjectManagerModal`、`QuerySSAPrograms`、`MigrateSSAProject`、`SSA_Compile_History` | 旧 SSA 迁移提示与手动入口仅余两版 IRify，联查 SCOPE-10、14 | [项目数据迁移](edition-split/startup.md#项目数据迁移) · DEV-01 J05，关联 C01 |
 | `MemfitWhatsNewModal`、`MEMFIT_WHATS_NEW`、`WhatsNewAckVersion`、`GuideFooter` | Memfit 版本更新说明与知识库引导 | [版本更新说明](edition-split/startup.md#版本更新说明) · DEV-01 J06 |
 | `CustomizeMenu`、`MenuPlugin`、`open-customize-menu`、`PublicMenu`、`HeardMenu` | 常用插件、企业菜单编辑及旧导航刷新 | [自定义菜单](edition-split/menu.md#自定义菜单) · DEV-01 K01 |

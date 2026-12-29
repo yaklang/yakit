@@ -173,6 +173,7 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
           {results.length ? (
             <Virtuoso
               ref={list}
+              className={styles.list}
               data={results}
               fixedItemHeight={ROW_HEIGHT}
               computeItemKey={(_, item) => item.id}

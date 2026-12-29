@@ -70,6 +70,12 @@
 - 分栏时[读取展开偏好](../../../app/renderer/src/main/src/pages/MemfitWorkspace/MemfitWorkspace.tsx#L46)，收起仍保留[标签栏](../../../app/renderer/src/main/src/pages/ai-agent/AIAgentSideList.tsx#L103)。[宽度不足](../../../app/renderer/src/main/src/pages/MemfitWorkspace/MemfitWorkspace.tsx#L75)时切换为浮层，浮层开关不改写分栏偏好。改布局时回归展开、收起、自动隐藏、宽窄屏切换及右侧页面状态。
 - 共享工作台[静态导入外壳](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L31)。拆分时检查其他五版不渲染该侧栏，按 C09 回归会话入口，并另查构建产物是否包含相关模块。
 
+### 会话工作区选择器
+
+Memfit 侧栏的活跃会话和历史会话通过 [useSessionWorkspaceModal](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/useSessionMenu.tsx) 共用 [WorkspacePicker](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/WorkspacePicker/WorkspacePicker.tsx)。添加和移动会话时，[搜索框与选项高亮](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/WorkspacePicker/WorkspacePicker.module.scss)左右各留 20px。虚拟列表在右侧额外预留 [8px 滚动条](../../../app/renderer/src/main/src/theme/scrollbar.scss)和 4px 间距。
+
+来源为边距对齐需求，基于 `b7fad9d81` 和本地未提交修改。无头 Chrome 使用项目样式和 Virtuoso 实测，1 项切换到 30 项再回到 1 项，两侧偏差均为 0px。回归时检查搜索过滤前后高亮边缘不移动，带路径的选项保持 38px 行高。
+
 ## 项目数据迁移
 
 [DEV-01 J05](../../edition-split/tasks/DEV-01.md#还要核对什么) · [六版复核记录](../../edition-split/records/review-startup.md#j05-项目数据迁移) · [C01 审计项目管理页](entry-points.md#审计项目管理页)
