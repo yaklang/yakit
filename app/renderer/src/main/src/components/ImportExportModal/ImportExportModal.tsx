@@ -77,6 +77,7 @@ const ImportExportModalInner = <F, R, P>(props: ImportExportModalProps<F, R, P>)
   const [form] = Form.useForm()
 
   const token = useRef('')
+  const [submitting, setSubmitting] = useSafeState(false)
   const [showProgressStream, setShowProgressStream] = useSafeState(false)
   const timeRef = useRef<ReturnType<typeof setTimeout>>()
   const importExportStreamRef = useRef<P[]>([])
@@ -97,17 +98,22 @@ const ImportExportModalInner = <F, R, P>(props: ImportExportModalProps<F, R, P>)
   })
 
   const onSubmit = useMemoizedFn(async () => {
+    if (submitting) return
+    setSubmitting(true)
     try {
       const values = (await form.validateFields()) as F
       await onBeforeSubmit?.(values)
+      if (finishedRef.current) return
       const params = onSubmitForm(values)
       token.current = randomString(40)
       handleListeners()
       await ipcRenderer.invoke(extra.apiKey, params, token.current)
       setShowProgressStream(true)
     } catch (e) {
-      if (e && typeof e === 'object' && 'errorFields' in e) return
+      if (finishedRef.current || (e && typeof e === 'object' && 'errorFields' in e)) return
       yakitNotify('error', `[${extra.apiKey}] error:  ${e}`)
+    } finally {
+      setSubmitting(false)
     }
   })
 
@@ -227,6 +233,7 @@ const ImportExportModalInner = <F, R, P>(props: ImportExportModalProps<F, R, P>)
     // 关闭时重置所有数据
     return () => {
       if (extra.hint) {
+        finishedRef.current = true
         onCancelStream()
       }
     }
@@ -259,7 +266,7 @@ const ImportExportModalInner = <F, R, P>(props: ImportExportModalProps<F, R, P>)
                     {t('YakitButton.cancel')}
                   </YakitButton>
                 )}
-                <YakitButton onClick={onSubmit}>
+                <YakitButton loading={submitting} onClick={onSubmit}>
                   {extra.type === 'import' ? t('YakitButton.import') : t('YakitButton.ok')}
                 </YakitButton>
               </>

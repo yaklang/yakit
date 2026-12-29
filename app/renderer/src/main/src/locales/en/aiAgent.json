@@ -1358,6 +1358,8 @@
     "exportForge": "Export Forge",
     "importForge": "Import Forge",
     "exportTool": "Export Tool",
+    "exportAllTools": "Export all tools",
+    "incompleteToolList": "Could not load the full tool list. Please try again.",
     "importTool": "Import Tool",
     "deleteForgeSuccess": "Forge deleted successfully",
     "templateIdError": "Template ID('{{id}}') is invalid and cannot be edited",

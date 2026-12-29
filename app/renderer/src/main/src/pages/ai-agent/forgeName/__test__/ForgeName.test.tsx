@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // ForgeName.tsx 模块顶层解构 window.require('electron')，必须在 import 被测模块之前挂上
@@ -12,11 +12,16 @@ vi.hoisted(() => {
 // 捕获 ImportExportModal 收到的 props（extra / renderForm / formProps / onSubmitForm）
 const modalPropsRef = vi.hoisted(() => ({ current: null as any }))
 vi.mock('@/components/ImportExportModal/ImportExportModal', async () => {
-  const React = await import('react')
+  const { Form } = await import('antd')
   return {
-    default: (props: any) => {
-      modalPropsRef.current = props
-      return React.createElement('div', { 'data-testid': 'import-export-modal' })
+    default: function MockImportExportModal(props: any) {
+      const [form] = Form.useForm()
+      modalPropsRef.current = { ...props, form }
+      return (
+        <Form form={form} {...props.formProps}>
+          {props.renderForm(form)}
+        </Form>
+      )
     },
   }
 })
@@ -31,9 +36,8 @@ vi.mock('../../grpc', () => ({
   grpcGetAIForge: vi.fn(),
   grpcQueryAIForge: vi.fn(),
 }))
-vi.mock('../../aiToolList/utils', () => ({
-  grpcGetAIToolList: vi.fn(async () => ({ Tools: [], Pagination: { Page: 1, Limit: 20 }, Total: 0 })),
-}))
+const getToolList = vi.hoisted(() => vi.fn())
+vi.mock('../../aiToolList/utils', () => ({ grpcGetAIToolList: getToolList }))
 vi.mock('../../defaultConstant', () => ({
   AIForgeListDefaultPagination: { Page: 1, Limit: 20, OrderBy: 'created_at', Order: 'desc' },
   defaultExportAIForgeRequest: {
@@ -75,6 +79,7 @@ const renderImportModal = (isTool?: boolean, onSuccess?: () => void) => {
 
 describe('ForgeName 导入导出弹窗 isTool 分支', () => {
   beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() }))
     vi.clearAllMocks()
     modalPropsRef.current = null
   })
@@ -89,6 +94,7 @@ describe('ForgeName 导入导出弹窗 isTool 分支', () => {
     expect(props.extra.type).toBe('export')
     expect(props.extra.title).toBe('ForgeName.exportTool')
     expect(props.formProps.initialValues.ToolNames).toEqual(['tool-a'])
+    expect(props.getProgressValue({ Percent: 100, MessageType: 'info' })).toBe(1)
 
     const toolItem = findFormItem('ToolNames')
     expect(toolItem.props.rules[0].required).toBe(true)
@@ -100,6 +106,7 @@ describe('ForgeName 导入导出弹窗 isTool 分支', () => {
       ref.current?.open({ Filter: { Keyword: 'kw', OnlyFavorites: true } })
     })
     const props = modalPropsRef.current
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(props.extra.apiKey).toBe('ExportAITool')
     expect(props.formProps.initialValues.ToolNames).toEqual([])
 
@@ -116,11 +123,106 @@ describe('ForgeName 导入导出弹窗 isTool 分支', () => {
       ref.current?.open({ ForgeNames: ['f1'], ToolNames: ['t1'] })
     })
     const props = modalPropsRef.current
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(props.extra.apiKey).toBe('ExportAIForge')
     expect(props.extra.title).toBe('ForgeName.exportForge')
+    expect(props.getProgressValue({ Percent: 50, MessageType: 'info' })).toBe(0.5)
+    expect(props.getProgressValue({ Percent: 100, MessageType: 'info' })).toBe(0.99)
+    expect(props.getProgressValue({ Percent: 200, MessageType: 'info' })).toBe(0.99)
+    expect(props.getProgressValue({ Percent: 100, MessageType: 'success' })).toBe(1)
 
     const toolItem = findFormItem('ToolNames')
     expect(toolItem.props.rules[0].required).toBe(false)
+  })
+
+  it('仅全选技能时展示，取消勾选保留手选工具，重新打开默认不勾选', async () => {
+    const ref = renderExportModal()
+    act(() => ref.current?.open({ ForgeNames: ['f1', 'f2'] }, false))
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    act(() => modalPropsRef.current.onFinished(false))
+
+    const openAll = () => act(() => ref.current?.open({ Filter: { Keyword: '' } }, true))
+    openAll()
+    const checkbox = screen.getByRole('checkbox', { name: 'ForgeName.exportAllTools' })
+    expect(checkbox).not.toBeChecked()
+    const { form } = modalPropsRef.current
+    act(() => form.setFieldsValue({ OutputName: 'skills', ToolNames: ['a', 'b'] }))
+    fireEvent.click(checkbox)
+    expect(screen.getByRole('combobox')).toBeDisabled()
+    fireEvent.click(checkbox)
+    expect(screen.getByRole('combobox')).toBeEnabled()
+    const values = form.getFieldsValue()
+    await modalPropsRef.current.onBeforeSubmit(values)
+    expect(modalPropsRef.current.onSubmitForm(values).ToolNames).toEqual(['a', 'b'])
+    expect(modalPropsRef.current.getProgressValue({ Percent: 150, MessageType: 'info' })).toBe(0.99)
+    expect(getToolList).not.toHaveBeenCalled()
+
+    fireEvent.click(checkbox)
+    act(() => modalPropsRef.current.onFinished(false))
+    openAll()
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+  })
+
+  it('搜索后全选技能，勾选时一次查询所有工具，仅覆盖本次提交', async () => {
+    const ref = renderExportModal()
+    act(() => ref.current?.open({ Filter: { Keyword: 'skill' } }, true))
+    const { form } = modalPropsRef.current
+    act(() => form.setFieldsValue({ OutputName: 'skills', ToolNames: ['a'] }))
+    fireEvent.click(screen.getByRole('checkbox'))
+    getToolList.mockResolvedValueOnce({
+      Tools: [{ Name: 'a' }, { Name: 'b' }, { Name: 'c' }],
+      Pagination: { Page: 1 },
+      Total: '3',
+    })
+    const values = form.getFieldsValue()
+    await modalPropsRef.current.onBeforeSubmit(values)
+    expect(getToolList).toHaveBeenCalledTimes(1)
+    expect(getToolList.mock.calls[0][0]).toMatchObject({
+      Query: '',
+      ToolName: '',
+      OnlyFavorites: false,
+      Pagination: { Page: 1, Limit: -1 },
+    })
+    expect(modalPropsRef.current.onSubmitForm(values)).toMatchObject({
+      ToolNames: ['a', 'b', 'c'],
+      Filter: { Keyword: 'skill' },
+    })
+    expect(form.getFieldValue('ToolNames')).toEqual(['a'])
+    expect(modalPropsRef.current.getProgressValue({ Percent: 150, MessageType: 'info' })).toBe(0.99)
+    expect(modalPropsRef.current.getProgressValue({ Percent: 100, MessageType: 'success' })).toBe(1)
+  })
+
+  it('工具库为空时仍可导出技能', async () => {
+    const ref = renderExportModal()
+    act(() => ref.current?.open({ Filter: {} }, true))
+    fireEvent.click(screen.getByRole('checkbox'))
+    getToolList.mockResolvedValueOnce({ Tools: [], Pagination: { Page: 1 }, Total: '0' })
+    const values = { OutputName: 'skills' }
+    await modalPropsRef.current.onBeforeSubmit(values)
+    expect(modalPropsRef.current.onSubmitForm(values).ToolNames).toEqual([])
+  })
+
+  it.each([
+    { Tools: [], Pagination: null, Total: 0 },
+    { Tools: [{ Name: 'a' }], Pagination: { Page: 1 }, Total: 2 },
+    { Tools: [{ Name: 'a' }, { Name: 'a' }], Pagination: { Page: 1 }, Total: 2 },
+  ])('获取工具列表不完整时中止导出 %o', async (response) => {
+    const ref = renderExportModal()
+    act(() => ref.current?.open({ Filter: {} }, true))
+    fireEvent.click(screen.getByRole('checkbox'))
+    getToolList.mockResolvedValueOnce(response)
+    await expect(modalPropsRef.current.onBeforeSubmit({ OutputName: 'skills' })).rejects.toThrow(
+      'ForgeName.incompleteToolList',
+    )
+  })
+
+  it('查询工具请求失败时中止导出，不重试分页查询', async () => {
+    const ref = renderExportModal()
+    act(() => ref.current?.open({ Filter: {} }, true))
+    fireEvent.click(screen.getByRole('checkbox'))
+    getToolList.mockRejectedValueOnce(new Error('query failed'))
+    await expect(modalPropsRef.current.onBeforeSubmit({ OutputName: 'skills' })).rejects.toThrow('query failed')
+    expect(getToolList).toHaveBeenCalledTimes(1)
   })
 
   it('isTool 导入：apiKey 切到工具，文件选择限定为文件', () => {

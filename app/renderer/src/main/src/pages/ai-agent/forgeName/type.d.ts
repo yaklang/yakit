@@ -33,7 +33,10 @@ export interface ExportImportAIForgeProgress {
   MessageType: string
 }
 export interface BatchExportAIforgeRef {
-  open: (params: Partial<ExportAIForgeRequest> & { Filter?: { OnlyFavorites?: boolean } }) => void
+  open: (
+    params: Partial<ExportAIForgeRequest> & { Filter?: { OnlyFavorites?: boolean } },
+    allForgesSelected?: boolean,
+  ) => void
 }
 export interface BatchExportAIforgeProps {
   isTool?: boolean
