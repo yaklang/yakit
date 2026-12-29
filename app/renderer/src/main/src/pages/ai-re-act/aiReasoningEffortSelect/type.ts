@@ -5,6 +5,7 @@ export interface AIReasoningEffortSelectProps {
   disabled?: boolean
   /** 当前思考档位探测的加载状态 */
   probing?: boolean
+  onRefresh?: () => void
   /** 当前模型的探测响应，用于展示各档位的错误提示。 */
   probeResponse?: ProbeReasoningEffortResponse
   /** 模型选择面板当前编辑的模型草稿 */

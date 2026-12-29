@@ -9734,6 +9734,9 @@ message AIConfigHealthCheckResponse{
 message ProbeReasoningEffortRequest{
   ThirdPartyApplicationConfig Config = 1;
   string Model = 2;
+  // By default the engine probes upstream only on a cache miss.
+  bool ForceRefresh = 3;
+  bool CacheOnly = 4;
 }
 
 message ProbeReasoningEffortResponse{
@@ -9741,6 +9744,10 @@ message ProbeReasoningEffortResponse{
   bool MaxSupported = 2;
   string XhighErrorMessage = 3;
   string MaxErrorMessage = 4;
+  // Preserve field presence when decoding legacy responses with proto-loader defaults.
+  optional bool Probed = 5;
+  repeated string SupportedEfforts = 6;
+  string ErrorMessage = 7;
 }
 
 message AIProvider {

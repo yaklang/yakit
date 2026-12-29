@@ -1189,12 +1189,14 @@
   },
   "AIReasoningEffort": {
     "probeUnsupported": "此模型不支持该档位",
+    "unknown": "尚未获取可用档位",
     "selectQuality": "思考强度",
-    "effortDefault": "默认",
-    "effortLow": "低 (快)",
-    "effortMax": "最高 (最慢)",
-    "tooltip": "关闭不进行思考；默认则跟随模型默认；极高 / 最高 为扩展档位，仅探测确认支持后展示",
-    "probing": "探测中..."
+    "tooltip": "默认跟随模型设置。向右拖动可增加思考强度，响应可能更慢。",
+    "probing": "正在获取可用档位…",
+    "refresh": "重新检测可用档位",
+    "error": "查看详情",
+    "unsupported": "当前模型不支持调节思考强度",
+    "failed": "获取档位失败，请点击刷新重试"
   },
   "HistoryChat": {
     "title": "历史",

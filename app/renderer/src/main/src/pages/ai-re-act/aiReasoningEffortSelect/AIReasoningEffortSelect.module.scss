@@ -1,25 +1,315 @@
+// React Bits Prompt Bar · https://reactbits.dev/micro/prompt-bar · see PromptBar.LICENSE.md
 .reasoning-effort-select {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px 12px 16px;
+  padding: 10px 12px 8px;
   border-top: 1px solid var(--Colors-Use-Neutral-Border);
-  color: var(--Colors-Use-Neutral-Text-1-Title);
-  font-size: 12px;
-  line-height: 16px;
-  letter-spacing: 0.5px;
 }
 
 .effort-heading {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.title,
+.status,
+.actions {
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.title {
+  justify-self: start;
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 24px;
-  font-weight: 600;
 }
 
-.effort-info-icon {
-  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+.help {
+  display: inline-flex;
+  cursor: help;
+}
+
+.actions {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.status {
+  padding: 10px 0;
+}
+
+.effort {
+  --pb-ink: var(--Colors-Use-Neutral-Text-1-Title);
+  --pb-white: var(--Colors-Use-Basic-White);
+  --pb-blue: var(--Colors-Use-Blue-Pressed);
+  --pb-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --pb-fade: 340ms cubic-bezier(0.32, 0, 0.18, 1);
+  --pb-accent: var(--pb-blue);
+  --pb-fill: var(--pb-accent);
+
+  &[data-colorful] {
+    --pb-accent: color-mix(in srgb, var(--Colors-Use-Purple-Primary) 62%, var(--pb-ink));
+    --pb-fill: linear-gradient(
+      105deg,
+      color-mix(in srgb, var(--Colors-Use-Cyan-Primary) 65%, var(--Colors-Use-Basic-Black)),
+      var(--pb-blue) 25%,
+      var(--Colors-Use-Magenta-Primary) 85%,
+      var(--Colors-Use-Yellow-Primary)
+    );
+  }
+}
+
+@keyframes prompt-bar-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+.level {
+  color: var(--pb-accent);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 21px;
+  letter-spacing: -0.02em;
+  transition: color var(--pb-fade);
+}
+
+.level > span {
+  display: block;
+  animation: prompt-bar-pop 150ms var(--pb-ease-out) both;
+}
+
+$rail-height: 22px;
+$rail-radius: $rail-height * 0.5;
+
+.track {
+  position: relative;
+  display: flow-root;
+  cursor: pointer;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rail {
+  position: relative;
+  display: block;
+  height: $rail-height;
+  margin: 6px $rail-radius;
+  pointer-events: none;
+}
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  .effort-heading {
+    display: flex;
+    order: 1;
+    flex-shrink: 0;
+    gap: 8px;
+  }
+
+  .track,
+  .status {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .status {
+    padding: 6px 0;
+  }
+
+  .track {
+    max-width: 400px;
+  }
+
+  .rail {
+    margin-block: 0;
+  }
+}
+
+.rail::before,
+.fill {
+  position: absolute;
+  inset: 0 (-$rail-radius);
+  border-radius: $rail-radius;
+}
+
+.rail::before {
+  content: '';
+  background: var(--Colors-Use-Neutral-Bg-Hover);
+}
+
+.fill {
+  // 渐变随已选区间缩放，让金色末端始终跟随滑块。
+  right: auto;
+  width: calc(100% * var(--pb-position) + $rail-height);
+  overflow: hidden;
+  background: var(--pb-fill);
+  transition: width 200ms var(--pb-ease-out);
+
+  .effort[data-colorful] &::before,
+  .effort[data-colorful] &::after {
+    content: '';
+  }
+
+  &::before,
+  &::after {
+    position: absolute;
+    inset: 0 0 0 -160px;
+    background-size: 160px 100%;
+    animation: dot-drift calc(2s / var(--pb-dot-speed, 1)) linear infinite;
+  }
+
+  &::before {
+    --pb-dot-soft: color-mix(in srgb, var(--pb-white) 87%, transparent);
+    background-image:
+      radial-gradient(circle at 9px 69%, var(--pb-dot-soft) 1.2px, transparent 1.8px),
+      radial-gradient(circle at 27px 26%, var(--pb-white) 1px, transparent 1.6px),
+      radial-gradient(circle at 62px 55%, var(--pb-dot-soft) 0.7px, transparent 1.2px),
+      radial-gradient(circle at 88px 78%, var(--pb-white) 1.1px, transparent 1.7px),
+      radial-gradient(circle at 116px 31%, var(--pb-dot-soft) 1.2px, transparent 1.8px),
+      radial-gradient(circle at 149px 62%, var(--pb-white) 0.8px, transparent 1.4px);
+  }
+
+  &::after {
+    opacity: 0.65;
+    background-image:
+      radial-gradient(circle at 18px 43%, var(--pb-white) 0.6px, transparent 1.1px),
+      radial-gradient(circle at 43px 80%, var(--pb-white) 0.8px, transparent 1.4px),
+      radial-gradient(circle at 76px 22%, var(--pb-white) 0.7px, transparent 1.2px),
+      radial-gradient(circle at 104px 56%, var(--pb-white) 1px, transparent 1.6px),
+      radial-gradient(circle at 139px 26%, var(--pb-white) 0.8px, transparent 1.3px);
+  }
+}
+
+@keyframes dot-drift {
+  to {
+    transform: translateX(160px);
+  }
+}
+
+.tint {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    110deg,
+    transparent 33%,
+    color-mix(in srgb, var(--pb-white) 20%, transparent),
+    transparent 67%
+  );
+  background-size: 160% 100%;
+  opacity: 0;
+  transition: opacity var(--pb-fade);
+  animation: prompt-bar-tide 3.4s ease-in-out infinite alternate paused;
+}
+
+.effort[data-colorful] .tint {
+  opacity: 1;
+  animation-play-state: running;
+}
+
+@keyframes prompt-bar-tide {
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+.tick {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: var(--Colors-Use-Neutral-Disable);
+
+  &[data-filled] {
+    background: var(--Colors-Use-Main-Border);
+  }
+}
+
+.thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(100% * var(--pb-position));
+  width: $rail-height - 6px;
+  height: $rail-height - 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--pb-white);
+  transition: left 200ms var(--pb-ease-out);
+}
+
+.track:active .thumb,
+.track:active .fill {
+  transition: none;
+}
+
+.track:has(input:focus-visible) .rail::before {
+  outline: 1px solid color-mix(in srgb, var(--pb-ink) 25%, transparent);
+  outline-offset: 2px;
+}
+
+.track:has(input:disabled) {
+  opacity: 0.55;
+
+  .fill::before,
+  .fill::after,
+  .tint {
+    animation-play-state: paused;
+  }
+}
+
+.track input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  opacity: 0;
+  cursor: pointer;
+
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: $rail-height;
+    height: $rail-height;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .level,
+  .fill,
+  .thumb,
+  .tint {
+    transition: none;
+  }
+  .level > span,
+  .fill::before,
+  .fill::after,
+  .tint {
+    animation: none;
+  }
 }
 
 .effort-heading .effort-error-tag {
@@ -29,6 +319,17 @@
   font-weight: 400;
   line-height: 14px;
   cursor: help;
+}
+
+.effort-error-alert {
+  width: 100%;
+  padding: 4px 8px 5px;
+}
+
+.effort-error-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .effort-error-tooltip:global(.ant-tooltip) {
@@ -48,24 +349,4 @@
   gap: 8px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.effort-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.effort-options .effort-pill {
-  height: 24px;
-  padding: 4px 8px;
-  border-width: 0;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
-  letter-spacing: 0.5px;
-
-  &[aria-pressed='true'] {
-    font-weight: 500;
-  }
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AIChatSelect } from '../../aiReviewRuleSelect/AIReviewRuleSelect'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
@@ -45,34 +45,40 @@ const ModelSelect = () => {
 afterEach(cleanup)
 
 describe('模型列表内的思考强度', () => {
-  it('直接显示档位，点击后保持面板打开，点击外部后隐藏档位', async () => {
+  it('拖动滑杆后保持面板打开，点击外部后隐藏档位', async () => {
     render(<ModelSelect />)
     fireEvent.click(screen.getByTestId('selected-model'))
     const popup = await screen.findByTestId('model-popup')
-    const group = within(popup).getByRole('group', { name: 'AIReasoningEffort.selectQuality' })
-    await waitFor(() => expect(group).toBeVisible())
-    expect(within(group).getByRole('button', { name: 'AIReasoningEffort.effortLow' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    const high = within(group).getByRole('button', { name: 'ConfigNetworkPage.effortHigh' })
-    fireEvent.mouseDown(high)
-    fireEvent.click(high)
-    expect(within(group).getByRole('button', { name: 'ConfigNetworkPage.effortHigh' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    expect(group).toBeVisible()
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-
+    const slider = within(popup).getByRole('slider', { name: 'AIReasoningEffort.selectQuality' })
+    await waitFor(() => expect(slider).toBeVisible())
+    expect(slider).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortLow')
+    const track = slider.parentElement!
+    const rail = slider.previousElementSibling!
+    expect(rail.querySelectorAll('[data-filled]')).toHaveLength(3)
+    vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(11, 6, 200, 22))
+    track.setPointerCapture = vi.fn()
+    track.hasPointerCapture = vi.fn(() => true)
+    // jsdom 25 没有 PointerEvent 构造器。
+    const pointer = (type: string, clientX: number) =>
+      Object.assign(new MouseEvent(type, { bubbles: true, clientX }), { pointerId: 1, isPrimary: true })
+    fireEvent(slider, pointer('pointerdown', 111))
+    expect(track.setPointerCapture).toHaveBeenCalledWith(1)
+    expect(slider).toHaveFocus()
+    act(() => {
+      fireEvent(track, pointer('pointermove', 195))
+      fireEvent(track, pointer('pointermove', 111))
+    })
+    expect(slider).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortLow')
+    fireEvent(track, pointer('pointermove', 195))
+    expect(track.style.getPropertyValue('--pb-drag')).toBe('0.92')
+    fireEvent(track, pointer('lostpointercapture', 195))
+    expect(track.style.getPropertyValue('--pb-drag')).toBe('')
+    expect(slider).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortHigh')
+    expect(rail.querySelectorAll('[data-filled]')).toHaveLength(5)
+    expect(slider).toBeVisible()
     fireEvent.mouseDown(document.body)
-    await waitFor(() =>
-      expect(screen.queryByRole('group', { name: 'AIReasoningEffort.selectQuality' })).not.toBeInTheDocument(),
-    )
+    await waitFor(() => expect(screen.queryByRole('slider')).not.toBeInTheDocument())
     fireEvent.click(screen.getByTestId('selected-model'))
-    expect(await screen.findByRole('button', { name: 'ConfigNetworkPage.effortHigh' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    expect(await screen.findByRole('slider')).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortHigh')
   })
 })

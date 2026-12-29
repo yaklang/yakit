@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { TFunction } from '@/i18n/useI18nNamespaces'
 import type { ProbeReasoningEffortResponse } from '../../utils'
 import {
+  alignReasoningEffort,
+  applyEffortProbe,
   buildReasoningEffortOptions,
   effortProbeResultFromResponse,
+  effortStatus,
   normalizeReasoningEffort,
 } from '../reasoningEffort'
 
@@ -37,30 +40,36 @@ describe('normalizeReasoningEffort', () => {
 })
 
 describe('buildReasoningEffortOptions', () => {
-  it('未探测时仅展示基础档位', () => {
-    const options = buildReasoningEffortOptions(t)
-    expect(options.map((o) => o.value)).toEqual(['no-set', 'off', 'low', 'medium', 'high'])
+  it('未探测、无缓存或首次失败时不提供固定档位', () => {
+    expect(buildReasoningEffortOptions(t)).toEqual([])
+    expect(buildReasoningEffortOptions(t, undefined, { ErrorMessage: 'timeout' })).toEqual([])
+    expect(effortStatus(undefined)).toBe('unknown')
+    expect(effortStatus({ Probed: false })).toBe('failed')
+    expect(effortStatus({ XhighSupported: false, MaxSupported: false })).toBe('legacy')
+    expect(effortStatus({ XhighSupported: true })).toBe('legacy')
+    expect(effortStatus({ Probed: true, SupportedEfforts: [] })).toBe('probed')
+    expect(effortStatus({ ErrorMessage: 'timeout' })).toBe('failed')
   })
 
   it('探测通过后追加对应扩展档位', () => {
     const options = buildReasoningEffortOptions(t, ['xhigh'])
-    expect(options.map((o) => o.value)).toEqual(['no-set', 'off', 'low', 'medium', 'high', 'xhigh'])
+    expect(options.map((o) => o.value)).toEqual(['off', 'no-set', 'low', 'medium', 'high', 'xhigh'])
   })
 
-  it('当前值为扩展档但未探测通过时也保留该选项且不重复', () => {
-    const options = buildReasoningEffortOptions(t, ['max'], 'max')
-    expect(options.map((o) => o.value)).toEqual(['no-set', 'off', 'low', 'medium', 'high', 'max'])
+  it('已有扩展档时不重复', () => {
+    const options = buildReasoningEffortOptions(t, ['max', 'max'])
+    expect(options.map((o) => o.value)).toEqual(['off', 'no-set', 'low', 'medium', 'high', 'max'])
   })
 
-  it('当前值为旧档位时按归一化结果处理', () => {
-    const options = buildReasoningEffortOptions(t, undefined, 'middle')
-    expect(options.map((o) => o.value)).toEqual(['no-set', 'off', 'low', 'medium', 'high'])
+  it('旧引擎确认无扩展时保留基础档位', () => {
+    const options = buildReasoningEffortOptions(t, undefined, { XhighSupported: false, MaxSupported: false })
+    expect(options.map((o) => o.value)).toEqual(['off', 'no-set', 'low', 'medium', 'high'])
   })
 
   it('基础档位 label 经由 t 翻译', () => {
-    const options = buildReasoningEffortOptions(t)
-    expect(options[0].label).toBe('ConfigNetworkPage.effortDefault')
-    expect(options[1].label).toBe('ConfigNetworkPage.effortOff')
+    const options = buildReasoningEffortOptions(t, [])
+    expect(options[0].label).toBe('ConfigNetworkPage.effortOff')
+    expect(options[1].label).toBe('ConfigNetworkPage.effortDefault')
     expect(options[2].label).toBe('ConfigNetworkPage.effortLow')
     expect(options[3].label).toBe('ConfigNetworkPage.effortMedium')
     expect(options[4].label).toBe('ConfigNetworkPage.effortHigh')
@@ -107,5 +116,40 @@ describe('effortProbeResultFromResponse', () => {
     expect(
       effortProbeResultFromResponse(resp({ XhighSupported: true, MaxSupported: false, MaxErrorMessage: 'timeout' })),
     ).toEqual({ conclusive: false, efforts: ['xhigh'] })
+  })
+})
+
+describe('完整思考强度档位', () => {
+  it.each([
+    ['medium', ['none', 'low', 'high'], 'low'],
+    ['max', ['none', 'medium'], 'medium'],
+    ['low', ['none', 'high'], 'high'],
+    ['low', ['none'], 'no-set'],
+    ['off', ['none', 'medium'], 'off'],
+    ['high', [], 'no-set'],
+    ['no-set', ['high'], 'no-set'],
+  ] as const)('将 %s 对齐到模型支持的档位 %j', (current, supported, expected) => {
+    expect(alignReasoningEffort(current, { Probed: true, SupportedEfforts: [...supported] })).toBe(expected)
+  })
+
+  it('proto 默认的 false 和空数组不应使查看模型产生配置变更', () => {
+    const model = {
+      ProviderId: 'test',
+      ModelName: 'cached',
+      Provider: { Type: 'custom', ReasoningEffort: 'low' },
+      ExtraParams: [],
+      EffortProbed: false,
+      ProbedExtendedEfforts: [],
+    }
+    expect(applyEffortProbe(model, { Probed: true, SupportedEfforts: ['low', 'max'] })).toBe(model)
+  })
+
+  it('新协议只同步已确认的扩展档，失败不覆盖已选值', () => {
+    expect(effortProbeResultFromResponse({ Probed: true, SupportedEfforts: ['max', 'low', 'xhigh'] })).toEqual({
+      conclusive: true,
+      efforts: ['xhigh', 'max'],
+    })
+    expect(effortProbeResultFromResponse({ ErrorMessage: 'timeout' }).conclusive).toBe(false)
+    expect(alignReasoningEffort('high', { Probed: false, ErrorMessage: 'timeout' })).toBe('high')
   })
 })

@@ -545,16 +545,21 @@ export const grpcAIConfigHealthCheck: APIFunc<AIConfigHealthCheckRequest, AIConf
 export interface ProbeReasoningEffortRequest {
   Config: ThirdPartyApplicationConfig
   Model: string
+  ForceRefresh?: boolean
+  CacheOnly?: boolean
 }
 
 export interface ProbeReasoningEffortResponse {
-  XhighSupported: boolean
-  MaxSupported: boolean
-  XhighErrorMessage: string
-  MaxErrorMessage: string
+  XhighSupported?: boolean
+  MaxSupported?: boolean
+  XhighErrorMessage?: string
+  MaxErrorMessage?: string
+  Probed?: boolean
+  SupportedEfforts?: string[]
+  ErrorMessage?: string
 }
 
-/**探测模型是否支持 xhigh/max 扩展思考强度 */
+/** 默认优先读取引擎缓存，未命中才探测上游模型 */
 export const grpcProbeReasoningEffort: APIFunc<ProbeReasoningEffortRequest, ProbeReasoningEffortResponse> = (
   params,
   hiddenError,
