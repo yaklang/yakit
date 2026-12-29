@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AIChatSelect } from '../../aiReviewRuleSelect/AIReviewRuleSelect'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
@@ -64,6 +64,11 @@ describe('模型列表内的思考强度', () => {
     fireEvent(slider, pointer('pointerdown', 111))
     expect(track.setPointerCapture).toHaveBeenCalledWith(1)
     expect(slider).toHaveFocus()
+    act(() => {
+      fireEvent(track, pointer('pointermove', 195))
+      fireEvent(track, pointer('pointermove', 111))
+    })
+    expect(slider).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortLow')
     fireEvent(track, pointer('pointermove', 195))
     expect(track.style.getPropertyValue('--pb-drag')).toBe('0.92')
     fireEvent(track, pointer('lostpointercapture', 195))

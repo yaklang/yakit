@@ -454,10 +454,12 @@ export const NewAIThirdPartyApplicationConfigBase: React.FC<NewAIThirdPartyAppli
       [form],
     )
 
-    const canProbe = !readOnly && !IsOnline && !isScriptProvider && !!typeVal && !!modelNameWatch
+    const canEditEffort = !readOnly && !isScriptProvider && !!typeVal && !!modelNameWatch
+    const savedEfforts =
+      effortProbed && savedEffortProbeKey === currentEffortProbeKey ? (extendedEfforts ?? []) : undefined
     const { probeResponse, effortProbing, refreshEffort } = useReasoningEffortProbe({
       modelKey: currentEffortProbeKey,
-      enabled: canProbe,
+      enabled: canEditEffort && !IsOnline,
       open: !!activeKey?.includes('2'),
       delay: 500,
       request: () => {
@@ -918,14 +920,10 @@ export const NewAIThirdPartyApplicationConfigBase: React.FC<NewAIThirdPartyAppli
                 >
                   <ReasoningEffortSlider
                     inline
-                    extended={
-                      effortProbed && savedEffortProbeKey === currentEffortProbeKey
-                        ? (extendedEfforts ?? [])
-                        : undefined
-                    }
+                    extended={savedEfforts ?? (IsOnline ? [] : undefined)}
                     probing={effortProbing}
                     probeResponse={probeResponse}
-                    disabled={!canProbe}
+                    disabled={!canEditEffort}
                     onRefresh={refreshEffort}
                   />
                 </Form.Item>

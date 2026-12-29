@@ -53,9 +53,10 @@ export const ReasoningEffortSlider: FC<SliderProps> = ({
   const titleId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const railRef = useRef<HTMLSpanElement>(null)
+  const dragIndex = useRef<number>()
   const current = normalizeReasoningEffort(value)
   const status = effortStatus(probeResponse)
-  const options = probing && !probeResponse ? [] : buildReasoningEffortOptions(t, extended, probeResponse)
+  const options = probing && !probeResponse ? [] : buildReasoningEffortOptions(t, extended, probeResponse, current)
   const selectedIndex = options.findIndex((option) => option.value === current)
   const index = selectedIndex >= 0 ? selectedIndex : options.findIndex((option) => option.value === 'no-set')
   const label = String(options[index]?.label ?? '')
@@ -73,7 +74,9 @@ export const ReasoningEffortSlider: FC<SliderProps> = ({
     const position = Math.min(1, Math.max(0, (event.clientX - left) / Math.max(1, width)))
     track.style.setProperty('--pb-drag', String(position))
     const next = Math.round(position * max)
-    if (next !== index) onChange?.(options[next].value)
+    if (next === dragIndex.current) return
+    dragIndex.current = next
+    onChange?.(options[next].value)
   }
 
   const errors: { name?: string; message: string }[] = []
@@ -198,13 +201,17 @@ export const ReasoningEffortSlider: FC<SliderProps> = ({
             if (event.button !== 0 || !event.isPrimary || disabled || probing) return
             event.preventDefault()
             event.currentTarget.setPointerCapture(event.pointerId)
+            dragIndex.current = index
             inputRef.current?.focus({ preventScroll: true })
             moveThumb(event)
           }}
           onPointerMove={(event) => {
             if (event.currentTarget.hasPointerCapture(event.pointerId)) moveThumb(event)
           }}
-          onLostPointerCapture={(event) => event.currentTarget.style.removeProperty('--pb-drag')}
+          onLostPointerCapture={(event) => {
+            dragIndex.current = undefined
+            event.currentTarget.style.removeProperty('--pb-drag')
+          }}
         >
           <span ref={railRef} className={styles.rail} aria-hidden="true">
             <span className={styles.fill}>

@@ -96,6 +96,19 @@ describe('AIReasoningEffortSelect', () => {
     expect(slider).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortLow')
   })
 
+  it.each([
+    ['xhigh', 'ConfigNetworkPage.effortXhigh'],
+    ['max', 'ConfigNetworkPage.effortMax'],
+  ])('旧协议未确认扩展档时仍显示已保存的 %s，切换后不再提供该档', (effort, label) => {
+    const response = { XhighSupported: false, MaxSupported: false }
+    const { rerender } = render(<ReasoningEffortSlider value={effort} probeResponse={response} />)
+    const slider = screen.getByRole('slider')
+    expect(slider).toHaveAttribute('aria-valuetext', label)
+    expect(slider).toHaveAttribute('max', '5')
+    rerender(<ReasoningEffortSlider value="high" probeResponse={response} />)
+    expect(slider).toHaveAttribute('max', '4')
+  })
+
   it('当前档位不可用时回退到默认', () => {
     render(
       <AIReasoningEffortSelect

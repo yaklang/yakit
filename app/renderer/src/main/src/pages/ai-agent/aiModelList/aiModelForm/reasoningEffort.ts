@@ -51,19 +51,10 @@ export const alignReasoningEffort = (value: string | undefined, response: ProbeR
 
 export type EffortStatus = 'unknown' | 'legacy' | 'probed' | 'failed'
 
-/** CacheOnly 未命中时 proto3 可能省略 false，解码后只剩各字段的默认值。 */
-export const effortStatus = (response?: ProbeReasoningEffortResponse, cacheOnly = false): EffortStatus => {
+export const effortStatus = (response?: ProbeReasoningEffortResponse): EffortStatus => {
   if (!response) return 'unknown'
   if (response.Probed) return 'probed'
   if (response.ErrorMessage) return 'failed'
-  if (
-    cacheOnly &&
-    !response.XhighSupported &&
-    !response.MaxSupported &&
-    !response.XhighErrorMessage &&
-    !response.MaxErrorMessage
-  )
-    return 'unknown'
   return response.Probed === false ? 'failed' : 'legacy'
 }
 
@@ -82,6 +73,7 @@ export const buildReasoningEffortOptions = (
   t: TFunction,
   extended?: string[],
   response?: ProbeReasoningEffortResponse,
+  current?: string,
 ): SelectOptionsProps[] => {
   const status = effortStatus(response)
   if (status === 'probed' && response) {
@@ -89,10 +81,12 @@ export const buildReasoningEffortOptions = (
     if (!supported.length) return []
     return allEffortOptions(t).filter(({ value }) => value === 'no-set' || supported.includes(value))
   }
-  // 只在已确认是旧引擎，或有已保存的旧探测结果时，才提供固定基础档位。
+  // 旧协议或基础档位模式下保留当前扩展档，仅用于回显，不写入探测结果。
   const known = status === 'legacy' && response ? effortProbeResultFromResponse(response).efforts : extended
   if (!known) return []
-  return allEffortOptions(t).filter(({ value }) => !EXTENDED_EFFORTS.includes(value) || known.includes(value))
+  return allEffortOptions(t).filter(
+    ({ value }) => !EXTENDED_EFFORTS.includes(value) || known.includes(value) || value === current,
+  )
 }
 
 export interface EffortProbeResult {

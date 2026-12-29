@@ -44,11 +44,11 @@ describe('buildReasoningEffortOptions', () => {
     expect(buildReasoningEffortOptions(t)).toEqual([])
     expect(buildReasoningEffortOptions(t, undefined, { ErrorMessage: 'timeout' })).toEqual([])
     expect(effortStatus(undefined)).toBe('unknown')
-    expect(effortStatus({ Probed: false }, true)).toBe('unknown')
-    expect(effortStatus({ XhighSupported: false, MaxSupported: false }, true)).toBe('unknown')
-    expect(effortStatus({ XhighSupported: true }, true)).toBe('legacy')
-    expect(effortStatus({ Probed: true, SupportedEfforts: [] }, true)).toBe('probed')
-    expect(effortStatus({ ErrorMessage: 'timeout' }, true)).toBe('failed')
+    expect(effortStatus({ Probed: false })).toBe('failed')
+    expect(effortStatus({ XhighSupported: false, MaxSupported: false })).toBe('legacy')
+    expect(effortStatus({ XhighSupported: true })).toBe('legacy')
+    expect(effortStatus({ Probed: true, SupportedEfforts: [] })).toBe('probed')
+    expect(effortStatus({ ErrorMessage: 'timeout' })).toBe('failed')
   })
 
   it('探测通过后追加对应扩展档位', () => {

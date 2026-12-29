@@ -24,13 +24,11 @@ const mocks = vi.hoisted(() => ({
   notify: vi.fn(),
   configure: vi.fn(),
   probe: vi.fn(),
-  cache: vi.fn(),
 }))
 vi.mock('../../utils', () => ({
   isForcedSetAIModal: mocks.load,
   grpcListAiModel: mocks.names,
-  grpcProbeReasoningEffort: (params, hidden) =>
-    params.CacheOnly ? mocks.cache(params, hidden) : mocks.probe(params, hidden),
+  grpcProbeReasoningEffort: mocks.probe,
   getModelName: (name?: string) => name ?? '',
   isMemfitStart: () => false,
   isFreeEnd: () => false,
@@ -125,7 +123,6 @@ beforeEach(() => {
     return Promise.resolve()
   })
   mocks.latest.mockReset().mockImplementation(() => Promise.resolve(latestConfig))
-  mocks.cache.mockReset().mockResolvedValue({ Probed: false, SupportedEfforts: [] })
   mocks.probe.mockReset().mockResolvedValue({ Probed: true, SupportedEfforts: ['none', 'low', 'medium', 'high'] })
   mocks.names.mockReset().mockImplementation(({ Config }) =>
     Promise.resolve({
@@ -547,18 +544,11 @@ describe('AIModelSelect', () => {
     expect(mocks.latest).not.toHaveBeenCalled()
   })
 
-  it('在线模型挂载只查缓存，打开后在空缓存下按模型探测', async () => {
+  it('在线模型关闭时不发请求，打开选择器后只发一次普通探测', async () => {
     const model = config.IntelligentModels[0]
     model.IsOnline = true
-    mocks.cache.mockResolvedValue({ XhighSupported: false, MaxSupported: false, SupportedEfforts: [] })
     mocks.probe.mockResolvedValue({ Probed: true, SupportedEfforts: ['high'] })
     render(<AIModelSelect />)
-    await waitFor(() =>
-      expect(mocks.cache).toHaveBeenCalledWith(
-        { Config: model.Provider, Model: model.ModelName, CacheOnly: true },
-        true,
-      ),
-    )
     expect(mocks.probe).not.toHaveBeenCalled()
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
     expect(mocks.probe).toHaveBeenCalledExactlyOnceWith({ Config: model.Provider, Model: model.ModelName }, true)
@@ -598,20 +588,20 @@ describe('AIModelSelect', () => {
     fireEvent.change(slider, { target: { value: '2' } })
     closeModels()
     // 配置页对同模型重探后，模型面板必须读取新的引擎缓存。
-    mocks.cache.mockResolvedValue({ Probed: true, SupportedEfforts: ['medium', 'high'] })
+    mocks.probe.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['medium', 'high'] })
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
     expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortHigh')
-    expect(mocks.probe).toHaveBeenCalledTimes(2)
+    expect(mocks.probe).toHaveBeenCalledTimes(3)
   })
 
   it('空能力列表清除旧值，缓存读取失败则保留上次确认的能力', async () => {
     const model = config.IntelligentModels[0]
     model.Provider.ReasoningEffort = 'high'
-    mocks.cache.mockResolvedValue({ Probed: true, SupportedEfforts: ['low', 'high'] })
+    mocks.probe.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['low', 'high'] })
     const dropdown = await openModels()
     expect(within(dropdown).getByRole('slider')).toHaveAttribute('max', '2')
     closeModels()
-    mocks.cache.mockRejectedValueOnce(new Error('engine unavailable'))
+    mocks.probe.mockRejectedValueOnce(new Error('engine unavailable'))
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
     expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortHigh')
     expect(screen.getByRole('slider')).toHaveAttribute('max', '2')
@@ -690,11 +680,12 @@ describe('AIModelSelect', () => {
       true,
     )
     expect(screen.queryByText('AIReasoningEffort.error')).not.toBeInTheDocument()
-    mocks.cache.mockResolvedValue({ Probed: true, SupportedEfforts: ['low', 'medium'] })
+    mocks.probe.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['low', 'medium'] })
     closeModels()
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
-    expect(mocks.probe).toHaveBeenCalledTimes(2)
+    expect(mocks.probe).toHaveBeenCalledTimes(3)
+    expect(screen.getByRole('slider')).toHaveAttribute('max', '2')
   })
 
   it('悬停 Error 标签按档位显示两个错误，切换模型后不沿用上一模型的错误', async () => {
@@ -999,7 +990,7 @@ describe('AIModelSelect', () => {
     expect(mocks.latest).not.toHaveBeenCalled()
   })
 
-  it('同名模型重新打开不重复探测，切换名称后只探测一次', async () => {
+  it('重新打开只读一次引擎结果，重复选择同一模型不重新探测', async () => {
     const first = { ...config.IntelligentModels[0], ModelName: 'remote-model-1', EffortProbed: undefined }
     const second = { ...first, ModelName: 'remote-model-2', EffortProbed: true }
     config = { ...config, IntelligentModels: [first, second] }
@@ -1008,18 +999,15 @@ describe('AIModelSelect', () => {
     await openModels()
     expect(mocks.probe).toHaveBeenCalledExactlyOnceWith({ Config: first.Provider, Model: first.ModelName }, true)
     closeModels()
-    mocks.cache.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['low', 'high'] })
+    mocks.probe.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['low', 'high'] })
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
-    expect(mocks.cache).toHaveBeenLastCalledWith(
-      { Config: first.Provider, Model: first.ModelName, CacheOnly: true },
-      true,
-    )
+    expect(mocks.probe).toHaveBeenLastCalledWith({ Config: first.Provider, Model: first.ModelName }, true)
     fireEvent.click(screen.getByRole('option', { name: first.ModelName }))
-    expect(mocks.probe).toHaveBeenCalledTimes(1)
-    await act(async () => fireEvent.click(screen.getByRole('option', { name: second.ModelName })))
-    expect(mocks.probe).toHaveBeenNthCalledWith(2, { Config: second.Provider, Model: second.ModelName }, true)
     expect(mocks.probe).toHaveBeenCalledTimes(2)
+    await act(async () => fireEvent.click(screen.getByRole('option', { name: second.ModelName })))
+    expect(mocks.probe).toHaveBeenNthCalledWith(3, { Config: second.Provider, Model: second.ModelName }, true)
+    expect(mocks.probe).toHaveBeenCalledTimes(3)
   })
 
   it('同一连接重置也重新读取配置并获取模型列表', async () => {
@@ -1203,10 +1191,10 @@ describe('AIModelSelect', () => {
     expect(within(dropdown).getByRole('slider')).toHaveAttribute('aria-valuetext', 'ConfigNetworkPage.effortDefault')
     expect(within(dropdown).getByRole('slider')).toHaveAttribute('max', '4')
 
-    mocks.cache.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['low', 'high'] })
+    mocks.probe.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['low', 'high'] })
     await act(async () => fireEvent.click(within(dropdown).getByRole('option', { name: 'remote-model-1' })))
     expect(screen.getByTestId('selected-model')).toHaveTextContent('ConfigNetworkPage.effortHigh')
-    expect(mocks.probe).toHaveBeenCalledTimes(3)
+    expect(mocks.probe).toHaveBeenCalledTimes(4)
     closeModels()
     expect(mocks.save).not.toHaveBeenCalled()
     expect(mocks.names).toHaveBeenCalledTimes(1)

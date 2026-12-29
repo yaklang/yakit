@@ -20,15 +20,13 @@ const mocks = vi.hoisted(() => ({
   >(() => Promise.resolve({ ModelName: ['model-edited'] })),
   configure: vi.fn(),
   probe: vi.fn(),
-  cache: vi.fn(),
   inViewport: true,
   translateEffort: false,
 }))
 vi.mock('../../../utils', () => ({
   isForcedSetAIModal: mocks.load,
   grpcListAiModel: mocks.names,
-  grpcProbeReasoningEffort: (params, hidden) =>
-    params.CacheOnly ? mocks.cache(params, hidden) : mocks.probe(params, hidden),
+  grpcProbeReasoningEffort: mocks.probe,
   getModelName: (name?: string) => name ?? '',
   isMemfitStart: () => false,
   isFreeEnd: () => false,
@@ -107,7 +105,6 @@ beforeEach(() => {
   mocks.load.mockReset().mockResolvedValue(null)
   mocks.save.mockReset().mockResolvedValue(undefined)
   mocks.names.mockReset().mockResolvedValue({ ModelName: ['model-edited'] })
-  mocks.cache.mockReset().mockResolvedValue({ Probed: false, SupportedEfforts: [] })
   mocks.probe.mockReset().mockImplementation(() => new Promise(() => {}))
   mocks.inViewport = true
   mocks.translateEffort = false
@@ -202,7 +199,7 @@ describe('EnterpriseAIModelSelect', () => {
     expect(screen.queryByText('AIReasoningEffort.error')).not.toBeInTheDocument()
   })
 
-  it('在模型列表内直接选择思考档位，关闭后保存；同一模型重新打开不重复探测', async () => {
+  it('在模型列表内直接选择思考档位，关闭后保存，重新打开只请求一次', async () => {
     mocks.probe.mockResolvedValue({ MaxSupported: true, XhighSupported: true })
     const dropdown = await openModels()
     const highEffort = await within(dropdown).findByRole('slider')
@@ -225,12 +222,12 @@ describe('EnterpriseAIModelSelect', () => {
         }),
       ),
     )
-    mocks.cache.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['high'] })
+    mocks.probe.mockResolvedValueOnce({ Probed: true, SupportedEfforts: ['high'] })
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开选择' })))
     expect(screen.getByRole('slider')).toHaveAttribute('max', '1')
-    expect(mocks.probe).toHaveBeenCalledTimes(1)
+    expect(mocks.probe).toHaveBeenCalledTimes(2)
     fireEvent.click(screen.getByText('model-b'))
-    await waitFor(() => expect(mocks.probe).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(mocks.probe).toHaveBeenCalledTimes(3))
     expect(mocks.probe.mock.lastCall?.[0].Model).toBe('model-b')
   })
 

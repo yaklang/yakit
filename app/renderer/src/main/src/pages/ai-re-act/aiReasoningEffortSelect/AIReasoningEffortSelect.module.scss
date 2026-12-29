@@ -46,15 +46,22 @@
 
 .effort {
   --pb-ink: var(--Colors-Use-Neutral-Text-1-Title);
-  --pb-spark: #905bff;
+  --pb-white: var(--Colors-Use-Basic-White);
+  --pb-blue: var(--Colors-Use-Blue-Pressed);
   --pb-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --pb-fade: 340ms cubic-bezier(0.32, 0, 0.18, 1);
-  --pb-accent: #2d7ce7;
+  --pb-accent: var(--pb-blue);
   --pb-fill: var(--pb-accent);
 
   &[data-colorful] {
-    --pb-accent: color-mix(in srgb, var(--pb-spark) 62%, var(--pb-ink));
-    --pb-fill: linear-gradient(105deg, #1a8d9d, #2d7ce7 25%, #dc5cdf 85%, #ffc921);
+    --pb-accent: color-mix(in srgb, var(--Colors-Use-Purple-Primary) 62%, var(--pb-ink));
+    --pb-fill: linear-gradient(
+      105deg,
+      color-mix(in srgb, var(--Colors-Use-Cyan-Primary) 65%, var(--Colors-Use-Basic-Black)),
+      var(--pb-blue) 25%,
+      var(--Colors-Use-Magenta-Primary) 85%,
+      var(--Colors-Use-Yellow-Primary)
+    );
   }
 }
 
@@ -144,7 +151,7 @@ $rail-radius: $rail-height * 0.5;
 
 .rail::before {
   content: '';
-  background: var(--Colors-Use-Neutral-Bg-Hover, #eef0f3);
+  background: var(--Colors-Use-Neutral-Bg-Hover);
 }
 
 .fill {
@@ -169,23 +176,24 @@ $rail-radius: $rail-height * 0.5;
   }
 
   &::before {
+    --pb-dot-soft: color-mix(in srgb, var(--pb-white) 87%, transparent);
     background-image:
-      radial-gradient(circle at 9px 69%, #fffd 1.2px, transparent 1.8px),
-      radial-gradient(circle at 27px 26%, #fff 1px, transparent 1.6px),
-      radial-gradient(circle at 62px 55%, #fffd 0.7px, transparent 1.2px),
-      radial-gradient(circle at 88px 78%, #fffe 1.1px, transparent 1.7px),
-      radial-gradient(circle at 116px 31%, #fffd 1.2px, transparent 1.8px),
-      radial-gradient(circle at 149px 62%, #ffff 0.8px, transparent 1.4px);
+      radial-gradient(circle at 9px 69%, var(--pb-dot-soft) 1.2px, transparent 1.8px),
+      radial-gradient(circle at 27px 26%, var(--pb-white) 1px, transparent 1.6px),
+      radial-gradient(circle at 62px 55%, var(--pb-dot-soft) 0.7px, transparent 1.2px),
+      radial-gradient(circle at 88px 78%, var(--pb-white) 1.1px, transparent 1.7px),
+      radial-gradient(circle at 116px 31%, var(--pb-dot-soft) 1.2px, transparent 1.8px),
+      radial-gradient(circle at 149px 62%, var(--pb-white) 0.8px, transparent 1.4px);
   }
 
   &::after {
     opacity: 0.65;
     background-image:
-      radial-gradient(circle at 18px 43%, white 0.6px, transparent 1.1px),
-      radial-gradient(circle at 43px 80%, white 0.8px, transparent 1.4px),
-      radial-gradient(circle at 76px 22%, white 0.7px, transparent 1.2px),
-      radial-gradient(circle at 104px 56%, white 1px, transparent 1.6px),
-      radial-gradient(circle at 139px 26%, white 0.8px, transparent 1.3px);
+      radial-gradient(circle at 18px 43%, var(--pb-white) 0.6px, transparent 1.1px),
+      radial-gradient(circle at 43px 80%, var(--pb-white) 0.8px, transparent 1.4px),
+      radial-gradient(circle at 76px 22%, var(--pb-white) 0.7px, transparent 1.2px),
+      radial-gradient(circle at 104px 56%, var(--pb-white) 1px, transparent 1.6px),
+      radial-gradient(circle at 139px 26%, var(--pb-white) 0.8px, transparent 1.3px);
   }
 }
 
@@ -199,7 +207,12 @@ $rail-radius: $rail-height * 0.5;
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(110deg, transparent 33%, rgb(255 255 255 / 20%), transparent 67%);
+  background: linear-gradient(
+    110deg,
+    transparent 33%,
+    color-mix(in srgb, var(--pb-white) 20%, transparent),
+    transparent 67%
+  );
   background-size: 160% 100%;
   opacity: 0;
   transition: opacity var(--pb-fade);
@@ -239,7 +252,7 @@ $rail-radius: $rail-height * 0.5;
   height: $rail-height - 6px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: white;
+  background: var(--pb-white);
   transition: left 200ms var(--pb-ease-out);
 }
 
