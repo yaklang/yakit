@@ -3,6 +3,7 @@ import { useId, useRef } from 'react'
 import { ExclamationOutlined, QuestionMarkCircleOutlined, RefreshOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
+import { YakitAlert } from '@/components/yakitUI/YakitAlert/YakitAlert'
 import YakitSolidLoading from '@/components/yakitUI/YakitSolidLoading/YakitSolidLoading'
 import classNames from 'classnames'
 import { Tooltip } from 'antd'
@@ -87,6 +88,50 @@ export const ReasoningEffortSlider: FC<SliderProps> = ({
       addError(t('ConfigNetworkPage.effortXhigh'), probeResponse.XhighErrorMessage)
   }
 
+  const errorDetails = (
+    <div className={styles['effort-error-details']}>
+      {errors.map(({ name, message }) => (
+        <div key={name ?? message}>
+          {name && <strong>{name}</strong>}
+          <div>{message}</div>
+        </div>
+      ))}
+    </div>
+  )
+
+  if (inline && !probing && status === 'failed' && max <= 0) {
+    return (
+      <YakitAlert
+        className={styles['effort-error-alert']}
+        type="error"
+        closable={false}
+        message={t('AIReasoningEffort.failed')}
+        action={
+          <div className={styles['effort-error-actions']}>
+            <Tooltip classNames={{ root: styles['effort-error-tooltip'] }} title={errorDetails} destroyOnHidden>
+              <YakitButton type="text" colors="infoBlue" size="small" htmlType="button">
+                {t('AIReasoningEffort.error')}
+              </YakitButton>
+            </Tooltip>
+            {onRefresh && (
+              <Tooltip title={t('AIReasoningEffort.refresh')}>
+                <YakitButton
+                  type="text2"
+                  size="small"
+                  htmlType="button"
+                  aria-label={t('AIReasoningEffort.refresh')}
+                  icon={<RefreshOutlined size={14} color="currentColor" />}
+                  disabled={disabled}
+                  onClick={onRefresh}
+                />
+              </Tooltip>
+            )}
+          </div>
+        }
+      />
+    )
+  }
+
   return (
     <div
       className={classNames(styles.effort, inline && styles.inline)}
@@ -115,20 +160,7 @@ export const ReasoningEffortSlider: FC<SliderProps> = ({
           ) : (
             <>
               {errors.length > 0 && (
-                <Tooltip
-                  classNames={{ root: styles['effort-error-tooltip'] }}
-                  title={
-                    <div className={styles['effort-error-details']}>
-                      {errors.map(({ name, message }) => (
-                        <div key={name ?? message}>
-                          {name && <strong>{name}</strong>}
-                          <div>{message}</div>
-                        </div>
-                      ))}
-                    </div>
-                  }
-                  destroyOnHidden
-                >
+                <Tooltip classNames={{ root: styles['effort-error-tooltip'] }} title={errorDetails} destroyOnHidden>
                   <YakitTag
                     className={styles['effort-error-tag']}
                     size="small"

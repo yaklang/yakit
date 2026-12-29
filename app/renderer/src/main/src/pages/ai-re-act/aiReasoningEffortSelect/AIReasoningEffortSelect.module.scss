@@ -308,6 +308,17 @@ $rail-radius: $rail-height * 0.5;
   cursor: help;
 }
 
+.effort-error-alert {
+  width: 100%;
+  padding: 4px 8px 5px;
+}
+
+.effort-error-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .effort-error-tooltip:global(.ant-tooltip) {
   max-width: min(440px, calc(100vw - 24px));
 

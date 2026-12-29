@@ -1,7 +1,7 @@
 import type React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AIReasoningEffortSelect } from '../AIReasoningEffortSelect'
+import { AIReasoningEffortSelect, ReasoningEffortSlider } from '../AIReasoningEffortSelect'
 import type { AIModelConfig } from '@/pages/ai-agent/aiModelList/utils'
 
 const baseModel: AIModelConfig = {
@@ -18,6 +18,7 @@ vi.mock('@yakit-libs/yakit-ui-icons/outline', () => ({
   RefreshOutlined: () => null,
   ExclamationOutlined: () => null,
   QuestionMarkCircleOutlined: () => null,
+  XOutlined: () => null,
 }))
 vi.mock('@/components/yakitUI/YakitTag/YakitTag', () => ({
   YakitTag: ({ children }: React.PropsWithChildren) => <span>{children}</span>,
@@ -27,6 +28,23 @@ vi.mock('@/components/yakitUI/YakitSolidLoading/YakitSolidLoading', () => ({ def
 afterEach(cleanup)
 
 describe('AIReasoningEffortSelect', () => {
+  it('表单探测失败时使用警告展示详情并可刷新', async () => {
+    const onRefresh = vi.fn()
+    render(
+      <ReasoningEffortSlider
+        inline
+        probeResponse={{ ErrorMessage: '{"error":{"message":"probe failed"}}' }}
+        onRefresh={onRefresh}
+      />,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('AIReasoningEffort.failed')
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument()
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'AIReasoningEffort.error' }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('probe failed')
+    fireEvent.click(screen.getByRole('button', { name: 'AIReasoningEffort.refresh' }))
+    expect(onRefresh).toHaveBeenCalledOnce()
+  })
+
   it('悬浮标题不显示提示，悬浮问号图标显示思考强度说明', async () => {
     vi.useFakeTimers()
     try {
