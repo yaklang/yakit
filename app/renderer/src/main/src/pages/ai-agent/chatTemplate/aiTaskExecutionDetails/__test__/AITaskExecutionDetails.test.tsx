@@ -1219,4 +1219,63 @@ describe('AITaskExecutionDetails 用户交互统计', () => {
     expect(document.querySelector('.ai-task-gantt')).toBeNull()
     expect(screen.getByText('部署环境确认')).toBeInTheDocument()
   })
+
+  it('用户交互卡片默认折叠展示紧凑预览，点击卡片或箭头可原地展开与收起，无正文卡片不展示折叠按钮', () => {
+    const longAnswer = 'askdasjdsahdkjas'.repeat(20)
+    const data = createTask('task-collapse', '长回答任务')
+    data.todoList.items = []
+    data.clarifications = {
+      items: [
+        {
+          id: 'q-long',
+          task_id: 'task-collapse',
+          mode: 'blocking',
+          kind: 'choice',
+          title: '要加入哪个工作区？',
+          summary: '要加入哪个工作区？（有 3 个候选工作区，请选择本次要加入的目标：）',
+          state: 'submitted',
+          answer: longAnswer,
+        },
+        {
+          id: 'q-header-only',
+          task_id: 'task-collapse',
+          mode: 'async',
+          kind: 'choice',
+          title: '仅标题追问',
+          summary: '仅标题追问',
+          state: 'skipped',
+        },
+      ],
+      stats: {
+        total: 2,
+        pending: 0,
+        submitted: 1,
+        skipped: 1,
+        expired: 0,
+        cancelled: 0,
+        resolved: 0,
+        deferred: 0,
+      },
+    }
+    render(<AITaskExecutionDetails taskId="task-collapse" />)
+
+    const longCard = screen.getByTestId('clarification-item-q-long')
+    const headerOnlyCard = screen.getByTestId('clarification-item-q-header-only')
+    expect(longCard).toHaveAttribute('data-expanded', 'false')
+    expect(headerOnlyCard).not.toHaveAttribute('data-expanded')
+
+    const toggleButtons = screen.getAllByRole('button', { name: 'InteractiveUI.expandDetail' })
+    expect(toggleButtons).toHaveLength(1)
+    expect(toggleButtons[0]).toHaveAttribute('aria-expanded', 'false')
+
+    // 点击整张卡片原地展开
+    fireEvent.click(longCard)
+    expect(longCard).toHaveAttribute('data-expanded', 'true')
+    const collapseButton = screen.getByRole('button', { name: 'InteractiveUI.collapse' })
+    expect(collapseButton).toHaveAttribute('aria-expanded', 'true')
+
+    // 点击右侧箭头按钮原地收起
+    fireEvent.click(collapseButton)
+    expect(longCard).toHaveAttribute('data-expanded', 'false')
+  })
 })

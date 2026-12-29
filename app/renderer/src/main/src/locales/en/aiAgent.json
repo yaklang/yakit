@@ -1602,6 +1602,7 @@
     "countdown": "Automatically skips in {{seconds}} seconds",
     "viewAnswers": "View answers",
     "expand": "Show questions",
+    "expandDetail": "Expand details",
     "collapse": "Collapse",
     "unselected": "Not selected",
     "answerInHistory": "Answer submitted. See the answer message in this conversation.",

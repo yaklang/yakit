@@ -1602,6 +1602,7 @@
     "countdown": "{{seconds}} 秒後自動跳過",
     "viewAnswers": "檢視回答",
     "expand": "展開問題",
+    "expandDetail": "展開詳情",
     "collapse": "收合",
     "unselected": "未選擇",
     "answerInHistory": "回答已提交，詳見會話中的回答訊息。",

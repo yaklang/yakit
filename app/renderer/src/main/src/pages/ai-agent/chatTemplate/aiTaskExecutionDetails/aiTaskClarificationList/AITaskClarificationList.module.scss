@@ -29,6 +29,15 @@
   border-radius: 6px;
   border: 1px solid var(--Colors-Use-Neutral-Border);
   background: var(--Colors-Use-Basic-Bg-White, var(--Colors-Use-Neutral-Bg));
+  transition: border-color 0.16s ease;
+}
+
+.clarification-card-collapsible {
+  cursor: pointer;
+}
+
+.clarification-card-collapsible:hover {
+  border-color: var(--Colors-Use-Main-Primary, var(--Colors-Use-Neutral-Text-3-Secondary));
 }
 
 .card-header {
@@ -54,6 +63,33 @@
   flex-shrink: 0;
 }
 
+.collapse-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  cursor: pointer;
+  transition:
+    color 0.16s ease,
+    background-color 0.16s ease,
+    transform 0.16s ease;
+}
+
+.collapse-toggle:hover {
+  background: var(--Colors-Use-Neutral-Bg-Hover);
+  color: var(--Colors-Use-Neutral-Text-1-Title);
+}
+
+.collapse-toggle-expanded {
+  transform: rotate(90deg);
+}
+
 .card-title {
   color: var(--Colors-Use-Neutral-Text-1-Title);
   font-size: 12px;
@@ -69,18 +105,36 @@
   font-size: 12px;
   line-height: 18px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.card-summary-collapsed {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card-detail {
   padding: 6px 8px;
   border-radius: 4px;
   background: var(--Colors-Use-Neutral-Bg-Hover);
+}
+
+.card-detail-content {
   color: var(--Colors-Use-Neutral-Text-2-Primary);
   font-size: 12px;
   line-height: 18px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.card-detail-content-collapsed {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .card-detail-label {

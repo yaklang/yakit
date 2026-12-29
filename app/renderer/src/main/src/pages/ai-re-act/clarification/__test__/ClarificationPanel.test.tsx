@@ -424,3 +424,29 @@ it('does not reopen or replace a collapsed questionnaire when a different form a
   expect(view.container.querySelectorAll('section')).toHaveLength(1)
   expect(send.mock.calls.some(([, event]) => event.IsFreeInput)).toBe(false)
 })
+it('collapses long submitted answer summaries by default and toggles inline on card or button click', () => {
+  const shortData = item('短回答')
+  shortData.data.request.state = 'submitted'
+  shortData.data.request.answers = [{ questionId: 'q', selected: ['a'], text: '' }]
+  const shortView = render(<QuestionSummary item={shortData} />)
+  expect(screen.queryByRole('button', { name: '展开详情' })).toBeNull()
+  shortView.unmount()
+
+  const longData = item('要加入哪个工作区？')
+  longData.data.request.state = 'submitted'
+  longData.data.request.answers = [{ questionId: 'q', selected: [], text: 'askdasjdsahdkjas'.repeat(12) }]
+  render(<QuestionSummary item={longData} />)
+
+  const region = screen.getByRole('region', { name: '模型追问' })
+  const toggle = screen.getByRole('button', { name: '展开详情' })
+  expect(region).toHaveAttribute('data-expanded', 'false')
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+  fireEvent.click(region)
+  expect(region).toHaveAttribute('data-expanded', 'true')
+  const collapseBtn = screen.getByRole('button', { name: '收起' })
+  expect(collapseBtn).toHaveAttribute('aria-expanded', 'true')
+
+  fireEvent.click(collapseBtn)
+  expect(region).toHaveAttribute('data-expanded', 'false')
+})

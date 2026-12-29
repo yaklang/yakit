@@ -1,4 +1,6 @@
-import React from 'react'
+import React, { useState } from 'react'
+import classNames from 'classnames'
+import { ChevronRightOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
@@ -67,6 +69,11 @@ export const AITaskClarificationList: React.FC<AITaskClarificationListProps> = R
   const { items, totalCount, readOnly = false } = props
   const { t } = useI18nNamespaces(['aiAgent'])
   const rawData = useCurrentRawData()
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
+
+  const toggleExpanded = (id: string) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
 
   if (!items.length) {
     return (
@@ -92,7 +99,14 @@ export const AITaskClarificationList: React.FC<AITaskClarificationListProps> = R
         const kindLabel = getKindLabel(item, t)
         const title = (item.title || '').trim() || kindLabel
         const summary = (item.summary || '').trim()
-        const showSummary = summary && summary !== title
+        const showSummary = Boolean(summary && summary !== title)
+        const detailText = item.answer || item.resolve_reason || ''
+        const detailLabel = item.answer
+          ? t('AITaskExecutionDetails.interactionAnswerLabel')
+          : t('AITaskExecutionDetails.interactionReasonLabel')
+        const hasBody = Boolean(showSummary || detailText)
+        const isExpanded = Boolean(expandedIds[item.id])
+        const toggleLabel = t(isExpanded ? 'InteractiveUI.collapse' : 'InteractiveUI.expandDetail')
         const liveContent = rawData?.contents?.get(`ui-question:${item.id}`) ?? rawData?.contents?.get(item.id)
         const liveQuestion = liveContent?.type === AIChatQSDataTypeEnum.UI_QUESTION ? liveContent : undefined
         const canOpenLive =
@@ -101,7 +115,24 @@ export const AITaskClarificationList: React.FC<AITaskClarificationListProps> = R
           canAnswerQuestion(questionPanelOutcome(liveQuestion), liveQuestion.data.request.mode)
 
         return (
-          <div key={item.id} className={styles['clarification-card']} data-testid={`clarification-item-${item.id}`}>
+          <div
+            key={item.id}
+            className={classNames(
+              styles['clarification-card'],
+              hasBody && styles['clarification-card-collapsible'],
+              isExpanded && styles['clarification-card-expanded'],
+            )}
+            data-testid={`clarification-item-${item.id}`}
+            data-expanded={hasBody ? String(isExpanded) : undefined}
+            onClick={
+              hasBody
+                ? () => {
+                    if (typeof window !== 'undefined' && window.getSelection()?.toString()) return
+                    toggleExpanded(item.id)
+                  }
+                : undefined
+            }
+          >
             <div className={styles['card-header']}>
               <div className={styles['card-header-left']}>
                 <YakitTag size="small" color={item.mode === 'blocking' ? 'warning' : 'info'}>
@@ -122,27 +153,53 @@ export const AITaskClarificationList: React.FC<AITaskClarificationListProps> = R
                   {badge.label}
                 </YakitTag>
                 {canOpenLive && liveQuestion && (
-                  <YakitButton type="text2" size="small" onClick={() => globalSessionEngine.openQuestion(liveQuestion)}>
+                  <YakitButton
+                    type="text2"
+                    size="small"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      globalSessionEngine.openQuestion(liveQuestion)
+                    }}
+                  >
                     {t('InteractiveUI.expand')}
                   </YakitButton>
                 )}
+                {hasBody && (
+                  <button
+                    type="button"
+                    className={classNames(styles['collapse-toggle'], isExpanded && styles['collapse-toggle-expanded'])}
+                    aria-expanded={isExpanded}
+                    aria-label={toggleLabel}
+                    title={toggleLabel}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      toggleExpanded(item.id)
+                    }}
+                  >
+                    <ChevronRightOutlined size={14} />
+                  </button>
+                )}
               </div>
             </div>
-            {showSummary && <div className={styles['card-summary']}>{summary}</div>}
-            {item.answer && (
-              <div className={styles['card-detail']}>
-                <span className={styles['card-detail-label']}>
-                  {t('AITaskExecutionDetails.interactionAnswerLabel')}
-                </span>
-                {item.answer}
+            {showSummary && (
+              <div
+                className={classNames(styles['card-summary'], !isExpanded && styles['card-summary-collapsed'])}
+                title={!isExpanded ? summary : undefined}
+              >
+                {summary}
               </div>
             )}
-            {!item.answer && item.resolve_reason && (
-              <div className={styles['card-detail']}>
-                <span className={styles['card-detail-label']}>
-                  {t('AITaskExecutionDetails.interactionReasonLabel')}
-                </span>
-                {item.resolve_reason}
+            {detailText && (
+              <div className={styles['card-detail']} data-testid={`clarification-detail-${item.id}`}>
+                <div
+                  className={classNames(
+                    styles['card-detail-content'],
+                    !isExpanded && styles['card-detail-content-collapsed'],
+                  )}
+                >
+                  <span className={styles['card-detail-label']}>{detailLabel}</span>
+                  {detailText}
+                </div>
               </div>
             )}
           </div>
