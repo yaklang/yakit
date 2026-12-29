@@ -181,15 +181,12 @@ afterEach(() => {
 
 const rowFor = (title: string) => screen.getByText(title).parentElement!.parentElement!
 const extraFor = (title: string) => rowFor(title).lastElementChild as HTMLElement
-const moreButtonFor = (title: string) => within(rowFor(title)).getByRole('button', { name: 'HistoryChatList.more' })
-const openEditMenu = async (title: string) => {
-  fireEvent.click(moreButtonFor(title))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'HistoryChatList.editTitle' }))
+const actionFor = (title: string, name: string) => {
+  fireEvent.mouseEnter(rowFor(title))
+  return within(rowFor(title)).getByRole('button', { name })
 }
-const openDeleteConfirm = async (title: string) => {
-  fireEvent.click(moreButtonFor(title))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'HistoryChatList.delete' }))
-}
+const openEditDialog = (title: string) => fireEvent.click(actionFor(title, 'HistoryChatList.editTitle'))
+const openDeleteConfirm = (title: string) => fireEvent.click(actionFor(title, 'HistoryChatList.delete'))
 
 describe('HistoryChatList viewport rendering', () => {
   const workspaces = Array.from({ length: 128 }, (_, i) => ({
@@ -197,6 +194,23 @@ describe('HistoryChatList viewport rendering', () => {
     name: `Project ${i + 1}`,
     directories: ['/code', `/folder-${i + 1}`],
   }))
+
+  it('长标题保留完整提示，行内直接提供编辑、添加到工作区和删除操作', async () => {
+    const title = 'Long session title '.repeat(20).trim()
+    render(view('', [{ ...sessions[1], Title: title }]))
+    const label = await screen.findByText(title)
+    expect(label).toHaveAttribute('title', title)
+    expect(label).toHaveClass('yakit-content-single-ellipsis')
+    fireEvent.mouseEnter(rowFor(title))
+    expect(
+      within(rowFor(title))
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['HistoryChatList.editTitle', 'SessionSpace.addToWorkspace', 'HistoryChatList.delete'])
+    fireEvent.click(actionFor(title, 'SessionSpace.addToWorkspace'))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(mocks.setActiveChat).not.toHaveBeenCalled()
+  })
 
   it('业务页内嵌历史不提供工作区移动入口', async () => {
     render(
@@ -265,8 +279,7 @@ describe('HistoryChatList viewport rendering', () => {
     mocks.moveWorkspace.mockResolvedValueOnce({ Id: 0, Name: '', Directories: [] })
     render(view('', [{ ...sessions[1], WorkSpaceId: 128 }]))
     await screen.findByText('Session 1')
-    fireEvent.click(moreButtonFor('Session 1'))
-    fireEvent.click(await screen.findByText('SessionSpace.moveToWorkspace'))
+    fireEvent.click(actionFor('Session 1', 'SessionSpace.moveToWorkspace'))
     const search = await screen.findByRole('combobox', { name: 'SessionSpace.searchWorkspace' })
     fireEvent.change(search, { target: { value: 'Project 128' } })
     expect(await screen.findByText('SessionSpace.noMatchingWorkspace')).toBeInTheDocument()
@@ -401,9 +414,9 @@ describe('HistoryChatList viewport rendering', () => {
     expect(rowFor('Session 1')).not.toHaveClass(styles['history-item-active'])
   })
 
-  it('多开 AI Tab 时，编辑弹窗在当前可见页打开并可保存', async () => {
+  it('多开 AI Tab 时，编辑弹窗和遮罩挂载到 body 并可保存', async () => {
     mocks.realEditModal = true
-    render(
+    const { container } = render(
       <>
         <div id="main-operator-page-body-hidden-ai" style={{ display: 'none' }}>
           <div id="ai-agent" />
@@ -423,11 +436,14 @@ describe('HistoryChatList viewport rendering', () => {
       </>,
     )
     await screen.findByText('Session 0')
-    await openEditMenu('Session 0')
+    openEditDialog('Session 0')
 
     const input = await screen.findByRole('textbox')
     await waitFor(() => expect(input).toBeVisible())
-    expect(document.getElementById('main-operator-page-body-active-ai')).toContainElement(input)
+    expect(container).not.toContainElement(input)
+    const mask = document.body.querySelector<HTMLElement>('.ant-modal-mask')
+    expect(mask).toBeInTheDocument()
+    expect(container).not.toContainElement(mask)
     expect(input).toHaveValue('Session 0')
     fireEvent.change(input, { target: { value: '修改后的标题' } })
     fireEvent.click(screen.getByRole('button', { name: 'YakitButton.ok' }))
@@ -537,7 +553,7 @@ describe('HistoryChatList viewport rendering', () => {
     Object.assign(mocks.pages.get(YakitRoute.AI_Agent)!.pageList[0].pageParamsInfo.aiAgentPageInfo, inputParams)
     const { rerender } = render(view('', data))
     await screen.findByText('Session 0')
-    await openEditMenu('Session 0')
+    openEditDialog('Session 0')
     expect(mocks.setActiveChat).not.toHaveBeenCalled()
     rerender(view('Session 1', [...data].reverse()))
     fireEvent.click(await screen.findByRole('button', { name: 'Save title' }))
@@ -564,7 +580,7 @@ describe('HistoryChatList viewport rendering', () => {
   it('未打开 Tab 的会话重命名成功后仍广播标题给最近会话列表', async () => {
     mocks.pages.clear()
     render(view('', sessions.slice(0, 1)))
-    await openEditMenu('Session 0')
+    openEditDialog('Session 0')
     fireEvent.click(await screen.findByRole('button', { name: 'Save title' }))
     await waitFor(() =>
       expect(mocks.updateTitle).toHaveBeenCalledWith({ SessionID: sessions[0].SessionID, Title: 'Renamed' }),
@@ -579,7 +595,7 @@ describe('HistoryChatList viewport rendering', () => {
   it('keeps the page title unchanged when manual rename fails', async () => {
     mocks.updateTitle.mockRejectedValue(new Error('offline'))
     render(view('', sessions.slice(0, 1)))
-    await openEditMenu('Session 0')
+    openEditDialog('Session 0')
     fireEvent.click(await screen.findByRole('button', { name: 'Save title' }))
     await waitFor(() => expect(mocks.notify).toHaveBeenCalled())
     expect(mocks.updatePagesDataCacheById).not.toHaveBeenCalled()
@@ -594,7 +610,7 @@ describe('HistoryChatList viewport rendering', () => {
     const actions = extraFor('Session 0')
     expect(actions.style.display).toBe('')
     fireEvent.mouseEnter(row)
-    await openDeleteConfirm('Session 0')
+    openDeleteConfirm('Session 0')
     const popup = await screen.findByText('HistoryChatList.deleteConfirm')
     fireEvent.mouseLeave(row)
     fireEvent.mouseEnter(popup)
@@ -617,9 +633,9 @@ describe('HistoryChatList viewport rendering', () => {
       )
       render(view('', sessions.slice(0, 2)))
       await screen.findByText('Session 0')
-      const button = moreButtonFor('Session 0')
+      const button = actionFor('Session 0', 'HistoryChatList.delete')
       const actions = extraFor('Session 0')
-      await openDeleteConfirm('Session 0')
+      openDeleteConfirm('Session 0')
       fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
       fireEvent.mouseLeave(rowFor('Session 0'))
       expect(button).toHaveClass('yakit-btn-loading')
@@ -636,12 +652,12 @@ describe('HistoryChatList viewport rendering', () => {
     const { rerender } = render(view('', data))
     await screen.findByText('Session 0')
     rerender(view('', [...data].reverse()))
-    await openDeleteConfirm('Session 0')
+    openDeleteConfirm('Session 0')
     expect(mocks.removeSession).not.toHaveBeenCalled()
     fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.cancel' }))
     expect(mocks.removeSession).not.toHaveBeenCalled()
     expect(mocks.setActiveChat).not.toHaveBeenCalled()
-    await openDeleteConfirm('Session 0')
+    openDeleteConfirm('Session 0')
     fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
     await waitFor(() => expect(mocks.setSessions).toHaveBeenCalledWith([data[1]]))
     expect(mocks.removeSession).toHaveBeenCalledExactlyOnceWith({
@@ -669,7 +685,7 @@ describe('HistoryChatList viewport rendering', () => {
         />
       </VirtuosoMockContext.Provider>,
     )
-    await openDeleteConfirm('Session 0')
+    openDeleteConfirm('Session 0')
     fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
     await waitFor(() => expect(mocks.setSessions).toHaveBeenCalledWith([other]))
   })
@@ -688,7 +704,7 @@ describe('HistoryChatList viewport rendering', () => {
       )
       render(view('', data))
       await screen.findByText('Session 0')
-      await openDeleteConfirm('Session 0')
+      openDeleteConfirm('Session 0')
       fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
       await waitFor(() => expect(mocks.setSessions).toHaveBeenCalledWith(data))
       expect(screen.getByText('Session 0')).toBeInTheDocument()
@@ -710,7 +726,7 @@ describe('HistoryChatList viewport rendering', () => {
     )
     render(view('', sessions.slice(0, 1)))
     await screen.findByText('Session 0')
-    await openDeleteConfirm('Session 0')
+    openDeleteConfirm('Session 0')
     fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
     expect(mocks.newChat).not.toHaveBeenCalled()
     expect(mocks.setSessions).not.toHaveBeenCalled()
@@ -726,7 +742,7 @@ describe('HistoryChatList viewport rendering', () => {
     ctx.activeChat = data[0]
     render(view('', data))
     await screen.findByText('Session 0')
-    await openDeleteConfirm('Session 0')
+    openDeleteConfirm('Session 0')
     fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
     await waitFor(() => expect(mocks.setSessions).toHaveBeenCalledWith([data[1]]))
     expect(emiter.emit).toHaveBeenCalledWith('sessionData', JSON.stringify({ type: 'refresh' }))

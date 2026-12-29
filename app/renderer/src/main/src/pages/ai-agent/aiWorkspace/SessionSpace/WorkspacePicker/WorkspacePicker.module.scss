@@ -28,7 +28,6 @@
 }
 
 .option {
-  height: 44px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -53,7 +52,7 @@
 .details {
   flex: 1;
   min-width: 0;
-  line-height: 18px;
+  line-height: 16px;
 }
 
 .path {
@@ -62,7 +61,7 @@
   text-overflow: ellipsis;
   color: var(--Colors-Use-Neutral-Text-3-Secondary);
   font-size: 12px;
-  line-height: 16px;
+  line-height: 14px;
 }
 
 .enter {

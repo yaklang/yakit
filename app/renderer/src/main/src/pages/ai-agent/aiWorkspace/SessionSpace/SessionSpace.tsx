@@ -10,7 +10,6 @@ import { AISessionDeleteCancelledError, handAIHistoryChatRemove } from '../../hi
 import { syncAIAgentPageInfo } from '../../utils/syncAIAgentPageInfo'
 import { mergeAISessionUpdate } from '../../historyChat/mergeAISessionUpdate'
 import { yakitNotify } from '@/utils/notification'
-import { getMainOperatorPageBodyContainerOrBody } from '@/utils/getMainOperatorPageBodyContainer'
 import { isCodingAgent } from '../../agentMode'
 import { onNewChat, openAIAgentChatTab } from '../../historyChat/HistoryChat'
 import HistoryChatList from '../../historyChat/HistoryChatList/HistoryChatList'
@@ -341,7 +340,7 @@ const SessionSpace: FC = () => {
       {workspaceModal}
       {editingSession && (
         <EditChatNameModal
-          getContainer={getMainOperatorPageBodyContainerOrBody()}
+          getContainer={document.body}
           zIndex={1110}
           info={editingSession}
           visible

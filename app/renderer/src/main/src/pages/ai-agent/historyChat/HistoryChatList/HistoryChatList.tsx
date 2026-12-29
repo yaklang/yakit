@@ -4,15 +4,16 @@ import { Virtuoso } from 'react-virtuoso'
 import styles from './HistoryChatList.module.scss'
 import {
   ChevronDownOutlined,
-  DotsHorizontalOutlined,
+  FolderAddOutlined,
   MessageCircleTextOutlined,
+  PencilOutlined,
+  TrashOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import { ChatAlt2Solid, UserSolid, UsersSolid } from '@yakit-libs/yakit-ui-icons/solid'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
 import { Tooltip } from 'antd'
 import classNames from 'classnames'
-import { getMainOperatorPageBodyContainerOrBody } from '@/utils/getMainOperatorPageBodyContainer'
 import { EditChatNameModal } from '../../UtilModals'
 import type { AISession } from '../../type/aiChat'
 import { useCreation, useInfiniteScroll, useMemoizedFn } from 'ahooks'
@@ -38,7 +39,11 @@ import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { syncAIAgentPageInfo } from '../../utils/syncAIAgentPageInfo'
 import emiter from '@/utils/eventBus/eventBus'
 import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
-import { useSessionMenu, type OpenWorkspaceDialog } from '../../aiWorkspace/SessionSpace/useSessionMenu'
+import {
+  getSessionWorkspaceAction,
+  useSessionMenu,
+  type OpenWorkspaceDialog,
+} from '../../aiWorkspace/SessionSpace/useSessionMenu'
 
 export const HOUR_MS = 60 * 60 * 1000
 export const DAY_MS = 24 * HOUR_MS
@@ -458,9 +463,7 @@ const HistoryChatList: FC<{
 
         {editInfo.current && (
           <EditChatNameModal
-            getContainer={
-              embedded && getPopupContainer ? getPopupContainer() : getMainOperatorPageBodyContainerOrBody()
-            }
+            getContainer={document.body}
             zIndex={embedded ? 1110 : undefined}
             info={editInfo.current}
             visible={editShow}
@@ -486,13 +489,9 @@ const HistoryChatListItem: FC<HistoryChatListItemProps> = memo((props) => {
   )
   const [delLoading, setDelLoading] = useState<boolean>(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
-  const {
-    menu,
-    open: dropdownOpen,
-    setOpen: setDropdownOpen,
-    onContextMenu,
-  } = useSessionMenu(item, {
-    edit: () => handleOpenEditName(item),
+  const edit = () => handleOpenEditName(item)
+  const { menu, open, setOpen } = useSessionMenu(item, {
+    edit,
     confirmDelete: () => setDeleteConfirmOpen(true),
     openWorkspaceDialog: props.onWorkspaceDialog,
   })
@@ -521,67 +520,80 @@ const HistoryChatListItem: FC<HistoryChatListItemProps> = memo((props) => {
     setDeleteConfirmOpen(false)
   })
 
-  const extraVisible = deleteConfirmOpen || delLoading || dropdownOpen
+  const extraVisible = deleteConfirmOpen || delLoading
+  const workspaceAction = props.onWorkspaceDialog && getSessionWorkspaceAction(item)
 
   return (
-    <div
-      key={item.SessionID}
-      className={classNames(styles['history-item'], {
-        [styles['history-item-active']]: props.isActive,
-      })}
-      onClick={() => handleSetActiveChat(item)}
-      onContextMenu={onContextMenu}
+    <YakitDropdownMenu
+      dropdown={{ trigger: ['contextMenu'], getPopupContainer, overlayClassName, open, onOpenChange: setOpen }}
+      menu={menu}
     >
-      <div className={styles['item-info']}>
-        {loading ? (
-          <YakitSolidLoading />
-        ) : (
-          <HistorySessionIcon item={item} getPopupContainer={getPopupContainer} overlayClassName={overlayClassName} />
-        )}
-        <div className={classNames(styles['info-title'], 'yakit-content-single-ellipsis')} title={displayTitle}>
-          {displayTitle}
-        </div>
-      </div>
-
       <div
-        className={styles['item-extra']}
-        style={extraVisible ? { display: 'flex' } : undefined}
-        onClick={(event) => event.stopPropagation()}
+        key={item.SessionID}
+        className={classNames(styles['history-item'], {
+          [styles['history-item-active']]: props.isActive,
+        })}
+        onClick={() => handleSetActiveChat(item)}
+        onContextMenu={(event) => event.stopPropagation()}
       >
-        <YakitDropdownMenu
-          dropdown={{
-            trigger: ['click'],
-            placement: 'bottomRight',
-            getPopupContainer,
-            overlayClassName,
-            open: dropdownOpen,
-            onOpenChange: setDropdownOpen,
-          }}
-          menu={menu}
+        <div className={styles['item-info']}>
+          {loading ? (
+            <YakitSolidLoading />
+          ) : (
+            <HistorySessionIcon item={item} getPopupContainer={getPopupContainer} overlayClassName={overlayClassName} />
+          )}
+          <div className={classNames(styles['info-title'], 'yakit-content-single-ellipsis')} title={displayTitle}>
+            {displayTitle}
+          </div>
+        </div>
+
+        <div
+          className={styles['item-extra']}
+          style={extraVisible ? { display: 'flex' } : undefined}
+          onClick={(event) => event.stopPropagation()}
         >
           <YakitButton
             type="text2"
-            size="small"
-            loading={delLoading}
-            icon={<DotsHorizontalOutlined color="currentColor" />}
-            aria-label={t('HistoryChatList.more')}
-          />
-        </YakitDropdownMenu>
-        <YakitPopconfirm
-          title={t('HistoryChatList.deleteConfirm')}
-          open={deleteConfirmOpen}
-          onOpenChange={(open) => {
-            if (!open) setDeleteConfirmOpen(false)
-          }}
-          placement="bottomRight"
-          getPopupContainer={getPopupContainer}
-          classNames={{ root: overlayClassName }}
-          onConfirm={handleConfirmDelete}
-          onCancel={handleCancelDelete}
-        >
-          <span className={styles['delete-anchor']} />
-        </YakitPopconfirm>
+            className={styles['item-action']}
+            title={t('HistoryChatList.editTitle')}
+            aria-label={t('HistoryChatList.editTitle')}
+            onClick={edit}
+          >
+            <PencilOutlined size={14} color="currentColor" />
+          </YakitButton>
+          {workspaceAction && (
+            <YakitButton
+              type="text2"
+              className={styles['item-action']}
+              title={t(workspaceAction)}
+              aria-label={t(workspaceAction)}
+              onClick={() => props.onWorkspaceDialog?.(item)}
+            >
+              <FolderAddOutlined size={14} color="currentColor" />
+            </YakitButton>
+          )}
+          <YakitPopconfirm
+            title={t('HistoryChatList.deleteConfirm')}
+            open={deleteConfirmOpen}
+            onOpenChange={setDeleteConfirmOpen}
+            placement="bottomRight"
+            getPopupContainer={getPopupContainer}
+            classNames={{ root: overlayClassName }}
+            onConfirm={handleConfirmDelete}
+            onCancel={handleCancelDelete}
+          >
+            <YakitButton
+              type="text2"
+              className={classNames(styles['item-action'], styles['item-action-danger'])}
+              loading={delLoading}
+              title={t('HistoryChatList.delete')}
+              aria-label={t('HistoryChatList.delete')}
+            >
+              <TrashOutlined size={14} color="currentColor" />
+            </YakitButton>
+          </YakitPopconfirm>
+        </div>
       </div>
-    </div>
+    </YakitDropdownMenu>
   )
 })
