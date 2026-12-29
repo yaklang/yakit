@@ -278,14 +278,8 @@ if (builtinEngineMode === 'off') {
   )
 }
 
-// 是否执行公证流程
-const autoDiscoveryIdentity = process.env.CSC_IDENTITY_AUTO_DISCOVERY
-if (autoDiscoveryIdentity == 'true') {
-  /** 提取公证关键信息，判断是否有执行公证的环境 */
-  const { APPLE_ID, APPLE_TEAM_ID, APPLE_APP_SPECIFIC_PASSWORD, CERT_BASE64, CERT_PASSWORD } = process.env
-  if (APPLE_ID && APPLE_TEAM_ID && APPLE_APP_SPECIFIC_PASSWORD && CERT_BASE64 && CERT_PASSWORD) {
-    configOption.afterSign = 'packageScript/buildHook/after-sign.js'
-  }
-}
+// macOS 公证由 electron-builder 26 内置流程（notarizeIfProvided）在签名后自动执行，
+// 只要启用签名且注入 APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID 即触发；
+// 不再挂载旧版 after-sign.js，避免每个架构被重复公证两次。
 
 module.exports = { ...configOption }
