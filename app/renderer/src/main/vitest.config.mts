@@ -4,6 +4,7 @@ import path from 'path'
 import { fileURLToPath } from 'node:url'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import { yakitUiButtonPlugin } from './vite.yakitUi.mjs'
+import { createEditionAlias } from './editionAlias.mjs'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 
@@ -13,13 +14,15 @@ export default defineConfig({
     react(),
     nodePolyfills({
       include: ['buffer', 'process'],
-      globals: { Buffer: true, process: true },
+      // 保留 Vitest 的 process.env，浏览器 shim 会遮蔽 YAKIT_EDITION 和 vi.stubEnv。
+      globals: { Buffer: true, process: false },
     }),
   ],
   resolve: {
     // 数组形式：精确项优先（必须排在裸 '@' 之前，否则 '@/services/xxx' 会先被 '@' 命中）；
     // monaco 的正则项兜底拦截 'monaco-editor' 及其 esm 子路径导入
     alias: [
+      createEditionAlias(),
       // 测试环境不走真实 Electron bridge（模块顶层会读 window.yakitBridge）
       {
         find: '@/services/electronBridge',

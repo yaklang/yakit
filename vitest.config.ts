@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config'
 import fs from 'node:fs'
 import path from 'path'
 import { yakitUiButtonPlugin } from './app/renderer/src/main/vite.yakitUi.mjs'
+import { createEditionAlias } from './app/renderer/src/main/editionAlias.mjs'
 
 const RENDERER_MAIN_SRC = path.resolve(__dirname, 'app/renderer/src/main/src')
 const ENGINE_LINK_SRC = path.join(RENDERER_MAIN_SRC, 'engineLinkStartup')
@@ -96,6 +97,7 @@ export default defineConfig({
   resolve: {
     dedupe: ['vitest'],
     alias: [
+      createEditionAlias(),
       { find: '@renderer', replacement: path.resolve(__dirname, 'app/renderer/src/main/src') },
       { find: '@engne', replacement: ENGINE_LINK_SRC },
       { find: '@engine', replacement: ENGINE_LINK_SRC },

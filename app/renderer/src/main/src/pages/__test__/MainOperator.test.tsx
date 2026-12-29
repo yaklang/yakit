@@ -59,7 +59,9 @@ vi.mock('@/utils/kv', () => ({
   setLocalValue: vi.fn(),
 }))
 
-const edition = vi.hoisted(() => ({ current: 'yakit' }))
+const edition = vi.hoisted(() => ({ current: 'yakit', WhatsNewModal: null as React.FC | null }))
+
+vi.mock('@/edition', () => ({ edition }))
 
 vi.mock('@/utils/envfile', () => ({
   isCommunityEdition: () => edition.current !== 'enterprise',
@@ -144,6 +146,7 @@ describe('MainOperator 远程控制轮询', () => {
     useMenuHeight.getState().toggleMenuVisibility.cancel()
     useMenuHeight.setState({ isMenuVisible: true, isMenuVisibilityLoading: false })
     edition.current = 'yakit'
+    edition.WhatsNewModal = null
     vi.mocked(getRemoteValue).mockResolvedValue('')
     vi.useFakeTimers()
     vi.stubGlobal(
@@ -176,6 +179,14 @@ describe('MainOperator 远程控制轮询', () => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
     vi.clearAllMocks()
+  })
+
+  it.each([true, false])('根据版本入口挂载更新弹窗（提供组件 %s）', async (provided) => {
+    edition.WhatsNewModal = provided ? () => <div data-testid="whats-new-modal" /> : null
+    await act(async () => {
+      render(<Main />)
+    })
+    expect(screen.queryAllByTestId('whats-new-modal')).toHaveLength(provided ? 1 : 0)
   })
 
   it.each(['yakit', 'memfit'])('%s 公共菜单不接收展开配置，也不读取历史折叠设置', async (current) => {

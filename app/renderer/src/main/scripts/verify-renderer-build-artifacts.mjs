@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
-const outDir = path.resolve(rootDir, '../../../pages/main')
+const outDir = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(rootDir, '../../../pages/main')
 
 const requiredFiles = ['index.html', 'yakit-aux.html', 'theme.css']
 const requiredGlobs = [

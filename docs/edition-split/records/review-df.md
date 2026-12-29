@@ -1,16 +1,16 @@
 # DEV-01 D、F 组 · 端口、网站树与账号
 
-[返回任务卡](../tasks/DEV-01.md#逐项清单) · [页面清单](../inventory/index.html) · [公共决策](../README.md#公共决策记录)
+[返回任务卡](../tasks/00-前期准备/DEV-01-六版页面盘点.md#逐项清单) · [页面清单](../inventory/index.html) · [公共决策](decisions.md#产品范围决策)
 
 D01～D03、F01～F08。Memfit 的弱口令检测独立页以 [D03（SCOPE-09）](#d03-复核记录) 为准，资产菜单以 [Q06（SCOPE-20）](product-questions.md#q06-资产操作复核) 为准。
 
-下文记录当时的判断和依据。最新结果看[交付检查](../tasks/DEV-01.md#交付检查)，范围以公共决策为准。当时查了多少处引用、还有多少项待查，见[历史统计](../archive/step-0.md#逐项复核时的统计)。
+下文记录当时的判断和依据。最新结果看[交付检查](../tasks/00-前期准备/DEV-01-六版页面盘点.md#交付检查)，范围以公共决策为准。当时查了多少处引用、还有多少项待查，见[历史统计](../archive/step-0.md#逐项复核时的统计)。
 
 [D/F 复查](#df-二次复核) · [D01](#d01-复核记录) · [D02](#d02-复核记录) · [D03](#d03-复核记录) · [F01](#f01-复核记录) · [F02](#f02-复核记录) · [F03](#f03-复核记录) · [F04](#f04-复核记录) · [F05](#f05-复核记录) · [F06](#f06-复核记录) · [F07](#f07-复核记录) · [F08](#f08-复核记录)
 
 ### D/F 二次复核
 
-> 下表 P1-1 的旧导航处理方式已由 [SCOPE-13](product-questions.md#q03q05-复核) 确认。IRify 企业版刷新旧导航后应隐藏受限项，保留原始配置。回归方法见[企业菜单读写](../../knowledge-base/edition-split/menu.md#企业菜单读写)。
+> 下表 P1-1 的旧导航处理方式已由 [SCOPE-13](product-questions.md#q03q05-复核) 确认。IRify 企业版刷新旧导航后应隐藏受限项，保留原始配置。回归方法见[企业菜单读写](review-menu.md#保存效果与拆版影响)。
 
 基线 `3000410f7`。D/F 二次复核时保留原矩阵。后续 [SCOPE-09](#d03-复核记录) 仅调整 Memfit 的 D03。 四点补入拆分实施约束。页面盘点可继续，实际裁剪前先处理这些约束。未启动客户端，未用实际账号联调。
 
@@ -19,9 +19,9 @@ D01～D03、F01～F08。Memfit 的弱口令检测独立页以 [D03（SCOPE-09）
 | P1-1 | irifyEE 历史导航仍有兼容风险。拆分前要明确旧导航处理策略。 | 启动时 [IRify 直接使用内置专家菜单](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L156)。顶栏[刷新菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1025)会走 [refreshMainMenu](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1428) 和 [change-main-menu](../../../app/main/handlers/communication.js#L6)。[插件下载](../../../app/renderer/src/main/src/pages/plugins/utils.ts#L457)也会刷新。随后 [init](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L192) 读取数据库导航，[PrivateAllMenus](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenuType.ts#L235) 还原页面。`DB_Ports`、`Mod_ScanPort`、`Mod_Brute` 仍在 [PrivateAllMenus](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2020)。企业废弃二级菜单不含这三项。IRify 社区版走 [PublicMenu](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L522)，已保存导航[只更新常用插件](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L159)。 | D01～D03 的 irifyEE 不可达结论保持。不可达不能单独作为删除依据。 |
 | P1-2 | 移除路由不等于能移除整个模块。应先分离公共组件和配置。 | [PortTable](../../../app/renderer/src/main/src/pages/assetViewer/PortTable/PortTable.tsx#L14) 从 `PortAssetPage` 导入公共组件。该表还挂在[插件结果 port 标签](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L42)。[SimpleDetect](../../../app/renderer/src/main/src/pages/simpleDetect/SimpleDetect.tsx#L23) 直接从 `NewPortScan` 导入默认配置。简易版仍依赖后者。 | D01、D02 的页面不可达结论保持。简易版 SimpleDetect 和可达版本的端口表仍要保留这些模块。 |
 | P1-3 | F01～F08 的不可达依赖登录平台和角色，不是版本硬限制。实际裁剪前要明确私有域、旧 token 恢复是否也限制到对应版本。 | [头像菜单](../../../app/renderer/src/main/src/components/layout/userMenu/useUserMenu.tsx#L311)按服务端返回的平台和角色选择。[GeneralSettings](../../../app/renderer/src/main/src/pages/settings/settingsContent/general/GeneralSettings.tsx#L175)允许配置私有域，保存后会[退出登录](../../../app/renderer/src/main/src/pages/settings/settingsContent/general/GeneralSettings.tsx#L201)。社区版会[按 token 恢复](../../../app/renderer/src/main/src/newApp/NewApp.tsx#L196) `from_platform`。 | 维持标准登录场景判定。各 F 项已记录的回查条件继续有效。 |
-| P1-4 | 不能整文件剔除共享功能。 | [ControlAdminPage](../../../app/renderer/src/main/src/pages/dynamicControl/DynamicControl.tsx#L406) 与发起远程弹窗同在 `DynamicControl.tsx`。[UserMenuModals](../../../app/renderer/src/main/src/components/layout/userMenu/UserMenuModals.tsx#L20) 和 [MainOperator](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L45) 都使用该文件。[OnlineJudgment](../../../app/renderer/src/main/src/pages/plugins/onlineJudgment/OnlineJudgment.tsx#L19) 还被插件商店和笔记页使用。 | F03、F08 的页面不可达结论保持。发起远程、远程控制和公共登录判断应保留。 |
+| P1-4 | 不能整文件剔除共享功能。 | [ControlAdminPage](../../../app/renderer/src/main/src/pages/dynamicControl/DynamicControl.tsx#L407) 与发起远程弹窗同在 `DynamicControl.tsx`。[UserMenuModals](../../../app/renderer/src/main/src/components/layout/userMenu/UserMenuModals.tsx#L20) 和 [MainOperator](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L45) 都使用该文件。[OnlineJudgment](../../../app/renderer/src/main/src/pages/plugins/onlineJudgment/OnlineJudgment.tsx#L19) 还被插件商店和笔记页使用。 | F03、F08 的页面不可达结论保持。发起远程、远程控制和公共登录判断应保留。 |
 
-**当时的验证**　盘点生成器只读校验通过。当时有 76 个路由实现、2,253 处源码位置，HTML 与 JSON 一致。未改 `pages.json` 的 D/F 判定。最新统计见 [DEV-01 六版结果](../tasks/DEV-01.md#六版结果)。
+**当时的验证**　盘点生成器只读校验通过。当时有 76 个路由实现、2,253 处源码位置，HTML 与 JSON 一致。未改 `pages.json` 的 D/F 判定。最新统计见 [DEV-01 六版结果](../tasks/00-前期准备/DEV-01-六版页面盘点.md#六版结果)。
 
 ### D01 复核记录
 
@@ -34,7 +34,7 @@ D01～D03、F01～F08。Memfit 的弱口令检测独立页以 [D03（SCOPE-09）
 
 **已核实的打开方式（对照）**　社区版可从经典、扫描和安全专家菜单的数据库分组、标签栏搜索进入。企业版 可从专家或扫描菜单的数据库分组、自定义系统功能进入。简易版可从[简易菜单数据库分组](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2471)进入。Memfit 可从[数据库菜单端口](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1341)进入。能产生 `port` 结果标签的版本，插件结果页可点「端口资产管理」打开本页。
 
-**其他路径**　渲染端检索 `DB_Ports`，打开本页的发送方是各版数据库菜单、自定义系统功能，以及插件结果页的端口跳转。基线端口表选中记录后可跳到漏洞检测和弱口令检测。Memfit 拆版时去掉这两个入口。`send-to-tab` 不接收本路由。[复制标签](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L274)只支持 HTTPFuzzer 和 Codec。[历史恢复](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L6023)目前只覆盖 Web Fuzzer。社区菜单的已保存导航[只更新常用插件](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L159)。旧端口表的「查看完整数据」走 [open-route-page](../../../app/renderer/src/main/src/pages/portscan/PortTable.tsx#L75)。H08 已确认该组件当前界面未挂载，路径排除。
+**其他路径**　渲染端检索 `DB_Ports`，打开本页的发送方是各版数据库菜单、自定义系统功能，以及插件结果页的端口跳转。基线端口表选中记录后可跳到漏洞检测和弱口令检测。Memfit 拆版时去掉这两个入口。`send-to-tab` 不接收本路由。[复制标签](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L274)只支持 HTTPFuzzer 和 Codec。[历史恢复](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L6023)目前只覆盖 Web Fuzzer。社区菜单的已保存导航[只更新常用插件](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L159)。旧端口表的「查看完整数据」走 [open-route-page](../../../app/renderer/src/main/src/pages/portscan/PortTable.tsx#L76)。H08 已确认该组件当前界面未挂载，路径排除。
 
 **irifyEE 限制**　[PrivateAllMenus 仍登记本路由](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2140)。[插件下载](../../../app/renderer/src/main/src/pages/plugins/utils.ts#L457)和顶栏[刷新菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1025)都会刷新企业菜单，随后 [init](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L192) 会读取已保存导航。当前界面不能把本页加入菜单。若本机导航库里已有该项，刷新后可能出现。本次按当前可见入口确认不可达。
 
@@ -55,7 +55,7 @@ D01～D03、F01～F08。Memfit 的弱口令检测独立页以 [D03（SCOPE-09）
 
 **已核实的打开方式（对照）**　社区版可从经典、扫描、安全专家菜单的安全工具分组、标签栏搜索，以及普通首页快捷操作进入。企业版 可从专家或扫描菜单、自定义系统功能进入。
 
-**旧网站树**　能跳到本页的右键菜单只在旧查看器 [WebsiteTreeViewer](../../../app/renderer/src/main/src/pages/yakitStore/viewers/WebsiteTree.tsx#L472)。它只挂在旧结果组件 [PluginResultUI](../../../app/renderer/src/main/src/pages/yakitStore/viewers/base.tsx#L618)。当前插件执行、SimpleDetect、HTTP History 都用新结果页或 WebTree。`PluginResultUI` 现存宿主是 Nuclei 导入弹窗、BAS 实验室、调试页空间引擎，以及未被引用的 `HackerPlugin`。Nuclei 导入脚本只写日志并更新库。Memfit 能打开 BAS 和调试页，这两处当前前端按日志、进度和端口资产处理。新流量处理遇到 `website-trees` 时只保存网站数据给 WebTree，[不会再挂旧查看器](../../../app/renderer/src/main/src/hook/useHoldGRPCStream/useHoldGRPCStream.ts#L226)。
+**旧网站树**　能跳到本页的右键菜单只在旧查看器 [WebsiteTreeViewer](../../../app/renderer/src/main/src/pages/yakitStore/viewers/WebsiteTree.tsx#L477)。它只挂在旧结果组件 [PluginResultUI](../../../app/renderer/src/main/src/pages/yakitStore/viewers/base.tsx#L618)。当前插件执行、SimpleDetect、HTTP History 都用新结果页或 WebTree。`PluginResultUI` 现存宿主是 Nuclei 导入弹窗、BAS 实验室、调试页空间引擎，以及未被引用的 `HackerPlugin`。Nuclei 导入脚本只写日志并更新库。Memfit 能打开 BAS 和调试页，这两处当前前端按日志、进度和端口资产处理。新流量处理遇到 `website-trees` 时只保存网站数据给 WebTree，[不会再挂旧查看器](../../../app/renderer/src/main/src/hook/useHoldGRPCStream/useHoldGRPCStream.ts#L226)。
 
 **其他路径**　`send-to-tab` 不接收本路由。[复制标签](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L274)只支持 HTTPFuzzer 和 Codec。[历史恢复](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L6023)目前只覆盖 Web Fuzzer。`openPage` 收到本路由后会打开本页。H05 已确认旧网站树当前界面未挂载，路径排除。
 
@@ -83,7 +83,7 @@ D01～D03、F01～F08。Memfit 的弱口令检测独立页以 [D03（SCOPE-09）
 
 **端口结果表**　新端口表的「发送到爆破」在 [PortTable](../../../app/renderer/src/main/src/pages/assetViewer/PortTable/PortTable.tsx#L434)。它挂在端口资产页，以及结果标签为 [port](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L134) 时的插件结果页。当前会构造 `port` 标签的只有 [SimpleDetect](../../../app/renderer/src/main/src/pages/simpleDetect/SimpleDetect.tsx#L156)、[NewPortScan](../../../app/renderer/src/main/src/pages/securityTool/newPortScan/NewPortScan.tsx#L344) 和 [SpaceEnginePage](../../../app/renderer/src/main/src/pages/spaceEngine/SpaceEnginePage.tsx#L90)。IRify 打不开这三页。普通插件执行使用[默认结果标签](../../../app/renderer/src/main/src/hook/useHoldGRPCStream/constant.ts#L7)，不含 `port`。IRify 虽可经插件通知进入仓库并执行插件，结果页到不了这张端口表。HTTP History 可经分享导入打开，流量表没有爆破跳转。
 
-**旧网站树和旧端口表**　旧查看器 [WebsiteTreeViewer](../../../app/renderer/src/main/src/pages/yakitStore/viewers/WebsiteTree.tsx#L461) 也能跳到本页，但它只挂在 [PluginResultUI](../../../app/renderer/src/main/src/pages/yakitStore/viewers/base.tsx#L618)。IRify 顶栏导入资源不显示，也打不开 BAS 和调试页。H06、H09 已确认旧网站树和旧端口表当前界面未挂载，对应路径排除。
+**旧网站树和旧端口表**　旧查看器 [WebsiteTreeViewer](../../../app/renderer/src/main/src/pages/yakitStore/viewers/WebsiteTree.tsx#L466) 也能跳到本页，但它只挂在 [PluginResultUI](../../../app/renderer/src/main/src/pages/yakitStore/viewers/base.tsx#L618)。IRify 顶栏导入资源不显示，也打不开 BAS 和调试页。H06、H09 已确认旧网站树和旧端口表当前界面未挂载，对应路径排除。
 
 **其他路径**　`send-to-tab` 不接收本路由。[复制标签](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L274)只支持 HTTPFuzzer 和 Codec。[历史恢复](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L6023)目前只覆盖 Web Fuzzer。`openPage` 收到本路由后会打开本页，当前发送方是端口表、域名表、旧网站树和旧端口表。
 

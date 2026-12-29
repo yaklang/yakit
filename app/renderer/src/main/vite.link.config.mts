@@ -15,8 +15,6 @@ const outDir = path.resolve(rootDir, '../../pages/link')
 const linkPublicDir = path.resolve(rootDir, '.link-public')
 const mainPagesRoot = path.resolve(rootDir, 'src/pages')
 const mainNewAppRoot = path.resolve(rootDir, 'src/newApp')
-/** 供 icon migration 审计使用：Link 实际模块图包含主窗共享组件，不能只按 engineLinkStartup 扫源码 */
-const linkSourceManifest = path.resolve(outDir, '../.link-module-manifest.json')
 
 const normalizeModuleId = (id: string) => id.replace(/\\/g, '/').split('?')[0]
 const mainPagePrefix = `${normalizeModuleId(mainPagesRoot)}/`
@@ -57,7 +55,7 @@ function linkModuleBoundaryPlugin(): Plugin {
         this.error(`Link 构建禁止 window.require，请改用 preload bridge：${moduleId}`)
       }
     },
-    generateBundle() {
+    generateBundle({ dir }) {
       const moduleIds = [...this.getModuleIds()].map(normalizeModuleId)
       const leaked = moduleIds.filter(isForbiddenLinkModule)
 
@@ -77,6 +75,8 @@ function linkModuleBoundaryPlugin(): Plugin {
         .filter((id) => !id.split('/').some((segment) => ['__test__', '__tests__'].includes(segment)))
         .filter((id) => !/\.(?:test|spec)\.[^/]+$/.test(id))
         .sort()
+      // 图标审计清单跟随实际输出目录，独立构建不覆盖日常产物。
+      const linkSourceManifest = path.resolve(dir || outDir, '../.link-module-manifest.json')
       fs.mkdirSync(path.dirname(linkSourceManifest), { recursive: true })
       fs.writeFileSync(linkSourceManifest, `${JSON.stringify({ source_files: sourceFiles }, null, 2)}\n`)
     },

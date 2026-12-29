@@ -1,12 +1,12 @@
 # DEV-01 菜单与标签复核
 
-[返回任务卡](../tasks/DEV-01.md#还要核对什么) · [启动与工作区清单](../inventory/index.html#startup)
+[返回任务卡](../tasks/00-前期准备/DEV-01-六版页面盘点.md#还要核对什么) · [启动与工作区清单](../inventory/index.html#startup)
 
 ## K01 自定义菜单
 
-> 2026-12-24 [范围更新](../tasks/DEV-01.md#q03q05-增量复核)。K01 升级后隐藏本版不再支持的旧菜单项，保留原配置。Yakit 企业版包括 [Q01 的三个审计工具](../tasks/DEV-01.md#scope-14-增量复核)。下文保留原始源码复核记录。
+> 2026-12-24 [范围更新](../tasks/00-前期准备/DEV-01-六版页面盘点.md#q03q05-增量复核)。K01 升级后隐藏本版不再支持的旧菜单项，保留原配置。Yakit 企业版包括 [Q01 的三个审计工具](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-14-增量复核)。下文保留原始源码复核记录。
 
-**已确认** · [知识条目](../../knowledge-base/edition-split/menu.md#自定义菜单)　基线 `3000410f7`。判断用户能否从当前界面打开 `CustomizeMenu`，以及打开后能改什么。
+**已确认**　基线 `3000410f7`。判断用户能否从当前界面打开 `CustomizeMenu`，以及打开后能改什么。
 
 | 发行版 | 入口 | 编辑范围 |
 | --- | --- | --- |
@@ -28,7 +28,7 @@
 ### 保存效果与拆版影响
 
 - [编辑器初始化](../../../app/renderer/src/main/src/pages/customizeMenu/CustomizeMenu.tsx#L158)区分公共常用插件和企业菜单模式。[候选区](../../../app/renderer/src/main/src/pages/customizeMenu/CustomizeMenu.tsx#L971)只为企业版提供系统功能与插件切换。点击「完成」通过校验后，[按模式替换导航数据](../../../app/renderer/src/main/src/pages/customizeMenu/CustomizeMenu.tsx#L441)，再由[主进程通知](../../../app/main/handlers/communication.js#L6)刷新 [Yakit 常用插件](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L145)或[企业版当前模式菜单](../../../app/renderer/src/main/src/pages/layout/HeardMenu/HeardMenu.tsx#L192)。
-- **旧导航与编辑入口分开判断**。irifyEE 仍会监听菜单刷新，[插件下载](../../../app/renderer/src/main/src/pages/plugins/utils.ts#L457)等操作可能触发读取历史配置。这不代表能打开编辑器。保留[旧导航回归要求](../../knowledge-base/edition-split/inventory.md#拆分实施约束)及已确认的产品范围，企业版自定义菜单不能作为恢复已排除页面的依据。
+- **旧导航与编辑入口分开判断**。irifyEE 仍会监听菜单刷新，[插件下载](../../../app/renderer/src/main/src/pages/plugins/utils.ts#L457)等操作可能触发读取历史配置。这不代表能打开编辑器。保留[旧导航回归要求](product-questions.md#q03q05-复核)及已确认的产品范围，企业版自定义菜单不能作为恢复已排除页面的依据。
 
 ### 验证与回归
 
@@ -38,7 +38,7 @@
 
 ## K02 菜单显示与隐藏
 
-**已确认** · [知识条目](../../knowledge-base/edition-split/menu.md#菜单显示与隐藏)　基线 `3000410f7`。清单中的 `toggleMenuVisibility` 控制整栏显隐。折叠二级菜单后，一级菜单仍然可用。
+**已确认**　基线 `3000410f7`。清单中的 `toggleMenuVisibility` 控制整栏显隐。折叠二级菜单后，一级菜单仍然可用。
 
 | 发行版 | 隐藏整栏 | 如何收起和恢复 | 未保存偏好时 |
 | --- | --- | --- | --- |
@@ -61,13 +61,13 @@
 
 ## K03 新建标签
 
-**已确认** · [知识条目](../../knowledge-base/edition-split/menu.md#新建标签)　基线 `3000410f7`。本项只看工作台一级标签栏的「+」页面搜索入口（`FirstTabRouteMenu`）。点击「+」先弹出列表，选中后按页面规则打开或定位已有标签。
+**已确认**　基线 `3000410f7`。本项只看工作台一级标签栏的「+」页面搜索入口（`FirstTabRouteMenu`）。点击「+」先弹出列表，选中后按页面规则打开或定位已有标签。
 
 | 发行版 | 「+」入口 | 当前可搜索的选项 |
 | --- | --- | --- |
 | yakit | 有 | 经典、安全专家各 29 项，扫描 23 项。均含字典、代理、热加载管理、Yak Runner 和靶场 |
 | irify | 有 | 8 项，来自代码审计和数据库分组，无额外项 |
-| memfit | 有 | 默认 14 项，来自 AI、插件、数据库分组，另加 Yak Runner。按 [SCOPE-24 增量复核](../../knowledge-base/edition-split/menu.md#新建标签)，开启 Coding Agent 后增加工作树，共 15 项 |
+| memfit | 有 | 默认 14 项，来自 AI、插件、数据库分组，另加 Yak Runner。按 [SCOPE-24 增量复核](../tasks/00-前期准备/DEV-01-六版页面盘点.md#工作树入口复核)，开启 Coding Agent 后增加工作树，共 15 项 |
 | yakitEE、yakitSE、irifyEE | 无 | 仍可通过各版本原有的菜单等入口打开页面 |
 
 已保留前 3 格并补充隐藏菜单后的行为。其余 3 格已补录为「行为已核实」，注明没有一级标签栏「+」搜索入口。数量按当前搜索选项统计，资源管理的三个页签分别列出，不能直接当成独立页面数。
@@ -80,13 +80,13 @@
 
 ### 拆版影响与验证
 
-修改 [getPublicRouteMenu](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1263) 或额外选项时，同步检查菜单与标签栏搜索。回归 Yakit 三种模式和资源管理页签选择、IRify 不追加 [Yak Runner](../../knowledge-base/edition-split/entry-points.md#yak-runner-独立页)、Memfit 有 Yak Runner 但没有 [Codec 独立页](../../knowledge-base/edition-split/entry-points.md#codec-独立页与菜单内工具)，以及三个企业系版本不出现此按钮。K01 的自定义分组不会扩充该列表。
+修改 [getPublicRouteMenu](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1263) 或额外选项时，同步检查菜单与标签栏搜索。回归 Yakit 三种模式和资源管理页签选择、IRify 不追加 [Yak Runner](review-ab.md#b02-复核记录)、Memfit 有 Yak Runner 但没有 [Codec 独立页](review-ab.md#b01-复核记录)，以及三个企业系版本不出现此按钮。K01 的自定义分组不会扩充该列表。
 
-**原基线验证**　离线提取版本判断、路由表、搜索与点击分支，六版各输入三种模式，共 18 组。模式参数仅用于验证分支。对有入口的组合逐项模拟搜索和选择，共 147 次，含跨模式重复项。候选路由均符合当时的清单。此次未包含后来新增的[工作树入口](../tasks/DEV-01.md#工作树入口复核)。另验证三个有入口的版本再次选择已打开的报告页时定位原标签。5 个相关测试文件共 208 项通过，包含[菜单隐藏时保留加号及搜索状态](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/__test__/MainOperatorContent.test.tsx#L794)。未启动客户端，未实机逐页打开。
+**原基线验证**　离线提取版本判断、路由表、搜索与点击分支，六版各输入三种模式，共 18 组。模式参数仅用于验证分支。对有入口的组合逐项模拟搜索和选择，共 147 次，含跨模式重复项。候选路由均符合当时的清单。此次未包含后来新增的[工作树入口](../tasks/00-前期准备/DEV-01-六版页面盘点.md#工作树入口复核)。另验证三个有入口的版本再次选择已打开的报告页时定位原标签。5 个相关测试文件共 208 项通过，包含[菜单隐藏时保留加号及搜索状态](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/__test__/MainOperatorContent.test.tsx#L794)。未启动客户端，未实机逐页打开。
 
 ## K04 菜单栏资源导入
 
-**已确认** · [知识条目](../../knowledge-base/edition-split/menu.md#菜单栏资源导入)　基线 `3000410f7`。本项只看工作台菜单栏的[「导入插件/流量」按钮](../../../app/renderer/src/main/src/locales/zh/yakitUi.json#L35)。按 [K02](#k02-菜单显示与隐藏) 隐藏整栏后，需先恢复菜单。插件中心等页面内的导入入口另计。
+**已确认**　基线 `3000410f7`。本项只看工作台菜单栏的[「导入插件/流量」按钮](../../../app/renderer/src/main/src/locales/zh/yakitUi.json#L35)。按 [K02](#k02-菜单显示与隐藏) 隐藏整栏后，需先恢复菜单。插件中心等页面内的导入入口另计。
 
 | 版本 | 确认结果 | 原因 |
 | --- | --- | --- |
@@ -107,6 +107,6 @@
 
 ### 拆版影响与验证
 
-Memfit 仍需要[从 MITMPage 加载的插件导入组件](../../../app/renderer/src/main/src/pages/layout/publicMenu/ExtraMenu.tsx#L11)。拆除独立 MITM 页面时须保留该组件，并回归四种插件导入。分享入口与 Web Fuzzer 共用，需分别验证普通分享和旧格式的版本限制。沿用 [H11、H13 的判定](../../knowledge-base/edition-split/entry-points.md#分享导入与工作区分发)，H11 六版均排除，H13 仅 yakit、yakitEE 计入 V2 目标页。Memfit 有导入按钮，仍需防止旧分享绕过产品限制。
+Memfit 仍需要[从 MITMPage 加载的插件导入组件](../../../app/renderer/src/main/src/pages/layout/publicMenu/ExtraMenu.tsx#L11)。拆除独立 MITM 页面时须保留该组件，并回归四种插件导入。分享入口与 Web Fuzzer 共用，需分别验证普通分享和旧格式的版本限制。沿用 [H11、H13 的判定](review-h.md#h11h14-二次复核)，H11 六版均排除，H13 仅 yakit、yakitEE 计入 V2 目标页。Memfit 有导入按钮，仍需防止旧分享绕过产品限制。
 
 离线提取父级版本判断和 ExtraMenu 源码，六版分别传入两种专家模式标志，验证按钮可见性、六个选项的点击分支和 HAR 完成与未完成时的事件。模式标志只用来验证条件。另有 5 个相关测试文件共 50 项通过。未启动客户端，未连接真实服务或导入文件。
