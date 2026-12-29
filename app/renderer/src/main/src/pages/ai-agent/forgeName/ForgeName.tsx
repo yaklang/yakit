@@ -310,7 +310,7 @@ const ForwardForgeName = forwardRef((props: ForgeNameProps, ref: Ref<ForgeNameRe
     } else {
       query.ForgeNames = selected.map((item) => item.ForgeName)
     }
-    batchExportRef.current?.open(query, allSelected)
+    batchExportRef.current?.open(query, 'batch')
   })
 
   //#endregion
@@ -502,14 +502,14 @@ export const BatchExportAIforge = memo(
     const logListRef = useRef<LogListInfo[]>([])
     const forgeExtraParams = useRef<ExportAIForgeRequest>(cloneDeep(defaultExportAIForgeRequest))
     const exportPath = useRef<string>('')
-    const [allForgesSelected, setAllForgesSelected] = useState(false)
+    const [isBatchExport, setIsBatchExport] = useState(false)
     const [exportAllTools, setExportAllTools] = useState(false)
 
     useImperativeHandle(
       ref,
       () => ({
-        open: (params: Partial<ExportAIForgeRequest>, selectAll = false) => {
-          setAllForgesSelected(selectAll)
+        open: (params: Partial<ExportAIForgeRequest>, mode = 'single') => {
+          setIsBatchExport(mode === 'batch')
           setExportAllTools(false)
           forgeExtraParams.current = {
             ...cloneDeep(defaultExportAIForgeRequest),
@@ -606,6 +606,8 @@ export const BatchExportAIforge = memo(
 
     if (!exportExtra.hint) return null
 
+    const showExportAllTools = !props.isTool && isBatchExport
+
     return (
       <ImportExportModal<ExportAIForgeFormValues, ExportAIForgeRequest, ExportImportAIForgeProgress>
         getContainer={getMainOperatorPageBodyContainerOrBody()}
@@ -674,11 +676,15 @@ export const BatchExportAIforge = memo(
                 ))}
               </YakitSelect>
             </Form.Item>
-            <Form.Item label={t('ForgeName.password')} name="Password">
+            <Form.Item
+              label={t('ForgeName.password')}
+              name="Password"
+              style={showExportAllTools ? { marginBottom: 8 } : undefined}
+            >
               <YakitInput />
             </Form.Item>
-            {!props.isTool && allForgesSelected && (
-              <Form.Item label={null} style={{ marginBottom: 0 }}>
+            {showExportAllTools && (
+              <Form.Item label={null} className={styles['export-all-tools']}>
                 <YakitCheckbox checked={exportAllTools} onChange={(e) => setExportAllTools(e.target.checked)}>
                   {t('ForgeName.exportAllTools')}
                 </YakitCheckbox>

@@ -35,7 +35,7 @@ export interface ExportImportAIForgeProgress {
 export interface BatchExportAIforgeRef {
   open: (
     params: Partial<ExportAIForgeRequest> & { Filter?: { OnlyFavorites?: boolean } },
-    allForgesSelected?: boolean,
+    mode?: 'single' | 'batch',
   ) => void
 }
 export interface BatchExportAIforgeProps {

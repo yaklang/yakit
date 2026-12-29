@@ -31,6 +31,17 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 }))
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/utils/openWebsite', () => ({ openABSFileLocated: vi.fn() }))
+vi.mock('ahooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('ahooks')>()),
+  useInViewport: () => [true],
+}))
+vi.mock('@/pages/pluginHub/pluginHubList/funcTemplate', () => ({
+  HubGridList: ({ data, gridNode }: React.ComponentProps<typeof HubGridList<AIForge>>) =>
+    data.map((item, index) => gridNode({ data: item, index })),
+  HubGridOpt: ({ info, onCheck, checked }: React.ComponentProps<typeof HubGridOpt>) => (
+    <button onClick={() => onCheck(info, !checked)}>{info.ForgeName}</button>
+  ),
+}))
 vi.mock('../../grpc', () => ({
   grpcDeleteAIForge: vi.fn(),
   grpcGetAIForge: vi.fn(),
@@ -57,6 +68,10 @@ vi.mock('@/components/TableVirtualResize/YakitProtoCheckbox/YakitProtoCheckbox',
 
 import { BatchExportAIforge, ImportAIforge } from '../ForgeName'
 import type { BatchExportAIforgeRef, ImportAIforgeRef } from '../type'
+import AIForgePage from '@/pages/aiForge/AIForge'
+import type { HubGridList, HubGridOpt } from '@/pages/pluginHub/pluginHubList/funcTemplate'
+import type { AIForge } from '../../type/forge'
+import { grpcQueryAIForge } from '../../grpc'
 import { yakitNotify } from '@/utils/notification'
 
 /** 从 renderForm() 的 JSX 树里按 Form.Item name / 组件特征取元素 */
@@ -135,14 +150,31 @@ describe('ForgeName 导入导出弹窗 isTool 分支', () => {
     expect(toolItem.props.rules[0].required).toBe(false)
   })
 
-  it('仅全选技能时展示，取消勾选保留手选工具，重新打开默认不勾选', async () => {
-    const ref = renderExportModal()
-    act(() => ref.current?.open({ ForgeNames: ['f1', 'f2'] }, false))
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
-    act(() => modalPropsRef.current.onFinished(false))
+  it('技能库只选一个技能点击批量导出时，也能附带所有工具且不扩大技能范围', async () => {
+    vi.mocked(grpcQueryAIForge).mockImplementation(async ({ Pagination }) => ({
+      Pagination,
+      Total: 2,
+      Data: [
+        { Id: 1, ForgeName: 'f1', ForgeType: 'skillmd' },
+        { Id: 2, ForgeName: 'f2', ForgeType: 'skillmd' },
+      ],
+    }))
+    render(<AIForgePage pageId="test" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'f1' }))
+    fireEvent.click(screen.getByRole('button', { name: '批量导出' }))
+    const checkbox = screen.getByRole('checkbox', { name: 'ForgeName.exportAllTools' })
+    expect(checkbox).not.toBeChecked()
+    fireEvent.click(checkbox)
+    getToolList.mockResolvedValueOnce({ Tools: [{ Name: 'a' }, { Name: 'b' }], Pagination: { Page: 1 }, Total: 2 })
+    const values = { OutputName: 'skills' }
+    await modalPropsRef.current.onBeforeSubmit(values)
+    expect(modalPropsRef.current.onSubmitForm(values)).toMatchObject({ ForgeNames: ['f1'], ToolNames: ['a', 'b'] })
+  })
 
-    const openAll = () => act(() => ref.current?.open({ Filter: { Keyword: '' } }, true))
-    openAll()
+  it('部分技能批量导出时取消勾选保留手选工具，重新打开默认不勾选', async () => {
+    const ref = renderExportModal()
+    const openBatch = () => act(() => ref.current?.open({ ForgeNames: ['f1', 'f2'] }, 'batch'))
+    openBatch()
     const checkbox = screen.getByRole('checkbox', { name: 'ForgeName.exportAllTools' })
     expect(checkbox).not.toBeChecked()
     const { form } = modalPropsRef.current
@@ -159,13 +191,17 @@ describe('ForgeName 导入导出弹窗 isTool 分支', () => {
 
     fireEvent.click(checkbox)
     act(() => modalPropsRef.current.onFinished(false))
-    openAll()
+    act(() => ref.current?.open({ ForgeNames: ['f1'] }))
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox')).toBeEnabled()
+    act(() => modalPropsRef.current.onFinished(false))
+    openBatch()
     expect(screen.getByRole('checkbox')).not.toBeChecked()
   })
 
   it('搜索后全选技能，勾选时一次查询所有工具，仅覆盖本次提交', async () => {
     const ref = renderExportModal()
-    act(() => ref.current?.open({ Filter: { Keyword: 'skill' } }, true))
+    act(() => ref.current?.open({ Filter: { Keyword: 'skill' } }, 'batch'))
     const { form } = modalPropsRef.current
     act(() => form.setFieldsValue({ OutputName: 'skills', ToolNames: ['a'] }))
     fireEvent.click(screen.getByRole('checkbox'))
@@ -194,7 +230,7 @@ describe('ForgeName 导入导出弹窗 isTool 分支', () => {
 
   it('工具库为空时仍可导出技能', async () => {
     const ref = renderExportModal()
-    act(() => ref.current?.open({ Filter: {} }, true))
+    act(() => ref.current?.open({ Filter: {} }, 'batch'))
     fireEvent.click(screen.getByRole('checkbox'))
     getToolList.mockResolvedValueOnce({ Tools: [], Pagination: { Page: 1 }, Total: '0' })
     const values = { OutputName: 'skills' }
@@ -208,7 +244,7 @@ describe('ForgeName 导入导出弹窗 isTool 分支', () => {
     { Tools: [{ Name: 'a' }, { Name: 'a' }], Pagination: { Page: 1 }, Total: 2 },
   ])('获取工具列表不完整时中止导出 %o', async (response) => {
     const ref = renderExportModal()
-    act(() => ref.current?.open({ Filter: {} }, true))
+    act(() => ref.current?.open({ Filter: {} }, 'batch'))
     fireEvent.click(screen.getByRole('checkbox'))
     getToolList.mockResolvedValueOnce(response)
     await expect(modalPropsRef.current.onBeforeSubmit({ OutputName: 'skills' })).rejects.toThrow(
@@ -218,7 +254,7 @@ describe('ForgeName 导入导出弹窗 isTool 分支', () => {
 
   it('查询工具请求失败时中止导出，不重试分页查询', async () => {
     const ref = renderExportModal()
-    act(() => ref.current?.open({ Filter: {} }, true))
+    act(() => ref.current?.open({ Filter: {} }, 'batch'))
     fireEvent.click(screen.getByRole('checkbox'))
     getToolList.mockRejectedValueOnce(new Error('query failed'))
     await expect(modalPropsRef.current.onBeforeSubmit({ OutputName: 'skills' })).rejects.toThrow('query failed')

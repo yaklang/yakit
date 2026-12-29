@@ -157,7 +157,7 @@ const AIForgePage: React.FC<AIForgeProps> = React.memo((props) => {
     } else {
       query.ForgeNames = selected.map((item) => item.ForgeName)
     }
-    batchExportRef.current?.open(query, allChecked)
+    batchExportRef.current?.open(query, 'batch')
   })
   const onExport = useMemoizedFn((data: AIForge) => {
     const tools = data?.ToolNames?.length ? data.ToolNames.filter(Boolean) : []
