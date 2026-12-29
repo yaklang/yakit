@@ -48,6 +48,8 @@ import { useKnowledgeBase } from '@/pages/KnowledgeBase/hooks/useKnowledgeBase'
 import type { KnowledgeBaseItem } from '@/pages/KnowledgeBase/hooks/useKnowledgeBase'
 import { useBrowserInstances } from '../../browserInstances/browserInstanceStore'
 import type { AIBrowserInstance } from '../../browserInstances/browserInstanceStore'
+import { AIChatQSDataTypeEnum } from '@/pages/ai-re-act/hooks/aiRender'
+import { tryClaimMilkdownPopup, releaseMilkdownPopup } from '../../components/aiMilkdownInput/panelMutex'
 import { createChatStore } from '@/pages/ai-re-act/hooks/chatStore'
 import { DefaultPlanItemDetailsData } from '@/pages/ai-re-act/hooks/defaultConstant'
 import { AIInputEventSyncTypeEnum, AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
@@ -110,10 +112,13 @@ vi.mock('../../browserInstances/BrowserInstancesGuideEmpty/BrowserInstancesGuide
 vi.mock('../../components/aiAgentSideBox/AIAgentSideBox', () => ({ default: () => null }))
 
 const editors: Editor[] = []
+const historyContents = new Map<string, unknown>()
+const persistGetSessionContents = vi.fn()
 const fileSessions = new Map<
   string,
   {
     rawData: {
+      contents: Map<string, unknown>
       draftMaterials: { files: { path: string; isFolder: boolean }[] }
       agentPolicySnapshot?: Pick<AIAgentGrpcApi.AgentPolicySnapshot, 'goal'>
     }
@@ -178,8 +183,10 @@ vi.mock('@/pages/ai-agent/useContext/useDispatcher', async (importOriginal) => {
 vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: () => fileSession.id }))
 vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
   globalSessionEngine: {
+    persistGetSessionContents,
     ensureSession: (id: string) => {
-      if (!fileSessions.has(id)) fileSessions.set(id, { rawData: { draftMaterials: { files: [] } } })
+      if (!fileSessions.has(id))
+        fileSessions.set(id, { rawData: { draftMaterials: { files: [] }, contents: historyContents } })
       return fileSessions.get(id)
     },
     updateDraftMaterials: (id: string, _category: string, files: { path: string; isFolder: boolean }[]) => {
@@ -498,6 +505,8 @@ beforeEach(() => {
   modelContext.promptTokens = 125000
   modelContext.enabled = true
   fileSessions.clear()
+  historyContents.clear()
+  persistGetSessionContents.mockReset().mockResolvedValue([])
   fileSession.id = 'file-session'
   sessionStore = createChatStore()
   sessionControls.pending = false
@@ -580,6 +589,141 @@ const codeReview = {
   Content: '现有正文',
   IsModified: true,
 }
+
+describe('当前会话的提问历史', () => {
+  function addQuestion(id: string, data?: string, showQS?: string) {
+    const type = AIChatQSDataTypeEnum.QUESTION
+    sessionStore.getState().dispatchStreamingNode({ chatType: 'reAct', node: { token: id, kind: 'item', type } })
+    if (data !== undefined) historyContents.set(id, { type, data, extraValue: { showQS } })
+  }
+
+  const getView = () => editors[0].action((ctx) => ctx.get(editorViewCtx))
+  const press = (key: string, options = {}) => fireEvent.keyDown(getView().dom, { key, code: key, ...options })
+
+  it('从最新提问往前翻，跳过回答和空消息，往后翻能恢复草稿及光标，不自动发送', async () => {
+    addQuestion('first', '原始内容', '最早的提问')
+    addQuestion('empty', ' ')
+    addQuestion('last', '**最近的提问**')
+    sessionStore.getState().dispatchStreamingNode({
+      chatType: 'reAct',
+      node: { token: 'answer', kind: 'item', type: AIChatQSDataTypeEnum.RESULT },
+    })
+    const { onSubmit } = await setup('未发的草稿')
+    const view = getView()
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3)))
+    const draft = view.state.doc
+    press('ArrowDown')
+    expect(view.state.doc).toBe(draft)
+    press('ArrowUp')
+    expect(view.dom.querySelector('strong')).toHaveTextContent('最近的提问')
+    press('ArrowUp')
+    press('ArrowUp')
+    expect(view.state.doc.textContent).toBe('最早的提问')
+    press('ArrowDown')
+    expect(view.state.doc.textContent).toBe('最近的提问')
+    press('ArrowDown')
+    expect(view.state.doc.eq(draft)).toBe(true)
+    expect(view.state.selection.from).toBe(3)
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('输入法、组合键、选区、候选菜单和非边界行保留原键盘行为', async () => {
+    addQuestion('first', '历史')
+    await setup('第一行\n\n第二行')
+    const view = getView()
+    const doc = view.state.doc
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, doc.content.size - 1)))
+    press('ArrowUp')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, 1, 2)))
+    press('ArrowUp')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, 1)))
+    press('ArrowUp', { isComposing: true })
+    press('ArrowUp', { keyCode: 229 })
+    press('ArrowUp', { shiftKey: true })
+    press('ArrowUp', { ctrlKey: true })
+    try {
+      tryClaimMilkdownPopup('mention')
+      press('ArrowUp')
+    } finally {
+      releaseMilkdownPopup('mention')
+    }
+    expect(view.state.doc).toBe(doc)
+    press('ArrowUp')
+    expect(view.state.doc.textContent).toBe('历史')
+    press('ArrowDown')
+    expect(view.state.doc.eq(doc)).toBe(true)
+  })
+
+  it('编辑回填内容后不会被向下键覆盖，发送时使用编辑后的正文，不带历史附件', async () => {
+    addQuestion('first', ':mention[文件]{mentionId="old" mentionType="file" mentionName="文件"}\n\n需要补充')
+    addQuestion('onlyImage', '![旧附件](image.png)')
+    const { onSubmit } = await setup()
+    const view = getView()
+    press('ArrowUp')
+    expect(view.state.doc.textContent).toBe('需要补充')
+    act(() => view.dispatch(view.state.tr.insertText('细节')))
+    press('ArrowDown')
+    press('Enter', { keyCode: 13 })
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ qs: '需要补充细节', imageList: [], mentionList: [] }),
+    )
+  })
+
+  it('按需从当前会话缓存补读，并在用户开始编辑后丢弃延迟结果', async () => {
+    addQuestion('previous')
+    const { ref } = await setup('草稿')
+    const saved = [{ token: 'previous', content: { type: AIChatQSDataTypeEnum.QUESTION, data: '之前的提问' } }]
+    persistGetSessionContents.mockResolvedValue(saved)
+    await act(async () => {
+      press('ArrowUp')
+      getView().dispatch(getView().state.tr.insertText('新'))
+    })
+    expect(persistGetSessionContents).toHaveBeenCalledWith(fileSession.id, ['previous'])
+    expect(getView().state.doc.textContent).toContain('新')
+    await act(async () => {
+      press('ArrowUp')
+    })
+    expect(ref.current?.getValue()).toBe('之前的提问')
+  })
+  it('切换会话后丢弃上一会话的缓存结果和草稿', async () => {
+    addQuestion('previous')
+    const input = (key: string) => <AIChatTextarea chatDataStoreKey={key} defaultValue="原草稿" />
+    const { rerender } = render(input('first'))
+    await waitFor(() => expect(screen.getByTestId('editor')).toHaveTextContent('原草稿'))
+    await act(async () => {})
+    persistGetSessionContents.mockResolvedValue([
+      { token: 'previous', content: { type: AIChatQSDataTypeEnum.QUESTION, data: '上一会话' } },
+    ])
+    press('ArrowUp')
+    fileSession.id = 'another-session'
+    sessionStore = createChatStore()
+    addQuestion('other', '另一会话的提问')
+    rerender(input('second'))
+    await act(async () => {})
+    expect(getView().state.doc.textContent).toBe('原草稿')
+    press('ArrowUp')
+    expect(getView().state.doc.textContent).toBe('另一会话的提问')
+    press('ArrowDown')
+    expect(getView().state.doc.textContent).toBe('原草稿')
+  })
+
+  it('新消息清空输入框后重新从最新一条开始，方向键不接管还在保存的图片', async () => {
+    addQuestion('one', '最初的问题')
+    const { ref } = await setup()
+    press('ArrowUp')
+    expect(ref.current?.getValue()).toBe('最初的问题')
+    act(() => ref.current?.setValue(''))
+    act(() => addQuestion('two', '新问题'))
+    press('ArrowUp')
+    expect(ref.current?.getValue()).toBe('新问题')
+    press('ArrowDown')
+    expect(ref.current?.getValue()).toBe('')
+    act(() => ref.current?.setValue('正在保存 ![附件](blob:clipboard-image)'))
+    const draft = getView().state.doc
+    press('ArrowUp')
+    expect(getView().state.doc).toBe(draft)
+  })
+})
 
 describe('输入框资料栏', () => {
   it('宽屏时编程项目栏与输入框底栏同列，不占用侧边资料列', () => {

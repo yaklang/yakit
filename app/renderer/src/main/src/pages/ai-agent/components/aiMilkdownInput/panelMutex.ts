@@ -15,3 +15,7 @@ export function tryClaimMilkdownPopup(kind: MilkdownPopupKind): boolean {
 export function releaseMilkdownPopup(kind: MilkdownPopupKind): void {
   if (active === kind) active = null
 }
+
+export function isMilkdownPopupOpen() {
+  return active !== null
+}
