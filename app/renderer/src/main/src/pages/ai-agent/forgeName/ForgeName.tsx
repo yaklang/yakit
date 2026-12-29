@@ -310,7 +310,7 @@ const ForwardForgeName = forwardRef((props: ForgeNameProps, ref: Ref<ForgeNameRe
     } else {
       query.ForgeNames = selected.map((item) => item.ForgeName)
     }
-    batchExportRef.current?.open(query)
+    batchExportRef.current?.open(query, 'batch')
   })
 
   //#endregion
@@ -502,11 +502,15 @@ export const BatchExportAIforge = memo(
     const logListRef = useRef<LogListInfo[]>([])
     const forgeExtraParams = useRef<ExportAIForgeRequest>(cloneDeep(defaultExportAIForgeRequest))
     const exportPath = useRef<string>('')
+    const [isBatchExport, setIsBatchExport] = useState(false)
+    const [exportAllTools, setExportAllTools] = useState(false)
 
     useImperativeHandle(
       ref,
       () => ({
-        open: (params: Partial<ExportAIForgeRequest>) => {
+        open: (params: Partial<ExportAIForgeRequest>, mode = 'single') => {
+          setIsBatchExport(mode === 'batch')
+          setExportAllTools(false)
           forgeExtraParams.current = {
             ...cloneDeep(defaultExportAIForgeRequest),
             ...params,
@@ -577,6 +581,19 @@ export const BatchExportAIforge = memo(
       }
     }
 
+    const getAllToolNames = async () => {
+      const res = await grpcGetAIToolList(
+        { Query: '', ToolName: '', OnlyFavorites: false, Pagination: genDefaultPagination(-1) },
+        true,
+      )
+      const names = new Set(res.Tools?.map((tool) => tool.Name).filter(Boolean))
+      // 引擎查询失败时可能返回空列表且不带分页信息。
+      if (!res.Pagination || names.size !== Number(res.Total)) {
+        throw new Error(t('ForgeName.incompleteToolList'))
+      }
+      return [...names]
+    }
+
     const debouncedSearch = useDebounceFn(
       (value: string) => {
         setAiTool([])
@@ -589,11 +606,17 @@ export const BatchExportAIforge = memo(
 
     if (!exportExtra.hint) return null
 
+    const showExportAllTools = !props.isTool && isBatchExport
+
     return (
       <ImportExportModal<ExportAIForgeFormValues, ExportAIForgeRequest, ExportImportAIForgeProgress>
         getContainer={getMainOperatorPageBodyContainerOrBody()}
         extra={exportExtra}
-        getProgressValue={(p: ExportImportAIForgeProgress) => p.Percent / 100}
+        getProgressValue={(p: ExportImportAIForgeProgress) => {
+          // 引擎只按技能数计算总量，附带的工具会让中间进度超过 100%。
+          if (!props.isTool && p.MessageType !== 'success') return Math.min(p.Percent, 99) / 100
+          return p.Percent / 100
+        }}
         getlogListInfo={(stream: ExportImportAIForgeProgress[]) => {
           logListRef.current = stream.map((item) => ({
             message: item.Message,
@@ -621,6 +644,7 @@ export const BatchExportAIforge = memo(
             >
               <YakitSelect
                 wrapperClassName={styles['tool-names-select']}
+                disabled={exportAllTools}
                 showSearch
                 placeholder={t('ForgeName.chooseTool')}
                 optionFilterProp="children"
@@ -652,12 +676,25 @@ export const BatchExportAIforge = memo(
                 ))}
               </YakitSelect>
             </Form.Item>
-            <Form.Item label={t('ForgeName.password')} name="Password">
+            <Form.Item
+              label={t('ForgeName.password')}
+              name="Password"
+              style={showExportAllTools ? { marginBottom: 8 } : undefined}
+            >
               <YakitInput />
             </Form.Item>
+            {showExportAllTools && (
+              <Form.Item label={null} className={styles['export-all-tools']}>
+                <YakitCheckbox checked={exportAllTools} onChange={(e) => setExportAllTools(e.target.checked)}>
+                  {t('ForgeName.exportAllTools')}
+                </YakitCheckbox>
+              </Form.Item>
+            )}
           </>
         )}
         onBeforeSubmit={async (values) => {
+          // 只替换本次提交的工具列表，保留表单中的手动选择。
+          if (exportAllTools) values.ToolNames = await getAllToolNames()
           let name = values.OutputName + '.zip'
           if (values.Password) name += '.enc'
           try {

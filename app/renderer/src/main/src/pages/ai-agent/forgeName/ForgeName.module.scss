@@ -210,3 +210,11 @@
     }
   }
 }
+
+.export-all-tools:global(.ant-form-item) {
+  margin-bottom: 0;
+
+  :global(.ant-form-item-control-input) {
+    min-height: auto;
+  }
+}

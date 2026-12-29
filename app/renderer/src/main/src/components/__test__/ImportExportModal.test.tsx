@@ -22,7 +22,7 @@ vi.mock('@/components/yakitUI/YakitModal/YakitModal', () => ({
   ),
 }))
 vi.mock('@/components/yakitUI/YakitButton/YakitButton', () => ({
-  YakitButton: (props: any) => <button {...props}>{props.children}</button>,
+  YakitButton: ({ loading, ...props }: any) => <button {...props} disabled={loading || props.disabled} />,
 }))
 vi.mock('@/components/YakitUploadModal/YakitUploadModal', () => ({
   // ImportAndExportStatusInfo 仅用于渲染进度条，stub 掉即可
@@ -106,6 +106,25 @@ describe('ImportExportModal 流式闭环逻辑', () => {
   afterEach(() => {
     vi.useRealTimers()
     resetMocks()
+  })
+
+  it('等待提交前处理时不重复提交，取消后即使处理完成也不发起导出', async () => {
+    const pending = Promise.withResolvers<void>()
+    const onBeforeSubmit = vi.fn(() => pending.promise)
+    const props = buildProps({ onBeforeSubmit })
+    const { getByText } = render(<ImportExportModal {...props} />)
+
+    await submitForm()
+    await submitForm()
+    expect(onBeforeSubmit).toHaveBeenCalledTimes(1)
+
+    act(() => getByText('YakitButton.cancel').click())
+    expect(props.onFinished).toHaveBeenCalledWith(false)
+    await act(async () => {
+      pending.resolve()
+      await pending.promise
+    })
+    expect(ipcRendererMock.invoke).not.toHaveBeenCalled()
   })
 
   it('成功路径：收到完成进度后 onFinished(true) 被调一次', async () => {

@@ -307,6 +307,7 @@
         }
       }
       .log-info {
+        max-height: min(400px, 40vh);
         transition: height 0.2s ease;
         overflow-y: auto;
         .log-item {

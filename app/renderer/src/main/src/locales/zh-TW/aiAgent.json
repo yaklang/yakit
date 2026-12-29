@@ -1360,6 +1360,8 @@
     "exportForge": "匯出技能",
     "importForge": "匯入技能",
     "exportTool": "匯出工具",
+    "exportAllTools": "匯出所有工具",
+    "incompleteToolList": "未能取得完整的工具清單，請重試",
     "importTool": "匯入工具",
     "deleteForgeSuccess": "刪除Forge模板成功",
     "templateIdError": "該模板 ID('{{id}}') 異常, 無法編輯",
