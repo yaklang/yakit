@@ -107,6 +107,49 @@ describe('Electron bundle contract', () => {
     expect(await exists(path.join(isolated, 'dist/electron/resources/report-export/index.html'))).toBe(false)
   }, 30000)
 
+  it('preserves prebuilt report assets when renderer dependencies are not installed', async () => {
+    const isolated = path.join(temporary, 'renderer-prebuilt-assets')
+    await mkdir(path.join(isolated, 'scripts'), { recursive: true })
+    for (const file of [
+      'package.json',
+      'tsconfig.electron.json',
+      'tsconfig.preload.json',
+      'scripts/build-electron.mjs',
+    ]) {
+      await cp(path.join(repoRoot, file), path.join(isolated, file))
+    }
+    await cp(path.join(repoRoot, 'app/main'), path.join(isolated, 'app/main'), {
+      recursive: true,
+      filter: (file) => !['theme.css', '__test__'].includes(path.basename(file)),
+    })
+    await writeFixtureFile(isolated, 'app/renderer/src/main/src/reportExport/assets.tsx', 'export {}\n')
+    await writeFixtureFile(isolated, 'dist/electron/resources/report-export/assets.js', '/* prebuilt js */\n')
+    await writeFixtureFile(isolated, 'dist/electron/resources/report-export/assets.css', '/* prebuilt css */\n')
+    await writeFixtureFile(isolated, 'dist/electron/resources/report-export/index.html', '<html>prebuilt</html>\n')
+    await writeFixtureFile(isolated, 'dist/electron/resources/report-export/fonts/sample.woff2', 'font-bytes')
+    await symlink(path.join(repoRoot, 'node_modules'), path.join(isolated, 'node_modules'), 'junction')
+    expect(await reportAssetDependenciesReady(isolated)).toBe(false)
+    const result = await execFileAsync(process.execPath, ['scripts/build-electron.mjs', '--mode', 'production'], {
+      cwd: isolated,
+    })
+    expect(result.stdout).toContain(
+      '[electron-build] preserved prebuilt report assets (renderer dependencies are not installed)',
+    )
+    expect(result.stdout).toContain('[electron-build] production:')
+    expect(
+      await readFile(path.join(isolated, 'dist/electron/resources/report-export/assets.js'), 'utf8'),
+    ).toBe('/* prebuilt js */\n')
+    expect(
+      await readFile(path.join(isolated, 'dist/electron/resources/report-export/assets.css'), 'utf8'),
+    ).toBe('/* prebuilt css */\n')
+    expect(
+      await readFile(path.join(isolated, 'dist/electron/resources/report-export/index.html'), 'utf8'),
+    ).toBe('<html>prebuilt</html>\n')
+    expect(
+      await readFile(path.join(isolated, 'dist/electron/resources/report-export/fonts/sample.woff2'), 'utf8'),
+    ).toBe('font-bytes')
+  }, 30000)
+
   it('creates compressed production entries and removes stale development files', async () => {
     const source = await readFile(path.join(output, 'main/index.js'), 'utf8')
     expect(Buffer.byteLength(source)).toBeLessThan(developmentSize)
