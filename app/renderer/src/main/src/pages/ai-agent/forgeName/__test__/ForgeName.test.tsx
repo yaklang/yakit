@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import type * as AhooksModule from 'ahooks'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // ForgeName.tsx 模块顶层解构 window.require('electron')，必须在 import 被测模块之前挂上
@@ -32,7 +33,7 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 vi.mock('@/utils/notification', () => ({ yakitNotify: vi.fn() }))
 vi.mock('@/utils/openWebsite', () => ({ openABSFileLocated: vi.fn() }))
 vi.mock('ahooks', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('ahooks')>()),
+  ...(await importOriginal<typeof AhooksModule>()),
   useInViewport: () => [true],
 }))
 vi.mock('@/pages/pluginHub/pluginHubList/funcTemplate', () => ({
