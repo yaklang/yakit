@@ -33,8 +33,6 @@ const actionDedupe = createActionDedupe()
 
 export const handleOSNotificationAction = (engine: ReviewActionEngine, payload: OSNotificationActionPayload) => {
   if (!payload.sessionId) return
-  const key = `${payload.sessionId}:${payload.reviewId || ''}:${payload.actionId}`
-  if (actionDedupe.shouldSkip(key)) return
   if (payload.actionId === 'open') {
     // 交给已有的 AI 页签路由定位会话。点击通知正文不会提交审核。
     emiter.emit(
@@ -46,6 +44,9 @@ export const handleOSNotificationAction = (engine: ReviewActionEngine, payload: 
     )
     return
   }
+  // Windows 可能重复派发同一次审批操作。点击通知正文的跳转不参与操作去重。
+  const key = `${payload.sessionId}:${payload.reviewId || ''}:${payload.actionId}`
+  if (actionDedupe.shouldSkip(key)) return
   if (payload.actionId === 'continue' || payload.actionId === 'cancel') {
     const ok = engine.respondCurrentReview(payload.sessionId, payload.actionId, payload.reviewId)
     if (!ok) dismissOSNotification({ sessionId: payload.sessionId, reviewId: payload.reviewId })

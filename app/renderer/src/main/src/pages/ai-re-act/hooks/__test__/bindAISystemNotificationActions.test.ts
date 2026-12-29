@@ -37,6 +37,22 @@ describe('handleOSNotificationAction', () => {
     emit.mockRestore()
   })
 
+  it('routes consecutive notifications for one session without resetting review deduplication', () => {
+    const emit = vi.spyOn(emiter, 'emit').mockImplementation(() => {})
+    const action = { actionId: 'continue', sessionId: 's1', reviewId: 'rev-1' }
+    try {
+      handleOSNotificationAction(engine, action)
+      handleOSNotificationAction(engine, { actionId: 'open', sessionId: 's1' })
+      handleOSNotificationAction(engine, { actionId: 'open', sessionId: 's1' })
+      handleOSNotificationAction(engine, action)
+
+      expect(emit).toHaveBeenCalledTimes(2)
+      expect(engine.respondCurrentReview).toHaveBeenCalledTimes(1)
+    } finally {
+      emit.mockRestore()
+    }
+  })
+
   it('continues or cancels the current review', () => {
     handleOSNotificationAction(engine, { actionId: 'continue', sessionId: 's1', reviewId: 'rev-1' })
     expect(engine.respondCurrentReview).toHaveBeenCalledWith('s1', 'continue', 'rev-1')

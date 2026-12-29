@@ -1601,7 +1601,6 @@ export class ChatMultiSessionController {
       }
 
       const { store, rawData, meta } = this.ensureSession(token)
-      if (params.IsInteractiveMessage) dismissOSNotification({ sessionId: token })
 
       const isReviewHotpatch =
         params.IsConfigHotpatch &&
@@ -1803,7 +1802,12 @@ export class ChatMultiSessionController {
           break
       }
 
-      return this.requestMessage(token, params, payload.onSendError)
+      const sent = this.requestMessage(token, params, payload.onSendError)
+      if (sent && params.IsInteractiveMessage && params.InteractiveId) {
+        // 同一会话可能还有其他未读提问或完成提醒，只撤回本次提交的审批。
+        dismissOSNotification({ sessionId: token, reviewId: params.InteractiveId })
+      }
+      return sent
     } catch (error) {
       console.error('handleSendMessage error', error)
       return false
