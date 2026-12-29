@@ -10,6 +10,7 @@ import {
 import { getUIDraft } from '../persist/uiDraftStore'
 import type { QuestionRequest, UISubmission } from '../../interactive-ui/types'
 import { isQueuedQuestion, syncQuestionPanel } from '../../interactive-ui/questionPanel'
+import { upsertTaskClarificationFromRequest } from '../clarificationSnapshotHelper'
 import { notifyAISystemFromChat } from '../aiSystemNotification'
 import { dismissOSNotification } from '@/utils/osNotification'
 
@@ -28,6 +29,8 @@ async function recordQuestionSubmission(info: AIMessageHandlerParams, receipt?: 
   previous.data.request = {
     ...previous.data.request,
     state: 'submitted',
+    resolution: undefined,
+    resolveReason: undefined,
     touched: true,
     deadline: undefined,
     answers: receipt.answers,
@@ -37,6 +40,9 @@ async function recordQuestionSubmission(info: AIMessageHandlerParams, receipt?: 
   persistIndependentItem(info.sessionId, previous, info.meta.lifecycle)
   info.store.getState().incrementNodeVersion(token, 'item')
   syncQuestionPanel(info.store, previous)
+  upsertTaskClarificationFromRequest(info.rawData, info.store, previous.data.request, {
+    timestamp: info.res.Timestamp,
+  })
   dismissOSNotification({ sessionId: info.sessionId, reviewId: token })
 }
 
@@ -89,6 +95,8 @@ const handleInteractiveUI: AIMessageHandler = async (info) => {
       ? {
           ...payload,
           state: 'submitted',
+          resolution: undefined,
+          resolveReason: undefined,
           touched: true,
           deadline: undefined,
           answers: accepted?.answers || previousRequest?.answers,
@@ -114,6 +122,9 @@ const handleInteractiveUI: AIMessageHandler = async (info) => {
   if (previous) store.getState().incrementNodeVersion(id, 'item')
   if (item.type === AIChatQSDataTypeEnum.UI_QUESTION) {
     syncQuestionPanel(store, item)
+    upsertTaskClarificationFromRequest(rawData, store, item.data.request, {
+      timestamp: res.Timestamp,
+    })
     if (res.IsSync) return
     if (isQueuedQuestion(item)) {
       if (!previous) notifyAISystemFromChat('needUser', { ...info, reviewId: id })

@@ -1065,6 +1065,60 @@ export declare namespace AIAgentGrpcApi {
     knowledge_bases?: SessionSnapshotAttachedKnowledgeBase[]
   }
 
+  export type ClarificationCanonicalStatus =
+    | 'pending'
+    | 'submitted'
+    | 'skipped'
+    | 'expired'
+    | 'cancelled'
+    | 'resolved'
+    | 'deferred'
+
+  export interface SessionSnapshotClarificationStats {
+    total: number
+    pending: number
+    submitted: number
+    skipped: number
+    expired: number
+    cancelled: number
+    resolved: number
+    deferred: number
+  }
+
+  export interface SessionSnapshotClarificationItem {
+    id: string
+    task_id?: string
+    mode: 'blocking' | 'async'
+    kind: 'choice' | 'form' | 'open' | 'handoff'
+    recipient_kind?: 'conversation' | 'tool'
+    server_name?: string
+    title?: string
+    summary: string
+    state: 'pending' | 'submitted' | 'skipped' | 'expired' | 'cancelled'
+    resolution?: 'resolved' | 'deferred'
+    resolve_reason?: string
+    answer?: string
+    touched?: boolean
+    created_at?: number
+    updated_at?: number
+  }
+
+  export interface SessionTaskClarificationSnapshot {
+    items: SessionSnapshotClarificationItem[]
+    stats: SessionSnapshotClarificationStats
+  }
+
+  export interface SessionSnapshotClarificationTaskSummary {
+    task_id: string
+    stats: SessionSnapshotClarificationStats
+    items: SessionSnapshotClarificationItem[]
+  }
+
+  export interface SessionSnapshotClarificationSummary {
+    stats: SessionSnapshotClarificationStats
+    by_task: SessionSnapshotClarificationTaskSummary[]
+  }
+
   export interface SessionSnapshot {
     current_round?: number
     /** 当前逻辑轮次开始的 Unix 秒时间戳；同一轮重试保持不变，尚无顶层轮次时为 0。 */
@@ -1123,6 +1177,7 @@ export declare namespace AIAgentGrpcApi {
     capabilities?: CapabilityInventoryItem[]
     attached_resources?: SessionSnapshotAttachedResources
     tasks?: SessionSnapshotTaskSummary[]
+    clarifications?: SessionSnapshotClarificationSummary
   }
 
   export interface AgentPolicySnapshot {
@@ -1181,6 +1236,7 @@ export declare namespace AIAgentGrpcApi {
     updated_at: number
     snapshot?: SessionSnapshot
     todo?: SessionTaskTodoSnapshot
+    clarifications?: SessionTaskClarificationSnapshot
   }
 
   /** task_review_require */

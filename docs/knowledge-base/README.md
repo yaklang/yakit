@@ -84,6 +84,7 @@
 | `NewProjectAndFolder`、`encryptionProject`、`canSaveTemporaryProject`、`ProjectManage` | 工作区和项目列表的加密导出、临时项目另存、共用表单 | [项目加密导出与另存](edition-split/views.md#项目加密导出与另存) · DEV-01 A02，关联 A03 |
 | `TransferProject`、`plaintextProject`、`ExportProject` | 项目明文导出、加密导出和导入进度、临时项目清理 | [明文导出与传输进度](edition-split/views.md#明文导出与传输进度) · DEV-01 A03，关联 A02 |
 | `AI_Agent`、`AI_REPOSITORY`、`AI_Forge`、`AI_Tool`、`ForgeEditor`、`AIToolEditor` | [Q02 两版 Yakit 独立会话的现有入口](edition-split/ai-resources.md#q02-独立-ai-会话的现有入口)、内嵌聊天、Memfit 资源列表与编辑 | [AI 会话与资源编辑](edition-split/ai-resources.md) · DEV-01 0.6、C09 |
+| `AITaskExecutionDetails`、`AITaskClarificationList`、`clarifications`、`ui_question`、任务统计、用户交互 | 任务详情看板、任务规划节点详情与历史浮层中的待办/提问回答状态统计及任务切换快照同步 | [任务执行详情看板与用户交互统计](ai-task-execution-details.md) |
 | `Codec`、`NewCodec`、`MenuCodec`、`encodec` | 独立 Codec 页、Memfit 菜单内工具、编辑器就地编解码 | [Codec 独立页与菜单内工具](edition-split/entry-points.md#codec-独立页与菜单内工具) · DEV-01 B01 |
 | `PayloadGenerater_New`、`JavaPayloadPage`、`Yso-Java Hack`、`add-yak-running` | Yso-Java Hack 独立页、生成 YAK 后跳转 Yak Runner | [Yso-Java Hack 独立页](edition-split/entry-points.md#yso-java-hack-独立页) · DEV-01 B12，关联 B02、B10 |
 | `YakScript`、`YakRunner`、`add-yak-running`、`PayloadCode` | Yak Runner 独立页、菜单入口与业务跳转 | [Yak Runner 独立页](edition-split/entry-points.md#yak-runner-独立页) · DEV-01 B02，关联 B12、B10 |

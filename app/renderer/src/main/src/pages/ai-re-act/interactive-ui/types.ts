@@ -32,6 +32,8 @@ export interface QuestionRequest {
   deadline?: number
   touched: boolean
   state: 'pending' | 'submitted' | 'skipped' | 'expired' | 'cancelled'
+  resolution?: 'resolved' | 'deferred'
+  resolveReason?: string
   /** Accepted answers recovered from the ordinary user-message receipt. */
   answers?: QuestionAnswer[]
 }

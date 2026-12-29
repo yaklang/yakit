@@ -160,6 +160,9 @@ vi.mock('../aiTaskSkillList/AITaskSkillList.module.scss', () => ({
 vi.mock('../aiTaskStatisticsStatus/AITaskStatisticsStatus.module.scss', () => ({
   default: new Proxy({}, { get: (_, key) => (key === '__esModule' ? false : key) }),
 }))
+vi.mock('../aiTaskClarificationList/AITaskClarificationList.module.scss', () => ({
+  default: new Proxy({}, { get: (_, key) => (key === '__esModule' ? false : key) }),
+}))
 
 const createTask = (taskId: string, summary: string) => {
   const data = cloneDeep(DefaultPlanItemDetailsData)
@@ -1036,5 +1039,184 @@ describe('状态统计拖拽排序工具', () => {
       { id: 'c', status: 'PENDING' },
     ]
     expect(sortTodoItemsByStatusOrder(items, ['doing', 'pending']).map((item) => item.id)).toEqual(['b', 'a', 'c'])
+  })
+})
+
+describe('AITaskExecutionDetails 用户交互统计', () => {
+  const getStatCount = (title: string) => {
+    const el = screen.getAllByText(title).find((node) => node.closest('.stat-item'))
+    const item = el!.closest('.stat-item') as HTMLElement
+    return (item.querySelector('.stat-count') as HTMLElement).textContent
+  }
+
+  const getStatItem = (title: string) =>
+    screen
+      .getAllByText(title)
+      .find((node) => node.closest('.stat-item'))!
+      .closest('.stat-item') as HTMLElement
+
+  it('无待办但有提问时自动切换到用户交互视图，展示阻塞与异步各回答状态并支持状态筛选', () => {
+    const data = cloneDeep(DefaultPlanItemDetailsData)
+    data.taskId = 'task-clarifications'
+    data.uuid = 'uuid-clar-1'
+    data.todoList.items = []
+    data.clarifications = {
+      items: [
+        {
+          id: 'q-blocking-wait',
+          task_id: 'task-clarifications',
+          mode: 'blocking',
+          kind: 'choice',
+          title: '选择目标工作区',
+          summary: '选择目标工作区（请选择要移动到的工作区）',
+          state: 'pending',
+        },
+        {
+          id: 'q-async-deferred',
+          task_id: 'task-clarifications',
+          mode: 'async',
+          kind: 'form',
+          title: '补充可选扫描参数',
+          summary: '补充可选扫描参数',
+          state: 'pending',
+          resolution: 'deferred',
+          resolve_reason: '主流程已交付，留待后续补答',
+        },
+        {
+          id: 'q-submitted',
+          task_id: 'task-clarifications',
+          mode: 'blocking',
+          kind: 'choice',
+          title: '确认归属目录',
+          summary: '确认归属目录（请选择主目录）',
+          state: 'submitted',
+          answer: '确认归属目录：6 - 789',
+        },
+        {
+          id: 'q-skipped',
+          task_id: 'task-clarifications',
+          mode: 'blocking',
+          kind: 'choice',
+          title: '手动跳过问题',
+          summary: '手动跳过问题',
+          state: 'skipped',
+        },
+        {
+          id: 'q-expired',
+          task_id: 'task-clarifications',
+          mode: 'async',
+          kind: 'choice',
+          title: '超时跳过问题',
+          summary: '超时跳过问题',
+          state: 'expired',
+        },
+        {
+          id: 'q-resolved',
+          task_id: 'task-clarifications',
+          mode: 'async',
+          kind: 'choice',
+          title: 'AI 自决问题',
+          summary: 'AI 自决问题',
+          state: 'cancelled',
+          resolution: 'resolved',
+          resolve_reason: '已通过工具查询确认目标工作区',
+        },
+        {
+          id: 'q-cancelled',
+          task_id: 'task-clarifications',
+          mode: 'blocking',
+          kind: 'open',
+          title: '用户取消问题',
+          summary: '用户取消问题',
+          state: 'cancelled',
+        },
+      ],
+      stats: {
+        total: 7,
+        pending: 1,
+        deferred: 1,
+        submitted: 1,
+        skipped: 1,
+        expired: 1,
+        resolved: 1,
+        cancelled: 1,
+      },
+    }
+    taskDetailsMap.set('task-clarifications', data)
+
+    render(<AITaskExecutionDetails taskId="task-clarifications" />)
+
+    // 自动进入用户交互视图，不显示「暂无待办任务」
+    expect(screen.queryByText('AITaskExecutionDetails.emptyTodoTitle')).not.toBeInTheDocument()
+    expect(screen.getByTestId('ai-task-clarification-list')).toBeInTheDocument()
+    expect(screen.getByText('AITaskExecutionDetails.userInteraction (7)')).toBeInTheDocument()
+
+    // 顶部状态统计计数
+    expect(getStatCount('AITaskExecutionDetails.interactionTotal')).toBe('7')
+    expect(getStatCount('AITaskExecutionDetails.interactionPending')).toBe('2')
+    expect(getStatCount('AITaskExecutionDetails.interactionAnswered')).toBe('1')
+    expect(getStatCount('AITaskExecutionDetails.interactionSkipped')).toBe('2')
+    expect(getStatCount('AITaskExecutionDetails.interactionResolved')).toBe('1')
+    expect(getStatCount('AITaskExecutionDetails.interactionCancelled')).toBe('1')
+
+    // 明细卡片：回答内容、AI 说明、各细分状态标签
+    expect(screen.getByText('确认归属目录：6 - 789')).toBeInTheDocument()
+    expect(screen.getByText('已通过工具查询确认目标工作区')).toBeInTheDocument()
+    expect(screen.getByText('主流程已交付，留待后续补答')).toBeInTheDocument()
+    expect(screen.getByText('AITaskExecutionDetails.interactionAutoSkipped')).toBeInTheDocument()
+    expect(screen.getByText('AITaskExecutionDetails.interactionDeferred')).toBeInTheDocument()
+    expect(screen.getByText('AITaskExecutionDetails.interactionWaiting')).toBeInTheDocument()
+
+    // 点击「已跳过」筛选隐藏手动跳过与超时自动跳过
+    fireEvent.click(getStatItem('AITaskExecutionDetails.interactionSkipped'))
+    expect(screen.queryByText('手动跳过问题')).not.toBeInTheDocument()
+    expect(screen.queryByText('超时跳过问题')).not.toBeInTheDocument()
+    expect(screen.getByText('选择目标工作区')).toBeInTheDocument()
+
+    // 点击「总提问」：部分隐藏时首次点击隐藏全部，再次点击恢复全部显示
+    fireEvent.click(getStatItem('AITaskExecutionDetails.interactionTotal'))
+    expect(screen.getByText('AITaskExecutionDetails.emptyInteractionTitle')).toBeInTheDocument()
+    fireEvent.click(getStatItem('AITaskExecutionDetails.interactionTotal'))
+    expect(screen.getByText('手动跳过问题')).toBeInTheDocument()
+    expect(screen.getByText('超时跳过问题')).toBeInTheDocument()
+
+    // 手动切回「进度」可查看空待办占位
+    fireEvent.click(screen.getByText('AITaskExecutionDetails.progress'))
+    expect(screen.getByText('AITaskExecutionDetails.emptyTodoTitle')).toBeInTheDocument()
+  })
+
+  it('同时有待办与提问时默认显示进度视图，点击用户交互页签可切换查看', () => {
+    const data = createTask('task-both', '混合任务')
+    data.clarifications = {
+      items: [
+        {
+          id: 'q-1',
+          task_id: 'task-both',
+          mode: 'blocking',
+          kind: 'choice',
+          title: '部署环境确认',
+          summary: '部署环境确认（请选择部署目标）',
+          state: 'skipped',
+        },
+      ],
+      stats: {
+        total: 1,
+        pending: 0,
+        submitted: 0,
+        skipped: 1,
+        expired: 0,
+        cancelled: 0,
+        resolved: 0,
+        deferred: 0,
+      },
+    }
+    render(<AITaskExecutionDetails taskId="task-both" />)
+
+    expect(document.querySelector('.ai-task-gantt')).not.toBeNull()
+    expect(screen.getByText('AITaskExecutionDetails.userInteraction (1)')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('AITaskExecutionDetails.userInteraction (1)'))
+    expect(document.querySelector('.ai-task-gantt')).toBeNull()
+    expect(screen.getByText('部署环境确认')).toBeInTheDocument()
   })
 })

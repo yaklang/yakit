@@ -9,8 +9,10 @@ import { handleTodoListData } from '../utils'
 import cloneDeep from 'lodash/cloneDeep'
 import isArray from 'lodash/isArray'
 import isEmpty from 'lodash/isEmpty'
+import isEqual from 'lodash/isEqual'
 import { v4 as uuidv4 } from 'uuid'
 import type { PlanItemDetailsData } from '../aiRender'
+import { mergeTaskClarifications } from '../clarificationSnapshotHelper'
 import { DefaultPlanItemDetailsData } from '../defaultConstant'
 
 type CapabilityFields = Pick<PlanItemDetailsData, 'tool' | 'forges' | 'skills' | 'plugins' | 'mcp'>
@@ -408,7 +410,32 @@ const handleSessionSnapshot: AIMessageHandler = (requestInfo) => {
     })
   }
 
-  if (!res.TaskId) return
+  let crossTaskClarificationUpdated = false
+  if (Array.isArray(snapshot.clarifications?.by_task)) {
+    for (const taskSummary of snapshot.clarifications.by_task) {
+      const summaryTaskId = (taskSummary.task_id || '').trim()
+      if (!summaryTaskId || summaryTaskId === res.TaskId) continue
+      const existingTaskData = rawData.taskDetailsMap.get(summaryTaskId)
+      if (!existingTaskData) continue
+      if (snapshotRevision > 0 && snapshotRevision < (existingTaskData.sessionSnapshotRevision ?? 0)) {
+        continue
+      }
+      const nextClarifications = mergeTaskClarifications(existingTaskData.clarifications, taskSummary)
+      if (!isEqual(existingTaskData.clarifications, nextClarifications)) {
+        existingTaskData.uuid = uuidv4()
+        existingTaskData.clarifications = nextClarifications
+        rawData.taskDetailsMap.set(summaryTaskId, existingTaskData)
+        crossTaskClarificationUpdated = true
+      }
+    }
+  }
+
+  if (!res.TaskId) {
+    if (crossTaskClarificationUpdated) {
+      store.getState().updateStateCount('taskDetailsUpdate')
+    }
+    return
+  }
 
   const oldData = rawData.taskDetailsMap.get(res.TaskId) || cloneDeep(DefaultPlanItemDetailsData)
   if (
@@ -416,6 +443,9 @@ const handleSessionSnapshot: AIMessageHandler = (requestInfo) => {
     snapshot.revision > 0 &&
     snapshot.revision <= (oldData.sessionSnapshotRevision ?? 0)
   ) {
+    if (crossTaskClarificationUpdated) {
+      store.getState().updateStateCount('taskDetailsUpdate')
+    }
     return
   }
 
@@ -431,6 +461,10 @@ const handleSessionSnapshot: AIMessageHandler = (requestInfo) => {
       execution_rounds: recordedExecutionRounds > 0 ? recordedExecutionRounds : undefined,
     }
     target.backgroundProcesses = snapshot.background_processes
+    if (snapshot.clarifications && Array.isArray(snapshot.clarifications.by_task)) {
+      const matched = snapshot.clarifications.by_task.find((entry) => entry.task_id === res.TaskId)
+      target.clarifications = mergeTaskClarifications(target.clarifications, matched ?? { items: [] })
+    }
     if (typeof snapshot.revision === 'number' && snapshot.revision > 0) {
       target.sessionSnapshotRevision = snapshot.revision
     }
@@ -473,7 +507,7 @@ const handleTaskSnapshot: AIMessageHandler = (requestInfo) => {
   }
   const taskId = (payload.task_id || res.TaskId || '').trim()
   if (!taskId || isEmpty(payload)) return
-  if (!payload.snapshot && !payload.todo) return
+  if (!payload.snapshot && !payload.todo && !payload.clarifications) return
 
   const oldData = rawData.taskDetailsMap.get(taskId) || cloneDeep(DefaultPlanItemDetailsData)
   // 仅与本通道 taskSnapshotRevision 比较；勿复用 session 水位，否则同 rev 的互补包会被整包丢掉
@@ -515,6 +549,12 @@ const handleTaskSnapshot: AIMessageHandler = (requestInfo) => {
   if (payload.todo?.items) {
     oldData.todoList = handleTodoListData(payload.todo.items, taskId)
     todoUpdated = true
+  }
+
+  const snapshotTaskClarifications =
+    payload.clarifications ?? nested?.clarifications?.by_task?.find((entry) => entry.task_id === taskId)
+  if (snapshotTaskClarifications) {
+    oldData.clarifications = mergeTaskClarifications(oldData.clarifications, snapshotTaskClarifications)
   }
 
   if (nested && Array.isArray(nested.capabilities)) {

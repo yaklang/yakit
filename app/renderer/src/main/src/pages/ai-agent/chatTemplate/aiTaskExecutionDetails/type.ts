@@ -13,11 +13,15 @@ export interface AITaskExecutionDetailsProps {
   onClose?: () => void
 }
 
-export type TodoViewMode = 'board' | 'gantt'
+export type TodoViewMode = 'board' | 'gantt' | 'interaction'
 
 /** 统计项 / 图例默认从左到右：进行中、待处理、已完成、已跳过、已删除 */
 export const TODO_STATUS_FILTER_KEYS = ['doing', 'pending', 'done', 'skipped', 'deleted'] as const
 export type TodoStatusFilterKey = (typeof TODO_STATUS_FILTER_KEYS)[number]
+
+/** 用户交互统计项筛选 key：待回答、已回答、已跳过、AI自行解决、已取消 */
+export const CLARIFICATION_STATUS_FILTER_KEYS = ['pending', 'submitted', 'skipped', 'resolved', 'cancelled'] as const
+export type ClarificationStatusFilterKey = (typeof CLARIFICATION_STATUS_FILTER_KEYS)[number]
 
 export const TODO_STATUS_TO_FILTER_KEY: Record<string, TodoStatusFilterKey> = {
   PENDING: 'pending',
@@ -86,7 +90,7 @@ export type PlanItemDetailsCategoryTypes = (
 )['category']
 
 export type PlanItemDetailsDynamicKeys = {
-  [K in keyof PlanItemDetailsData]: PlanItemDetailsData[K] extends { dynamic: any[] } ? K : never
+  [K in keyof PlanItemDetailsData]-?: PlanItemDetailsData[K] extends { dynamic: any[] } ? K : never
 }[keyof PlanItemDetailsData]
 export type PlanItemDetailsDynamicItem = PlanItemDetailsData[PlanItemDetailsDynamicKeys]['dynamic'][number]
 

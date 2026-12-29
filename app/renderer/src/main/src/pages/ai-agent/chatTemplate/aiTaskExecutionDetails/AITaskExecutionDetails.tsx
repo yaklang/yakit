@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import classNames from 'classnames'
 import {
+  CLARIFICATION_STATUS_FILTER_KEYS,
   FILTER_KEY_TO_GANTT_LEGEND,
   GANTT_LEGEND_TO_FILTER_KEY,
   TODO_STATUS_FILTER_KEYS,
@@ -16,6 +17,7 @@ import {
   type AITaskExecutionDetailsProps,
   type AITaskStatisticsStatusItem,
   type AITaskStatisticsStatusProps,
+  type ClarificationStatusFilterKey,
   type TodoStatusFilterKey,
   type TodoViewMode,
 } from './type'
@@ -25,6 +27,7 @@ import {
   ViewBoardsOutlined,
   SquareGanttChartOutlined,
   ScrollTextOutlined,
+  QuestionMarkCircleOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import styles from './AITaskExecutionDetails.module.scss'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
@@ -87,6 +90,8 @@ import { YakitSegmented } from '@/components/yakitUI/YakitSegmented/YakitSegment
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { AITaskSelectDropdown } from './aiTaskSelectDropdown/AITaskSelectDropdown'
 import { AITaskSkillList } from './aiTaskSkillList/AITaskSkillList'
+import { AITaskClarificationList } from './aiTaskClarificationList/AITaskClarificationList'
+import { classifyClarificationStatus } from '@/pages/ai-re-act/hooks/clarificationSnapshotHelper'
 
 /** 顶部状态统计项配置（title 在渲染时用 t 注入） */
 const TODO_STAT_META: Array<{
@@ -102,11 +107,41 @@ const TODO_STAT_META: Array<{
   { key: 'deleted', color: 'red', titleKey: 'AITaskExecutionDetails.statusDeleted' },
 ]
 
+const CLARIFICATION_STAT_META: Array<{
+  key: string
+  color: AITaskStatisticsStatusItem['color']
+  titleKey: string
+}> = [
+  { key: 'created', color: 'neutral', titleKey: 'AITaskExecutionDetails.interactionTotal' },
+  { key: 'pending', color: 'main', titleKey: 'AITaskExecutionDetails.interactionPending' },
+  { key: 'submitted', color: 'green', titleKey: 'AITaskExecutionDetails.interactionAnswered' },
+  { key: 'skipped', color: 'neutral', titleKey: 'AITaskExecutionDetails.interactionSkipped' },
+  { key: 'resolved', color: 'blue', titleKey: 'AITaskExecutionDetails.interactionResolved' },
+  { key: 'cancelled', color: 'red', titleKey: 'AITaskExecutionDetails.interactionCancelled' },
+]
+
+const mapClarificationStatusToFilterKey = (status: string): ClarificationStatusFilterKey => {
+  switch (status) {
+    case 'submitted':
+      return 'submitted'
+    case 'skipped':
+    case 'expired':
+      return 'skipped'
+    case 'resolved':
+      return 'resolved'
+    case 'cancelled':
+      return 'cancelled'
+    default:
+      return 'pending'
+  }
+}
+
 export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = React.memo((props) => {
   const { taskId, taskGoal, taskName, onClose } = props
   const { t, i18nRefresh } = useI18nNamespaces(['aiAgent', 'yakitUi'])
-  const [todoViewMode, setTodoViewMode] = useState<TodoViewMode>('gantt')
+  const [manualViewMode, setManualViewMode] = useState<{ taskId: string; mode: TodoViewMode } | null>(null)
   const [hiddenStatusKeys, setHiddenStatusKeys] = useState<TodoStatusFilterKey[]>([])
+  const [hiddenClarificationKeys, setHiddenClarificationKeys] = useState<ClarificationStatusFilterKey[]>([])
   const [statusOrder, setStatusOrder] = useState<TodoStatusFilterKey[]>(() => [...TODO_STATUS_FILTER_KEYS])
   const [selectedTaskId, setSelectedTaskId] = useState(taskId)
 
@@ -143,7 +178,64 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
     () => planItemDetailsData?.todoList?.items?.length || 0,
     [planItemDetailsData?.todoList?.items?.length],
   )
+  const clarificationTotal = useCreation(
+    () => planItemDetailsData?.clarifications?.items?.length || 0,
+    [planItemDetailsData?.clarifications?.items?.length],
+  )
+  const manualModeForTask = manualViewMode?.taskId === selectedTaskId ? manualViewMode.mode : undefined
+  const todoViewMode: TodoViewMode =
+    manualModeForTask ?? (total === 0 && clarificationTotal > 0 ? 'interaction' : 'gantt')
   const todoListCardData = useCreation(() => planItemDetailsData?.todoList, [planItemDetailsData?.todoList])
+
+  const toggleClarificationFilter = useMemoizedFn((key: string) => {
+    if (key === 'created') {
+      setHiddenClarificationKeys((prev) =>
+        CLARIFICATION_STATUS_FILTER_KEYS.every((k) => prev.includes(k)) ? [] : [...CLARIFICATION_STATUS_FILTER_KEYS],
+      )
+      return
+    }
+    if (!CLARIFICATION_STATUS_FILTER_KEYS.includes(key as ClarificationStatusFilterKey)) return
+    const filterKey = key as ClarificationStatusFilterKey
+    setHiddenClarificationKeys((prev) =>
+      prev.includes(filterKey) ? prev.filter((k) => k !== filterKey) : [...prev, filterKey],
+    )
+  })
+
+  const hiddenClarificationKeySet = useCreation(() => new Set(hiddenClarificationKeys), [hiddenClarificationKeys])
+
+  const clarificationData = useCreation(() => {
+    const allItems = planItemDetailsData?.clarifications?.items || []
+    const visibleItems: typeof allItems = []
+    const statsByKey = Object.fromEntries(
+      CLARIFICATION_STAT_META.map((meta) => [
+        meta.key,
+        {
+          key: meta.key,
+          color: meta.color,
+          title: t(meta.titleKey),
+          footerLeft: meta.key === 'created' ? allItems.length : 0,
+        },
+      ]),
+    ) as Record<string, AITaskStatisticsStatusProps['list'][number]>
+
+    for (const item of allItems) {
+      const canonical = classifyClarificationStatus(item.state, item.resolution)
+      const filterKey = mapClarificationStatusToFilterKey(canonical)
+      statsByKey[filterKey].footerLeft += 1
+      if (!hiddenClarificationKeySet.has(filterKey)) {
+        visibleItems.push(item)
+      }
+    }
+
+    const statusList: AITaskStatisticsStatusProps['list'] = [
+      statsByKey.created,
+      ...CLARIFICATION_STATUS_FILTER_KEYS.map((key) => statsByKey[key]),
+    ]
+    return {
+      statusList,
+      visibleItems,
+    }
+  }, [planItemDetailsData?.clarifications?.items, hiddenClarificationKeySet, i18nRefresh])
 
   const toggleStatusFilter = useMemoizedFn((key: string) => {
     // 已创建：在「全显示」与「全隐藏」之间切换
@@ -426,7 +518,7 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
               <YakitSegmented
                 size="small"
                 value={todoViewMode}
-                onChange={(v) => setTodoViewMode(v as TodoViewMode)}
+                onChange={(v) => setManualViewMode({ taskId: selectedTaskId, mode: v as TodoViewMode })}
                 options={[
                   {
                     label: (
@@ -446,12 +538,41 @@ export const AITaskExecutionDetails: React.FC<AITaskExecutionDetailsProps> = Rea
                     ),
                     value: 'board',
                   },
+                  {
+                    label: (
+                      <span className={styles['todo-view-option']}>
+                        <QuestionMarkCircleOutlined size={16} color="currentColor" />
+                        {clarificationTotal > 0
+                          ? `${t('AITaskExecutionDetails.userInteraction')} (${clarificationTotal})`
+                          : t('AITaskExecutionDetails.userInteraction')}
+                      </span>
+                    ),
+                    value: 'interaction',
+                  },
                 ]}
               />
             </div>
-            {!!total && todoListCardData && <AIToDoListDetail todoData={todoListCardData} />}
+            {todoViewMode !== 'interaction' && !!total && todoListCardData && (
+              <AIToDoListDetail todoData={todoListCardData} />
+            )}
           </div>
-          {total ? (
+          {todoViewMode === 'interaction' ? (
+            <>
+              {clarificationTotal > 0 && (
+                <AITaskStatisticsStatus
+                  list={clarificationData.statusList}
+                  hiddenKeys={hiddenClarificationKeys}
+                  filterKeys={CLARIFICATION_STATUS_FILTER_KEYS}
+                  onToggle={toggleClarificationFilter}
+                />
+              )}
+              <AITaskClarificationList
+                items={clarificationData.visibleItems}
+                totalCount={clarificationTotal}
+                readOnly={readOnly}
+              />
+            </>
+          ) : total ? (
             <>
               <AITaskStatisticsStatus
                 list={todoData.progressNumber}
