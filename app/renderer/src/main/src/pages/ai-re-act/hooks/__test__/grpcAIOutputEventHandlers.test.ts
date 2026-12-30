@@ -10,6 +10,7 @@ import { aiPerfDataHandlers } from '../grpcStreamHandler/aiPerf'
 import { aiYakExecResultDataHandlers } from '../grpcStreamHandler/yakExecResult'
 import { aiInteractiveUIHandlers } from '../grpcStreamHandler/aiInteractiveUI'
 import { notifyAISystemFromChat } from '../aiSystemNotification'
+import { clearUIDrafts, setUIDraft } from '../persist/uiDraftStore'
 import { makeGrpcJsonRes, makeHandlerRequest } from './fixtures'
 
 vi.mock('../persist/contentPersistHelper', () => ({
@@ -52,6 +53,26 @@ describe('grpcAIMessageHandlers', () => {
       })
     }
     expect(notifyAISystemFromChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps an expired async question with a draft in the panel without notifying again', async () => {
+    vi.mocked(notifyAISystemFromChat).mockClear()
+    const req = makeHandlerRequest({
+      res: makeGrpcJsonRes(
+        'ui_question',
+        { id: 'expired', mode: 'async', state: 'expired', questions: [] },
+        { IsSync: false, ID: 1 },
+      ),
+    })
+    const token = 'ui-question:expired'
+    setUIDraft(req.sessionId, token, { touched: true })
+    try {
+      await aiInteractiveUIHandlers.ui_question(req)
+      expect(req.store.getState().questionPanelTokens).toContain(token)
+      expect(notifyAISystemFromChat).not.toHaveBeenCalled()
+    } finally {
+      clearUIDrafts(req.sessionId)
+    }
   })
 
   it('notifies needUser for a live pending ui_question', async () => {

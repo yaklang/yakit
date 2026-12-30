@@ -80,6 +80,26 @@ describe('notifyAISystem', () => {
     expect(show.mock.calls[0][0].actions).toBeUndefined()
   })
 
+  it.each([AIChatQSDataTypeEnum.UI_QUESTION, AIChatQSDataTypeEnum.REQUIRE_USER_INTERACTIVE])(
+    'uses the body limit for %s while keeping the title short and stripping image links',
+    (type) => {
+      const prompt = '![截图](blob:private)  ' + '问'.repeat(200)
+      const data = type === AIChatQSDataTypeEnum.UI_QUESTION ? { request: { questions: [{ prompt }] } } : { prompt }
+      const review = { ...question(''), id: 'review', type, data } as AIChatQSData
+      const contents = new Map<string, AIChatQSData>([
+        ['q1', question('题'.repeat(100))],
+        [review.id, review],
+      ])
+      notifyAISystemFromChat('needUser', {
+        store: { getState: () => ({ currentChatStatus: { questionID: 'q1' } }) },
+        rawData: { contents },
+        reviewId: review.id,
+      })
+      expect(show.mock.calls[0][0].title).toBe('题'.repeat(80))
+      expect(show.mock.calls[0][0].body).toBe(('AISystemNotification.needUser: ' + '问'.repeat(200)).slice(0, 180))
+    },
+  )
+
   it('reads the current question from the chat session', () => {
     const contents = new Map<string, AIChatQSData>([['q1', question('当前问题')]])
     notifyAISystemFromChat('needUser', {

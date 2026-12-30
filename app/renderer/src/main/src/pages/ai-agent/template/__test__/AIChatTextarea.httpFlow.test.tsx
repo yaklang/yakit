@@ -654,6 +654,41 @@ describe('当前会话的提问历史', () => {
     expect(view.state.doc.eq(doc)).toBe(true)
   })
 
+  it('光标位于首行时，锁定的资料阻止方向键回填历史，解除锁定后可以回填', async () => {
+    addQuestion('first', '历史提问')
+    await setup('草稿')
+    const view = getView()
+    const node = view.state.schema.nodes[aiMentionCustomId].create(
+      { mentionId: '1', mentionType: 'tool', mentionName: '工具', lock: true },
+      view.state.schema.text('工具'),
+    )
+    const tr = view.state.tr.insert(1, node)
+    act(() => view.dispatch(tr.setSelection(TextSelection.create(tr.doc, 1))))
+    const draft = view.state.doc
+    press('ArrowUp')
+    expect(view.state.doc).toBe(draft)
+    act(() => view.dispatch(view.state.tr.setNodeMarkup(1, undefined, { ...node.attrs, lock: false })))
+    press('ArrowUp')
+    expect(view.state.doc.textContent).toBe('历史提问')
+  })
+
+  it('跳过无法解析的历史 Markdown，仍可回填有效提问并恢复草稿', async () => {
+    addQuestion('first', '有效提问')
+    addQuestion('broken', '解析失败')
+    await setup('草稿')
+    editors[0].action((ctx) => {
+      const parse = ctx.get(parserCtx)
+      ctx.set(parserCtx, (text) => {
+        if (text === '解析失败') throw new Error('invalid markdown')
+        return parse(text)
+      })
+    })
+    press('ArrowUp')
+    expect(getView().state.doc.textContent).toBe('有效提问')
+    press('ArrowDown')
+    expect(getView().state.doc.textContent).toBe('草稿')
+  })
+
   it('编辑回填内容后不会被向下键覆盖，发送时使用编辑后的正文，不带历史附件', async () => {
     addQuestion('first', ':mention[文件]{mentionId="old" mentionType="file" mentionName="文件"}\n\n需要补充')
     addQuestion('onlyImage', '![旧附件](image.png)')

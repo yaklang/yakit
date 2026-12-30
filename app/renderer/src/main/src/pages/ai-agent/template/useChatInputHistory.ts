@@ -18,7 +18,13 @@ function questionDocument(editor: Editor, question?: AIChatQSData) {
   const display = question.extraValue?.showQS
   const text = typeof display === 'string' && display.trim() ? display : question.data
   if (!text?.trim()) return
-  const doc = editor.action((ctx) => ctx.get(parserCtx)(text))
+  let doc: Node
+  try {
+    doc = editor.action((ctx) => ctx.get(parserCtx)(text))
+  } catch {
+    // 跳过无法解析的历史提问，继续查找下一条可回填的内容。
+    return
+  }
   if (!doc) return
   const tr = new Transform(doc)
   doc.descendants((node, pos, parent) => {

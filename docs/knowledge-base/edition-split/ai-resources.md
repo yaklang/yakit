@@ -16,6 +16,12 @@ PR #4640 联调时核对了 Yakit、Memfit 等共用 [AIReActChatReview](../../.
 
 回归见 [AIReActChatReview.test.tsx](../../../app/renderer/src/main/src/pages/ai-agent/components/aiReActChatReview/__test__/AIReActChatReview.test.tsx)。人工模式下让 `bash` 调用 `echo YAKIT_TEST` 并命中询问规则，确认主按钮只出现一次，填写反馈期间点击主按钮不会批准。连续切换到仅可拒绝的请求时，核对正文和拒绝操作的 ID 已更新，旧的执行按钮已移除。
 
+## 会话通知与提问历史
+
+PR #4640 复核。使用同一 AI 会话组件的 Yakit、Memfit 等版本共用[提问历史](../../../app/renderer/src/main/src/pages/ai-agent/template/useChatInputHistory.ts)和[通知格式](../../../app/renderer/src/main/src/pages/ai-re-act/hooks/aiSystemNotification.ts)。提问标题最多 80 个字符，实时提问与主动询问的通知正文连同提示前缀最多 180 个字符。两者均移除图片链接。异步提问过期后，有草稿时可留在面板中，不再弹新通知。
+
+回归时在输入框锁定资料，确认向上键不替换草稿。解除锁定后，历史导航跳过解析失败的 Markdown，仍能向下恢复草稿。[主进程](../../../app/main/utils/osNotification.js)在主文档重载时清除未读和通知，页内跳转与子框架导航应保留未读。[会话控制器](../../../app/renderer/src/main/src/pages/ai-re-act/hooks/ChatMultiSessionController.ts)在删除成功后撤回对应会话通知，远端删除失败时保留。带或不带 `1 CANCELLED: ` 前缀的 `Call cancelled` 都只提醒一次中断。
+
 ## 会话工作树
 
 **[SCOPE-24](../../edition-split/records/product-questions.md#scope-24-复核) 已确认**　两版 IRify 和 Memfit 保留工作树，Yakit 社区版、企业版移除，简易企业版维持无入口。保留的三个版本都能从工作树[打开关联会话](../../../app/renderer/src/main/src/pages/ai-agent/coding/CodingWorktreesPage.tsx#L189)，开关开启且工作树可用时还能[新建会话](../../../app/renderer/src/main/src/pages/ai-agent/coding/CodingWorktreesPage.tsx#L227)。本次决定只涉及工作树页面和跳转。

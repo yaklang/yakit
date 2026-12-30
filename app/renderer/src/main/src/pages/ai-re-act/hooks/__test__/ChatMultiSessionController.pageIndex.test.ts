@@ -473,6 +473,7 @@ describe('ChatMultiSessionController lifecycle', async () => {
     expect(ctrl.ensureSession(id).rawData).toBe(rawData)
     expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('cancel-ai-re-act', streamTokenFor(id))
     expect(persist.deleteSessionPersist).not.toHaveBeenCalledWith(id)
+    expect(dismissOSNotification).not.toHaveBeenCalledWith({ sessionId: id })
     expect(closeTabs).not.toHaveBeenCalled()
     expect(
       ctrl.handleSendMessage({ token: id, type: 'casual', params: { IsFreeInput: true, FreeInput: '继续' } }),
@@ -484,6 +485,7 @@ describe('ChatMultiSessionController lifecycle', async () => {
     expect(closeTabs).toHaveBeenCalledOnce()
     expect(ctrl.isSessionReady(id)).toBe(false)
     expect(persist.deleteSessionPersist).toHaveBeenCalledWith(id)
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: id })
     expect(status()).toBe(SessionDeleteStatus.Deleted)
   })
 
@@ -1200,17 +1202,20 @@ describe('ChatMultiSessionController review notification cleanup', async () => {
     )
   })
 
-  it('连接取消按中断提醒，后续 end 不再重复通知', async () => {
-    const { store } = await prepareSession('cancelled')
-    store.getState().updateCurrentChatStatus({ status: AITaskStatus.inProgress, questionID: 'q' })
-    ctrl.handleSessionError('cancelled', new Error('Call cancelled'))
-    await ctrl.handleSessionEnd('cancelled')
-    expect(notifyAISystemFromChat).toHaveBeenCalledTimes(1)
-    expect(notifyAISystemFromChat).toHaveBeenCalledWith(
-      'interrupted',
-      expect.objectContaining({ sessionId: 'cancelled', body: undefined }),
-    )
-  })
+  it.each(['Call cancelled', '1 CANCELLED: Call cancelled'])(
+    '%s 按中断提醒，后续 end 不再重复通知',
+    async (message) => {
+      const { store } = await prepareSession('cancelled')
+      store.getState().updateCurrentChatStatus({ status: AITaskStatus.inProgress, questionID: 'q' })
+      ctrl.handleSessionError('cancelled', new Error(message))
+      await ctrl.handleSessionEnd('cancelled')
+      expect(notifyAISystemFromChat).toHaveBeenCalledTimes(1)
+      expect(notifyAISystemFromChat).toHaveBeenCalledWith(
+        'interrupted',
+        expect.objectContaining({ sessionId: 'cancelled', body: undefined }),
+      )
+    },
+  )
 
   it('报错收尾保留错误通知，只撤回审核提醒', async () => {
     vi.useFakeTimers()

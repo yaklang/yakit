@@ -47,21 +47,16 @@ const questionMarkdown = (question?: AIChatQSData | string) => {
   return typeof extra?.showQS === 'string' && extra.showQS.trim() ? extra.showQS : question.data
 }
 
-export const formatAISystemNotificationTitle = (question?: AIChatQSData | string, fallback = '') => {
-  const raw = questionMarkdown(question)
+const clipNoticeText = (value: string, max: number) => value.replace(/\s+/g, ' ').trim().slice(0, max)
+
+const formatQuestionText = (raw: string, max: number, fallback = '') => {
   if (typeof raw !== 'string' || !raw.trim()) return fallback
-  const hasImage = IMAGE_MARKUP.test(raw)
-  const text = raw
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/<img\b[^>]*>/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  if (text) return text.slice(0, MAX_TITLE)
-  if (hasImage) return tAgent('AISystemNotification.imageTitle')
-  return fallback
+  const text = raw.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/<img\b[^>]*>/gi, ' ')
+  return clipNoticeText(text, max) || (IMAGE_MARKUP.test(raw) ? tAgent('AISystemNotification.imageTitle') : fallback)
 }
 
-const clipNoticeText = (value: string, max: number) => value.replace(/\s+/g, ' ').trim().slice(0, max)
+export const formatAISystemNotificationTitle = (question?: AIChatQSData | string, fallback = '') =>
+  formatQuestionText(questionMarkdown(question), MAX_TITLE, fallback)
 
 const textField = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
@@ -73,10 +68,10 @@ const formatReviewNotice = (review: AIChatQSData): Pick<NotifyOptions, 'title' |
     const detail = review.data.browserHandoff
       ? textField(first?.title)
       : textField(form?.title) || textField(first?.prompt) || textField(first?.title)
-    return { body: formatAISystemNotificationTitle(detail) }
+    return { body: formatQuestionText(detail, MAX_BODY) }
   }
   if (review.type === AIChatQSDataTypeEnum.REQUIRE_USER_INTERACTIVE) {
-    return { body: formatAISystemNotificationTitle(review.data.prompt) }
+    return { body: formatQuestionText(review.data.prompt, MAX_BODY) }
   }
   if (review.type === AIChatQSDataTypeEnum.TOOL_USE_REVIEW_REQUIRE) {
     const data = review.data as { tool?: string; reason?: string; tool_description?: string }

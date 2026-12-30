@@ -89,6 +89,31 @@ const winStub = () => ({
 })
 
 describe('osNotification', () => {
+  it('clears unread sessions and closes their notifications only on main document navigation', () => {
+    const { api, handlers, app, instances } = loadOsNotification({ platform: 'darwin' })
+    const win = winStub()
+    const events = new Map()
+    win.webContents.on = (name, fn) => events.set(name, fn)
+    api.register(win)
+    const navigate = events.get('did-start-navigation')
+    const notify = handlers.get('show-os-notification')
+    handlers.get('set-os-notification-session')({}, 'a')
+    notify({}, { sessionId: 'a', reviewId: 'q1', body: 'question' })
+    notify({}, { sessionId: 'b', body: 'complete' })
+
+    navigate({}, '', true, true)
+    navigate({}, '', false, false)
+    expect(app.setBadgeCount.mock.calls).toEqual([[1], [2]])
+    for (const toast of instances) expect(toast.close).not.toHaveBeenCalled()
+
+    navigate({}, '', false, true)
+    expect(app.setBadgeCount).toHaveBeenLastCalledWith(0)
+    for (const toast of instances) expect(toast.close).toHaveBeenCalledOnce()
+    win.isFocused = () => true
+    notify({}, { sessionId: 'a', body: 'new question' })
+    expect(app.setBadgeCount).toHaveBeenLastCalledWith(1)
+  })
+
   it('counts unread sessions even when system banners are unavailable, and reads only the visible one', () => {
     const { api, handlers, app, Notification } = loadOsNotification({ platform: 'darwin' })
     const win = winStub()
