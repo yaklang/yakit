@@ -1603,4 +1603,317 @@ describe('aiTaskDetail handlers', () => {
     })
     expect(firstReq.rawData.taskDetailsMap.get('task-history-q')?.clarifications?.stats.skipped).toBe(1)
   })
+
+  it('跨任务高 revision 更新澄清状态后，原任务延迟到达的旧快照仅推进 execution 而不回退澄清与答案', () => {
+    const emptyClarificationStats = {
+      total: 0,
+      pending: 0,
+      submitted: 0,
+      skipped: 0,
+      expired: 0,
+      cancelled: 0,
+      resolved: 0,
+      deferred: 0,
+    }
+
+    // 1. A 任务 rev=10：q-ans 与 q-defer 均为待回答
+    const reqA10 = makeHandlerRequest({
+      res: makeGrpcJsonRes(
+        'structured',
+        {
+          revision: 10,
+          execution: { http_flow_count: 1 },
+          background_processes: [],
+          clarifications: {
+            stats: { ...emptyClarificationStats, total: 2, pending: 2 },
+            by_task: [
+              {
+                task_id: 'task-a',
+                stats: { ...emptyClarificationStats, total: 2, pending: 2 },
+                items: [
+                  {
+                    id: 'q-ans',
+                    task_id: 'task-a',
+                    mode: 'async',
+                    kind: 'choice',
+                    title: '选择工作区',
+                    summary: '选择工作区',
+                    state: 'pending',
+                  },
+                  {
+                    id: 'q-defer',
+                    task_id: 'task-a',
+                    mode: 'async',
+                    kind: 'choice',
+                    title: '补充参数',
+                    summary: '补充参数',
+                    state: 'pending',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        { NodeId: 'session_snapshot', TaskId: 'task-a', IsJson: true, IsSystem: true },
+      ),
+    })
+    aiTaskDetailDataHandlers.session_snapshot(reqA10)
+    expect(reqA10.rawData.taskDetailsMap.get('task-a')?.sessionSnapshotRevision).toBe(10)
+    expect(reqA10.rawData.taskDetailsMap.get('task-a')?.sessionClarificationRevision).toBe(10)
+
+    // 2. B 任务 rev=30：跨任务更新 A/q-ans 为已回答，A/q-defer 为延后（非终态）
+    aiTaskDetailDataHandlers.session_snapshot({
+      ...reqA10,
+      res: makeGrpcJsonRes(
+        'structured',
+        {
+          revision: 30,
+          execution: { http_flow_count: 99 },
+          background_processes: [],
+          clarifications: {
+            stats: { ...emptyClarificationStats, total: 2, submitted: 1, deferred: 1 },
+            by_task: [
+              {
+                task_id: 'task-a',
+                stats: { ...emptyClarificationStats, total: 2, submitted: 1, deferred: 1 },
+                items: [
+                  {
+                    id: 'q-ans',
+                    task_id: 'task-a',
+                    mode: 'async',
+                    kind: 'choice',
+                    title: '选择工作区',
+                    summary: '选择工作区',
+                    state: 'submitted',
+                    answer: '选择工作区：go0p',
+                  },
+                  {
+                    id: 'q-defer',
+                    task_id: 'task-a',
+                    mode: 'async',
+                    kind: 'choice',
+                    title: '补充参数',
+                    summary: '补充参数',
+                    state: 'pending',
+                    resolution: 'deferred',
+                    resolve_reason: '留待后续补充',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        { NodeId: 'session_snapshot', TaskId: 'task-b', IsJson: true, IsSystem: true },
+      ),
+    })
+    expect(reqA10.rawData.taskDetailsMap.get('task-a')?.sessionSnapshotRevision).toBe(10)
+    expect(reqA10.rawData.taskDetailsMap.get('task-a')?.sessionClarificationRevision).toBe(30)
+
+    // 3. A 任务延迟到达的 rev=20：携带 A 更新的 execution，但澄清仍停留在未作答旧状态
+    aiTaskDetailDataHandlers.session_snapshot({
+      ...reqA10,
+      res: makeGrpcJsonRes(
+        'structured',
+        {
+          revision: 20,
+          execution: { http_flow_count: 6 },
+          background_processes: [],
+          clarifications: {
+            stats: { ...emptyClarificationStats, total: 2, pending: 2 },
+            by_task: [
+              {
+                task_id: 'task-a',
+                stats: { ...emptyClarificationStats, total: 2, pending: 2 },
+                items: [
+                  {
+                    id: 'q-ans',
+                    task_id: 'task-a',
+                    mode: 'async',
+                    kind: 'choice',
+                    title: '选择工作区',
+                    summary: '选择工作区',
+                    state: 'pending',
+                  },
+                  {
+                    id: 'q-defer',
+                    task_id: 'task-a',
+                    mode: 'async',
+                    kind: 'choice',
+                    title: '补充参数',
+                    summary: '补充参数',
+                    state: 'pending',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        { NodeId: 'session_snapshot', TaskId: 'task-a', IsJson: true, IsSystem: true },
+      ),
+    })
+
+    const detailA = reqA10.rawData.taskDetailsMap.get('task-a')
+    expect(detailA?.execution?.http_flow_count).toBe(6)
+    expect(detailA?.sessionSnapshotRevision).toBe(20)
+    expect(detailA?.sessionClarificationRevision).toBe(30)
+    expect(detailA?.clarifications?.stats.submitted).toBe(1)
+    expect(detailA?.clarifications?.stats.deferred).toBe(1)
+    expect(detailA?.clarifications?.items).toEqual([
+      expect.objectContaining({
+        id: 'q-ans',
+        state: 'submitted',
+        answer: '选择工作区：go0p',
+      }),
+      expect.objectContaining({
+        id: 'q-defer',
+        state: 'pending',
+        resolution: 'deferred',
+        resolve_reason: '留待后续补充',
+      }),
+    ])
+  })
+
+  it('保留 session_snapshot 与 task_snapshot 独立澄清水位、同 revision 互补合并及终态防回退', () => {
+    const taskId = 'task-clar-watermark'
+    const emptyStats = {
+      total: 0,
+      pending: 0,
+      submitted: 0,
+      skipped: 0,
+      expired: 0,
+      cancelled: 0,
+      resolved: 0,
+      deferred: 0,
+    }
+
+    // 同通道同 revision 互补：先到无 clarifications 的 rev=5，再到带 clarifications 的 rev=5
+    const baseSessionReq = makeHandlerRequest({
+      res: makeGrpcJsonRes(
+        'structured',
+        {
+          revision: 5,
+          execution: { task_name: '会话快照', http_flow_count: 3 },
+          background_processes: [],
+        },
+        { NodeId: 'session_snapshot', TaskId: taskId, IsJson: true, IsSystem: true },
+      ),
+    })
+    aiTaskDetailDataHandlers.session_snapshot(baseSessionReq)
+
+    aiTaskDetailDataHandlers.session_snapshot({
+      ...baseSessionReq,
+      res: makeGrpcJsonRes(
+        'structured',
+        {
+          revision: 5,
+          execution: { task_name: '会话快照', http_flow_count: 3 },
+          background_processes: [],
+          clarifications: {
+            stats: { ...emptyStats, total: 1, pending: 1 },
+            by_task: [
+              {
+                task_id: taskId,
+                stats: { ...emptyStats, total: 1, pending: 1 },
+                items: [
+                  {
+                    id: 'q-comp',
+                    task_id: taskId,
+                    mode: 'async',
+                    kind: 'choice',
+                    title: '互补提问',
+                    summary: '互补提问',
+                    state: 'pending',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        { NodeId: 'session_snapshot', TaskId: taskId, IsJson: true, IsSystem: true },
+      ),
+    })
+    expect(baseSessionReq.rawData.taskDetailsMap.get(taskId)?.clarifications?.stats.pending).toBe(1)
+
+    // 跨通道同 revision=5 的 task_snapshot 不受 session 水位阻断，互补 todo 与澄清升级均可写入
+    aiTaskDetailDataHandlers.task_snapshot({
+      ...baseSessionReq,
+      res: makeGrpcJsonRes(
+        'structured',
+        {
+          task_id: taskId,
+          revision: 5,
+          todo: {
+            items: [
+              { id: 'todo-1', status: AIToDoListStatusEnum.Pending, content: '同 rev 待办', scope_task_id: taskId },
+            ],
+          },
+          clarifications: {
+            stats: { ...emptyStats, total: 1, submitted: 1 },
+            items: [
+              {
+                id: 'q-comp',
+                task_id: taskId,
+                mode: 'async',
+                kind: 'choice',
+                title: '互补提问',
+                summary: '互补提问',
+                state: 'submitted',
+                answer: '互补提问：已确认',
+              },
+            ],
+          },
+        },
+        { NodeId: 'task_snapshot', TaskId: taskId, IsJson: true, IsSystem: true },
+      ),
+    })
+
+    const afterSameRev = baseSessionReq.rawData.taskDetailsMap.get(taskId)
+    expect(afterSameRev?.sessionClarificationRevision).toBe(5)
+    expect(afterSameRev?.taskClarificationRevision).toBe(5)
+    expect(afterSameRev?.todoList?.items?.[0]?.content).toBe('同 rev 待办')
+    expect(afterSameRev?.clarifications?.items[0]).toMatchObject({
+      id: 'q-comp',
+      state: 'submitted',
+      answer: '互补提问：已确认',
+    })
+
+    // 若另一通道携带未作答旧状态（例如旧快照滞后落地），不可逆终态答案仍不回退
+    aiTaskDetailDataHandlers.session_snapshot({
+      ...baseSessionReq,
+      res: makeGrpcJsonRes(
+        'structured',
+        {
+          revision: 6,
+          execution: { task_name: '会话快照', http_flow_count: 4 },
+          background_processes: [],
+          clarifications: {
+            stats: { ...emptyStats, total: 1, pending: 1 },
+            by_task: [
+              {
+                task_id: taskId,
+                stats: { ...emptyStats, total: 1, pending: 1 },
+                items: [
+                  {
+                    id: 'q-comp',
+                    task_id: taskId,
+                    mode: 'async',
+                    kind: 'choice',
+                    title: '互补提问',
+                    summary: '互补提问',
+                    state: 'pending',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        { NodeId: 'session_snapshot', TaskId: taskId, IsJson: true, IsSystem: true },
+      ),
+    })
+    expect(baseSessionReq.rawData.taskDetailsMap.get(taskId)?.clarifications?.items[0]).toMatchObject({
+      id: 'q-comp',
+      state: 'submitted',
+      answer: '互补提问：已确认',
+    })
+  })
 })

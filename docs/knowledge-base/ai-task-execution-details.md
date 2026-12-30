@@ -10,7 +10,7 @@
 
 1. **数据源双通道同步**：
    - 实时交互流：[`aiInteractiveUI.ts`](../../app/renderer/src/main/src/pages/ai-re-act/hooks/grpcStreamHandler/aiInteractiveUI.ts)（`ui_question` / `user_message`）通过 [`clarificationSnapshotHelper.ts`](../../app/renderer/src/main/src/pages/ai-re-act/hooks/clarificationSnapshotHelper.ts) 的 `upsertTaskClarificationFromRequest` 即时更新 `rawData.taskDetailsMap.get(taskId).clarifications`。
-   - 快照投影流：[`aiTaskDetail.ts`](../../app/renderer/src/main/src/pages/ai-re-act/hooks/grpcStreamHandler/aiTaskDetail.ts) 在 `session_snapshot`（含跨任务延迟补答回写）与 `task_snapshot`（切换 `AITaskSelectDropdown` 触发 `task_snapshot_sync` 时）中同步后端持久化的 `clarifications` 列表与统计计数。
+   - 快照投影流：[`aiTaskDetail.ts`](../../app/renderer/src/main/src/pages/ai-re-act/hooks/grpcStreamHandler/aiTaskDetail.ts) 在 `session_snapshot`（含跨任务延迟补答回写）与 `task_snapshot`（切换 `AITaskSelectDropdown` 触发 `task_snapshot_sync` 时）中同步后端持久化的 `clarifications` 列表与统计计数。`PlanItemDetailsData` 为两条通道分别维护独立的 `sessionClarificationRevision` 与 `taskClarificationRevision` 水位（保留 `session`/`task` 独立水位与同 `revision` 互补合并，防止跨任务高 `revision` 更新后被原任务延迟旧快照回退），同时 `mergeTaskClarifications` 对已进入 `submitted`/`skipped`/`cancelled`/`resolved` 不可逆终态或更新时间更新的条目做单调保护。
 2. **默认视图、状态筛选与长文本折叠**：
    - 当选中任务存在待办项时默认展示 `进度`；当无待办但存在提问记录时自动切换到 `用户交互`，避免仅发起提问的任务显示「暂无待办任务」空白页。
    - 顶部复用 [`AITaskStatisticsStatus.tsx`](../../app/renderer/src/main/src/pages/ai-agent/chatTemplate/aiTaskExecutionDetails/aiTaskStatisticsStatus/AITaskStatisticsStatus.tsx) 按 `总提问 / 待回答 / 已回答 / 已跳过 / AI 自行解决 / 已取消` 统计并筛选阻塞与异步提问明细（明细卡片进一步区分等待回答、留待后续、手动跳过、超时自动跳过、AI 自行解决说明与用户已提交答案）。

@@ -110,6 +110,10 @@ export interface PlanItemDetailsData {
   sessionSnapshotRevision: number
   /** 最近一次写入的 task_snapshot revision，与 session 水位独立，避免同 rev 互补包被整包丢掉 */
   taskSnapshotRevision: number
+  /** 最近一次写入澄清字段的 session_snapshot revision（含跨任务 by_task 更新） */
+  sessionClarificationRevision: number
+  /** 最近一次写入澄清字段的 task_snapshot revision，与 session 澄清水位独立 */
+  taskClarificationRevision: number
   /** 任务id */
   taskId: string
   todoList: TodoListCardData

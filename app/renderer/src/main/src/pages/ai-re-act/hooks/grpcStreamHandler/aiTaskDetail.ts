@@ -417,10 +417,20 @@ const handleSessionSnapshot: AIMessageHandler = (requestInfo) => {
       if (!summaryTaskId || summaryTaskId === res.TaskId) continue
       const existingTaskData = rawData.taskDetailsMap.get(summaryTaskId)
       if (!existingTaskData) continue
-      if (snapshotRevision > 0 && snapshotRevision < (existingTaskData.sessionSnapshotRevision ?? 0)) {
+      const prevClarRevision = Math.max(
+        existingTaskData.sessionClarificationRevision ?? 0,
+        existingTaskData.sessionSnapshotRevision ?? 0,
+      )
+      if (snapshotRevision > 0 && snapshotRevision < prevClarRevision) {
         continue
       }
       const nextClarifications = mergeTaskClarifications(existingTaskData.clarifications, taskSummary)
+      if (snapshotRevision > 0) {
+        existingTaskData.sessionClarificationRevision = Math.max(
+          existingTaskData.sessionClarificationRevision ?? 0,
+          snapshotRevision,
+        )
+      }
       if (!isEqual(existingTaskData.clarifications, nextClarifications)) {
         existingTaskData.uuid = uuidv4()
         existingTaskData.clarifications = nextClarifications
@@ -438,41 +448,58 @@ const handleSessionSnapshot: AIMessageHandler = (requestInfo) => {
   }
 
   const oldData = rawData.taskDetailsMap.get(res.TaskId) || cloneDeep(DefaultPlanItemDetailsData)
-  if (
-    typeof snapshot.revision === 'number' &&
-    snapshot.revision > 0 &&
-    snapshot.revision <= (oldData.sessionSnapshotRevision ?? 0)
-  ) {
+  const prevSessionSnapshotRev = oldData.sessionSnapshotRevision ?? 0
+  const prevSessionClarRev = Math.max(oldData.sessionClarificationRevision ?? 0, prevSessionSnapshotRev)
+  const canApplySessionBase = !(snapshotRevision > 0 && snapshotRevision <= prevSessionSnapshotRev)
+  const hasSessionClarifications = Boolean(snapshot.clarifications && Array.isArray(snapshot.clarifications.by_task))
+  const canApplySessionClarifications =
+    hasSessionClarifications && !(snapshotRevision > 0 && snapshotRevision < prevSessionClarRev)
+
+  if (!canApplySessionBase && !canApplySessionClarifications) {
     if (crossTaskClarificationUpdated) {
       store.getState().updateStateCount('taskDetailsUpdate')
     }
     return
   }
 
-  const applySnapshotFields = (target: PlanItemDetailsData) => {
-    target.uuid = uuidv4()
-    target.taskId = target.taskId || res.TaskId
+  let currentTaskUpdated = false
+  if (canApplySessionBase) {
+    oldData.taskId = oldData.taskId || res.TaskId
     const recordedExecutionRounds = Math.max(
-      target.execution?.execution_rounds ?? 0,
+      oldData.execution?.execution_rounds ?? 0,
       snapshot.execution?.execution_rounds ?? 0,
     )
-    target.execution = {
+    oldData.execution = {
       ...snapshot.execution,
       execution_rounds: recordedExecutionRounds > 0 ? recordedExecutionRounds : undefined,
     }
-    target.backgroundProcesses = snapshot.background_processes
-    if (snapshot.clarifications && Array.isArray(snapshot.clarifications.by_task)) {
-      const matched = snapshot.clarifications.by_task.find((entry) => entry.task_id === res.TaskId)
-      target.clarifications = mergeTaskClarifications(target.clarifications, matched ?? { items: [] })
+    oldData.backgroundProcesses = snapshot.background_processes
+    if (snapshotRevision > 0) {
+      oldData.sessionSnapshotRevision = snapshotRevision
     }
-    if (typeof snapshot.revision === 'number' && snapshot.revision > 0) {
-      target.sessionSnapshotRevision = snapshot.revision
+    currentTaskUpdated = true
+  }
+
+  if (canApplySessionClarifications && snapshot.clarifications?.by_task) {
+    const matched = snapshot.clarifications.by_task.find((entry) => entry.task_id === res.TaskId)
+    const nextClarifications = mergeTaskClarifications(oldData.clarifications, matched ?? { items: [] })
+    if (snapshotRevision > 0) {
+      oldData.sessionClarificationRevision = Math.max(oldData.sessionClarificationRevision ?? 0, snapshotRevision)
+    }
+    if (canApplySessionBase || !isEqual(oldData.clarifications, nextClarifications)) {
+      oldData.clarifications = nextClarifications
+      oldData.taskId = oldData.taskId || res.TaskId
+      currentTaskUpdated = true
     }
   }
 
-  applySnapshotFields(oldData)
-  rawData.taskDetailsMap.set(res.TaskId, oldData)
-  store.getState().updateStateCount('taskDetailsUpdate')
+  if (currentTaskUpdated) {
+    oldData.uuid = uuidv4()
+    rawData.taskDetailsMap.set(res.TaskId, oldData)
+  }
+  if (currentTaskUpdated || crossTaskClarificationUpdated) {
+    store.getState().updateStateCount('taskDetailsUpdate')
+  }
 }
 
 const handleAgentPolicySnapshot: AIMessageHandler = ({ res, rawData, store }) => {
@@ -510,58 +537,76 @@ const handleTaskSnapshot: AIMessageHandler = (requestInfo) => {
   if (!payload.snapshot && !payload.todo && !payload.clarifications) return
 
   const oldData = rawData.taskDetailsMap.get(taskId) || cloneDeep(DefaultPlanItemDetailsData)
-  // 仅与本通道 taskSnapshotRevision 比较；勿复用 session 水位，否则同 rev 的互补包会被整包丢掉
-  if (
-    typeof payload.revision === 'number' &&
-    payload.revision > 0 &&
-    payload.revision <= (oldData.taskSnapshotRevision ?? 0)
-  ) {
+  const taskRevision = typeof payload.revision === 'number' ? payload.revision : 0
+  const prevTaskSnapshotRev = oldData.taskSnapshotRevision ?? 0
+  const prevTaskClarRev = Math.max(oldData.taskClarificationRevision ?? 0, prevTaskSnapshotRev)
+  const nested = payload.snapshot
+  const snapshotTaskClarifications =
+    payload.clarifications ?? nested?.clarifications?.by_task?.find((entry) => entry.task_id === taskId)
+
+  // 仅与本通道 taskSnapshotRevision / taskClarificationRevision 比较；勿复用 session 水位，否则同 rev 的互补包会被整包丢掉
+  const canApplyTaskBase = !(taskRevision > 0 && taskRevision <= prevTaskSnapshotRev)
+  const canApplyTaskClarifications =
+    Boolean(snapshotTaskClarifications) && !(taskRevision > 0 && taskRevision < prevTaskClarRev)
+  if (!canApplyTaskBase && !canApplyTaskClarifications) {
+    return
+  }
+
+  let taskUpdated = false
+  let todoUpdated = false
+
+  if (canApplyTaskBase) {
+    if (nested?.execution) {
+      const recordedExecutionRounds = Math.max(
+        oldData.execution?.execution_rounds ?? 0,
+        nested.execution.execution_rounds ?? 0,
+      )
+      oldData.execution = {
+        ...nested.execution,
+        execution_rounds: recordedExecutionRounds > 0 ? recordedExecutionRounds : undefined,
+      }
+    }
+    if (nested?.background_processes) {
+      oldData.backgroundProcesses = nested.background_processes
+    }
+    if (taskRevision > 0) {
+      oldData.taskSnapshotRevision = taskRevision
+    }
+
+    const perception = mapSessionPerceptionToPerceptionData(nested?.perception)
+    if (perception) {
+      oldData.perception = perception
+    }
+
+    if (payload.todo?.items) {
+      oldData.todoList = handleTodoListData(payload.todo.items, taskId)
+      todoUpdated = true
+    }
+
+    if (nested && Array.isArray(nested.capabilities)) {
+      const fields = planItemDetailsToCapabilityFields(capabilityInventoryItemsToPlanItemDetails(nested.capabilities))
+      applyCapabilityFieldsToTarget(oldData, fields, taskId)
+    }
+    taskUpdated = true
+  }
+
+  if (canApplyTaskClarifications && snapshotTaskClarifications) {
+    const nextClarifications = mergeTaskClarifications(oldData.clarifications, snapshotTaskClarifications)
+    if (taskRevision > 0) {
+      oldData.taskClarificationRevision = Math.max(oldData.taskClarificationRevision ?? 0, taskRevision)
+    }
+    if (canApplyTaskBase || !isEqual(oldData.clarifications, nextClarifications)) {
+      oldData.clarifications = nextClarifications
+      taskUpdated = true
+    }
+  }
+
+  if (!taskUpdated) {
     return
   }
 
   oldData.uuid = uuidv4()
   oldData.taskId = taskId
-
-  const nested = payload.snapshot
-  if (nested?.execution) {
-    const recordedExecutionRounds = Math.max(
-      oldData.execution?.execution_rounds ?? 0,
-      nested.execution.execution_rounds ?? 0,
-    )
-    oldData.execution = {
-      ...nested.execution,
-      execution_rounds: recordedExecutionRounds > 0 ? recordedExecutionRounds : undefined,
-    }
-  }
-  if (nested?.background_processes) {
-    oldData.backgroundProcesses = nested.background_processes
-  }
-  if (typeof payload.revision === 'number' && payload.revision > 0) {
-    oldData.taskSnapshotRevision = payload.revision
-  }
-
-  const perception = mapSessionPerceptionToPerceptionData(nested?.perception)
-  if (perception) {
-    oldData.perception = perception
-  }
-
-  let todoUpdated = false
-  if (payload.todo?.items) {
-    oldData.todoList = handleTodoListData(payload.todo.items, taskId)
-    todoUpdated = true
-  }
-
-  const snapshotTaskClarifications =
-    payload.clarifications ?? nested?.clarifications?.by_task?.find((entry) => entry.task_id === taskId)
-  if (snapshotTaskClarifications) {
-    oldData.clarifications = mergeTaskClarifications(oldData.clarifications, snapshotTaskClarifications)
-  }
-
-  if (nested && Array.isArray(nested.capabilities)) {
-    const fields = planItemDetailsToCapabilityFields(capabilityInventoryItemsToPlanItemDetails(nested.capabilities))
-    applyCapabilityFieldsToTarget(oldData, fields, taskId)
-  }
-
   rawData.taskDetailsMap.set(taskId, oldData)
   store.getState().updateStateCount('taskDetailsUpdate')
   // 与 current_task_todo_list_update 一致：通知聊天待办条从 map 重读

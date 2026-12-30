@@ -217,6 +217,8 @@ export const DefaultPlanItemDetailsData: PlanItemDetailsData = {
   uuid: '',
   sessionSnapshotRevision: 0,
   taskSnapshotRevision: 0,
+  sessionClarificationRevision: 0,
+  taskClarificationRevision: 0,
   taskId: '',
   todoList: { ...DefaultTodoListCardData },
   clarifications: {

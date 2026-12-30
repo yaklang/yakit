@@ -103,6 +103,10 @@ export function clarificationItemFromQuestionRequest(
   }
 }
 
+function isIrreversibleClarificationStatus(status: AIAgentGrpcApi.ClarificationCanonicalStatus): boolean {
+  return status === 'submitted' || status === 'skipped' || status === 'cancelled' || status === 'resolved'
+}
+
 export function mergeTaskClarifications(
   existing: ClarificationCardData | undefined,
   incoming?: {
@@ -114,6 +118,31 @@ export function mergeTaskClarifications(
   const existingById = new Map((existing?.items || []).map((item) => [item.id, item]))
   const merged: AIAgentGrpcApi.SessionSnapshotClarificationItem[] = incomingItems.map((raw) => {
     const prev = existingById.get(raw.id)
+    if (prev) {
+      const prevStatus = classifyClarificationStatus(prev.state, prev.resolution)
+      const rawStatus = classifyClarificationStatus(raw.state, raw.resolution)
+      const staleByTimestamp = Boolean(
+        typeof raw.updated_at === 'number' &&
+        raw.updated_at > 0 &&
+        typeof prev.updated_at === 'number' &&
+        prev.updated_at > 0 &&
+        raw.updated_at < prev.updated_at,
+      )
+      const regressesTerminalState =
+        isIrreversibleClarificationStatus(prevStatus) && !isIrreversibleClarificationStatus(rawStatus)
+      if (staleByTimestamp || regressesTerminalState) {
+        return {
+          ...raw,
+          ...prev,
+          mode: (prev.mode || raw.mode) === 'async' ? 'async' : 'blocking',
+          kind: prev.kind || raw.kind || 'choice',
+          title: prev.title || raw.title,
+          summary: prev.summary || raw.summary,
+          created_at: prev.created_at || raw.created_at,
+          updated_at: prev.updated_at || raw.updated_at,
+        }
+      }
+    }
     return {
       ...raw,
       mode: raw.mode === 'async' ? 'async' : 'blocking',
