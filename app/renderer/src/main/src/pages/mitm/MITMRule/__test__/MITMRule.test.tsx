@@ -106,6 +106,16 @@ vi.mock('@/components/TableVirtualResize/TableVirtualResize', () => ({
     )
   },
 }))
+vi.mock('@/components/yakitUI/YakitSelect/YakitSelect', () => {
+  const YakitSelect = ({ value = [], onChange }: any) => (
+    <input
+      data-testid="white-list-input"
+      value={Array.isArray(value) ? value.join(',') : ''}
+      onChange={(e) => onChange?.(e.target.value ? e.target.value.split(',') : [])}
+    />
+  )
+  return { YakitSelect: Object.assign(YakitSelect, { Option: () => null }) }
+})
 vi.mock('@/components/yakitUI/YakitInput/YakitInput', () => ({
   YakitInput: Object.assign(() => null, {
     Search: (props: any) => (
@@ -455,6 +465,46 @@ describe('MITMRule 云端同步', () => {
     expect(ipcInvoke).not.toHaveBeenCalled()
   })
 
+  it('本地搜索会匹配未保存的新增草稿规则', async () => {
+    await renderDrawer()
+    fireEvent.click(screen.getByText('MITMRule.add_rule'))
+    fireEvent.click(screen.getByTestId('fake-rule-modal-save'))
+    await search('rule:')
+    await waitFor(() => expect(screen.getByTestId('fake-table-rows')).toHaveTextContent('2:R2,3:R3'))
+    expect(screen.getByTestId('fake-table-rows')).toHaveTextContent('RULE:')
+
+    ipcInvoke.mockImplementationOnce((channel: string) => {
+      if (channel === 'QueryMITMReplacerRules') return Promise.resolve({ Rules: { Rules: [] } })
+      return Promise.resolve({})
+    })
+    await search('does-not-match')
+    await waitFor(() => expect(screen.getByTestId('fake-table-rows')).toBeEmptyDOMElement())
+  })
+
+  it('云端搜索匹配替换结果、生效地址、标签和多阶段正则', async () => {
+    await renderDrawer()
+    vi.mocked(cloud.getCloudRules).mockResolvedValue([
+      {
+        ...makeRule(1, 'Cloud Rich', 'blue', true),
+        Result: 'replace-token',
+        EffectiveURL: 'https://effective-url-token.example',
+        ExtraTag: ['extra-tag-token'],
+        SecondaryStages: [{ Regexp: 'stage-regexp-token', ResultTemplate: '', Joiner: '' }],
+      },
+    ])
+    ipcInvoke.mockClear()
+    fireEvent.click(screen.getByText('MITMRule.cloud_rules'))
+    await screen.findByText('1:Cloud Rich')
+
+    for (const keyword of ['replace-token', 'effective-url-token', 'extra-tag-token', 'stage-regexp-token']) {
+      await search(keyword)
+      await waitFor(() => expect(screen.getByTestId('fake-table-rows')).toHaveTextContent('1:Cloud Rich'))
+    }
+    await search('missing')
+    expect(screen.getByTestId('fake-table-rows')).toBeEmptyDOMElement()
+    expect(ipcInvoke).not.toHaveBeenCalled()
+  })
+
   it('本地搜索失败后可重试，删除草稿后不再搜出已删除的规则', async () => {
     await renderDrawer()
     ipcInvoke.mockRejectedValueOnce(new Error('offline'))
@@ -698,6 +748,68 @@ describe('MITMRule 云端同步', () => {
     fireEvent.click(screen.getByLabelText('MITMRule.download'))
     expect(warn).toHaveBeenCalledTimes(2)
     expect(ipcInvoke).toHaveBeenCalledTimes(1)
+  })
+
+  it('仅修改白名单也阻止上传和下载，保存后重新读取恢复正常', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      value: (query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }),
+    })
+    const setVisible = vi.fn()
+    let stored: MITMContentReplacerRule[] = baseRules
+    ipcInvoke.mockImplementation((channel: string, params?: any) => {
+      if (channel === 'GetCurrentRules') return Promise.resolve({ Rules: stored })
+      if (channel === 'SetCurrentRules') {
+        stored = params.Rules
+        return Promise.resolve({})
+      }
+      return Promise.resolve({})
+    })
+    vi.spyOn(cloud, 'getCloudRules').mockResolvedValue([makeRule(1, 'Cloud', 'blue', true)])
+    const view = render(<MITMRule visible status="idle" setVisible={setVisible} />)
+    await screen.findByText('1:R1,2:R2,3:R3,4:R4')
+
+    fireEvent.click(screen.getByText('MITMRule.white_list'))
+    fireEvent.change(await screen.findByTestId('white-list-input'), { target: { value: '.txt,.jpg' } })
+    fireEvent.click(screen.getByText('YakitButton.ok'))
+
+    fireEvent.click(screen.getByLabelText('MITMRule.upload'))
+    expect(warn).toHaveBeenCalledWith('MITMRule.save_local_first')
+    expect(cloud.getCloudRules).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText('MITMRule.cloud_rules'))
+    await screen.findByText('1:Cloud')
+    fireEvent.click(screen.getByLabelText('MITMRule.download'))
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(ipcInvoke).not.toHaveBeenCalledWith('UploadMITMReplacerRulesToOnline', expect.anything())
+    expect(ipcInvoke).not.toHaveBeenCalledWith('DownloadMITMReplacerRules', expect.anything())
+
+    fireEvent.click(screen.getByText('MITMRule.local_rules'))
+    await screen.findByText('1:R1,2:R2,3:R3,4:R4')
+    fireEvent.click(screen.getByText('YakitButton.save'))
+    await waitFor(() => expect(setVisible).toHaveBeenCalledWith(false))
+    const saved = ipcInvoke.mock.calls.find(([channel]) => channel === 'SetCurrentRules')?.[1].Rules
+    expect(saved[0].ExcludeSuffix).toEqual(['.txt', '.jpg'])
+
+    view.rerender(<MITMRule visible={false} status="idle" setVisible={setVisible} />)
+    view.rerender(<MITMRule visible status="idle" setVisible={setVisible} />)
+    await waitFor(() =>
+      expect(ipcInvoke.mock.calls.filter(([channel]) => channel === 'GetCurrentRules')).toHaveLength(2),
+    )
+    await screen.findByText('1:R1,2:R2,3:R3,4:R4')
+    vi.mocked(warn).mockClear()
+    fireEvent.click(screen.getByLabelText('MITMRule.upload'))
+    await screen.findByText('MITMRule.upload_title')
+    expect(warn).not.toHaveBeenCalledWith('MITMRule.save_local_first')
   })
 
   it('批量覆盖只保留所选云端规则，运行中也不自动应用', async () => {
