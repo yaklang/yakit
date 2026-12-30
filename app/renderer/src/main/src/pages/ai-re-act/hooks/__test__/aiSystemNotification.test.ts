@@ -64,6 +64,42 @@ describe('notifyAISystem', () => {
     expect(formatAISystemNotificationTitle(question('看这张图 ![x](blob:1) 有没有漏洞'))).toBe('看这张图 有没有漏洞')
   })
 
+  it.each([
+    { request: { form: { title: '选择文件', initial: { password: 'secret' } } }, expected: '选择文件' },
+    { request: { questions: [{ title: '语言', prompt: '选择目标语言' }] }, expected: '选择目标语言' },
+  ])('shows the question text without prefilled answers or unrelated review actions', ({ request, expected }) => {
+    const id = 'ui-question:q1'
+    const item = { ...question(''), id, type: AIChatQSDataTypeEnum.UI_QUESTION, data: { request } } as AIChatQSData
+    notifyAISystemFromChat('needUser', {
+      sessionId: 's',
+      reviewId: id,
+      rawData: { contents: new Map([[id, item]]) },
+    })
+    expect(show.mock.calls[0][0].body).toContain(expected)
+    expect(show.mock.calls[0][0].body).not.toContain('secret')
+    expect(show.mock.calls[0][0].actions).toBeUndefined()
+  })
+
+  it.each([AIChatQSDataTypeEnum.UI_QUESTION, AIChatQSDataTypeEnum.REQUIRE_USER_INTERACTIVE])(
+    'uses the body limit for %s while keeping the title short and stripping image links',
+    (type) => {
+      const prompt = '![截图](blob:private)  ' + '问'.repeat(200)
+      const data = type === AIChatQSDataTypeEnum.UI_QUESTION ? { request: { questions: [{ prompt }] } } : { prompt }
+      const review = { ...question(''), id: 'review', type, data } as AIChatQSData
+      const contents = new Map<string, AIChatQSData>([
+        ['q1', question('题'.repeat(100))],
+        [review.id, review],
+      ])
+      notifyAISystemFromChat('needUser', {
+        store: { getState: () => ({ currentChatStatus: { questionID: 'q1' } }) },
+        rawData: { contents },
+        reviewId: review.id,
+      })
+      expect(show.mock.calls[0][0].title).toBe('题'.repeat(80))
+      expect(show.mock.calls[0][0].body).toBe(('AISystemNotification.needUser: ' + '问'.repeat(200)).slice(0, 180))
+    },
+  )
+
   it('reads the current question from the chat session', () => {
     const contents = new Map<string, AIChatQSData>([['q1', question('当前问题')]])
     notifyAISystemFromChat('needUser', {
@@ -73,14 +109,24 @@ describe('notifyAISystem', () => {
     expect(show.mock.calls[0][0].title).toBe('当前问题')
   })
 
-  it('notifies completed and aborted run status only', () => {
+  it('notifies completion and interruption but ignores intermediate status', () => {
     notifyAIRunStatus('completed', { sessionId: 's1' })
     notifyAIRunStatus('aborted', { sessionId: 's1' })
-    notifyAIRunStatus('skipped', { sessionId: 's1' })
     notifyAIRunStatus('processing', { sessionId: 's1' })
     expect(show).toHaveBeenCalledTimes(2)
     expect(show.mock.calls[0][0].body).toBe('AISystemNotification.complete')
+    expect(show.mock.calls[1][0].body).toBe('AISystemNotification.interrupted')
     expect(show.mock.calls[1][0].urgency).toBe('critical')
+  })
+
+  it('reports a user-cancelled run as interrupted once even if an abort follows', () => {
+    const source = { sessionId: 'cancelled' }
+    notifyAIRunStatus('skipped', source)
+    expect(show).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: 'cancelled', body: 'AISystemNotification.interrupted' }),
+    )
+    notifyAIRunStatus('aborted', source)
+    expect(show).toHaveBeenCalledOnce()
   })
 
   it('skips a duplicate error toast for the same session within 2s', () => {

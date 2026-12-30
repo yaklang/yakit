@@ -473,6 +473,7 @@ describe('ChatMultiSessionController lifecycle', async () => {
     expect(ctrl.ensureSession(id).rawData).toBe(rawData)
     expect(ipcRendererMock.invoke).not.toHaveBeenCalledWith('cancel-ai-re-act', streamTokenFor(id))
     expect(persist.deleteSessionPersist).not.toHaveBeenCalledWith(id)
+    expect(dismissOSNotification).not.toHaveBeenCalledWith({ sessionId: id })
     expect(closeTabs).not.toHaveBeenCalled()
     expect(
       ctrl.handleSendMessage({ token: id, type: 'casual', params: { IsFreeInput: true, FreeInput: '继续' } }),
@@ -484,6 +485,7 @@ describe('ChatMultiSessionController lifecycle', async () => {
     expect(closeTabs).toHaveBeenCalledOnce()
     expect(ctrl.isSessionReady(id)).toBe(false)
     expect(persist.deleteSessionPersist).toHaveBeenCalledWith(id)
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: id })
     expect(status()).toBe(SessionDeleteStatus.Deleted)
   })
 
@@ -942,7 +944,8 @@ describe('ChatMultiSessionController start / send / history', async () => {
     expect(session.meta.planReviewExtraData.size).toBe(0)
     expect(session.rawData.contents.get('plan-rev-1')).toBeUndefined()
     expect(session.store.getState().currentReviewDetail.token).toBe('')
-    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-plan-cont' })
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-plan-cont', reviewId: 'plan-rev-1' })
+    expect(dismissOSNotification).not.toHaveBeenCalledWith({ sessionId: 's-plan-cont' })
   })
 
   it('A23: task plan-review non-continue skips currentPlan but still clears extra', async () => {
@@ -987,7 +990,7 @@ describe('ChatMultiSessionController start / send / history', async () => {
     expect(session.meta.planReviewExtraData.size).toBe(0)
     expect(session.rawData.contents.get('plan-rev-2')).toBeUndefined()
     expect(session.store.getState().currentReviewDetail.token).toBe('')
-    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-plan-chg' })
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-plan-chg', reviewId: 'plan-rev-2' })
   })
 })
 
@@ -1117,6 +1120,24 @@ describe('ChatMultiSessionController review notification cleanup', async () => {
     vi.useRealTimers()
   })
 
+  it('提交过期审批被拒绝时保留当前审批和异步提问的未读提醒', async () => {
+    const { store } = await prepareSession('s-review')
+    await finishRecovery(ctrl, 's-review')
+    store.getState().updateState({
+      currentReviewDetail: { token: 'new-review', renderNum: 0 },
+      questionPanelTokens: ['ui-question:q1'],
+    })
+
+    const sent = ctrl.handleSendMessage({
+      token: 's-review',
+      type: 'casual',
+      params: { IsInteractiveMessage: true, InteractiveId: 'old-review' },
+    })
+
+    expect(sent).toBe(false)
+    expect(dismissOSNotification).not.toHaveBeenCalled()
+  })
+
   it('收尾只按 reviewId 撤回本会话审核/问题提醒，不动其他会话', async () => {
     const { store } = await prepareSession('s-notify')
     await prepareSession('s-keep')
@@ -1167,6 +1188,34 @@ describe('ChatMultiSessionController review notification cleanup', async () => {
     expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: 's-page', reviewId: 'ui-question:q-page' })
     expect(dismissOSNotification).not.toHaveBeenCalledWith({ sessionId: 's-page' })
   })
+
+  it('运行中断流发出一次提醒，已完成的会话不误报中断', async () => {
+    for (const status of [AITaskStatus.inProgress, AITaskStatus.success]) {
+      const { store } = await prepareSession(status)
+      store.getState().updateCurrentChatStatus({ status, questionID: 'q' })
+      await ctrl.handleSessionEnd(status)
+    }
+    expect(notifyAISystemFromChat).toHaveBeenCalledTimes(1)
+    expect(notifyAISystemFromChat).toHaveBeenCalledWith(
+      'interrupted',
+      expect.objectContaining({ sessionId: AITaskStatus.inProgress }),
+    )
+  })
+
+  it.each(['Call cancelled', '1 CANCELLED: Call cancelled'])(
+    '%s 按中断提醒，后续 end 不再重复通知',
+    async (message) => {
+      const { store } = await prepareSession('cancelled')
+      store.getState().updateCurrentChatStatus({ status: AITaskStatus.inProgress, questionID: 'q' })
+      ctrl.handleSessionError('cancelled', new Error(message))
+      await ctrl.handleSessionEnd('cancelled')
+      expect(notifyAISystemFromChat).toHaveBeenCalledTimes(1)
+      expect(notifyAISystemFromChat).toHaveBeenCalledWith(
+        'interrupted',
+        expect.objectContaining({ sessionId: 'cancelled', body: undefined }),
+      )
+    },
+  )
 
   it('报错收尾保留错误通知，只撤回审核提醒', async () => {
     vi.useFakeTimers()

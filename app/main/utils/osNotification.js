@@ -1,8 +1,9 @@
-const { app, ipcMain, Notification, BrowserWindow } = require('electron')
+const { app, ipcMain, Notification, BrowserWindow, nativeImage } = require('electron')
 const { assertTrustedAppSender } = require('../security')
 
 const CHANNEL = 'show-os-notification'
 const DISMISS_CHANNEL = 'dismiss-os-notification'
+const SESSION_CHANNEL = 'set-os-notification-session'
 const ACTION_CHANNEL = 'os-notification-action'
 const APP_NAME = 'Memfit'
 const liveNotifications = new Set()
@@ -40,10 +41,13 @@ const applyWindowsToastAumid = () => {
 
 const isUsableWindow = (win) => !!win && !win.isDestroyed()
 
+// Windows 最小化后可能仍报告焦点。只有用户能看见当前会话时才算已读。
+const isViewingWindow = (win) => isUsableWindow(win) && win.isVisible() && !win.isMinimized() && win.isFocused()
+
 const isMemfitFocused = (win) => {
   const windows = typeof BrowserWindow?.getAllWindows === 'function' ? BrowserWindow.getAllWindows() : []
   const list = windows.length ? windows : isUsableWindow(win) ? [win] : []
-  return list.some((item) => isUsableWindow(item) && typeof item.isFocused === 'function' && item.isFocused())
+  return list.some(isViewingWindow)
 }
 
 const sanitizeText = (value) => (typeof value === 'string' ? value.trim() : '')
@@ -151,14 +155,14 @@ const bindOsNotificationRuntime = () => {
   bindWindowsActivation()
 }
 
-const showOsNotification = (win, payload = {}) => {
+const showOsNotification = (win, payload = {}, { focused = isMemfitFocused(win), openSession } = {}) => {
   if (typeof Notification.isSupported === 'function' && !Notification.isSupported()) {
     return { shown: false, reason: 'unsupported' }
   }
   const title = sanitizeText(payload.title)
   const body = sanitizeText(payload.body)
   if (!title && !body) return { shown: false, reason: 'empty' }
-  if (isMemfitFocused(win)) return { shown: false, reason: 'focused' }
+  if (focused) return { shown: false, reason: 'focused' }
   bindOsNotificationRuntime()
 
   const actions = Array.isArray(payload.actions)
@@ -196,15 +200,18 @@ const showOsNotification = (win, payload = {}) => {
     win.show()
     win.focus()
   }
-  // 超时进 Action Center / 被前台隐藏时，只有带 reviewId 的审核/问题提醒需要留到应用内处理完再 close() 清掉；
-  // 普通完成/错误通知没有后续撤回动作，直接释放，避免长期占用主进程内存。
+  // 横幅消失后仍可从通知中心打开会话，保留点击监听至已读或被替换（最多 32 条）。
   notification.on('close', (details) => {
     const reason = details?.reason
-    if ((reason === 'timedOut' || reason === 'applicationHidden') && reviewId) return
+    if ((reason === 'timedOut' || reason === 'applicationHidden') && (reviewId || (sessionId && openSession))) return
     release()
   })
   notification.on('failed', release)
-  notification.on('click', focusWindow)
+  notification.on('click', () => {
+    if (!isUsableWindow(win)) return
+    if (sessionId) openSession?.(sessionId)
+    focusWindow()
+  })
   if (pending) {
     notification.on('action', (event, index) => {
       const resolved = typeof event?.actionIndex === 'number' ? event.actionIndex : index
@@ -216,16 +223,105 @@ const showOsNotification = (win, payload = {}) => {
   return { shown: true }
 }
 
-const registerChannel = (win, prefix = '') => {
-  const channel = prefix + CHANNEL
-  ipcMain.handle(channel, (event, payload) => {
-    assertTrustedAppSender(event, channel)
-    return showOsNotification(win, payload)
+// 只将本地计数传到隔离环境画图，不把会话文本或外部图像交给任务栏。
+function drawNotificationBadge(count) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 32
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#e33244'
+  ctx.beginPath()
+  ctx.arc(16, 16, 16, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#fff'
+  ctx.font = `bold ${count < 10 ? 24 : count < 100 ? 20 : 15}px "Segoe UI", sans-serif`
+  ctx.textAlign = 'center'
+  const label = count > 99 ? '99+' : String(count)
+  const metrics = ctx.measureText(label)
+  ctx.fillText(label, 16, 16 + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2)
+  return canvas.toDataURL()
+}
+
+const registerChannel = (win) => {
+  let activeSession = ''
+  // 一个会话只占一个角标。异步提问可以并存，撤回某个问题不能抹掉后来的完成或中断。
+  const unread = new Map()
+  const updateBadge = async () => {
+    const count = unread.size
+    if (process.platform !== 'win32') {
+      app.setBadgeCount(count)
+      return
+    }
+    if (!isUsableWindow(win)) return
+    if (!count) {
+      win.setOverlayIcon(null, '')
+      return
+    }
+    const code = `(${drawNotificationBadge.toString()})(${count})`
+    const png = await win.webContents.executeJavaScriptInIsolatedWorld(999, [{ code }])
+    if (isUsableWindow(win) && unread.size === count)
+      win.setOverlayIcon(nativeImage.createFromDataURL(png), String(count))
+  }
+  const changeBadge = () => {
+    // 窗口重载、平台不支持角标时仍需正常发送通知。
+    void updateBadge().catch(() => {})
+  }
+  const readActive = () => {
+    if (activeSession && isViewingWindow(win) && unread.delete(activeSession)) {
+      dismissOsNotifications({ sessionId: activeSession })
+      changeBadge()
+    }
+  }
+  const openSession = (sessionId) => {
+    if (activeSession === sessionId) return
+    // 点击通知先唤起窗口、后切换页签时，不能把原来的会话一并标为已读。
+    activeSession = ''
+    win.webContents.send(ACTION_CHANNEL, { actionId: 'open', sessionId })
+  }
+  const onWindowActive = () => {
+    // Windows 在处理原生窗口恢复消息时同步 close 可能留下通知，下一轮再核对可见会话。
+    if (process.platform === 'win32') setImmediate(readActive)
+    else readActive()
+  }
+  win.on?.('focus', onWindowActive)
+  win.on?.('restore', onWindowActive)
+  win.webContents.on?.('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+    if (!mainFrame || inPlace) return
+    activeSession = ''
+    for (const sessionId of unread.keys()) dismissOsNotifications({ sessionId })
+    unread.clear()
+    changeBadge()
   })
-  const dismissChannel = prefix + DISMISS_CHANNEL
-  ipcMain.handle(dismissChannel, (event, payload) => {
-    assertTrustedAppSender(event, dismissChannel)
+  ipcMain.handle(SESSION_CHANNEL, (event, sessionId) => {
+    assertTrustedAppSender(event, SESSION_CHANNEL)
+    activeSession = sanitizeText(sessionId)
+    readActive()
+  })
+  ipcMain.handle(CHANNEL, (event, payload) => {
+    assertTrustedAppSender(event, CHANNEL)
+    const sessionId = sanitizeText(payload?.sessionId)
+    if (!sessionId || !(sanitizeText(payload.title) || sanitizeText(payload.body)))
+      return showOsNotification(win, payload)
+    if (activeSession === sessionId && isViewingWindow(win)) {
+      return { shown: false, reason: 'focused' }
+    }
+    // 系统横幅被禁用或超时消失时仍保留未读数。
+    const previousCount = unread.size
+    if (!unread.has(sessionId)) unread.set(sessionId, new Set())
+    unread.get(sessionId).add(sanitizeText(payload.reviewId))
+    if (unread.size !== previousCount) changeBadge()
+    return showOsNotification(win, payload, { focused: false, openSession })
+  })
+  ipcMain.handle(DISMISS_CHANNEL, (event, payload) => {
+    assertTrustedAppSender(event, DISMISS_CHANNEL)
     dismissOsNotifications(payload)
+    const sessionId = sanitizeText(payload?.sessionId)
+    const reviewId = sanitizeText(payload?.reviewId)
+    const pending = unread.get(sessionId)
+    if (reviewId) pending?.delete(reviewId)
+    if (pending && (!reviewId || !pending.size)) {
+      unread.delete(sessionId)
+      changeBadge()
+    }
     return { dismissed: true }
   })
 }

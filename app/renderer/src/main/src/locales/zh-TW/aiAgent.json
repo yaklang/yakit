@@ -457,6 +457,7 @@
     "title": "Memfit",
     "imageTitle": "圖片",
     "complete": "AI 任務已完成",
+    "interrupted": "任務已中斷",
     "needUser": "AI 需要你回答",
     "runNow": "立即執行",
     "rejectRun": "拒絕執行",

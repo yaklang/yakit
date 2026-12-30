@@ -25,6 +25,7 @@ type OSNotificationActionHandler = (payload: OSNotificationActionPayload) => voi
 const SHOW_CHANNEL = 'show-os-notification'
 const ACTION_CHANNEL = 'os-notification-action'
 const DISMISS_CHANNEL = 'dismiss-os-notification'
+const SESSION_CHANNEL = 'set-os-notification-session'
 
 let actionHandler: OSNotificationActionHandler | undefined
 let listening = false
@@ -45,6 +46,15 @@ const listenNotificationActions = () => {
 export const setOSNotificationActionHandler = (handler?: OSNotificationActionHandler) => {
   actionHandler = handler
   if (handler) listenNotificationActions()
+}
+
+export const setOSNotificationSession = (sessionId: string) => {
+  try {
+    const { ipcRenderer } = window.require('electron')
+    void ipcRenderer.invoke(SESSION_CHANNEL, sessionId).catch(() => undefined)
+  } catch {
+    // 非 Electron 环境不显示系统角标。
+  }
 }
 
 /** 经主进程弹出操作系统通知 */

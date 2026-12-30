@@ -41,10 +41,12 @@ function loadOsNotification({
     getName: () => appName,
     setAppUserModelId: vi.fn(),
     setName: vi.fn(),
+    setBadgeCount: vi.fn(),
   }
   const stubs = {
     electron: {
       app,
+      nativeImage: { createFromDataURL: (png) => png },
       ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
       Notification,
       BrowserWindow: { getAllWindows },
@@ -56,6 +58,7 @@ function loadOsNotification({
     exports: {},
     require: (id) => stubs[id] ?? require(id),
     process: { platform, env: {}, execPath },
+    setImmediate,
   }
   vm.runInNewContext(source, context)
   return {
@@ -86,6 +89,176 @@ const winStub = () => ({
 })
 
 describe('osNotification', () => {
+  it('clears unread sessions and closes their notifications only on main document navigation', () => {
+    const { api, handlers, app, instances } = loadOsNotification({ platform: 'darwin' })
+    const win = winStub()
+    const events = new Map()
+    win.webContents.on = (name, fn) => events.set(name, fn)
+    api.register(win)
+    const navigate = events.get('did-start-navigation')
+    const notify = handlers.get('show-os-notification')
+    handlers.get('set-os-notification-session')({}, 'a')
+    notify({}, { sessionId: 'a', reviewId: 'q1', body: 'question' })
+    notify({}, { sessionId: 'b', body: 'complete' })
+
+    navigate({}, '', true, true)
+    navigate({}, '', false, false)
+    expect(app.setBadgeCount.mock.calls).toEqual([[1], [2]])
+    for (const toast of instances) expect(toast.close).not.toHaveBeenCalled()
+
+    navigate({}, '', false, true)
+    expect(app.setBadgeCount).toHaveBeenLastCalledWith(0)
+    for (const toast of instances) expect(toast.close).toHaveBeenCalledOnce()
+    win.isFocused = () => true
+    notify({}, { sessionId: 'a', body: 'new question' })
+    expect(app.setBadgeCount).toHaveBeenLastCalledWith(1)
+  })
+
+  it('counts unread sessions even when system banners are unavailable, and reads only the visible one', () => {
+    const { api, handlers, app, Notification } = loadOsNotification({ platform: 'darwin' })
+    const win = winStub()
+    const events = new Map()
+    win.on = (name, fn) => events.set(name, fn)
+    api.register(win)
+    Notification.isSupported = () => false
+    const notify = handlers.get('show-os-notification')
+    const select = handlers.get('set-os-notification-session')
+    select({}, 'a')
+    notify({}, { sessionId: 'a', reviewId: 'q1', body: 'question' })
+    notify({}, { sessionId: 'a', reviewId: 'q2', body: 'question' })
+    notify({}, { sessionId: 'b', body: 'interrupted' })
+    handlers.get('dismiss-os-notification')({}, { sessionId: 'a', reviewId: 'q1' })
+    expect(app.setBadgeCount.mock.calls).toEqual([[1], [2]])
+    win.isFocused = () => true
+    events.get('focus')()
+    expect(app.setBadgeCount).toHaveBeenLastCalledWith(1)
+    select({}, 'b')
+    expect(app.setBadgeCount).toHaveBeenLastCalledWith(0)
+  })
+
+  it('dismisses Windows toasts after native restore returns and rechecks which chat is visible', async () => {
+    const { api, handlers, instances } = loadOsNotification()
+    const win = winStub()
+    const events = new Map()
+    win.on = (name, fn) => events.set(name, fn)
+    win.setOverlayIcon = vi.fn()
+    win.webContents.executeJavaScriptInIsolatedWorld = async () => 'badge'
+    api.register(win)
+    const select = handlers.get('set-os-notification-session')
+    const notify = handlers.get('show-os-notification')
+    select({}, 'a')
+    notify({}, { sessionId: 'a', body: 'complete' })
+    win.isFocused = () => true
+    events.get('restore')()
+    events.get('focus')()
+    expect(instances[0].close).not.toHaveBeenCalled()
+    await new Promise(setImmediate)
+    expect(instances[0].close).toHaveBeenCalledOnce()
+    expect(win.setOverlayIcon).toHaveBeenLastCalledWith(null, '')
+
+    win.isFocused = () => false
+    notify({}, { sessionId: 'a', body: 'interrupted' })
+    win.isFocused = () => true
+    events.get('focus')()
+    select({}, 'b')
+    await new Promise(setImmediate)
+    expect(instances[1].close).not.toHaveBeenCalled()
+  })
+
+  it('keeps a minimized chat unread when Windows reports focus until restore', () => {
+    const { api, handlers, show, app } = loadOsNotification({ platform: 'darwin' })
+    const win = winStub()
+    const events = new Map()
+    win.on = (name, fn) => events.set(name, fn)
+    win.isFocused = () => true
+    win.isMinimized = () => true
+    win.isVisible = () => false
+    api.register(win)
+    const select = handlers.get('set-os-notification-session')
+    select({}, 'a')
+    handlers.get('show-os-notification')({}, { sessionId: 'a', body: 'complete' })
+    expect(show).toHaveBeenCalledOnce()
+    select({}, 'a')
+    events.get('focus')()
+    expect(app.setBadgeCount.mock.calls).toEqual([[1]])
+    win.isMinimized = () => false
+    win.isVisible = () => true
+    events.get('restore')()
+    events.get('focus')()
+    expect(app.setBadgeCount.mock.calls).toEqual([[1], [0]])
+  })
+
+  it('notifies about a different chat in the foreground and opens it without approving anything', () => {
+    const { api, handlers, on, app, show } = loadOsNotification({ platform: 'darwin' })
+    const win = winStub()
+    win.isFocused = () => true
+    api.register(win)
+    const select = handlers.get('set-os-notification-session')
+    select({}, 'a')
+    const notify = handlers.get('show-os-notification')
+    notify({}, { sessionId: 'a', body: 'done' })
+    notify({}, { sessionId: 'b', reviewId: 'q', body: 'answer please' })
+    expect(show).toHaveBeenCalledOnce()
+    expect(app.setBadgeCount.mock.calls).toEqual([[1]])
+    on.mock.calls.find(([name]) => name === 'close')[1]({ reason: 'timedOut' })
+    expect(app.setBadgeCount.mock.calls).toEqual([[1]])
+    on.mock.calls.find(([name]) => name === 'click')[1]()
+    expect(win.webContents.send).toHaveBeenCalledWith('os-notification-action', { actionId: 'open', sessionId: 'b' })
+    select({}, 'b')
+    expect(app.setBadgeCount).toHaveBeenLastCalledWith(0)
+    handlers.get('dismiss-os-notification')({}, { sessionId: 'b', reviewId: 'q' })
+  })
+
+  it('keeps the previous chat unread while a notification opens another tab', () => {
+    const { api, handlers, on, app } = loadOsNotification({ platform: 'darwin' })
+    const win = winStub()
+    const events = new Map()
+    win.on = (name, fn) => events.set(name, fn)
+    win.focus = () => {
+      win.isFocused = () => true
+      events.get('focus')()
+    }
+    api.register(win)
+    const select = handlers.get('set-os-notification-session')
+    select({}, 'a')
+    const notify = handlers.get('show-os-notification')
+    notify({}, { sessionId: 'a', body: 'question' })
+    notify({}, { sessionId: 'b', body: 'complete' })
+    on.mock.calls.filter(([name]) => name === 'click')[1][1]()
+    expect(app.setBadgeCount).toHaveBeenLastCalledWith(2)
+    select({}, 'b')
+    expect(app.setBadgeCount).toHaveBeenLastCalledWith(1)
+    select({}, 'a')
+    expect(app.setBadgeCount).toHaveBeenLastCalledWith(0)
+  })
+
+  it('prevents late Windows badge renders and old question dismissals from overwriting newer state', async () => {
+    const { api, handlers } = loadOsNotification()
+    const win = winStub()
+    win.setOverlayIcon = vi.fn()
+    const resolves = []
+    win.webContents.executeJavaScriptInIsolatedWorld = vi.fn(() => new Promise((resolve) => resolves.push(resolve)))
+    api.register(win)
+    const notify = handlers.get('show-os-notification')
+    const dismiss = handlers.get('dismiss-os-notification')
+    notify({}, { sessionId: 'a', reviewId: 'q', body: 'question' })
+    notify({}, { sessionId: 'a', body: 'complete' })
+    dismiss({}, { sessionId: 'a', reviewId: 'q' })
+    notify({}, { sessionId: 'b', body: 'interrupted' })
+    resolves[1]('badge-2')
+    await new Promise(setImmediate)
+    expect(win.setOverlayIcon).toHaveBeenLastCalledWith('badge-2', '2')
+    dismiss({}, { sessionId: 'a' })
+    dismiss({}, { sessionId: 'b' })
+    resolves[0]('badge-1')
+    resolves[2]('badge-1')
+    await Promise.resolve()
+    expect(win.setOverlayIcon.mock.calls).toEqual([
+      ['badge-2', '2'],
+      [null, ''],
+    ])
+  })
+
   it('sets packaged Windows AUMID to the installer appId without renaming the app', () => {
     const { api, Notification, app } = loadOsNotification({ isPackaged: true, appName: 'memfit' })
     api.bindOsNotificationRuntime()
@@ -474,7 +647,20 @@ describe('osNotification', () => {
     expect(instances[0].close).toHaveBeenCalledOnce()
   })
 
-  it('releases a timed-out status toast without reviewId', () => {
+  it('keeps a routed completion clickable in Notification Center until read', () => {
+    const { api, handlers, instances, on } = loadOsNotification({ platform: 'darwin' })
+    const win = winStub()
+    api.register(win)
+    handlers.get('show-os-notification')({}, { sessionId: 's1', body: 'done' })
+    on.mock.calls.find(([name]) => name === 'close')[1]({ reason: 'timedOut' })
+    on.mock.calls.find(([name]) => name === 'click')[1]()
+    expect(win.webContents.send).toHaveBeenCalledWith('os-notification-action', { actionId: 'open', sessionId: 's1' })
+    win.isFocused = () => true
+    handlers.get('set-os-notification-session')({}, 's1')
+    expect(instances[0].close).toHaveBeenCalledOnce()
+  })
+
+  it('releases a timed-out status toast without a route or reviewId', () => {
     const { api, on, instances } = loadOsNotification()
     api.showOsNotification(winStub(), { title: 'AI 任务已完成', body: 'done', sessionId: 's1' })
     const close = on.mock.calls.find(([event]) => event === 'close')?.[1]

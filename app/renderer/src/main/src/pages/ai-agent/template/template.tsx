@@ -53,6 +53,7 @@ import isEqual from 'lodash/isEqual'
 import AIAddMaterialsPopover from './aiAddMaterialsPopover/AIAddMaterialsPopover'
 import InputSummaryRow from './InputSummaryRow/InputSummaryRow'
 import { ChatContentWidthContext } from '../aiAgentChat/AIAgentChatLayout/ChatContentWidthContext'
+import { useChatInputHistory } from './useChatInputHistory'
 import { useStrategySetupTags } from './StrategySetupTags'
 import type { AddMaterialsControls, MaterialShortcut } from './aiAddMaterialsPopover/type'
 import { AIInputSettingPopover, useCommandRulesSync } from '@/pages/ai-re-act/aiReActTaskChat/AIReActTaskChat'
@@ -520,9 +521,17 @@ export const AIChatTextarea: React.FC<AIChatTextareaProps> = memo(
       if (editor?.status === EditorStatus.Created) updateDraftMaterials(editor)
     })
     // #endregion
-    const handleTextareaKeyDown = useMemoizedFn((e) => {
-      const keys = convertKeyEventToKeyCombination(e)
+    const navigateHistory = useChatInputHistory(
+      waitingReview || pendingChat || onSubmitWithDraft ? '' : sessionId,
+      store.getState,
+    )
+    const handleTextareaKeyDown = useMemoizedFn((e: React.KeyboardEvent<HTMLDivElement>) => {
       e.stopPropagation()
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        void navigateHistory(e.nativeEvent, editorMilkdown.current)
+        return
+      }
+      const keys = convertKeyEventToKeyCombination(e.nativeEvent)
       if (!e.nativeEvent?.isComposing && keys?.join() === YakitKeyBoard.Enter) {
         e.preventDefault()
         handleSubmit()

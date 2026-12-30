@@ -3,7 +3,11 @@ import { AIChatQSDataTypeEnum, type AIChatQSData } from '../aiRender'
 import { aiSingleItemDataHandlers } from '../grpcStreamHandler/aiSingleItem'
 import aiChatPersistStore from '../persist/aiChatPersistStore'
 import { drainSessionContentWrites } from '../persist/contentPersistHelper'
+import { showOSNotification, dismissOSNotification } from '@/utils/osNotification'
+
 import { makeGrpcJsonRes, makeHandlerRequest } from './fixtures'
+
+vi.mock('@/utils/osNotification', () => ({ showOSNotification: vi.fn(), dismissOSNotification: vi.fn() }))
 
 vi.mock('../persist/aiChatPersistStore', () => ({
   default: { getSessionContent: vi.fn(), setSessionContent: vi.fn() },
@@ -11,6 +15,7 @@ vi.mock('../persist/aiChatPersistStore', () => ({
 
 describe('browser handoff event', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     const records = new Map<string, AIChatQSData>()
     const key = (sessionId: string, token: string) => JSON.stringify([sessionId, token])
     vi.mocked(aiChatPersistStore.getSessionContent).mockImplementation(async (sessionId, token) =>
@@ -40,6 +45,15 @@ describe('browser handoff event', () => {
     })
 
     await aiSingleItemDataHandlers.browser_handoff(request)
+    await aiSingleItemDataHandlers.browser_handoff(request)
+    expect(showOSNotification).toHaveBeenCalledOnce()
+    expect(showOSNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: request.sessionId,
+        reviewId: 'handoff-1',
+        body: expect.stringContaining('AIBrowserHandoffCard.login'),
+      }),
+    )
     const created = request.rawData.contents.get('handoff-1')
     expect(created?.type).toBe(AIChatQSDataTypeEnum.UI_QUESTION)
     expect(created?.data).toMatchObject({
@@ -75,6 +89,7 @@ describe('browser handoff event', () => {
         frameId: 0,
       }),
     })
+    expect(dismissOSNotification).toHaveBeenCalledWith({ sessionId: request.sessionId, reviewId: 'handoff-1' })
     const completed = request.rawData.contents.get('handoff-1')
     expect(completed?.data).toMatchObject({
       browserHandoff: { title: 'Sign in' },

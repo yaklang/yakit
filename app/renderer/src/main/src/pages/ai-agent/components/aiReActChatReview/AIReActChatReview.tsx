@@ -32,7 +32,7 @@ import { ColorsOutlineWarpIcon } from '@yakit-libs/yakit-ui-icons/oldicon/Colors
 import { AIChatQSDataTypeEnum, type AIReviewType, type AITaskInfoProps } from '../../../ai-re-act/hooks/aiRender'
 import type { AIForge } from '@/pages/ai-agent/type/forge'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import { useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
+import { useCurrentRawData, useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
 import { useStore } from 'zustand'
 import useAIAgentDispatcher from '../../useContext/useDispatcher'
 import useCurrentSessionId from '@/pages/ai-re-act/hooks/useCurrentSessionId'
@@ -49,6 +49,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
 
   const sessionId = useCurrentSessionId()
   const store = useCurrentStore()
+  const rawData = useCurrentRawData()
   const execute = useStore(store, (state) => state.execute)
   const taskStatusRunning = useStore(store, (state) => state.currentChatStatus.status === AITaskStatus.inProgress)
 
@@ -314,28 +315,31 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     }
   }, [taskStatusRunning])
 
+  const isDirectContinue = (item: AIAgentGrpcApi.ReviewSelector) =>
+    item.value === 'continue' && (info.type !== 'require_user_interactive' || !item.allow_extra_prompt)
+
   /** 继续执行 */
   const handleContinue = useMemoizedFn(() => {
+    // 审批可能在按钮渲染后被替换或撤回，不能用缓存的选项批准新请求。
+    const { token } = store.getState().currentReviewDetail
+    if (token !== info.id || rawData.contents.get(token) !== info) return
+    const { id, selectors } = info.data as AIReviewType
+    if (id !== token || !selectors?.some(isDirectContinue)) return
+    if (info.type === 'require_user_interactive' && editShow) return
     if (info.type === AIChatQSDataTypeEnum.DETACHED_PLAN_REQUIRE) {
       submitDetachedPlan()
       return
     }
-    if (!isContinue) return
-    const find = ((info.data as AIAgentGrpcApi.ToolUseReviewRequire)?.selectors || []).find(
-      (item) => item.value === 'continue',
-    )
-    if (!find) return
-    const { value } = find
-    const jsonInput: Record<string, string> = { suggestion: value }
-    onSendAIByValue(JSON.stringify(jsonInput), value)
+    onSendAIByValue(JSON.stringify({ suggestion: 'continue' }), 'continue')
   })
 
   const noAIOptionsList = useCreation(() => {
-    const { selectors } = info.data as AIAgentGrpcApi.ToolUseReviewRequire
+    const { selectors } = info.data as AIReviewType
     const isManualSelectors =
       info.type === 'require_user_interactive' && Array.isArray(selectors) && selectors.length > 0
     const allowShowInput: AIAgentGrpcApi.ReviewSelector[] = []
     const showButton: AIAgentGrpcApi.ReviewSelector[] = []
+    let isContinue = false
     if (
       [
         'tool_use_review_require',
@@ -346,17 +350,17 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
       ].includes(info.type) ||
       isManualSelectors
     ) {
-      selectors
-        ?.filter((item) => isManualSelectors || item.value !== 'continue')
-        ?.forEach((el) => {
-          if (el.allow_extra_prompt) {
-            allowShowInput.push(el)
-          } else {
-            showButton.push(el)
-          }
-        })
+      selectors?.forEach((el) => {
+        if (isDirectContinue(el)) {
+          isContinue = true
+        } else if (el.allow_extra_prompt) {
+          allowShowInput.push(el)
+        } else {
+          showButton.push(el)
+        }
+      })
     }
-    return { allowShowInput, showButton, isManualSelectors }
+    return { allowShowInput, showButton, isManualSelectors, isContinue }
   }, [renderNum])
 
   const noAIOptionsAllowShowInput = useCreation(() => {
@@ -491,17 +495,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     )
   }, [renderNum, requireQS, aiOptionsSelect, i18nRefresh, noAIOptionsList.isManualSelectors])
   //#endregion
-  // 是否显示继续执行按钮
-  const isContinue = useCreation(() => {
-    if (info.type === 'require_user_interactive') return false
-
-    if (!info.data) return
-    const { selectors } = info.data as AIAgentGrpcApi.ToolUseReviewRequire
-    if (!selectors || !Array.isArray(selectors) || selectors.length === 0) return false
-
-    const findIndex = selectors.findIndex((item) => item.value === 'continue')
-    return findIndex !== -1
-  }, [renderNum])
+  const { isContinue } = noAIOptionsList
   const onSendAIByValue = useMemoizedFn((value: string, optionValue?: string) => {
     const params: AIInputEvent = {
       IsInteractiveMessage: true,
@@ -561,7 +555,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     return (
       <div className={styles['btn-group']}>
         {isContinue && renderFooterRightExtra()}
-        {info.type === 'require_user_interactive' && (
+        {!isContinue && info.type === 'require_user_interactive' && (
           <>
             {noAIOptionsList.isManualSelectors && reviewShowButtons}
             {!noAIOptionsList.isManualSelectors && (

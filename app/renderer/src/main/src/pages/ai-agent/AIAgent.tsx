@@ -37,6 +37,7 @@ import { SplitView } from '../yakRunner/SplitView/SplitView'
 import { AIBottomDetails } from './aiBottomDetails/AIBottomDetails'
 
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
+import { setOSNotificationSession } from '@/utils/osNotification'
 import { yakitNotify } from '@/utils/notification'
 import { useChatIPC } from '../ai-re-act/hooks/useChatIPC'
 import { YakitRoute } from '@/enums/yakitRoute'
@@ -71,6 +72,12 @@ export const AIAgent: React.FC<AIAgentProps> = (props) => {
   const [activeChat, updateActiveChat] = useState<AISession>(() => props.initialSession || createWelcomeChat())
   const isActivePage = usePageInfo((state) => selectSidebarPageId(state) === pageId)
   useActiveSessionWorkspace(isActivePage && isChatSession(activeChat) ? activeChat.SessionID : undefined)
+
+  useEffect(() => {
+    if (!isActivePage || !activeChat.SessionID) return
+    setOSNotificationSession(activeChat.SessionID)
+    return () => setOSNotificationSession('')
+  }, [isActivePage, activeChat.SessionID])
   useEffect(() => {
     const onSessionData = (data: string) => {
       const event = JSONParseLog(data, { throwOnError: false })

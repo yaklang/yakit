@@ -1,4 +1,4 @@
-import '../../ai-re-act/hooks/__test__/setupElectron'
+import { ipcRendererMock } from '../../ai-re-act/hooks/__test__/setupElectron'
 import type { ReactNode } from 'react'
 import type * as AIAgentChatModule from '../aiAgentChat/AIAgentChat'
 import type { AIAgentChatProps } from '../aiAgentChat/type'
@@ -32,6 +32,7 @@ const ipc = vi.hoisted(() => ({
   cancelPendingChat: vi.fn(),
   onClose: vi.fn(),
   queryPagesDataById: vi.fn(),
+  currentPageTabRouteKey: '',
   getCurrentPageTabRouteKey: () => 'ai-agent',
   updatePagesDataCacheById: vi.fn(),
   pages: new Map(),
@@ -317,6 +318,7 @@ describe('AIAgent 配置广播', () => {
       configSavePending: false,
     })
     ipc.setSettingForSessionBySession.clear()
+    ipc.currentPageTabRouteKey = ''
     ipc.showHistory = false
     ipc.showModeControls = false
     ipc.pendingChat = undefined
@@ -351,6 +353,27 @@ describe('AIAgent 配置广播', () => {
         disconnect() {}
       } as typeof ResizeObserver
     }
+  })
+
+  it('只有当前标签页上报可见会话，离开后清除可见状态', () => {
+    const a = <AIAgent pageId="a" initialSession={{ SessionID: 'session-a' } as AISession} />
+    const b = <AIAgent pageId="b" initialSession={{ SessionID: 'session-b' } as AISession} />
+    const selected = () =>
+      ipcRendererMock.invoke.mock.calls
+        .filter(([method]) => method === 'set-os-notification-session')
+        .map(([, id]) => id)
+    ipc.currentPageTabRouteKey = 'a'
+    const first = render(a)
+    const second = render(b)
+    expect(selected()).toEqual(['session-a'])
+    ipc.currentPageTabRouteKey = 'b'
+    first.rerender(<AIAgent pageId="a" />)
+    second.rerender(<AIAgent pageId="b" />)
+    expect(selected()).toEqual(['session-a', '', 'session-b'])
+    first.unmount()
+    expect(selected().at(-1)).toBe('session-b')
+    second.unmount()
+    expect(selected().at(-1)).toBe('')
   })
 
   it('会话审核编辑保存全局默认，欢迎页实时跟随而已有会话保持各自审核设置', async () => {

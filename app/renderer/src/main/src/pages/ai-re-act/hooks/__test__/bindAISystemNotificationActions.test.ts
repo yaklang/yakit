@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleOSNotificationAction, osNotificationActionTest } from '../bindAISystemNotificationActions'
+import emiter from '@/utils/eventBus/eventBus'
+import { YakitRoute } from '@/enums/yakitRoute'
 import { dismissOSNotification } from '@/utils/osNotification'
 
 vi.mock('@/utils/osNotification', () => ({
@@ -18,6 +20,37 @@ describe('handleOSNotificationAction', () => {
     osNotificationActionTest.resetDedupe()
     engine.respondCurrentReview.mockReturnValue(true)
     engine.closeChatReview.mockReturnValue(true)
+  })
+
+  it('opens the exact AI conversation without responding to a review', () => {
+    const emit = vi.spyOn(emiter, 'emit').mockImplementation(() => {})
+    handleOSNotificationAction(engine, { actionId: 'open', sessionId: 's-target' })
+    expect(emit).toHaveBeenCalledWith(
+      'openPage',
+      JSON.stringify({
+        route: YakitRoute.AI_Agent,
+        params: { aiAgentPageInfo: { session: { SessionID: 's-target' } } },
+      }),
+    )
+    expect(engine.respondCurrentReview).not.toHaveBeenCalled()
+    expect(engine.closeChatReview).not.toHaveBeenCalled()
+    emit.mockRestore()
+  })
+
+  it('routes consecutive notifications for one session without resetting review deduplication', () => {
+    const emit = vi.spyOn(emiter, 'emit').mockImplementation(() => {})
+    const action = { actionId: 'continue', sessionId: 's1', reviewId: 'rev-1' }
+    try {
+      handleOSNotificationAction(engine, action)
+      handleOSNotificationAction(engine, { actionId: 'open', sessionId: 's1' })
+      handleOSNotificationAction(engine, { actionId: 'open', sessionId: 's1' })
+      handleOSNotificationAction(engine, action)
+
+      expect(emit).toHaveBeenCalledTimes(2)
+      expect(engine.respondCurrentReview).toHaveBeenCalledTimes(1)
+    } finally {
+      emit.mockRestore()
+    }
   })
 
   it('continues or cancels the current review', () => {
