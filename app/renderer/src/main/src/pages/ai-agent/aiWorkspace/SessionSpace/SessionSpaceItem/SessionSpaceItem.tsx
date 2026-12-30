@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react'
 import classNames from 'classnames'
 import { useMemoizedFn } from 'ahooks'
 import { useStore } from 'zustand'
-import { DotsHorizontalOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { Tooltip } from 'antd'
+import { FolderAddOutlined, PencilOutlined, TrashOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { SessionStatusIcon } from '../SessionStatusIcon'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
@@ -16,7 +17,7 @@ import {
 } from '@/pages/ai-re-act/hooks/useSessionSnapshotExecutionDuration'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { useSessionWorkspace } from '../useAISessionStatus'
-import { useSessionMenu, type OpenWorkspaceDialog } from '../useSessionMenu'
+import { getSessionWorkspaceAction, useSessionMenu, type OpenWorkspaceDialog } from '../useSessionMenu'
 import type { SessionItemKind, SessionSpaceView } from '../type'
 import styles from './SessionSpaceItem.module.scss'
 
@@ -60,13 +61,13 @@ const SessionSpaceItem: FC<SessionSpaceItemProps> = ({
     menu,
     open: dropdownOpen,
     setOpen: setDropdownOpen,
-    onContextMenu,
   } = useSessionMenu(item, {
     edit: () => onEdit?.(item),
     confirmDelete: () => setDeleteConfirmOpen(true),
     openWorkspaceDialog: onWorkspaceDialog,
   })
   const menuVisible = deleteConfirmOpen || delLoading || dropdownOpen
+  const workspaceAction = getSessionWorkspaceAction(item)
 
   const handleConfirmDelete = useMemoizedFn(async (event?: MouseEvent<HTMLElement>) => {
     event?.stopPropagation()
@@ -82,54 +83,78 @@ const SessionSpaceItem: FC<SessionSpaceItemProps> = ({
   })
 
   return (
-    <div role="button" className={itemClassName} onClick={() => onClick?.(item)} onContextMenu={onContextMenu}>
-      <span className={styles['item-icon']} aria-hidden="true">
-        <SessionStatusIcon kind={kind} />
-      </span>
-      <span className={styles['item-body']}>
-        <span className={classNames(styles['item-title'], 'yakit-content-single-ellipsis')} title={title}>
-          {title}
-        </span>
-        <ActiveSessionSubtitle item={item} kind={kind} />
-      </span>
+    <YakitDropdownMenu
+      dropdown={{ trigger: ['contextMenu'], open: dropdownOpen, onOpenChange: setDropdownOpen }}
+      menu={menu}
+    >
       <div
-        className={classNames(styles['item-more'], { [styles['item-more-visible']]: menuVisible })}
-        onClick={(event) => event.stopPropagation()}
+        role="button"
+        className={itemClassName}
+        onClick={() => onClick?.(item)}
+        onContextMenu={(event) => event.stopPropagation()}
       >
-        <YakitDropdownMenu
-          dropdown={{
-            trigger: ['click'],
-            placement: 'bottomRight',
-            open: dropdownOpen,
-            onOpenChange: setDropdownOpen,
-          }}
-          menu={menu}
+        <span className={styles['item-icon']} aria-hidden="true">
+          <SessionStatusIcon kind={kind} />
+        </span>
+        <span className={styles['item-body']}>
+          <span className={classNames(styles['item-title'], 'yakit-content-single-ellipsis')} title={title}>
+            {title}
+          </span>
+          <ActiveSessionSubtitle item={item} kind={kind} />
+        </span>
+        <div
+          className={classNames(styles['item-more'], { [styles['item-more-visible']]: menuVisible })}
+          onClick={(event) => event.stopPropagation()}
         >
-          <YakitButton
-            type="text2"
-            size="small"
-            loading={delLoading}
-            icon={<DotsHorizontalOutlined color="currentColor" size={16} />}
-            aria-label={t('HistoryChatList.more')}
-          />
-        </YakitDropdownMenu>
-        <YakitPopconfirm
-          title={t('HistoryChatList.deleteConfirm')}
-          open={deleteConfirmOpen}
-          onOpenChange={(open) => {
-            if (!open) setDeleteConfirmOpen(false)
-          }}
-          placement="bottomRight"
-          onConfirm={handleConfirmDelete}
-          onCancel={(event) => {
-            event?.stopPropagation()
-            setDeleteConfirmOpen(false)
-          }}
-        >
-          <span className={styles['delete-anchor']} />
-        </YakitPopconfirm>
+          <Tooltip title={t('HistoryChatList.editTitle')}>
+            <YakitButton
+              type="text2"
+              className={styles['item-action']}
+              aria-label={t('HistoryChatList.editTitle')}
+              onClick={() => onEdit?.(item)}
+            >
+              <PencilOutlined size={14} color="currentColor" />
+            </YakitButton>
+          </Tooltip>
+          {workspaceAction && (
+            <Tooltip title={t(workspaceAction)}>
+              <YakitButton
+                type="text2"
+                className={styles['item-action']}
+                aria-label={t(workspaceAction)}
+                onClick={() => onWorkspaceDialog(item)}
+              >
+                <FolderAddOutlined size={14} color="currentColor" />
+              </YakitButton>
+            </Tooltip>
+          )}
+          <Tooltip title={t('HistoryChatList.delete')}>
+            <span className={styles['item-action-trigger']}>
+              <YakitPopconfirm
+                title={t('HistoryChatList.deleteConfirm')}
+                open={deleteConfirmOpen}
+                onOpenChange={setDeleteConfirmOpen}
+                placement="bottomRight"
+                onConfirm={handleConfirmDelete}
+                onCancel={(event) => {
+                  event?.stopPropagation()
+                  setDeleteConfirmOpen(false)
+                }}
+              >
+                <YakitButton
+                  type="text2"
+                  className={classNames(styles['item-action'], styles['item-action-danger'])}
+                  loading={delLoading}
+                  aria-label={t('HistoryChatList.delete')}
+                >
+                  <TrashOutlined size={14} color="currentColor" />
+                </YakitButton>
+              </YakitPopconfirm>
+            </span>
+          </Tooltip>
+        </div>
       </div>
-    </div>
+    </YakitDropdownMenu>
   )
 }
 

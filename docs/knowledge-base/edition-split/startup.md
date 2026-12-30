@@ -70,6 +70,26 @@
 - 分栏时[读取展开偏好](../../../app/renderer/src/main/src/pages/MemfitWorkspace/MemfitWorkspace.tsx#L46)，收起仍保留[标签栏](../../../app/renderer/src/main/src/pages/ai-agent/AIAgentSideList.tsx#L103)。[宽度不足](../../../app/renderer/src/main/src/pages/MemfitWorkspace/MemfitWorkspace.tsx#L75)时切换为浮层，浮层开关不改写分栏偏好。改布局时回归展开、收起、自动隐藏、宽窄屏切换及右侧页面状态。
 - 共享工作台[静态导入外壳](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L31)。拆分时检查其他五版不渲染该侧栏，按 C09 回归会话入口，并另查构建产物是否包含相关模块。
 
+### 工作区文件发送到对话
+
+Memfit 左侧的 [AIWorkspace](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/AIWorkspace.tsx) 从当前会话草稿读取 `addedFilePaths`。[FileTreeSystemItem](../../../app/renderer/src/main/src/pages/ai-agent/components/aiFileSystemList/FileTreeSystemItem/FileTreeSystemIem.tsx) 在支持自由对话的页面为未引用的文件和文件夹显示悬浮按钮，与右键菜单共用 `sendToChat`，将路径作为引用插入输入框。双勾表示草稿已引用该路径，悬浮可取消。
+
+来源为文件树悬浮发送需求，基于 `3641cd002` 和本地未提交修改。[组件测试](../../../app/renderer/src/main/src/pages/ai-agent/components/aiFileSystemList/FileTreeSystemItem/__test__/FileTreeSystemIem.test.tsx) 覆盖页面切换、编辑态和点击不触发节点选择。无头 Chrome 验证了移入显示、移出隐藏和根目录搜索可独立点击。
+
+### 侧栏新建会话的工作区
+
+Memfit 的 [SessionSpace](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/SessionSpace.tsx) 在「本空间」下新建时沿用当前工作区。点击「全部」只筛选列表，在该范围点击新建才[切到未绑定工作区](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/alignCurrentWorkspace.ts)。工具栏、紧凑菜单和空列表共用此操作。飞书、钉钉筛选沿用原行为。
+
+[useStartAIChat](../../../app/renderer/src/main/src/pages/ai-re-act/hooks/useStartAIChat.ts) 在普通会话首次发送时读取当前工作区，未绑定时 `WorkSpaceId` 为 0。发送前手动切换工作区会改变归属。编程模式仍要求选择含源目录的工作区。
+
+来源为「全部」下新建会话默认未绑定的需求，基于 `9064584de` 和本地未提交修改。[侧栏测试](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/__test__/SessionSpace.test.tsx) 验证点击新建前后的工作区，[首次发送测试](../../../app/renderer/src/main/src/pages/ai-re-act/hooks/__test__/useStartAIChat.test.tsx) 验证连接成功后保留提交时的归属。
+
+### 会话工作区选择器
+
+Memfit 侧栏的活跃会话和历史会话通过 [useSessionWorkspaceModal](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/useSessionMenu.tsx) 共用 [WorkspacePicker](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/WorkspacePicker/WorkspacePicker.tsx)。添加和移动会话时，[搜索框与选项高亮](../../../app/renderer/src/main/src/pages/ai-agent/aiWorkspace/SessionSpace/WorkspacePicker/WorkspacePicker.module.scss)左右各留 20px。虚拟列表在右侧额外预留 [8px 滚动条](../../../app/renderer/src/main/src/theme/scrollbar.scss)和 4px 间距。
+
+来源为边距对齐需求，基于 `b7fad9d81` 和本地未提交修改。无头 Chrome 使用项目样式和 Virtuoso 实测，1 项切换到 30 项再回到 1 项，两侧偏差均为 0px。回归时检查搜索过滤前后高亮边缘不移动，带路径的选项保持 38px 行高。
+
 ## 项目数据迁移
 
 [DEV-01 J05](../../edition-split/tasks/DEV-01.md#还要核对什么) · [六版复核记录](../../edition-split/records/review-startup.md#j05-项目数据迁移) · [C01 审计项目管理页](entry-points.md#审计项目管理页)

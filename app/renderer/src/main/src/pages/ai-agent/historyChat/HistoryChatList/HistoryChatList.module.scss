@@ -8,9 +8,23 @@
   flex-direction: column;
 }
 
+.item-action-trigger {
+  display: inline-flex;
+}
+
 // Fuzzer 等非虚拟列表消费者：自身滚动 + 日期分组间距
 .history-chat-list {
   overflow-y: auto;
+  .history-item .item-info {
+    padding-right: 48px;
+  }
+  .history-item .item-extra {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    gap: 4px;
+  }
   .history-group {
     & + .history-group {
       margin-top: 12px;
@@ -21,6 +35,19 @@
 // AI HistoryChatList（Virtuoso）：由虚拟列表内部滚动
 .history-chat-list-virtual {
   overflow: hidden;
+  .history-item .item-extra {
+    gap: 2px;
+  }
+  .item-action {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  }
+  .item-action-danger svg {
+    color: var(--Colors-Use-Error-Primary) !important;
+  }
   .history-virtual-list {
     flex: 1;
     min-height: 0;
@@ -95,7 +122,6 @@
       display: flex;
       align-items: center;
       gap: 4px;
-      padding-right: 48px;
       .item-icon {
         width: 24px;
         height: 24px;
@@ -146,6 +172,7 @@
       }
       .info-title {
         flex: 1;
+        min-width: 0;
         overflow: hidden;
         font-size: 12px;
         color: var(--Colors-Use-Neutral-Text-1-Title);
@@ -155,20 +182,9 @@
       }
     }
     .item-extra {
-      position: absolute;
-      right: 8px;
-      top: 50%;
-      transform: translateY(-50%);
       display: none;
       align-items: center;
-      gap: 4px;
       flex-shrink: 0;
-      .delete-anchor {
-        width: 0;
-        height: 24px;
-        overflow: hidden;
-        pointer-events: none;
-      }
     }
   }
   &.history-chat-list-embedded .history-item {

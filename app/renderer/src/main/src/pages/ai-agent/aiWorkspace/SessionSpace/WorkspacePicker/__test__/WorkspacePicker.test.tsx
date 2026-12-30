@@ -17,7 +17,7 @@ const renderPicker = (
   item: AISession = session,
 ) => {
   const result = render(
-    <VirtuosoMockContext.Provider value={{ viewportHeight: 264, itemHeight: 44 }}>
+    <VirtuosoMockContext.Provider value={{ viewportHeight: 264, itemHeight: 38 }}>
       <WorkspacePicker session={item} onSelect={onSelect} onCancel={onCancel} onCreate={onCreate} />
     </VirtuosoMockContext.Provider>,
   )
@@ -38,6 +38,9 @@ describe('WorkspacePicker', () => {
     fireEvent.change(search, { target: { value: 'alpha' } })
     await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(3))
     const options = screen.getAllByRole('option')
+    expect(screen.getByRole('listbox')).toHaveStyle({ maxHeight: '114px' })
+    expect(options[2]).toHaveStyle({ height: '38px' })
+    expect(options[2]).toHaveTextContent('/repo/alpha')
     expect(options.map((option) => option.querySelector('[title]')?.getAttribute('title'))).toEqual([
       'Alpha',
       'Alpha project',

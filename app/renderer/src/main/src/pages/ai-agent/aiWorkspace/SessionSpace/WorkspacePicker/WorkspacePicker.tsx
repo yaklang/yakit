@@ -13,7 +13,7 @@ import { useWorkspaceCatalog } from '../../currentWorkspace'
 import { resolveWorkspaceGroupKey, UNBOUND_WORKSPACE_ID } from '../../defaultWorkspace'
 import styles from './WorkspacePicker.module.scss'
 
-const ROW_HEIGHT = 44
+const ROW_HEIGHT = 38
 
 interface WorkspacePickerProps {
   session: AISession
@@ -120,8 +120,8 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
       subTitle={
         <span className={styles.session}>{getSessionDisplayTitle(session) || t('AIChatContent.newChatTitle')}</span>
       }
-      headerStyle={{ padding: '16px 20px 12px' }}
-      bodyStyle={{ padding: 0 }}
+      headerStyle={{ padding: '16px 20px 8px' }}
+      bodyStyle={{ padding: '4px 0 0' }}
       footer={null}
       closable={!moving}
       afterOpenChange={(open) => {
@@ -173,6 +173,7 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
           {results.length ? (
             <Virtuoso
               ref={list}
+              className={styles.list}
               data={results}
               fixedItemHeight={ROW_HEIGHT}
               computeItemKey={(_, item) => item.id}
@@ -184,6 +185,7 @@ const WorkspacePicker: FC<WorkspacePickerProps> = ({ session, onSelect, onCreate
                   aria-posinset={index + 1}
                   aria-setsize={results.length}
                   className={styles.option}
+                  style={{ height: ROW_HEIGHT }}
                   onMouseMove={() => {
                     if (index !== active) setSelection({ query, id: item.id })
                   }}

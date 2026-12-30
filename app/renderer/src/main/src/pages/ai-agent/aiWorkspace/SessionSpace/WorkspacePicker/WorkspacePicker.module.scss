@@ -11,8 +11,10 @@
   font-size: 13px;
 }
 
+$content-inset: 20px;
+
 .search {
-  padding: 0 20px 8px;
+  padding: 0 $content-inset 8px;
   color: var(--Colors-Use-Neutral-Text-3-Secondary);
 }
 
@@ -24,11 +26,16 @@
 
 .results {
   height: min(264px, 42vh);
-  margin: 0 8px 8px 12px;
+  margin: 0 $content-inset 8px;
+}
+
+.list {
+  // 将 8px 滚动条和选项右侧的 4px 间距放在对齐区域外。
+  margin-right: -12px;
+  scrollbar-gutter: stable;
 }
 
 .option {
-  height: 44px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -53,7 +60,7 @@
 .details {
   flex: 1;
   min-width: 0;
-  line-height: 18px;
+  line-height: 16px;
 }
 
 .path {
@@ -62,7 +69,7 @@
   text-overflow: ellipsis;
   color: var(--Colors-Use-Neutral-Text-3-Secondary);
   font-size: 12px;
-  line-height: 16px;
+  line-height: 14px;
 }
 
 .enter {

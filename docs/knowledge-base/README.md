@@ -61,11 +61,15 @@
 | `ConfigPrivateDomain`、`EnterpriseJudgeLogin`、`get-login-user-info`、企业域登录 | 企业启动登录、工作台登录与私有域地址回填 | [企业域配置与登录](edition-split/startup.md#企业域配置与登录) · DEV-01 J02，关联 J01 |
 | `DownloadAllPlugin`、`QueryYakScript`、`SimpleDetect`、`GlobalState` | 简易版导入插件弹窗、状态栏下载提示 | [插件下载提示](edition-split/startup.md#插件下载提示) · DEV-01 J03，关联 H01 |
 | `MemfitWorkspace`、`AIAgentSideList`、`AIAgentSideShowStatus`、`MainOperator` | Memfit 工作区 AI 侧栏、分栏与浮层 | [AI 工作台外壳](edition-split/startup.md#ai-工作台外壳) · DEV-01 J04，关联 C09 |
+| `FileTreeSystemItem`、`addedFilePaths`、发送到对话 | Memfit 文件树的悬浮发送、双勾和取消引用 | [工作区文件发送到对话](edition-split/startup.md#工作区文件发送到对话) |
+| `SessionSpace`、`handleNewChat`、`useStartAIChat`、未绑定工作区 | Memfit 侧栏在「本空间」和「全部」中新建会话的归属 | [侧栏新建会话的工作区](edition-split/startup.md#侧栏新建会话的工作区) |
+| `WorkspacePicker`、`SessionSpace`、添加到工作区、移动到工作区 | Memfit 会话工作区选择器的搜索框、选项和滚动条 | [会话工作区选择器](edition-split/startup.md#会话工作区选择器) |
 | `IRifyUpdateProjectManagerModal`、`QuerySSAPrograms`、`MigrateSSAProject`、`SSA_Compile_History` | 旧 SSA 迁移提示与手动入口仅余两版 IRify，联查 SCOPE-10、14 | [项目数据迁移](edition-split/startup.md#项目数据迁移) · DEV-01 J05，关联 C01 |
 | `MemfitWhatsNewModal`、`MEMFIT_WHATS_NEW`、`WhatsNewAckVersion`、`GuideFooter` | Memfit 版本更新说明与知识库引导 | [版本更新说明](edition-split/startup.md#版本更新说明) · DEV-01 J06 |
 | `CustomizeMenu`、`MenuPlugin`、`open-customize-menu`、`PublicMenu`、`HeardMenu` | 常用插件、企业菜单编辑及旧导航刷新 | [自定义菜单](edition-split/menu.md#自定义菜单) · DEV-01 K01 |
 | `privateUnionMenus`、`UserDeleteMenu`、`IsImportJSONMenu`、`AddToNavigation` | SCOPE-13 隐藏旧菜单项，保留分组、别名、插件及导入配置 | [企业菜单读写](edition-split/menu.md#企业菜单读写) · PLAN-01 |
 | `toggleMenuVisibility`、`MenuVisible`、`MenuExpand`、`useMenuHeight` | 整个菜单栏的显隐与企业系二级菜单折叠 | [菜单显示与隐藏](edition-split/menu.md#菜单显示与隐藏) · DEV-01 K02 |
+| `HTTPFuzzer`、`getExtraMenu`、`OrdinaryMenu`、`getFirstTabExtraRoutes` | Memfit 顶栏和「+」菜单打开 WebFuzzer | [Memfit 的 WebFuzzer 入口](edition-split/menu.md#memfit-的-webfuzzer-入口) · SCOPE-03、K03 |
 | `FirstTabRouteMenu`、`getPublicRouteMenu`、`getFirstTabExtraRoutes`、`appendFirstTabExtraRoutes`、`menuOpenPage` | 一级标签栏「+」、页面搜索去重和已打开标签定位 | [新建标签](edition-split/menu.md#新建标签) · DEV-01 K03 |
 | `AI_Worktrees`、`CodingWorktreesPage`、`CodingSessionControls`、`openCodingWorktrees` | 工作树独立页、Memfit 菜单、Coding Agent 开关与会话入口 | [会话工作树](edition-split/ai-resources.md#会话工作树) · [DEV-01 增量复核](../edition-split/tasks/DEV-01.md#工作树入口复核) |
 | `ExtraMenu`、`ImportLocalPlugin`、`ShareImport`、`ImportHTTPFlowStream`、导入插件/流量 | 顶栏资源导入、共用插件弹窗、分享分发和历史列表刷新 | [菜单栏资源导入](edition-split/menu.md#菜单栏资源导入) · DEV-01 K04，关联 H11、H13 |

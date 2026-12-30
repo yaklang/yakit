@@ -991,7 +991,7 @@
     "joinPathFailed": "Path join failed",
     "renameSame": "Rename target is the same",
     "renameJoinPathFailed": "Rename path join failed",
-    "sendToChat": "Send to free chat"
+    "sendToChat": "Send to chat"
   },
   "FileTreeSystem": {
     "myOpenedFiles": "My Opened Files",

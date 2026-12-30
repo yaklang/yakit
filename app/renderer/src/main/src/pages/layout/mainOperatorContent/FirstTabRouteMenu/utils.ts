@@ -40,6 +40,13 @@ const yakRunnerRoute: FirstTabRouteItem = {
   labelUi: 'YakitRoute.YakRunner',
 }
 
+const webFuzzerRoute: FirstTabRouteItem = {
+  optionKey: YakitRoute.HTTPFuzzer,
+  page: YakitRoute.HTTPFuzzer,
+  label: 'Web Fuzzer',
+  labelUi: 'YakitRoute.WebFuzzer',
+}
+
 const vulinboxRoute: FirstTabRouteItem = {
   optionKey: YakitRoute.Beta_VulinboxManager,
   page: YakitRoute.Beta_VulinboxManager,
@@ -48,17 +55,12 @@ const vulinboxRoute: FirstTabRouteItem = {
 }
 
 /**
- * 顶栏已有、左侧菜单目录里没有的页面：资源管理三个页签、Yak Runner、靶场。
- * 版本可见性跟随原入口：资源管理与靶场同 ManagementTab / getExtraMenu（isYakitOrEnpriTrace），
- * Yak Runner 额外覆盖 Memfit（其顶栏唯一入口）；IRify 两处入口都没有，不追加。
+ * 补齐顶栏有、左侧菜单目录里没有的页面，顺序与各版顶栏一致。
  */
 export const getFirstTabExtraRoutes = (): FirstTabRouteItem[] => {
-  const configManagement = isYakitOrEnpriTrace()
-  return [
-    ...(configManagement ? configManagementRoutes : []),
-    ...(configManagement || isMemfit() ? [yakRunnerRoute] : []),
-    ...(configManagement ? [vulinboxRoute] : []),
-  ]
+  if (isMemfit()) return [webFuzzerRoute, yakRunnerRoute]
+  if (isYakitOrEnpriTrace()) return [...configManagementRoutes, yakRunnerRoute, vulinboxRoute]
+  return []
 }
 
 export const appendFirstTabExtraRoutes = (routes: PublicRouteMenuProps[]): FirstTabRouteItem[] => {

@@ -1,4 +1,4 @@
-import { useCallback, useState, type MouseEvent } from 'react'
+import { useCallback, useState } from 'react'
 import type { YakitMenuItemType, YakitMenuProp } from '@/components/yakitUI/YakitMenu/YakitMenu'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { usePageInfo } from '@/store/pageInfo'
@@ -96,6 +96,15 @@ interface SessionMenuActions {
   openWorkspaceDialog?: OpenWorkspaceDialog
 }
 
+export const getSessionWorkspaceAction = (session: AISession) => {
+  const source = session.Source ?? session.StartParams?.Source ?? ''
+  // Coding 会话的执行目录和工作树在首次启动时绑定，不能单独移动会话。
+  if (!isChatSession(session) || isCodingAgent(session.StartParams) || (source !== 'ai' && source !== '')) return
+  return resolveWorkspaceGroupKey(session.WorkSpaceId) === UNBOUND_WORKSPACE_ID
+    ? 'SessionSpace.addToWorkspace'
+    : 'SessionSpace.moveToWorkspace'
+}
+
 /** 活跃会话和历史会话共用菜单，操作对象始终是打开菜单时点中的会话。 */
 export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => {
   const { t } = useI18nNamespaces(['aiAgent'])
@@ -110,19 +119,8 @@ export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => 
   const directories = useSessionDirectoryMenu(open ? source : undefined)
   const openWith = directories.item()
   if (openWith) data.push(openWith)
-  const sourceType = source?.Source ?? source?.StartParams?.Source ?? ''
-  // Coding 会话的执行目录和工作树在首次启动时绑定，不能单独移动会话。
-  const canMove =
-    source &&
-    actions.openWorkspaceDialog &&
-    isChatSession(source) &&
-    !isCodingAgent(source.StartParams) &&
-    (sourceType === 'ai' || sourceType === '')
-  if (canMove) {
-    const unbound = resolveWorkspaceGroupKey(source.WorkSpaceId) === UNBOUND_WORKSPACE_ID
-    const label = unbound ? t('SessionSpace.addToWorkspace') : t('SessionSpace.moveToWorkspace')
-    data.push({ key: 'pick', label })
-  }
+  const workspaceAction = source && actions.openWorkspaceDialog && getSessionWorkspaceAction(source)
+  if (workspaceAction) data.push({ key: 'pick', label: t(workspaceAction) })
   data.push({ key: 'delete', label: t('HistoryChatList.delete'), type: 'danger' })
 
   const menu: YakitMenuProp = {
@@ -133,14 +131,8 @@ export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => 
       if (directories.open(key)) return
       if (key === 'edit') return actions.edit()
       if (key === 'delete') return actions.confirmDelete()
-      if (key === 'pick' && canMove) actions.openWorkspaceDialog?.(source)
+      if (key === 'pick' && source && workspaceAction) actions.openWorkspaceDialog?.(source)
     },
   }
-  const onContextMenu = (event: MouseEvent) => {
-    event.preventDefault()
-    event.stopPropagation()
-    setOpenState(true)
-  }
-
-  return { menu, open, setOpen: setOpenState, onContextMenu }
+  return { menu, open, setOpen: setOpenState }
 }

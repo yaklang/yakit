@@ -39,7 +39,7 @@ const item = {
 const ActiveSession = ({ onClick }: { onClick?: () => void }) => {
   const { openWorkspaceDialog, workspaceModal } = useSessionWorkspaceModal()
   return (
-    <VirtuosoMockContext.Provider value={{ viewportHeight: 264, itemHeight: 44 }}>
+    <VirtuosoMockContext.Provider value={{ viewportHeight: 264, itemHeight: 38 }}>
       <SessionSpaceItem item={item} onClick={onClick} onWorkspaceDialog={openWorkspaceDialog} />
       {workspaceModal}
     </VirtuosoMockContext.Provider>
@@ -47,7 +47,7 @@ const ActiveSession = ({ onClick }: { onClick?: () => void }) => {
 }
 
 const openMenu = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
+  fireEvent.contextMenu(screen.getByText('活跃会话'))
 }
 
 describe('SessionSpaceItem 更多菜单', () => {
@@ -129,23 +129,49 @@ describe('SessionSpaceItem 更多菜单', () => {
     expect(container.querySelector('[aria-hidden="true"] svg')).not.toEqual(expected)
   })
 
-  it('编辑把当前会话交给父级', async () => {
-    renderItem()
-    openMenu()
-    fireEvent.click(await screen.findByText('HistoryChatList.editTitle'))
+  it('操作按钮使用当前会话，且不会打开会话', () => {
+    const onClick = vi.fn()
+    const onWorkspaceDialog = vi.fn()
+    render(
+      <SessionSpaceItem
+        item={item}
+        onClick={onClick}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        onWorkspaceDialog={onWorkspaceDialog}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.editTitle', hidden: true }))
     expect(onEdit).toHaveBeenCalledWith(item)
+    fireEvent.click(screen.getByRole('button', { name: 'SessionSpace.moveToWorkspace', hidden: true }))
+    expect(onWorkspaceDialog).toHaveBeenCalledWith(item)
     expect(onDelete).not.toHaveBeenCalled()
+    expect(onClick).not.toHaveBeenCalled()
   })
+
+  it('不支持移动的会话不展示工作区按钮', () => {
+    render(<SessionSpaceItem item={{ ...item, Source: 'im' }} onWorkspaceDialog={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'SessionSpace.moveToWorkspace', hidden: true })).not.toBeInTheDocument()
+  })
+
+  it.each(['HistoryChatList.editTitle', 'SessionSpace.moveToWorkspace', 'HistoryChatList.delete'])(
+    '操作按钮 %s 悬浮显示提示而不是原生 title',
+    async (label) => {
+      renderItem()
+      const button = screen.getByRole('button', { name: label, hidden: true })
+      expect(button).not.toHaveAttribute('title')
+      fireEvent.mouseEnter(button)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(label)
+    },
+  )
 
   it('确认后删除，取消不删除', async () => {
     renderItem()
-    openMenu()
-    fireEvent.click(await screen.findByText('HistoryChatList.delete'))
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.delete', hidden: true }))
     fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.cancel' }))
     expect(onDelete).not.toHaveBeenCalled()
 
-    openMenu()
-    fireEvent.click(await screen.findByText('HistoryChatList.delete'))
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.delete', hidden: true }))
     fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith(item))
   })
@@ -153,10 +179,9 @@ describe('SessionSpaceItem 更多菜单', () => {
   it('删除失败后结束加载，由父级处理错误', async () => {
     onDelete.mockRejectedValueOnce(new Error('offline'))
     renderItem()
-    openMenu()
-    fireEvent.click(await screen.findByText('HistoryChatList.delete'))
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.delete', hidden: true }))
     fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
-    const button = screen.getByRole('button', { name: 'HistoryChatList.more' })
+    const button = screen.getByRole('button', { name: 'HistoryChatList.delete', hidden: true })
     await waitFor(() => expect(button).not.toHaveClass('yakit-btn-loading'))
     expect(onDelete).toHaveBeenCalledOnce()
   })

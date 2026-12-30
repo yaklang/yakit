@@ -95,11 +95,15 @@ describe('appendFirstTabExtraRoutes', () => {
     ])
   })
 
-  it('Memfit 顶栏只有 Yak Runner，额外项也只追加 Yak Runner', () => {
+  it('Memfit 追加 WebFuzzer 和 Yak Runner，不重复追加已有页面', () => {
     edition.yakitOrEnpriTrace = false
     edition.memfit = true
 
-    expect(getFirstTabExtraRoutes().map((route) => route.optionKey || route.page)).toEqual([YakitRoute.YakScript])
+    expect(getFirstTabExtraRoutes().map((route) => route.page)).toEqual([YakitRoute.HTTPFuzzer, YakitRoute.YakScript])
+    expect(appendFirstTabExtraRoutes([fuzzer]).map((route) => route.page)).toEqual([
+      YakitRoute.HTTPFuzzer,
+      YakitRoute.YakScript,
+    ])
   })
 
   it('IRify 等版本顶栏没有这些入口，不追加额外项', () => {
