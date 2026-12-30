@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { compareWhatsNewVersion, normalizeWhatsNewVersion, shouldShowMemfitWhatsNew } from '../memfitWhatsNewConfig'
+import {
+  MEMFIT_WHATS_NEW,
+  compareWhatsNewVersion,
+  normalizeWhatsNewVersion,
+  shouldShowMemfitWhatsNew,
+} from '../memfitWhatsNewConfig'
 
 const items = [{ title: 't', description: 'd' }]
 
 describe('shouldShowMemfitWhatsNew', () => {
+  it('当前配置在未确认的新版 Memfit 中不显示更新提示', () => {
+    expect(shouldShowMemfitWhatsNew({ ...MEMFIT_WHATS_NEW, isMemfit: true, currentVersion: '99.0.0' })).toBe(false)
+  })
+
   it('非 memfit 不弹', () => {
     expect(
       shouldShowMemfitWhatsNew({
