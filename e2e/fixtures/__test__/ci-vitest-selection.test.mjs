@@ -58,6 +58,7 @@ describe('ci-select-vitest-tests', () => {
     'app/renderer/src/main/src/editions/memfit/index.ts',
     'app/renderer/src/main/src/editions/default.ts',
     'app/renderer/src/main/editionAlias.mjs',
+    'app/renderer/src/main/scripts/check-edition.mjs',
     'app/renderer/src/main/vite.config.mts',
     'app/renderer/src/main/vitest.config.mts',
     'vitest.config.ts',

@@ -29,6 +29,7 @@ const LINK_DEV_TESTS = [
 ]
 const EDITION_CONFIG_FILES = new Set([
   'app/renderer/src/main/editionAlias.mjs',
+  'app/renderer/src/main/scripts/check-edition.mjs',
   'app/renderer/src/main/vite.config.mts',
   'app/renderer/src/main/vitest.config.mts',
   'vitest.config.ts',
