@@ -62,7 +62,7 @@ import { Trans } from 'react-i18next'
 import aiChatPersistStore from './ai-re-act/hooks/persist/aiChatPersistStore'
 import useGetColorsByTheme from '@/hook/useGetColorsByTheme'
 import { autoEnableGlobalHotPatch } from '@/store/globalHotPatch'
-import { MemfitWhatsNewModal } from '@/components/layout/whatsNew/MemfitWhatsNewModal'
+import { edition } from '@/edition'
 import { useMenuHeight } from '@/store/menuHeight'
 const IRifyUpdateProjectManagerModal = lazy(() =>
   import('./YakRunnerProjectManager/YakRunnerProjectManager').then((m) => ({
@@ -660,7 +660,7 @@ const Main: React.FC<MainProp> = React.memo((props) => {
                 onIgnore={onUpdateIgnore}
             /> */}
 
-      {isMemfit() && <MemfitWhatsNewModal />}
+      {edition.WhatsNewModal && <edition.WhatsNewModal />}
 
       <YakitHintModal
         visible={showProxyModal}

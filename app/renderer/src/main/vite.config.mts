@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import { visualizer } from 'rollup-plugin-visualizer'
 import checker from 'vite-plugin-checker'
+import { createEditionAlias } from './editionAlias.mjs'
 import { createRendererConfig, createThemeCssPlugin } from './vite.shared.mjs'
 import { devMainPort } from '../../../main/devPorts.js'
 
@@ -61,11 +62,14 @@ export default defineConfig(({ mode, command }) =>
     publicDir: 'public',
     base: './',
     define: { __YAKIT_LINK_ENTRY__: 'false' },
+    aliasExtra: [createEditionAlias()],
     pluginsBefore: [
       {
         name: 'memfit-ui-catalog',
         buildStart() {
-          execFileSync(process.execPath, [path.resolve(rootDir, '../../../../scripts/export-memfit-ui-catalog.mjs')])
+          const args = [path.resolve(rootDir, '../../../../scripts/export-memfit-ui-catalog.mjs')]
+          if (process.env.MEMFIT_UI_CATALOG_CHECK_ONLY === '1') args.push('--check')
+          execFileSync(process.execPath, args)
         },
       },
       createThemeCssPlugin(),
@@ -126,6 +130,7 @@ export default defineConfig(({ mode, command }) =>
       'yakit-aux.html',
       'src/**/*.{ts,tsx}',
       '!src/**/*.d.ts', // 核心：排除声明文件
+      '!src/editions/**', // 只沿 @/edition 的实际引用扫描，避免把六个版本都当成入口
       '!src/engineLinkStartup/**', // Link 入口由独立服务与配置扫描，避免主窗预构建混入 Link 依赖
       '!src/**/__test__/**',
       '!src/**/__tests__/**',

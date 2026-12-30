@@ -1,12 +1,12 @@
 # DEV-01 C 组 · 审计与 AI
 
-> 本文保留原验收依据。2026-12-24 [SCOPE-10](../tasks/DEV-01.md#scope-10-增量复核) 和 [SCOPE-14](../tasks/DEV-01.md#scope-14-增量复核) 更新了审计页、SSA 风险详情、独立 AI 会话及旧项目迁移的范围。[SCOPE-15](../tasks/DEV-01.md#scope-15-增量复核) 已确认两版 Yakit 去掉独立 AI 会话，保留各功能内嵌 AI。
+> 本文保留原验收依据。2026-12-24 [SCOPE-10](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-10-增量复核) 和 [SCOPE-14](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-14-增量复核) 更新了审计页、SSA 风险详情、独立 AI 会话及旧项目迁移的范围。[SCOPE-15](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-15-增量复核) 已确认两版 Yakit 去掉独立 AI 会话，保留各功能内嵌 AI。
 
-[返回任务卡](../tasks/DEV-01.md#逐项清单) · [页面清单](../inventory/index.html) · [公共决策](../README.md#公共决策记录)
+[返回任务卡](../tasks/00-前期准备/DEV-01-六版页面盘点.md#逐项清单) · [页面清单](../inventory/index.html) · [公共决策](decisions.md#产品范围决策)
 
 C01～C10。审计独立页范围以 [SCOPE-07](#scope-07-审计独立页范围确认) 为准。另见 [C05 历史风险](#c05-历史风险复核)。
 
-下文记录当时的判断和依据。最新结果看[交付检查](../tasks/DEV-01.md#交付检查)，范围以公共决策为准。当时查了多少处引用、还有多少项待查，见[历史统计](../archive/step-0.md#逐项复核时的统计)。
+下文记录当时的判断和依据。最新结果看[交付检查](../tasks/00-前期准备/DEV-01-六版页面盘点.md#交付检查)，范围以公共决策为准。当时查了多少处引用、还有多少项待查，见[历史统计](../archive/step-0.md#逐项复核时的统计)。
 
 [SCOPE-07 审计独立页范围确认](#scope-07-审计独立页范围确认) · [C01～C10 复查](#c01c10-二次复核) · [C05 历史风险复核](#c05-历史风险复核) · [C01](#c01-复核记录) · [C02](#c02-复核记录) · [C03](#c03-复核记录) · [C04](#c04-复核记录) · [C05](#c05-复核记录) · [C06](#c06-复核记录) · [C07](#c07-复核记录) · [C08](#c08-复核记录) · [C09](#c09-复核记录) · [C10](#c10-复核记录)
 
@@ -16,7 +16,7 @@ C01～C10。审计独立页范围以 [SCOPE-07](#scope-07-审计独立页范围�
 
 - 五页共 15 个原可达版本格转为产品排除；简易版原本不可达的五格不变。
 - 审计风险详情 C07 在 SSA 结果对比仍独立有入口；原审计漏洞、代码扫描、规则管理的非支持版视图入口排除，但组件保留。
-- 当时 AI Agent 在五版可达，后续范围见 [SCOPE-15](../tasks/DEV-01.md#scope-15-增量复核)。补录从 [SSA 结果对比](../../../app/renderer/src/main/src/pages/ssaResDiff/SsaResDiff.tsx#L248)选中风险记录后，点击[在 AI Agent 中打开](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/YakitAuditHoleTable.tsx#L1565)的入口。风险详情显式传入 `isShowExtra=true`，`goAI` [查询匹配的 Forge 和有效参数](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/utils.ts#L257)后调用 [openAIAgentWithForge](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/utils.ts#L276)。这条路径需要已有对比结果和风险记录，不依赖代码扫描、规则管理或审计漏洞独立页。
+- 当时 AI Agent 在五版可达，后续范围见 [SCOPE-15](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-15-增量复核)。补录从 [SSA 结果对比](../../../app/renderer/src/main/src/pages/ssaResDiff/SsaResDiff.tsx#L248)选中风险记录后，点击[在 AI Agent 中打开](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/YakitAuditHoleTable.tsx#L1565)的入口。风险详情显式传入 `isShowExtra=true`，`goAI` [查询匹配的 Forge 和有效参数](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/utils.ts#L257)后调用 [openAIAgentWithForge](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/utils.ts#L276)。这条路径需要已有对比结果和风险记录，不依赖代码扫描、规则管理或审计漏洞独立页。
 - 报告、SSA 结果对比、C01/C08/C10 等其余功能仍有独立已核实入口，未扩大产品排除范围。页面归属仍 41/41，当时路径 18/24。
 
 ### C01～C10 二次复核
@@ -52,7 +52,7 @@ C01～C10。审计独立页范围以 [SCOPE-07](#scope-07-审计独立页范围�
 
 ### C05 历史风险复核
 
-**结论**　简易版首次查询成功且项目不变时，连接前已有的风险不会从顶栏打开规则管理。旧版引擎确实曾写入符合条件的普通风险，异常情况下仍有入口。保留 C 组正常操作判定和兼容代码。见[知识库的前端、引擎与历史提交证据](../../knowledge-base/edition-split/entry-points.md#c05-简易版历史风险)。
+**结论**　简易版首次查询成功且项目不变时，连接前已有的风险不会从顶栏打开规则管理。旧版引擎确实曾写入符合条件的普通风险，异常情况下仍有入口。保留 C 组正常操作判定和兼容代码。
 
 | 情况 | 顶栏能否提供 C05 入口 |
 | --- | --- |
@@ -232,7 +232,7 @@ C01～C10。审计独立页范围以 [SCOPE-07](#scope-07-审计独立页范围�
 
 ### C09 复核记录
 
-按 `3000410f7` 核对 [YakitRoute.AI_Agent 对应的 AIAgent](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1092)。本项只判断简易版用户能否打开 AI Agent。**本人已确认 yakitSE 在当前正常操作下不可达。** 原验收中 yakit、yakitEE、irify、irifyEE、memfit 可达。[SCOPE-15](../tasks/DEV-01.md#scope-15-增量复核) 后只保留两版 IRify 和 Memfit 的独立会话。本页是 AI 会话工作台。AI 代码审计 `Irify_AI_Code_Audit`、知识库 `AI_REPOSITORY`、技能编辑 `AddAIForge` 是另外的页面。本页没有版本守卫，[RouteToPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1092) 会直接挂载。本路由在[单例页列表](../../../app/renderer/src/main/src/routes/newRoute.tsx#L629)中。`openPage` 对本路由走 [openAIAgentPage](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1044)。
+按 `3000410f7` 核对 [YakitRoute.AI_Agent 对应的 AIAgent](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1092)。本项只判断简易版用户能否打开 AI Agent。**本人已确认 yakitSE 在当前正常操作下不可达。** 原验收中 yakit、yakitEE、irify、irifyEE、memfit 可达。[SCOPE-15](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-15-增量复核) 后只保留两版 IRify 和 Memfit 的独立会话。本页是 AI 会话工作台。AI 代码审计 `Irify_AI_Code_Audit`、知识库 `AI_REPOSITORY`、技能编辑 `AddAIForge` 是另外的页面。本页没有版本守卫，[RouteToPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1092) 会直接挂载。本路由在[单例页列表](../../../app/renderer/src/main/src/routes/newRoute.tsx#L629)中。`openPage` 对本路由走 [openAIAgentPage](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1044)。
 
 | 版本 | 从哪里打开 | 能否打开 | 依据或缺什么 | 建议 |
 | --- | --- | --- | --- | --- |

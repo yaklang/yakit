@@ -1,12 +1,12 @@
 # DEV-01 启动与提示复核
 
-> 本文保留原验收依据。2026-12-24 [SCOPE-10](../tasks/DEV-01.md#scope-10-增量复核) 和 [SCOPE-14](../tasks/DEV-01.md#scope-14-增量复核) 更新了审计页、SSA 风险详情、独立 AI 会话及旧项目迁移的范围。[SCOPE-15](../tasks/DEV-01.md#scope-15-增量复核) 已确认两版 Yakit 去掉独立 AI 会话，保留各功能内嵌 AI。
+> 本文保留原验收依据。2026-12-24 [SCOPE-10](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-10-增量复核) 和 [SCOPE-14](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-14-增量复核) 更新了审计页、SSA 风险详情、独立 AI 会话及旧项目迁移的范围。[SCOPE-15](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-15-增量复核) 已确认两版 Yakit 去掉独立 AI 会话，保留各功能内嵌 AI。
 
-[返回任务卡](../tasks/DEV-01.md#还要核对什么) · [启动与工作区清单](../inventory/index.html#startup)
+[返回任务卡](../tasks/00-前期准备/DEV-01-六版页面盘点.md#还要核对什么) · [启动与工作区清单](../inventory/index.html#startup)
 
 ## J01 企业授权激活
 
-**已确认** · [知识条目](../../knowledge-base/edition-split/startup.md#企业授权激活)　基线 `3000410f7`。只判断主窗口连接引擎后是否显示 [企业激活页 LicensePage](../../../app/renderer/src/main/src/pages/LicensePage.tsx#L22)。[F05 头像菜单中的 License 管理](../../knowledge-base/edition-split/views.md#账号菜单license管理)单独判定。
+**已确认**　基线 `3000410f7`。只判断主窗口连接引擎后是否显示 [企业激活页 LicensePage](../../../app/renderer/src/main/src/pages/LicensePage.tsx#L22)。[F05 头像菜单中的 License 管理](review-df.md#f05-复核记录)单独判定。
 
 | 发行版 | 正常启动时的表现 | 清单处理 |
 | --- | --- | --- |
@@ -27,7 +27,7 @@
 
 ## J02 企业域配置与登录
 
-**已确认** · [知识条目](../../knowledge-base/edition-split/startup.md#企业域配置与登录)　基线 `3000410f7`。只判断主窗口连接引擎后，是否会显示要求填写企业域地址、账号和密码的 [ConfigPrivateDomain](../../../app/renderer/src/main/src/components/ConfigPrivateDomain/ConfigPrivateDomain.tsx#L294)。
+**已确认**　基线 `3000410f7`。只判断主窗口连接引擎后，是否会显示要求填写企业域地址、账号和密码的 [ConfigPrivateDomain](../../../app/renderer/src/main/src/components/ConfigPrivateDomain/ConfigPrivateDomain.tsx#L294)。
 
 | 发行版 | 正常启动时的表现 | 清单处理 |
 | --- | --- | --- |
@@ -49,7 +49,7 @@
 
 ## J03 插件下载提示
 
-**已确认** · [知识条目](../../knowledge-base/edition-split/startup.md#插件下载提示)　基线 `3000410f7`。本项只看进入工作台后自动弹出的「导入插件」窗口（`DownloadAllPlugin`）。
+**已确认**　基线 `3000410f7`。本项只看进入工作台后自动弹出的「导入插件」窗口（`DownloadAllPlugin`）。
 
 | 发行版 | 工作台挂载时的表现 | 清单处理 |
 | --- | --- | --- |
@@ -58,14 +58,14 @@
 
 ### 弹窗和下载分两步
 
-1. [工作台内容挂载](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L495)时，只有 [yakitSE](../../../app/renderer/src/main/src/utils/envfile.tsx#L63) 进入[这段初始化逻辑](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2977)。它先请求打开安全检测，再单独查询插件，不等标签打开成功。[H01 首次未自动打开安全检测](../../knowledge-base/edition-split/startup.md#simpledetect-自动打开)的实测结论保持不变。工作台重新挂载会再查，普通切换标签不会重新触发该逻辑。
+1. [工作台内容挂载](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L495)时，只有 [yakitSE](../../../app/renderer/src/main/src/utils/envfile.tsx#L63) 进入[这段初始化逻辑](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2977)。它先请求打开安全检测，再单独查询插件，不等标签打开成功。[H01 首次未自动打开安全检测](review-h.md#h01-复核记录)的实测结论保持不变。工作台重新挂载会再查，普通切换标签不会重新触发该逻辑。
 2. [QueryYakScript](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2982) 查 `yak`、`mitm`、`codec`、`context-menu`、`packet-hack`、`port-scan` 六类插件。[主进程转发查询](../../../app/main/handlers/manageYakScript.js#L17)，只有返回的 [Data 长度为 0](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2989) 才弹窗。查询失败不等于结果为空。
 3. 弹窗本身不检查登录，也不自动下载。点击[一键导入](../../../app/renderer/src/main/src/pages/simpleDetect/SimpleDetect.tsx#L1027)后，[未登录只提示先登录，已登录才请求下载](../../../app/renderer/src/main/src/pages/simpleDetect/SimpleDetect.tsx#L980)。
 
 ### 与状态栏的区别和拆版影响
 
 - [全局状态栏](../../../app/renderer/src/main/src/components/layout/GlobalState.tsx#L171)另查插件总量，简易版少于 100 个时按无插件提示。这里的[一键下载](../../../app/renderer/src/main/src/components/layout/GlobalState.tsx#L921)使用[另一组件](../../../app/renderer/src/main/src/components/layout/GlobalState.tsx#L1413)。例如简易版有 1 个匹配插件且总数不足 100 时，状态栏可提示，J03 不弹窗。
-- [工作台从 SimpleDetect 模块加载弹窗](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L95)。按[讨论稿](../archive/draft-v2.md)中的 SimpleDetect 条目拆分安全检测时需同时检查这处依赖。六版运行时是否弹窗和构建产物是否包含该模块要分别验证。
+- [工作台从 SimpleDetect 模块加载弹窗](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L95)。拆分安全检测页面时，需同时核对工作台对插件下载弹窗的依赖。六版运行时是否弹窗和构建产物是否包含该模块要分别验证。
 
 ### 验证范围
 
@@ -75,7 +75,7 @@
 
 ## J04 AI 工作台外壳
 
-**已确认** · [知识条目](../../knowledge-base/edition-split/startup.md#ai-工作台外壳)　基线 `3000410f7`。本项看进入项目后，整个工作区左侧是否提供 Memfit 的 AI 侧栏（`MemfitWorkspace`）。侧栏收起时仍算有这层布局。
+**已确认**　基线 `3000410f7`。本项看进入项目后，整个工作区左侧是否提供 Memfit 的 AI 侧栏（`MemfitWorkspace`）。侧栏收起时仍算有这层布局。
 
 | 发行版 | 工作区布局 | 清单处理 |
 | --- | --- | --- |
@@ -90,7 +90,7 @@
 
 ### 与已有结论的关系
 
-- [C09 AI 会话页](../../knowledge-base/edition-split/ai-resources.md#简易版-ai-agent)按[独立路由](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1092)判断。yakit、yakitEE、irify、irifyEE 可打开会话页，却没有 J04 侧栏。yakitSE 两者均不可达。Memfit 两者都有。[默认固定标签](../../../app/renderer/src/main/src/routes/newRoute.tsx#L671)另行判断。
+- [C09 AI 会话页](review-c.md#c09-复核记录)按[独立路由](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1092)判断。yakit、yakitEE、irify、irifyEE 可打开会话页，却没有 J04 侧栏。yakitSE 两者均不可达。Memfit 两者都有。[默认固定标签](../../../app/renderer/src/main/src/routes/newRoute.tsx#L671)另行判断。
 - [MainOperator 静态导入外壳](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L31)。其他五版运行时不渲染，不能据此断定打包时已排除相关模块。拆分时需检查导入关系和构建产物，保留其他版本已确认的 AI 会话入口。
 
 ### 验证与回归
@@ -101,7 +101,7 @@
 
 ## J05 项目数据迁移
 
-**已确认** · [知识条目](../../knowledge-base/edition-split/startup.md#项目数据迁移)　基线 `3000410f7`。本项指旧 SSA 编译数据的迁移。清单按「进入工作台时是否自动提示」判定，同时注明手动入口。这里只核对前端入口和请求，不判定引擎迁移结果。
+**已确认**　基线 `3000410f7`。本项指旧 SSA 编译数据的迁移。清单按「进入工作台时是否自动提示」判定，同时注明手动入口。这里只核对前端入口和请求，不判定引擎迁移结果。
 
 | 发行版 | 进入工作台自动提示 | 手动入口 |
 | --- | --- | --- |
@@ -116,12 +116,12 @@
 
 1. [工作台挂载](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L478)时，只有[两个 IRify 版本](../../../app/renderer/src/main/src/utils/envfile.tsx#L94)调用 [QuerySSAPrograms](../../../app/renderer/src/main/src/pages/yakRunnerScanHistory/utils.ts#L8)，以 `ProjectIds: [0]` 查询未关联项目的编译记录。只有 [Data 非空](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L487)才显示「迁移数据」。空结果和查询失败都不能触发提示。
 2. [取消](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L634)只关闭本次提示。若数据仍在，工作台重新挂载时会再查。[确定](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L639)后才打开[迁移窗口](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L649)。窗口显示时[立即发起 MigrateSSAProject](../../../app/renderer/src/main/src/pages/YakRunnerProjectManager/YakRunnerProjectManager.tsx#L105)，迁移中点击取消会[请求停止](../../../app/renderer/src/main/src/pages/YakRunnerProjectManager/YakRunnerProjectManager.tsx#L113)。
-3. [主进程](../../../app/main/handlers/syntaxFlow.js#L378)把迁移和停止请求转给引擎。[迁移请求](../../../app/protos/grpc.proto#L10310)不带列表筛选条件或所选行 ID，不能从当前列表推断实际迁移范围。
+3. [主进程](../../../app/main/handlers/syntaxFlow.js#L378)把迁移和停止请求转给引擎。[迁移请求](../../../app/protos/grpc.proto#L10315)不带列表筛选条件或所选行 ID，不能从当前列表推断实际迁移范围。
 
 ### 手动入口与拆版影响
 
 - **顶栏设置 → 试验性功能 → SSA 项目编译历史**。[简易版使用单独菜单](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L877)，其余五版保留[编译历史菜单项](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1011)，经[点击事件](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1399)打开[编译历史页](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1074)。[迁移旧项目数据](../../../app/renderer/src/main/src/pages/ssaCompileHistory/SSACompileHistory.tsx#L397)按钮直接打开[迁移窗口](../../../app/renderer/src/main/src/pages/ssaCompileHistory/SSACompileHistory.tsx#L431)，不要求勾选「仅显示无项目配置」或选中记录。
-- **审计项目管理 → 迁移旧项目数据**。按 [C01](../../knowledge-base/edition-split/entry-points.md#审计项目管理页)，yakitEE、irify、irifyEE 可达。[项目管理页](../../../app/renderer/src/main/src/pages/YakRunnerProjectManager/YakRunnerProjectManager.tsx#L43)传入 `pageType="projectManager"` 时才显示[迁移按钮](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/AuditCode/AuditCode.tsx#L3040)，点击后打开[同一窗口](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/AuditCode/AuditCode.tsx#L3103)。普通审计抽屉和软件项目列表不计入。
+- **审计项目管理 → 迁移旧项目数据**。按 [C01](review-c.md#c01-复核记录)，yakitEE、irify、irifyEE 可达。[项目管理页](../../../app/renderer/src/main/src/pages/YakRunnerProjectManager/YakRunnerProjectManager.tsx#L43)传入 `pageType="projectManager"` 时才显示[迁移按钮](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/AuditCode/AuditCode.tsx#L3040)，点击后打开[同一窗口](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/AuditCode/AuditCode.tsx#L3103)。普通审计抽屉和软件项目列表不计入。
 - 两个手动按钮都不经过工作台的旧数据提示。即使用户在 IRify 取消了启动提示，仍可手动发起。拆分时要分别检查 [MainOperator 的动态导入](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L67)、编译历史和审计项目管理对共享组件的依赖。
 
 ### 验证与回归
@@ -132,7 +132,9 @@
 
 ## J06 版本更新说明
 
-**已确认** · [知识条目](../../knowledge-base/edition-split/startup.md#版本更新说明)　基线 `3000410f7`。本项只看进入工作台时的 Memfit 三页更新说明（`MemfitWhatsNewModal`）。
+**已确认**　基线 `3000410f7`。本项只看进入工作台时的 Memfit 三页更新说明（`MemfitWhatsNewModal`）。
+
+> **A2 后续复核**　以下保留原盘点的展示条件和测试结果。A2 将弹窗改由 [Memfit 入口](../../../app/renderer/src/main/src/editions/memfit/index.ts#L1)引入，[工作台](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L663)按配置挂载。六版渲染端产物见 [A2 自测证据](../tasks/A2-六版构建入口/开发.md#验收)。
 
 | 发行版 | 自动展示 | 手动查看同一套说明 | 清单处理 |
 | --- | --- | --- | --- |
@@ -141,17 +143,17 @@
 
 ### 什么时候会出现
 
-1. [工作台](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L663)和[弹窗本身](../../../app/renderer/src/main/src/components/layout/whatsNew/MemfitWhatsNewModal.tsx#L20)都要求 [Memfit](../../../app/renderer/src/main/src/utils/envfile.tsx#L107)。[当前配置](../../../app/renderer/src/main/src/components/layout/whatsNew/memfitWhatsNewConfig.ts#L22)已启用，包含 3 页，目标版本为 `1.1.1-1030`。关闭开关或清空内容后不弹。
+1. 原盘点时，工作台用 `isMemfit()` 判断是否挂载，[弹窗本身](../../../app/renderer/src/main/src/components/layout/whatsNew/MemfitWhatsNewModal.tsx#L20)也检查 [Memfit](../../../app/renderer/src/main/src/utils/envfile.tsx#L107)。[当时的配置](../../../app/renderer/src/main/src/components/layout/whatsNew/memfitWhatsNewConfig.ts#L22)已启用，包含 3 页，目标版本为 `1.1.1-1030`。关闭开关或清空内容后不弹。
 2. [版本比较](../../../app/renderer/src/main/src/components/layout/whatsNew/memfitWhatsNewConfig.ts#L88)使用[本机客户端版本](../../../app/main/uiOperate/yaklangAndYakit.js#L78)和[本地确认记录](../../../app/renderer/src/main/src/components/layout/whatsNew/MemfitWhatsNewModal.tsx#L25)。低于目标版本不弹。等于或高于目标版本，且无确认记录或记录低于目标时才弹。跳过目标版本直接安装新版也可能看到。版本或缓存读取失败时，本次不弹。
 3. [末页「知道了」](../../../app/renderer/src/main/src/pages/KnowledgeBase/compoment/GuideFooter.tsx#L89)会[记录说明的目标版本并关闭](../../../app/renderer/src/main/src/components/layout/whatsNew/MemfitWhatsNewModal.tsx#L45)。例如在 `1.1.1-1031` 上确认这套说明，写入的是 `1.1.1-1030`。记录保留且目标不变时，再次进入或升级客户端都不会重弹。只改文案也不会让已确认的用户重新看到。
 
 ### 手动入口与拆版影响
 
 - 原清单引用的 AI 会话标题栏组件 `AIHorizontalScrollCard.tsx` 在当前源码中已不存在。查找弹窗调用方、配置及确认键后，只找到上述自动入口。[软件升级提示中的更新内容](../../../app/renderer/src/main/src/components/layout/update/UpdateYakitAndYaklang.tsx#L224)属于另一个界面，不算手动重开本弹窗。
-- [MainOperator 静态导入弹窗](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L65)。拆分时检查其余五版的构建产物是否仍包含说明和图片。[GuideFooter](../../../app/renderer/src/main/src/components/layout/whatsNew/MemfitWhatsNewModal.tsx#L63)也用于[知识库引导](../../../app/renderer/src/main/src/pages/KnowledgeBase/compoment/KnowledgeBaseContent.tsx#L606)，改共用组件时两处都要回归翻页及完成按钮。
+- 基线 `3000410f7` 的 `MainOperator.tsx` 第 65 行直接导入弹窗，因此需要检查其他五版是否带入说明和图片。A2 后[同一行](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L65)改为读取 `@/edition`。[GuideFooter](../../../app/renderer/src/main/src/components/layout/whatsNew/MemfitWhatsNewModal.tsx#L63)也用于[知识库引导](../../../app/renderer/src/main/src/pages/KnowledgeBase/compoment/KnowledgeBaseContent.tsx#L606)，改共用组件时两处都要回归翻页及完成按钮。
 
 ### 验证与回归
 
 现有[弹窗测试](../../../app/renderer/src/main/src/components/layout/whatsNew/__test__/MemfitWhatsNewModal.test.tsx#L46)替换了版本配置。另用当前配置和源码分支模拟六版各 9 种状态，共 54 组通过，包括版本高低、确认记录和读取失败。3 个触发展示的场景均验证了翻页、确认写入和重新挂载后不再弹出。若运行时返回[仓库开发版本](../../../package.json#L3) `0.0.0-development`，因低于目标版本也不会弹。
 
-5 个相关测试文件共 59 项通过，工作台测试有 React `act` 警告。未启动客户端，未验证安装包版本、实际缓存落盘或构建产物。
+原盘点时，5 个相关测试文件共 59 项通过，工作台测试有 React `act` 警告。当时未启动客户端，未验证安装包版本、实际缓存落盘或构建产物。

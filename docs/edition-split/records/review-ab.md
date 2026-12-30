@@ -1,10 +1,10 @@
 # DEV-01 A、B 组 · 简易版弹窗、菜单与工具
 
-[返回任务卡](../tasks/DEV-01.md#逐项清单) · [页面清单](../inventory/index.html) · [公共决策](../README.md#公共决策记录)
+[返回任务卡](../tasks/00-前期准备/DEV-01-六版页面盘点.md#逐项清单) · [页面清单](../inventory/index.html) · [公共决策](decisions.md#产品范围决策)
 
 A01～A03、B01～B12。Codec 独立页和内嵌工具分开判断。
 
-下文记录当时的判断和依据。最新结果看[交付检查](../tasks/DEV-01.md#交付检查)，范围以公共决策为准。当时查了多少处引用、还有多少项待查，见[历史统计](../archive/step-0.md#逐项复核时的统计)。
+下文记录当时的判断和依据。最新结果看[交付检查](../tasks/00-前期准备/DEV-01-六版页面盘点.md#交付检查)，范围以公共决策为准。当时查了多少处引用、还有多少项待查，见[历史统计](../archive/step-0.md#逐项复核时的统计)。
 
 [A01](#a01-复核记录) · [A02](#a02-复核记录) · [A03](#a03-复核记录) · [B01](#b01-复核记录) · [B02](#b02-复核记录) · [B03](#b03-复核记录) · [B04](#b04-复核记录) · [B05](#b05-复核记录) · [B06](#b06-复核记录) · [B07](#b07-复核记录) · [B08](#b08-复核记录) · [B09](#b09-复核记录) · [B10](#b10-复核记录) · [B11](#b11-复核记录) · [B12](#b12-复核记录) · [B01～B12 复查](#b01b12-二次复核)
 
@@ -167,7 +167,7 @@ A01～A03、B01～B12。Codec 独立页和内嵌工具分开判断。
 
 ### B07 复核记录
 
-**2026-12-25 · [SCOPE-23](product-questions.md#scope-23-复核)**　IRify 社区版保留 DNSLog 独立页，[SCOPE-22](product-questions.md#scope-22-复核) 的移除要求已撤销。IRify 社区版、Yakit 社区版和 Memfit 继续共用菜单跳转。见[共用菜单及回归边界](../../knowledge-base/edition-split/entry-points.md#dnslog-独立页)。
+**2026-12-25 · [SCOPE-23](product-questions.md#scope-23-复核)**　IRify 社区版保留 DNSLog 独立页，[SCOPE-22](product-questions.md#scope-22-复核) 的移除要求已撤销。IRify 社区版、Yakit 社区版和 Memfit 继续共用菜单跳转。
 
 **静态结论**　按 `3000410f7` 核对 [YakitRoute.DNSLog 对应的 DNSLogPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L980)。本项只判断用户能否打开 DNSLog 独立页。**本人已确认 yakitSE、irifyEE 在当前正常操作下均不可达。** yakit、yakitEE、irify、memfit 保持可达。IRify 社区版和 Memfit 不在本项范围内；它们走社区菜单的 [PublicMenu](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L522)，展开后可使用 [MenuDNSLog](../../../app/renderer/src/main/src/pages/layout/publicMenu/PublicMenu.tsx#L527)。该工具里的[详情](../../../app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L217)或[查看全部](../../../app/renderer/src/main/src/pages/layout/publicMenu/MenuDNSLog.tsx#L226)会通过 `send-to-tab` 打开本页，需先有可操作记录。反连设置里的 [DNSLog 全局配置](../../../app/renderer/src/main/src/pages/settings/settingsContent/reverse/ReverseSettings.tsx#L243)只改地址和口令，不打开本页。
 

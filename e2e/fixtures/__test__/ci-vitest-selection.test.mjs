@@ -11,6 +11,7 @@ const execFileAsync = promisify(execFile)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const selector = path.join(repoRoot, 'scripts/ci-select-vitest-tests.js')
 const selfTest = 'e2e/fixtures/__test__/ci-vitest-selection.test.mjs'
+const editionTest = 'app/renderer/src/main/src/editions/__test__/edition.test.ts'
 /** 端口 / 等待地址 / 窗口 URL 三条守卫，只在 CI 里靠选测脚本唤起 */
 const linkDevTests = [
   'e2e/fixtures/__test__/link-boundary.test.mjs',
@@ -51,6 +52,35 @@ describe('ci-select-vitest-tests', () => {
     'scripts/start-electron.mjs',
   ])('runs the link dev guards when %s changes', async (file) => {
     expect(await select([file])).toEqual(expect.arrayContaining(linkDevTests))
+  })
+
+  it.each([
+    'app/renderer/src/main/src/editions/memfit/index.ts',
+    'app/renderer/src/main/src/editions/default.ts',
+    'app/renderer/src/main/editionAlias.mjs',
+    'app/renderer/src/main/scripts/check-edition.mjs',
+    'app/renderer/src/main/vite.config.mts',
+    'app/renderer/src/main/vitest.config.mts',
+    'vitest.config.ts',
+  ])('selects the edition test when %s changes', async (file) => {
+    expect(await select([file])).toContain(editionTest)
+  })
+
+  it('selects the edition test once alongside existing Link tests', async () => {
+    const tests = await select([
+      editionTest,
+      'app/renderer/src/main/editionAlias.mjs',
+      'app/renderer/src/main/vite.link.config.mts',
+    ])
+    expect(tests).toEqual([editionTest, ...linkDevTests].sort())
+  })
+
+  it('does not add the edition test for unrelated renderer or Link changes', async () => {
+    const tests = await select([
+      'app/renderer/src/main/src/pages/home/Home.tsx',
+      'app/renderer/src/main/vite.link.config.mts',
+    ])
+    expect(tests).not.toContain(editionTest)
   })
 
   it('runs a changed e2e test file itself', async () => {

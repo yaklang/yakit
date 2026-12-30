@@ -5,17 +5,21 @@
 
 ## 拆版任务入口
 
-新会话处理拆版时先读[拆版协作入口](docs/edition-split/README.md)，按[角色规则](docs/edition-split/README.md#自动识别角色)核对分支与本地标识 `.edition-coordinator`，再恢复本人任务。每次接手和正式开工前主动做[基线与增量复核](docs/edition-split/README.md#基线与增量复核)。讨论稿仅供参考，分析阶段不启动项目或实施迁移。
+新会话处理拆版时先读[拆版协作入口](docs/edition-split/README.md)，主动读取[开发协作规则](docs/edition-split/README.md#开发协作规则)的全部折叠内容，按[角色规则](docs/edition-split/README.md#自动识别角色)核对分支与本地标识 `.edition-coordinator`，再按[会话流程](docs/edition-split/README.md#每次会话怎么做)恢复本人任务。每次接手和正式开工前主动做[基线与增量复核](docs/edition-split/README.md#基线与增量复核)。讨论稿仅供参考，分析阶段不启动项目或实施迁移。
 
-每个小项收尾或状态变化时更新本卡交接。只有协调 Agent 在汇总分支[维护任务总览和 Markdown 进度汇报](docs/edition-split/README.md#同步进度汇报)。
+拆版 PR 直接用已确认的代号（如 `A2`、`D3-1`）作为唯一任务编号。按[计划、开发、收尾](docs/edition-split/README.md#agent-自动维护任务文件)自动维护 `docs/edition-split/tasks/<代号>-<名称>/计划.md` 和同目录的 `开发.md`。先按完整代号查找已有目录，进度只按开发步骤统计。用户确认方案、关键取舍和验收结果。仅通过[角色检查](docs/edition-split/README.md#自动识别角色)的协调 Agent 可在授权范围内[同步任务总览](docs/edition-split/README.md#同步任务总览)。开发和协调可在同一工作树完成。
+
+第一阶段发现暂不处理的业务差异时，按[第二阶段交接与验收](docs/edition-split/README.md#第二阶段交接与验收)记入本任务的开发记录。第二阶段按功能核对公共区域和业务页面，包括没有独立页面的自动操作。
 
 处理影响拆版的业务改动、PR 合并前后检查或拆版发布准备时，主动按[增量复核分工](docs/edition-split/README.md#基线与增量复核)核对相关版本。局部复核不更新六版完整基线。
 
 ## 项目知识库
 
-所有需求、修复和重构都主动执行[开发前查影响](docs/knowledge-base/README.md#开发前查影响)和[完成后维护知识库](docs/knowledge-base/README.md#完成小任务后维护)，无需用户提醒。知识库尚未覆盖全项目，查不到时继续追查源码、调用方和依赖，说明受影响的功能、版本及回归范围。
+**拆版任务暂不执行下列知识库流程。** 按[拆版协作规则](docs/edition-split/README.md#开发前查影响)查源码、记录验证证据并按需更新六版清单。
 
-完成后按功能更新或补建知识条目及索引。影响拆版归属或入口时，同步清单或标记待复核。每个拆版小项确认后，先更新知识库和任务卡链接，再勾选。只读参与者将证据和影响范围交给负责写入的 Agent。
+其他需求、修复和重构仍主动执行[开发前查影响](docs/knowledge-base/README.md#开发前查影响)和[完成后维护知识库](docs/knowledge-base/README.md#完成小任务后维护)，无需用户提醒。知识库尚未覆盖全项目，查不到时继续追查源码、调用方和依赖，说明受影响的功能、版本及回归范围。
+
+完成后按功能更新或补建知识条目及索引。影响拆版归属或入口时，同步清单或标记待复核。只读参与者将证据和影响范围交给负责写入的 Agent。
 
 ## 项目信息
 
@@ -183,7 +187,7 @@ yarn cli dev -v yakitEE
 
 ### 各版本功能差异（概要）
 
-- **默认 / Yakit** 为社区版。各版本的页面归属和入口按[六版清单](docs/edition-split/inventory/index.html)及[已确认范围](docs/edition-split/README.md#公共决策记录)核对。
+- **默认 / Yakit** 为社区版。各版本的页面归属和入口按[六版清单](docs/edition-split/inventory/index.html)及[已确认范围](docs/edition-split/records/decisions.md#产品范围决策)核对。
 - **enterprise / EnpriTrace**：企业版，使用企业 token、企业远端配置、独立的企业数据库 `company-default-yakit.db`。
 - **simpleEE / EnpriTraceAgent**：便携 / 简易企业版，隶属企业系（`isEnterpriseOrSimpleEdition()` 为 true）。
 - **irify / IRify**：IRify 社区版，紫色主题，含 `irifyHome`、`irifyAiCodeAudit`（AI 代码审计）等专属页面。

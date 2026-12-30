@@ -27,6 +27,13 @@ const LINK_DEV_TESTS = [
   'e2e/fixtures/__test__/start-electron.test.mjs',
   'e2e/fixtures/__test__/window-url.test.mjs',
 ]
+const EDITION_CONFIG_FILES = new Set([
+  'app/renderer/src/main/editionAlias.mjs',
+  'app/renderer/src/main/scripts/check-edition.mjs',
+  'app/renderer/src/main/vite.config.mts',
+  'app/renderer/src/main/vitest.config.mts',
+  'vitest.config.ts',
+])
 /** 选测脚本自身的用例：改到选测规则时随之验证，否则规则被改坏无人发现 */
 const SELECTOR_SELF_TESTS = ['e2e/fixtures/__test__/ci-vitest-selection.test.mjs']
 const SKIP_DIR_NAMES = new Set(['node_modules', 'dist', 'build', '.git', 'coverage'])
@@ -358,6 +365,10 @@ function main() {
   for (const rel of changed) {
     if (!rel || rel.includes('..')) continue
     const posix = toPosix(rel)
+    // 版本入口由别名和动态导入选择，静态引用扫描无法覆盖所有版本。
+    if (posix.startsWith('app/renderer/src/main/src/editions/') || EDITION_CONFIG_FILES.has(posix)) {
+      results.add('app/renderer/src/main/src/editions/__test__/edition.test.ts')
+    }
     if (isTestPath(posix) && isGenericVitestPath(posix) && fs.existsSync(path.join(process.cwd(), posix))) {
       results.add(posix)
       if (debugLines) {

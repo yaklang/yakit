@@ -1,12 +1,12 @@
 # DEV-01 H 组 · 打开路径
 
-> 本文保留原验收依据。2026-12-24 [SCOPE-10](../tasks/DEV-01.md#scope-10-增量复核) 和 [SCOPE-14](../tasks/DEV-01.md#scope-14-增量复核) 更新了审计页、SSA 风险详情、独立 AI 会话及旧项目迁移的范围。[SCOPE-15](../tasks/DEV-01.md#scope-15-增量复核) 已确认两版 Yakit 去掉独立 AI 会话，保留各功能内嵌 AI。
+> 本文保留原验收依据。2026-12-24 [SCOPE-10](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-10-增量复核) 和 [SCOPE-14](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-14-增量复核) 更新了审计页、SSA 风险详情、独立 AI 会话及旧项目迁移的范围。[SCOPE-15](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-15-增量复核) 已确认两版 Yakit 去掉独立 AI 会话，保留各功能内嵌 AI。
 
-[返回任务卡](../tasks/DEV-01.md#逐项清单) · [页面清单](../inventory/index.html) · [公共决策](../README.md#公共决策记录)
+[返回任务卡](../tasks/00-前期准备/DEV-01-六版页面盘点.md#逐项清单) · [页面清单](../inventory/index.html) · [公共决策](decisions.md#产品范围决策)
 
 24 条路径均已判定，H02 已移出范围。首屏和分享导入优先看 [SCOPE-08](#scope-08-首屏与分享导入)。其余按编号查找。
 
-下文记录当时的判断和依据。最新结果看[交付检查](../tasks/DEV-01.md#交付检查)，范围以公共决策为准。当时查了多少处引用、还有多少项待查，见[历史统计](../archive/step-0.md#逐项复核时的统计)。
+下文记录当时的判断和依据。最新结果看[交付检查](../tasks/00-前期准备/DEV-01-六版页面盘点.md#交付检查)，范围以公共决策为准。当时查了多少处引用、还有多少项待查，见[历史统计](../archive/step-0.md#逐项复核时的统计)。
 
 [SCOPE-08 首屏与分享导入](#scope-08-首屏与分享导入) · [H01](#h01-复核记录) · [H02](#h02-复核记录) · [H03](#h03-复核记录) · [H04](#h04-复核记录) · [H05～H10](#h05h10-复核记录) · [H11](#h11-复核记录) · [H12](#h12-复核记录) · [H13](#h13-复核记录) · [H14](#h14-复核记录) · [H11～H14 复查](#h11h14-二次复核) · [H15](#h15-复核记录) · [H16](#h16-复核记录) · [H17](#h17-复核记录) · [H18](#h18-复核记录) · [H19](#h19-复核记录) · [H20](#h20-复核记录) · [H21](#h21-复核记录) · [H22](#h22-复核记录) · [H23](#h23-复核记录) · [H15～H23 复查](#h15h23-二次复核) · [H24](#h24-复核记录) · [H25](#h25-复核记录) · [H24～H25 复查](#h24h25-二次复核)
 
@@ -22,7 +22,7 @@
 
 [顶栏](../../../app/renderer/src/main/src/pages/layout/publicMenu/ExtraMenu.tsx#L56)和 [Web Fuzzer / 序列](../../../app/renderer/src/main/src/pages/fuzzer/components/ShareImportExportData/index.tsx#L189)共用 [ShareImport](../../../app/renderer/src/main/src/pages/fuzzer/components/ShareImport/index.tsx#L106)。工作区按[返回的模块](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1666)选择页面。V1 全部下线，V2 沿用 SCOPE-02 排除其余四版。共享导入须保留。
 
-**验证**　基线 `3000410f7`。离线模拟提取结果和 IPC，分别验证两个 MITM 协议值的分发，以及[新建和选中已有标签](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2190)。普通 `fuzzer` 和 `db-http-request` 仍打开各自页面，模拟 V2 流量提取失败时未打开标签。当前分享生成端仅找到这两种普通格式。未启动客户端或访问真实服务，历史定位事件仍未找到渲染端接收方。见[首屏回归](../../knowledge-base/edition-split/startup.md#simpledetect-自动打开)和[分享导入回归](../../knowledge-base/edition-split/entry-points.md#分享导入与工作区分发)。
+**验证**　基线 `3000410f7`。离线模拟提取结果和 IPC，分别验证两个 MITM 协议值的分发，以及[新建和选中已有标签](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2190)。普通 `fuzzer` 和 `db-http-request` 仍打开各自页面，模拟 V2 流量提取失败时未打开标签。当前分享生成端仅找到这两种普通格式。未启动客户端或访问真实服务，历史定位事件仍未找到渲染端接收方。见[首屏回归](#h01-复核记录)和[分享导入回归](#h11h14-二次复核)。
 
 ### H01 复核记录
 
@@ -83,7 +83,7 @@
 
 **验证范围**　交接、双工通信、工作区、交接遮罩和版本判断共 5 个 Vitest 文件，204 个测试通过。其中包含[快照替换](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/__test__/MainOperatorContent.test.tsx#L2676)与[跨项目保护](../../../app/renderer/src/main/src/store/__test__/webFuzzerHandoff.test.ts#L232)。未启动客户端或做真实引擎联调。
 
-**已同步**　H04 已勾选，路径 24/24 已判定，页面归属不变。交接协议和前台切换条件见[知识条目](../../knowledge-base/edition-split/entry-points.md#httpfuzzer-工作区交接恢复)。
+**已同步**　H04 已勾选，路径 24/24 已判定，页面归属不变。
 
 ### H05～H10 复核记录
 
@@ -91,7 +91,7 @@
 
 | 版本 | 从哪里打开 | 能否打开 | 依据或缺什么 | 建议 |
 | --- | --- | --- | --- | --- |
-| yakit、yakitEE、yakitSE、irify、irifyEE、memfit | 旧插件结果的 `website-trees` 查看器右键，或旧 `portscan/PortTable` 的记录操作 | 不能 | [WebsiteTreeViewer](../../../app/renderer/src/main/src/pages/yakitStore/viewers/WebsiteTree.tsx#L32) 只由 [PluginResultUI](../../../app/renderer/src/main/src/pages/yakitStore/viewers/base.tsx#L618) 挂载。当前插件执行、SimpleDetect、HTTP History 使用 [WebTree](../../../app/renderer/src/main/src/components/HTTPHistory.tsx#L343)。新流量处理遇到 `website-trees` 只[保存网站数据](../../../app/renderer/src/main/src/hook/useHoldGRPCStream/useHoldGRPCStream.ts#L226)。`PluginResultUI` 现存宿主是 Nuclei 导入弹窗、BAS 实验室、调试页空间引擎，以及未被引用的 `HackerPlugin`。导入脚本只写日志并更新库。BAS 只发日志和状态卡。空间引擎脚本只发状态卡和输出表。旧 [OpenPortTableViewer](../../../app/renderer/src/main/src/pages/portscan/PortTable.tsx#L32) 当前没有导入方。端口资产页使用 [assetViewer/PortTable](../../../app/renderer/src/main/src/pages/assetViewer/PortAssetPage.tsx#L235)。 | 排除 |
+| yakit、yakitEE、yakitSE、irify、irifyEE、memfit | 旧插件结果的 `website-trees` 查看器右键，或旧 `portscan/PortTable` 的记录操作 | 不能 | [WebsiteTreeViewer](../../../app/renderer/src/main/src/pages/yakitStore/viewers/WebsiteTree.tsx#L33) 只由 [PluginResultUI](../../../app/renderer/src/main/src/pages/yakitStore/viewers/base.tsx#L618) 挂载。当前插件执行、SimpleDetect、HTTP History 使用 [WebTree](../../../app/renderer/src/main/src/components/HTTPHistory.tsx#L343)。新流量处理遇到 `website-trees` 只[保存网站数据](../../../app/renderer/src/main/src/hook/useHoldGRPCStream/useHoldGRPCStream.ts#L226)。`PluginResultUI` 现存宿主是 Nuclei 导入弹窗、BAS 实验室、调试页空间引擎，以及未被引用的 `HackerPlugin`。导入脚本只写日志并更新库。BAS 只发日志和状态卡。空间引擎脚本只发状态卡和输出表。旧 [OpenPortTableViewer](../../../app/renderer/src/main/src/pages/portscan/PortTable.tsx#L33) 当前没有导入方。端口资产页使用 [assetViewer/PortTable](../../../app/renderer/src/main/src/pages/assetViewer/PortAssetPage.tsx#L235)。 | 排除 |
 
 **旧网站树**　右键菜单仍写着发送到端口扫描、爆破和漏洞检测，接收端 `openPage` 也还在。当前界面没有挂载这个查看器，所以 H05、H06、H07 不能作为打开方式。
 
@@ -203,7 +203,7 @@
 
 | 版本 | 从哪里打开 | 能否打开 | 依据或缺什么 | 建议 |
 | --- | --- | --- | --- | --- |
-| yakit、yakitEE、memfit | HTTP History 选中一条 HTTP 记录 → 请求/响应编辑器右键 → 发送到 Web Fuzzer | 能打开。需当前项目有非空 HTTP 记录 | 三版都能从菜单打开 HTTP History。[HTTPFlowDetailMini](../../../app/renderer/src/main/src/components/HTTPHistory.tsx#L716) 挂[请求/响应编辑器](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L2015)，未关菜单。未开 [onlyBasicMenu](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L131) 且不是 [WebSocket](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L517) 时，会出现[发送到 Web Fuzzer](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L568)。空报文只[提示](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L617)。随后走 [newWebFuzzerTab](../../../app/renderer/src/main/src/pages/fuzzer/HTTPFuzzerPage.tsx#L887)、[send-to-tab](../../../app/main/handlers/communication.js#L14) 和 [addFuzzer](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1651)。 | 已核实 |
+| yakit、yakitEE、memfit | HTTP History 选中一条 HTTP 记录 → 请求/响应编辑器右键 → 发送到 Web Fuzzer | 能打开。需当前项目有非空 HTTP 记录 | 三版都能从菜单打开 HTTP History。[HTTPFlowDetailMini](../../../app/renderer/src/main/src/components/HTTPHistory.tsx#L716) 挂[请求/响应编辑器](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L2016)，未关菜单。未开 [onlyBasicMenu](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L131) 且不是 [WebSocket](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L517) 时，会出现[发送到 Web Fuzzer](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L568)。空报文只[提示](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L617)。随后走 [newWebFuzzerTab](../../../app/renderer/src/main/src/pages/fuzzer/HTTPFuzzerPage.tsx#L887)、[send-to-tab](../../../app/main/handlers/communication.js#L14) 和 [addFuzzer](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1651)。 | 已核实 |
 | yakitSE、irify、irifyEE | 插件执行结果里的 HTTP 流量详情，或漏洞与风险打开带报文的风险详情 → 编辑器右键 | 能打开。需插件跑出 HTTP 流量，或有带报文的风险 | 三版都能打开 [AddYakitScript](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L136) 和 [DB_Risk](../../../app/renderer/src/main/src/pages/risks/YakitRiskTable/YakitRiskTable.tsx#L2503)。插件结果复用 [HTTPFlowRealTimeTableAndEditor](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L426)。风险详情编辑器未关菜单，响应侧会改用[对应请求](../../../app/renderer/src/main/src/pages/risks/YakitRiskTable/YakitRiskTable.tsx#L2491)。 | 已核实 |
 
 **菜单开关**　`onlyBasicMenu` 会整表关掉这项，包括新窗口报文、历史分析页、序列预览、详情里的 JSON/域名页。`noPacketModifier` 只关掉自定义插件菜单，不关掉这项。MITM 劫持编辑器设了 `noPacketModifier`，这项仍在；yakit、yakitEE 可从 MITM 页走到。其余四版 MITM 页仍待核实，不作为这四版的依据。
@@ -218,7 +218,7 @@
 
 ### H16 复核记录
 
-> 2026-12-24 [范围更新](../tasks/DEV-01.md#q03q05-增量复核)。H16 拆版目标仅保留 Yakit 社区版、企业版和 Memfit。下文保留原始源码复核记录。
+> 2026-12-24 [范围更新](../tasks/00-前期准备/DEV-01-六版页面盘点.md#q03q05-增量复核)。H16 拆版目标仅保留 Yakit 社区版、企业版和 Memfit。下文保留原始源码复核记录。
 
 按 `3000410f7` 核对报文编辑器右键打开 [YakitRoute.WebsocketFuzzer](../../../app/renderer/src/main/src/routes/newRoute.tsx#L957)。本项只判断这条编辑器右键路径。**本人已确认六版已核实。** 条件是有非空 WebSocket 握手包。六版 `WebsocketFuzzer` 页面本身已可达，本项不改页面矩阵。流量表右键和快捷键另计。
 
@@ -237,13 +237,13 @@
 
 ### H17 复核记录
 
-> [SCOPE-04](../README.md#公共决策记录) 后，HTTP History 独立页仅 yakit、yakitEE、memfit 保留。六版仍可从插件结果和风险详情发送到对比器。下文为原始源码记录。
+> [SCOPE-04](decisions.md#scope-04) 后，HTTP History 独立页仅 yakit、yakitEE、memfit 保留。六版仍可从插件结果和风险详情发送到对比器。下文为原始源码记录。
 
 按 `3000410f7` 核对报文编辑器右键打开 [YakitRoute.DataCompare](../../../app/renderer/src/main/src/routes/newRoute.tsx#L961)。本项只判断这条编辑器右键路径。**本人已确认六版已核实。** 条件是有非空请求或响应。六版 `DataCompare` 页面本身已可达，本项不改页面矩阵。流量表右键另计。
 
 | 版本 | 从哪里打开 | 能否打开 | 依据或缺什么 | 建议 |
 | --- | --- | --- | --- | --- |
-| yakit、yakitEE、yakitSE、irify、irifyEE、memfit | HTTP History 或插件结果选中记录 → 详情编辑器右键 → 发送到对比器左侧或右侧 | 能打开。需对应请求或响应非空 | 六版都能打开 HTTP History 或插件 HTTP 结果。详情编辑器设了 [noSendToComparer](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L2096)，同时挂 [自定义对比菜单](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L263)。请求侧用 `flow.Request`，响应侧用 `flow.Response`。随后走 [setCompareLeft](../../../app/renderer/src/main/src/store/httpFlow.tsx#L41)、[forward-main-container-add-compare](../../../app/main/handlers/dataCompare.js#L78) 和 [main-container-add-compare](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L3814)。 | 已核实 |
+| yakit、yakitEE、yakitSE、irify、irifyEE、memfit | HTTP History 或插件结果选中记录 → 详情编辑器右键 → 发送到对比器左侧或右侧 | 能打开。需对应请求或响应非空 | 六版都能打开 HTTP History 或插件 HTTP 结果。详情编辑器设了 [noSendToComparer](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L2097)，同时挂 [自定义对比菜单](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L264)。请求侧用 `flow.Request`，响应侧用 `flow.Response`。随后走 [setCompareLeft](../../../app/renderer/src/main/src/store/httpFlow.tsx#L41)、[forward-main-container-add-compare](../../../app/main/handlers/dataCompare.js#L78) 和 [main-container-add-compare](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L3814)。 | 已核实 |
 | 同上 | 漏洞与风险打开带报文的风险详情 → 编辑器右键 | 能打开。需编辑器内容非空 | 六版都能打开漏洞与风险。[YakitRiskTable 编辑器](../../../app/renderer/src/main/src/pages/risks/YakitRiskTable/YakitRiskTable.tsx#L2503) 未关菜单，走内置 [sendToComparer](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L655)。空内容只[提示](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L675)。 | 已核实 |
 
 **菜单开关**　`onlyBasicMenu` 会整表关掉这项。`noSendToComparer` 只关掉内置项，历史详情用自定义菜单补回。WebSocket 详情编辑器没有这项。`noPacketModifier` 不关掉这项。左侧发送时 `openFlag` 为假，右侧为真。
@@ -281,10 +281,10 @@
 
 | 版本 | 从哪里打开 | 能否打开 | 依据或缺什么 | 建议 |
 | --- | --- | --- | --- | --- |
-| yakit、yakitEE、memfit | HTTP History 或插件 HTTP 结果 → 展开详情 → 参数页 → Fuzz 测试参数 | 能打开。需记录带 GET/POST/Cookie 参数 | 三版都能从菜单打开 HTTP History。表格行[展开](../../../app/renderer/src/main/src/components/HTTPFlowTable/HTTPFlowTable.columns.tsx#L640)走 [onExpandHTTPFlow](../../../app/renderer/src/main/src/components/HTTPFlowTable/components/onExpandHTTPFlow.tsx#L20)。详情 [GetHTTPFlowById](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L231) 后，有参数才挂 [FuzzableParamList](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L424)。确认后把 [AutoTemplate](../../../app/renderer/src/main/src/components/FuzzableParamList.tsx#L95) 经 [send-to-tab](../../../app/main/handlers/communication.js#L14) 交给 [addFuzzer](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1731)。`openFlag` [缺省为 true](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1737)。 | 已核实 |
+| yakit、yakitEE、memfit | HTTP History 或插件 HTTP 结果 → 展开详情 → 参数页 → Fuzz 测试参数 | 能打开。需记录带 GET/POST/Cookie 参数 | 三版都能从菜单打开 HTTP History。表格行[展开](../../../app/renderer/src/main/src/components/HTTPFlowTable/HTTPFlowTable.columns.tsx#L640)走 [onExpandHTTPFlow](../../../app/renderer/src/main/src/components/HTTPFlowTable/components/onExpandHTTPFlow.tsx#L20)。详情 [GetHTTPFlowById](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L232) 后，有参数才挂 [FuzzableParamList](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L425)。确认后把 [AutoTemplate](../../../app/renderer/src/main/src/components/FuzzableParamList.tsx#L95) 经 [send-to-tab](../../../app/main/handlers/communication.js#L14) 交给 [addFuzzer](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1731)。`openFlag` [缺省为 true](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1737)。 | 已核实 |
 | yakitSE、irify、irifyEE | 插件执行结果里的 HTTP 流量 → 展开详情 → 参数页 | 能打开。需插件跑出带参数的 HTTP 流量 | 三版都能打开插件代码页。HTTP 结果复用 [HTTPFlowRealTimeTableAndEditor](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L426)。这三版 HTTP History 依赖分享导入，不作为首次进入依据。 | 已核实 |
 
-**迷你流量表**　[HTTPFlowMiniTable](../../../app/renderer/src/main/src/components/HTTPFlowMiniTable.tsx#L193) 的发送按钮只在传入 `onSendToWebFuzzer` 时出现。当前唯一挂载方是旧 [WebsiteTreeViewer](../../../app/renderer/src/main/src/pages/yakitStore/viewers/WebsiteTree.tsx#L524)，而且没有传入该回调。H05～H10 已确认旧网站树当前界面未挂载。这条发送按钮当前界面走不到，已标排除。
+**迷你流量表**　[HTTPFlowMiniTable](../../../app/renderer/src/main/src/components/HTTPFlowMiniTable.tsx#L194) 的发送按钮只在传入 `onSendToWebFuzzer` 时出现。当前唯一挂载方是旧 [WebsiteTreeViewer](../../../app/renderer/src/main/src/pages/yakitStore/viewers/WebsiteTree.tsx#L529)，而且没有传入该回调。H05～H10 已确认旧网站树当前界面未挂载。这条发送按钮当前界面走不到，已标排除。
 
 **附加宿主**　清单原先还列了编辑器标题栏 [FUZZ](../../../app/renderer/src/main/src/utils/editors.tsx#L1289)。HTTP History、插件结果、流量分析详情在 `sendToWebFuzzer` 打开时会显示。这是标题栏发送，不是参数页。列表流式数据会把参数数组[置空](../../../app/renderer/src/main/src/components/HTTPFlowTable/HTTPFlowTable.stream.ts#L69)，展开后才取完整记录。
 
@@ -298,7 +298,7 @@
 
 | 版本 | 从哪里打开 | 能否打开 | 依据或缺什么 | 建议 |
 | --- | --- | --- | --- | --- |
-| yakit、yakitEE、memfit | HTTP History 选中记录 → 请求/响应编辑器右键 → 插件扩展 → 旧 codec 插件 | 能打开。需本地有可用旧 codec 右键插件，且名称能解析为有效 ID | 三版都能从菜单打开 HTTP History。[详情编辑器](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L2015)未关插件扩展。未开 [onlyBasicMenu](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L131)、也未开 [noPacketModifier](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L136) 时，会出现 [插件扩展](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/contextMenus.tsx#L248)。旧 codec 走 [onOpenFuzzerModal](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/contextMenus.tsx#L274)，按名称 [查本地插件 ID](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1344)，再 [openPage](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L947) 和 [addPluginOp](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1381)。没有有效 ID 会[提示本地未找到](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1346)。 | 已核实 |
+| yakit、yakitEE、memfit | HTTP History 选中记录 → 请求/响应编辑器右键 → 插件扩展 → 旧 codec 插件 | 能打开。需本地有可用旧 codec 右键插件，且名称能解析为有效 ID | 三版都能从菜单打开 HTTP History。[详情编辑器](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L2016)未关插件扩展。未开 [onlyBasicMenu](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L131)、也未开 [noPacketModifier](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L136) 时，会出现 [插件扩展](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/contextMenus.tsx#L248)。旧 codec 走 [onOpenFuzzerModal](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/contextMenus.tsx#L274)，按名称 [查本地插件 ID](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1344)，再 [openPage](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L947) 和 [addPluginOp](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1381)。没有有效 ID 会[提示本地未找到](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L1346)。 | 已核实 |
 | yakitSE、irify、irifyEE | 插件 HTTP 结果或风险详情编辑器右键 → 插件扩展 → 旧 codec 插件 | 能打开。需插件跑出 HTTP 流量或有带报文的风险，且本地插件 ID 有效 | 三版都能打开插件代码页和漏洞与风险。插件结果复用 [HTTPFlowRealTimeTableAndEditor](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L426)。风险详情编辑器未关菜单。这三版 HTTP History 依赖分享导入，不作为首次进入依据。 | 已核实 |
 
 **菜单开关**　`onlyBasicMenu` 会整表关掉这项。`noPacketModifier` 也会关掉，当前 MITM 劫持编辑器和新窗口报文走这条。没有可用插件时，子菜单只剩获取插件或管理入口，不会打开 `Plugin_OP`。`context-menu` 类型走 [新流式执行](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/YakitEditor.tsx#L778)，不进本页。
@@ -315,7 +315,7 @@
 
 | 版本 | 从哪里打开 | 能否打开 | 依据或缺什么 | 建议 |
 | --- | --- | --- | --- | --- |
-| yakit、yakitEE、memfit | HTTP History 选中记录 → 请求/响应编辑器右键 → 插件扩展 → context-menu 插件 | 能打开。需本地有可用 context-menu 插件，且结果模式为 Auto 或 Tab | 三版都能从菜单打开 HTTP History。[详情编辑器](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L2015)未关插件扩展，并传入 [contextMenuPacket](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L2139)。context-menu 类型走 [runEditorContextMenuAction](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/YakitEditor.tsx#L784) 和 [runContextMenuAction](../../../app/renderer/src/main/src/pages/manageRightClickPlugins/runContextMenuAction.ts#L10)。宿主首次加载后 [重放](../../../app/renderer/src/main/src/components/layout/useContextMenuBoot.ts#L28)，再 [注册 executionID](../../../app/renderer/src/main/src/pages/manageRightClickPlugins/ContextMenuExecutionHost.tsx#L125)。Auto 或 Tab 会 [openPage](../../../app/renderer/src/main/src/pages/manageRightClickPlugins/ContextMenuExecutionHost.tsx#L182) 打开本页。没有 executionID 时[页面不渲染](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1127)。 | 已核实 |
+| yakit、yakitEE、memfit | HTTP History 选中记录 → 请求/响应编辑器右键 → 插件扩展 → context-menu 插件 | 能打开。需本地有可用 context-menu 插件，且结果模式为 Auto 或 Tab | 三版都能从菜单打开 HTTP History。[详情编辑器](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L2016)未关插件扩展，并传入 [contextMenuPacket](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L2140)。context-menu 类型走 [runEditorContextMenuAction](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/YakitEditor.tsx#L784) 和 [runContextMenuAction](../../../app/renderer/src/main/src/pages/manageRightClickPlugins/runContextMenuAction.ts#L10)。宿主首次加载后 [重放](../../../app/renderer/src/main/src/components/layout/useContextMenuBoot.ts#L28)，再 [注册 executionID](../../../app/renderer/src/main/src/pages/manageRightClickPlugins/ContextMenuExecutionHost.tsx#L125)。Auto 或 Tab 会 [openPage](../../../app/renderer/src/main/src/pages/manageRightClickPlugins/ContextMenuExecutionHost.tsx#L182) 打开本页。没有 executionID 时[页面不渲染](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1127)。 | 已核实 |
 | yakitSE、irify、irifyEE | 插件 HTTP 结果或风险详情编辑器右键 → 插件扩展 → context-menu 插件 | 能打开。需插件跑出 HTTP 流量或有带报文的风险，且结果模式为 Auto 或 Tab | 三版都能打开插件代码页和漏洞与风险。插件结果复用 [HTTPFlowRealTimeTableAndEditor](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L426)。风险详情也传入 [contextMenuPacket](../../../app/renderer/src/main/src/pages/risks/YakitRiskTable/YakitRiskTable.tsx#L2497)。这三版 HTTP History 依赖分享导入，不作为首次进入依据。 | 已核实 |
 
 **菜单开关**　`onlyBasicMenu` 会整表关掉这项。`noPacketModifier` 也会关掉，当前 MITM 劫持编辑器和新窗口报文走这条。没有可用插件时，子菜单只剩获取插件或管理入口。旧 codec 走 H20，不进本页。
@@ -334,7 +334,7 @@
 
 | 版本 | 从哪里打开 | 能否打开 | 依据或缺什么 | 建议 |
 | --- | --- | --- | --- | --- |
-| yakit、yakitEE、memfit | HTTP History 选中记录 → 请求/响应编辑器右键 → 插件扩展 → 管理右键插件 | 能打开。需宿主未关插件扩展，引擎已返回数据包右键动作，且本地引擎版本高于 `1.4.8-beta14` | 三版都能从菜单打开 HTTP History。[详情编辑器](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L2015)未关插件扩展。未开 [onlyBasicMenu](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L131)、也未开 [noPacketModifier](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L136) 时，会出现 [插件扩展](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/contextMenus.tsx#L248)。管理项在 [YakitEditor.tsx](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/YakitEditor.tsx#L574) 组装。点击后先 [检查引擎版本](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/YakitEditor.tsx#L741)，再 [openPage](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1056) 到设置页的 [右键插件面板](../../../app/renderer/src/main/src/pages/settings/settingsContent/SettingsContent.tsx#L33)，并定位到数据包右键分组。 | 已核实 |
+| yakit、yakitEE、memfit | HTTP History 选中记录 → 请求/响应编辑器右键 → 插件扩展 → 管理右键插件 | 能打开。需宿主未关插件扩展，引擎已返回数据包右键动作，且本地引擎版本高于 `1.4.8-beta14` | 三版都能从菜单打开 HTTP History。[详情编辑器](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L2016)未关插件扩展。未开 [onlyBasicMenu](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L131)、也未开 [noPacketModifier](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L136) 时，会出现 [插件扩展](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/contextMenus.tsx#L248)。管理项在 [YakitEditor.tsx](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/YakitEditor.tsx#L574) 组装。点击后先 [检查引擎版本](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/YakitEditor.tsx#L741)，再 [openPage](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1056) 到设置页的 [右键插件面板](../../../app/renderer/src/main/src/pages/settings/settingsContent/SettingsContent.tsx#L33)，并定位到数据包右键分组。 | 已核实 |
 | yakitSE、irify、irifyEE | 插件 HTTP 结果或风险详情编辑器右键 → 插件扩展 → 管理右键插件 | 能打开。需插件跑出 HTTP 流量或有带报文的风险，且满足同样的菜单、动作和版本条件 | 三版都能打开插件代码页和漏洞与风险。插件结果复用 [HTTPFlowRealTimeTableAndEditor](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L426)。风险详情编辑器未关菜单。这三版 HTTP History 依赖分享导入，不作为首次进入依据。 | 已核实 |
 
 **菜单开关**　`onlyBasicMenu` 会整表关掉这项。`noPacketModifier` 也会关掉，当前 MITM 劫持编辑器和新窗口报文走这条。WebSocket 详情走 `WebSocketEditor`，默认 `menuType` 为空，没有插件扩展。
@@ -351,7 +351,7 @@
 
 ### H23 复核记录
 
-> [H23 当前范围](../../knowledge-base/edition-split/entry-points.md#ai-模型选择器打开设置)　按 [SCOPE-15](product-questions.md#scope-15-复核)，独立 AI 会话只保留两版 IRify 和 Memfit。Web Fuzzer AI 面板仅计 yakit、yakitEE、memfit。下文“五版”和“六版”均为历史记录。
+> H23 当前范围　按 [SCOPE-15](product-questions.md#scope-15-复核)，独立 AI 会话只保留两版 IRify 和 Memfit。Web Fuzzer AI 面板仅计 yakit、yakitEE、memfit。下文“五版”和“六版”均为历史记录。
 
 **SCOPE-03 调整时的记录**　 Web Fuzzer AI 面板仅计 yakit、yakitEE、memfit。AI Agent 保留五版入口。简易版不计两条选择器路径，独立设置页仍可达。下方保留调整前的源码记录。
 
@@ -398,8 +398,8 @@
 | H16 发送失败 | 发送失败没有提示。 | [HTTPFlowForWebsocketViewer](../../../app/renderer/src/main/src/pages/websocket/HTTPFlowForWebsocketViewer.tsx#L194) 和 [extraYakitEditor 的 WebSocket 分支](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L537) 都只用同步 try/catch 包住 [newWebsocketFuzzerTab](../../../app/renderer/src/main/src/pages/websocket/WebsocketFuzzer.tsx#L617)。该函数返回 Promise。离线模拟：失败时没有成功提示，也没有错误提示。 | 不改变六版条件可达。 |
 | H17 左侧发送 | 左侧发送会写入对比内容并打开对比页，但不一定切到前台。 | 对比页尚未创建时，[setAddComparePage](../../../app/renderer/src/main/src/store/httpFlow.tsx#L101) 对左侧传入 `openFlag: false`。[openMenuPage](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L2180) 只在 `openFlag` 为真时切换当前标签。对比页已存在时，左侧只 [forward-data-compare](../../../app/renderer/src/main/src/store/httpFlow.tsx#L76)，右侧才 [switch-compare-page](../../../app/renderer/src/main/src/store/httpFlow.tsx#L87)。原记录已写明左侧 `openFlag` 为假。 | 不改变六版可达。页面仍会创建或更新。 |
 | H18 首行展示 | 复制到笔记时，报文第一行会被当成代码语言。 | [copy-to-notepad](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/extraYakitEditor.tsx#L254) 拼成 `` ``` `` 后直接接报文。用项目依赖 `marked` 解析 ` ```GET / HTTP/1.1\nHost: a\n\n``` `，第一行成为 `lang`，正文从第二行开始。补上首个换行后，第一行回到正文。 | 不改变六版条件可达。页面仍会新建打开。 |
-| H19 关闭详情 | 发送失败仍关闭详情。 | [FuzzableParamList](../../../app/renderer/src/main/src/components/FuzzableParamList.tsx#L92) 调用 [send-to-tab](../../../app/renderer/src/main/src/components/FuzzableParamList.tsx#L93) 后立刻执行 [sendToWebFuzzer](../../../app/renderer/src/main/src/components/FuzzableParamList.tsx#L97)。详情页该回调会 [onClose](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L430)。离线模拟：失败时详情仍被关闭，并出现未处理 rejection。 | 不改变六版可达。 |
-| H19 迷你表 | 排除结论正确。 | [HTTPFlowMiniTable](../../../app/renderer/src/main/src/components/HTTPFlowMiniTable.tsx#L193) 只在传入 `onSendToWebFuzzer` 时显示发送按钮。当前唯一挂载方 [WebsiteTreeViewer](../../../app/renderer/src/main/src/pages/yakitStore/viewers/WebsiteTree.tsx#L524) 没有传入该回调。 | 迷你表路径继续排除。 |
+| H19 关闭详情 | 发送失败仍关闭详情。 | [FuzzableParamList](../../../app/renderer/src/main/src/components/FuzzableParamList.tsx#L92) 调用 [send-to-tab](../../../app/renderer/src/main/src/components/FuzzableParamList.tsx#L93) 后立刻执行 [sendToWebFuzzer](../../../app/renderer/src/main/src/components/FuzzableParamList.tsx#L97)。详情页该回调会 [onClose](../../../app/renderer/src/main/src/components/HTTPFlowDetail.tsx#L431)。离线模拟：失败时详情仍被关闭，并出现未处理 rejection。 | 不改变六版可达。 |
+| H19 迷你表 | 排除结论正确。 | [HTTPFlowMiniTable](../../../app/renderer/src/main/src/components/HTTPFlowMiniTable.tsx#L194) 只在传入 `onSendToWebFuzzer` 时显示发送按钮。当前唯一挂载方 [WebsiteTreeViewer](../../../app/renderer/src/main/src/pages/yakitStore/viewers/WebsiteTree.tsx#L529) 没有传入该回调。 | 迷你表路径继续排除。 |
 | H20 | 未发现足以改判的新问题。 | 仍按宿主未关插件扩展、本地插件能解析为有效 ID 判定。 | 六版条件可达保持不变。 |
 | H21 动作键 | 同一插件的多个动作会共用菜单键，执行时可能落到最后一个匹配项。 | [usePluginSearch](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/hooks/usePluginSearch.ts#L71) 用 `PluginName` 作为 `key` 和 `value`。[菜单组装](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/YakitEditor.tsx#L533) 再拼成 `pluginExtension_` 加插件名。点击处理用 [map](../../../app/renderer/src/main/src/components/yakitUI/YakitEditor/YakitEditor.tsx#L724) 查找，`return` 不会中断遍历。离线模拟：两个同键项最终选中后一项。动作本身已有 [PluginUUID 和 ActionID](../../../app/renderer/src/main/src/pages/manageRightClickPlugins/types.ts#L39)。 | 不改变六版条件可达。单动作插件不受影响。 |
 | H21 结果模式 | 默认存的是 Auto，执行时按 Tab 打开结果页。 | [ContextMenuResultMode.Auto](../../../app/renderer/src/main/src/pages/manageRightClickPlugins/types.ts#L18) 注释为默认新开 tab。[ContextMenuExecutionHost](../../../app/renderer/src/main/src/pages/manageRightClickPlugins/ContextMenuExecutionHost.tsx#L128) 把 Auto 归一成 Tab，再走打开结果页的 default 分支。原记录写成默认 Tab，应按 Auto 理解。 | 不改变六版条件可达。Auto 或 Tab 仍打开结果标签。 |
@@ -411,7 +411,7 @@
 
 **验证与限制**　已静态核对上述源码，并用 Node 复现版本比较、`marked` 代码块解析、H15 finally、H16/H19 未处理 rejection、H21 同键覆盖和 H23 提示标记。未启动客户端。H22 带前缀版本是否会出现在真实引擎返回值中未实测。
 
-**范围调整前**　九项原判定和勾选保持不变。二次复核记录已写入任务卡和知识库。页面矩阵未改。
+**范围调整前**　九项原判定和勾选保持不变。二次复核记录已写入任务卡。页面矩阵未改。
 
 ### H24 复核记录
 
@@ -454,7 +454,7 @@
 
 ### H24～H25 二次复核
 
-基线 `3000410f7`。H24、H25 均已结项。H24 排除旧聊天入口。按 SCOPE-03，[H25 引擎事件](../../knowledge-base/edition-split/entry-points.md#引擎事件打开-web-fuzzer)仅计 yakit、yakitEE、memfit，其他三版验证跳转限制。未启动客户端。分析阶段不改业务代码。下列约束和前端问题单独记录，不据此取消勾选。
+基线 `3000410f7`。H24、H25 均已结项。H24 排除旧聊天入口。按 SCOPE-03，[H25 引擎事件](#h25-复核记录)仅计 yakit、yakitEE、memfit，其他三版验证跳转限制。未启动客户端。分析阶段不改业务代码。下列约束和前端问题单独记录，不据此取消勾选。
 
 | 编号 | 二次复核时的结论（历史记录） |
 | --- | --- |
@@ -475,4 +475,4 @@
 
 **验证与限制**　已静态核对上述源码。二次复核用实际 TS 函数做了隔离模拟，覆盖缓存版 / 非缓存版正常创建，以及 `openFlag: false`、配置读取失败和工作区交接阻断。未启动客户端，未实际调用 MCP。
 
-**范围调整前**　两项原判定和勾选保持不变。二次复核记录已写入任务卡和知识库。页面矩阵未改。
+**范围调整前**　两项原判定和勾选保持不变。二次复核记录已写入任务卡。页面矩阵未改。

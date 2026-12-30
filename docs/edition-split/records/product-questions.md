@@ -1,6 +1,6 @@
 # 六版拆分 · 产品确认清单
 
-**2026-12-25 · Q01～Q07 全部确认，本轮无待答项。** [答复记录](#答复记录) · [PLAN-02](../tasks/PLAN-02.md) · [已确认范围](../README.md#公共决策记录) · [开发复核依据](#开发复核依据)
+**2026-12-25 · Q01～Q07 全部确认，本轮无待答项。** [答复记录](#答复记录) · [PLAN-02](../tasks/00-前期准备/PLAN-02-产品范围确认.md) · [已确认范围](decisions.md#产品范围决策) · [开发复核依据](#开发复核依据)
 
 <a id="可直接转给产品"></a>
 
@@ -8,7 +8,7 @@
 
 ## 答复记录
 
-下表只记录实际回复，部分答复请保留未决的版本和子项。协调 Agent 将明确变更写入[公共决策](../README.md#公共决策记录)，注明替代关系，按影响范围复验。未答复的建议不改变现行范围。
+下表只记录实际回复，部分答复请保留未决的版本和子项。协调 Agent 将明确变更写入[公共决策](decisions.md)，注明替代关系，按影响范围复验。未答复的建议不改变现行范围。
 
 | 编号 | 版本、子项和答复 | 确认人、日期及依据 | 对应决定或待追问项 |
 | --- | --- | --- | --- |
@@ -57,28 +57,28 @@
 
 | 受影响功能 | 按新范围推演的结果 |
 | --- | --- |
-| [C07 SSA 审计风险详情](../../knowledge-base/edition-split/views.md#ssa-审计风险详情) | 三版失去最后一条已核实的正常入口，只有两版 IRify 保留。其他风险详情、报告及共用组件分别核对。 |
-| [C09 独立 AI 会话](../../knowledge-base/edition-split/ai-resources.md#移除审计入口对-ai-会话的影响) | [现有入口](../../knowledge-base/edition-split/ai-resources.md#q02-独立-ai-会话的现有入口)包括结果对比的风险详情和编译历史进入代码审计后的“美化”。按 SCOPE-07、10 两条路径均失效。企业版的两条编译入口也已由 [SCOPE-14](#scope-14-复核) 排除。两版按 [SCOPE-15](#scope-15-复核) 排除独立会话。Memfit 保留默认 AI 工作台。 |
-| [J05 旧 SSA 项目数据迁移](../../knowledge-base/edition-split/startup.md#项目数据迁移) | 社区版和 Memfit 失去已知的手动入口。企业版的审计项目管理入口也已由 SCOPE-14 排除。两版 IRify 的提示和手动入口不变。此次没有授权清理历史数据。 |
+| [C07 SSA 审计风险详情](review-c.md#c07-复核记录) | 三版失去最后一条已核实的正常入口，只有两版 IRify 保留。其他风险详情、报告及共用组件分别核对。 |
+| [C09 独立 AI 会话](review-c.md#c09-复核记录) | 现有入口包括结果对比的风险详情和编译历史进入代码审计后的“美化”。按 SCOPE-07、10 两条路径均失效。企业版的两条编译入口也已由 [SCOPE-14](#scope-14-复核) 排除。两版按 [SCOPE-15](#scope-15-复核) 排除独立会话。Memfit 保留默认 AI 工作台。 |
+| [J05 旧 SSA 项目数据迁移](review-startup.md#j05-项目数据迁移) | 社区版和 Memfit 失去已知的手动入口。企业版的审计项目管理入口也已由 SCOPE-14 排除。两版 IRify 的提示和手动入口不变。此次没有授权清理历史数据。 |
 
 ### Q03～Q05 复核
 
 | 决定 | 实施时验证 |
 | --- | --- |
-| SCOPE-11 · 发包工具 | [H16 及流量表](../../knowledge-base/edition-split/entry-points.md#报文编辑器发送到-websocket-fuzzer)在简易版和两版 IRify 应保留记录查看，右键、快捷键、批量和后台操作均不能打开 WebSocket Fuzzer。Yakit 社区版、企业版、Memfit 按原条件可用。 |
-| SCOPE-12 · 详情 | 两版 IRify 在 AI 主会话用有效运行记录打开[流量分析器](../../../app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L87)，仍能查本次流量。检查[分析器过滤列表](../../../app/renderer/src/main/src/pages/hTTPHistoryAnalysis/HTTPHistory/HTTPHistoryFilter.tsx#L1589)不能再打开已排除工具。 |
-| SCOPE-13 · 旧菜单 | Yakit 企业版升级、编辑保存和重启后都不显示不支持项。IRify 企业版刷新历史导航时也应隐藏。检查[客户配置](../../knowledge-base/edition-split/menu.md#企业菜单读写)中的分组、顺序、别名和插件仍在，旧记录不能重新启用受限页面。 |
+| SCOPE-11 · 发包工具 | [H16 及流量表](review-h.md#h16-复核记录)在简易版和两版 IRify 应保留记录查看，右键、快捷键、批量和后台操作均不能打开 WebSocket Fuzzer。Yakit 社区版、企业版、Memfit 按原条件可用。 |
+| SCOPE-12 · 详情 | 两版 IRify 在 AI 主会话用有效运行记录打开[流量分析器](../../../app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L87)，仍能查本次流量。检查[分析器过滤列表](../../../app/renderer/src/main/src/pages/hTTPHistoryAnalysis/HTTPHistory/HTTPHistoryFilter.tsx#L1600)不能再打开已排除工具。 |
+| SCOPE-13 · 旧菜单 | Yakit 企业版升级、编辑保存和重启后都不显示不支持项。IRify 企业版刷新历史导航时也应隐藏。检查[客户配置](review-menu.md#保存效果与拆版影响)中的分组、顺序、别名和插件仍在，旧记录不能重新启用受限页面。 |
 
 ### SCOPE-14 复核
 
 Q01 仅改变 Yakit 企业版的三个独立页，替代 C01、C08、C10 原先依据自定义菜单判定的可达结论。按当前清单，三页仅两版 IRify 保留。普通[软件项目列表](../../../app/renderer/src/main/src/pages/softwareSettings/ProjectManage.tsx#L720)照常使用。
 
 - **独立 AI 会话**　SCOPE-10 已排除 SSA 结果对比。审计项目管理和 Java 反编译去掉后，两处[编译进度按钮](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/YakRunnerAuditCode.tsx#L988)也不再提供首次入口。AI 代码审计和独立 AI 会话是两个页面。后者按 [SCOPE-15](#scope-15-复核) 单独排除。
-- **旧 SSA 项目迁移**　企业版也失去[手动迁移入口](../../knowledge-base/edition-split/startup.md#项目数据迁移)。历史数据保留，两版 IRify 继续回归启动提示和手动操作。
+- **旧 SSA 项目迁移**　企业版也失去[手动迁移入口](review-startup.md#手动入口与拆版影响)。历史数据保留，两版 IRify 继续回归启动提示和手动操作。
 
 ### SCOPE-15 复核
 
-发起人确认 Yakit 社区版和企业版去掉[独立 AIAgent 标签页](../../knowledge-base/edition-split/ai-resources.md#移除审计入口对-ai-会话的影响)，保留各功能内嵌 AI。拆版时回归 Web Fuzzer、HTTP History、Yak Runner 等已有面板及历史会话、模型设置。两版 IRify 和 Memfit 的独立入口不变，简易版原无正常入口。清单中两格从待核实转为按范围排除。
+发起人确认 Yakit 社区版和企业版去掉[独立 AIAgent 标签页](review-c.md#c09-复核记录)，保留各功能内嵌 AI。拆版时回归 Web Fuzzer、HTTP History、Yak Runner 等已有面板及历史会话、模型设置。两版 IRify 和 Memfit 的独立入口不变，简易版原无正常入口。清单中两格从待核实转为按范围排除。
 
 ### SCOPE-16 复核
 
@@ -86,11 +86,11 @@ Q01 仅改变 Yakit 企业版的三个独立页，替代 C01、C08、C10 原先�
 
 ### SCOPE-17 复核
 
-产品确认便携版去掉整个 Yak MCP 设置项，包括启停开关、服务地址、工具配置和历史入口。其余设置和其他五版不变。该项是 `Settings` 的子面板，设置页仍可达，排除表不加一格。拆版时检查侧栏搜索、旧跳转和旧配置自启动，详见[入口和回归范围](../../knowledge-base/edition-split/entry-points.md#mcp-调用历史)。
+产品确认便携版去掉整个 Yak MCP 设置项，包括启停开关、服务地址、工具配置和历史入口。其余设置和其他五版不变。该项是 `Settings` 的子面板，设置页仍可达，排除表不加一格。拆版时检查侧栏搜索、旧跳转和旧配置自启动，详见[入口和回归范围](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-17-增量复核)。
 
 ### SCOPE-18 复核
 
-2026-12-24 产品要求本轮六版全部下线 MITM V1。当前两版 Yakit 仍有首页旧版按钮，顶栏和 Web Fuzzer 也能按旧协议 `httpHacker` 请求打开 V1。拆版时三条入口和旧路由一起去掉。V2（`mitm-hijack`）的页面范围不变，保留两版 Yakit 的正常入口和共用导入功能。见[依赖和回归范围](../../knowledge-base/edition-split/entry-points.md#分享导入与工作区分发)。
+2026-12-24 产品要求本轮六版全部下线 MITM V1。当前两版 Yakit 仍有首页旧版按钮，顶栏和 Web Fuzzer 也能按旧协议 `httpHacker` 请求打开 V1。拆版时三条入口和旧路由一起去掉。V2（`mitm-hijack`）的页面范围不变，保留两版 Yakit 的正常入口和共用导入功能。见[依赖和回归范围](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-18-增量复核)。
 
 ### SCOPE-19 复核
 
@@ -113,15 +113,15 @@ Q01 仅改变 Yakit 企业版的三个独立页，替代 C01、C08、C10 原先�
 | 端口表批量菜单 | [发送到](../../../app/renderer/src/main/src/pages/assetViewer/PortTable/PortTable.tsx#L531)对简易版隐藏，Memfit 会显示，未选择记录时禁用。 |
 | 域名表批量菜单 | [发送到](../../../app/renderer/src/main/src/pages/assetViewer/DomainAssetPage.tsx#L358)单独定义菜单。未选记录时禁用，全选时[提示不支持](../../../app/renderer/src/main/src/pages/assetViewer/DomainAssetPage.tsx#L278)。 |
 
-**页面范围**　[SCOPE-09](../README.md#公共决策记录) 已排除 Memfit 的弱口令检测页。本次再排除[端口表](../../../app/renderer/src/main/src/pages/assetViewer/PortTable/PortTable.tsx#L445)和[域名表](../../../app/renderer/src/main/src/pages/assetViewer/DomainAssetPage.tsx#L271)到 `PoC` 的跳转。专项漏洞检测页仍可由 HTTP History、Web Fuzzer 等功能的[数据包扫描](../../../app/renderer/src/main/src/pages/packetScanner/PacketScanner.tsx#L43)进入，页面归属不变。
+**页面范围**　[SCOPE-09](decisions.md#scope-09) 已排除 Memfit 的弱口令检测页。本次再排除[端口表](../../../app/renderer/src/main/src/pages/assetViewer/PortTable/PortTable.tsx#L445)和[域名表](../../../app/renderer/src/main/src/pages/assetViewer/DomainAssetPage.tsx#L271)到 `PoC` 的跳转。专项漏洞检测页仍可由 HTTP History、Web Fuzzer 等功能的[数据包扫描](../../../app/renderer/src/main/src/pages/packetScanner/PacketScanner.tsx#L43)进入，页面归属不变。
 
-**回归范围**　Memfit 检查三处都没有两项发送操作，没有空菜单。用带关键词的分组回归数据包扫描。核对[工作区](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L970)和[目标路由](../../../app/renderer/src/main/src/routes/newRoute.tsx#L970)不会重新打开已排除页。共用端口表还用于[结果标签](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L336)，当前未在 Memfit 找到另一条正常入口。两版 Yakit 和简易版沿用[原范围](../../knowledge-base/edition-split/entry-points.md#弱口令检测页)，尤其要保留简易版的端口行右键。
+**回归范围**　Memfit 检查三处都没有两项发送操作，没有空菜单。用带关键词的分组回归数据包扫描。核对[工作区](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L970)和[目标路由](../../../app/renderer/src/main/src/routes/newRoute.tsx#L970)不会重新打开已排除页。共用端口表还用于[结果标签](../../../app/renderer/src/main/src/pages/plugins/operator/pluginExecuteResult/PluginExecuteResult.tsx#L336)，当前未在 Memfit 找到另一条正常入口。两版 Yakit 和简易版沿用[原范围](review-df.md#d03-复核记录)，尤其要保留简易版的端口行右键。
 
 ### 哪些选择会影响其他功能
 
-- **Q01、Q05　菜单与项目操作。** [自定义菜单读取系统功能](../../../app/renderer/src/main/src/pages/customizeMenu/CustomizeMenu.tsx#L151)。[候选项](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2098)包含代码扫描、代码审计、规则管理、审计漏洞，也有审计项目管理和 AI 代码审计，另有 [Java 反编译](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2182)。**项目历史不在这份候选列表**，要从[项目历史按钮](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/AuditCode/AuditCode.tsx#L2642)等路径进入。有编译记录时还要查[扫描和打开项目](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/AuditCode/AuditCode.tsx#L3147)。两版 IRify 回归[编译后查看项目](../../../app/renderer/src/main/src/pages/yakJavaDecompiler/RunnerFileTree/RunnerFileTree.tsx#L329)，Yakit 企业版检查三项均无法新增或通过旧配置重新打开。客户是否实际保存过这些选项未知，按[企业菜单读写](../../knowledge-base/edition-split/menu.md#企业菜单读写)回归专家、扫描两种模式的刷新、编辑、保存和重进，避免把过滤结果当成客户删除。
+- **Q01、Q05　菜单与项目操作。** [自定义菜单读取系统功能](../../../app/renderer/src/main/src/pages/customizeMenu/CustomizeMenu.tsx#L151)。[候选项](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2098)包含代码扫描、代码审计、规则管理、审计漏洞，也有审计项目管理和 AI 代码审计，另有 [Java 反编译](../../../app/renderer/src/main/src/routes/newRoute.tsx#L2182)。**项目历史不在这份候选列表**，要从[项目历史按钮](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/AuditCode/AuditCode.tsx#L2642)等路径进入。有编译记录时还要查[扫描和打开项目](../../../app/renderer/src/main/src/pages/yakRunnerAuditCode/AuditCode/AuditCode.tsx#L3147)。两版 IRify 回归[编译后查看项目](../../../app/renderer/src/main/src/pages/yakJavaDecompiler/RunnerFileTree/RunnerFileTree.tsx#L329)，Yakit 企业版检查三项均无法新增或通过旧配置重新打开。客户是否实际保存过这些选项未知，按[企业菜单读写](review-menu.md#保存效果与拆版影响)回归专家、扫描两种模式的刷新、编辑、保存和重进，避免把过滤结果当成客户删除。
 - **Q02　两种历史和 AI。** SSA 项目编译历史和项目历史是不同路由。[打开项目](../../../app/renderer/src/main/src/pages/ssaCompileHistory/SSACompileHistory.tsx#L284)需要编译记录。[结果对比的风险详情](../../../app/renderer/src/main/src/pages/ssaResDiff/SsaResDiff.tsx#L248)提供 [AI 操作和审计跳转](../../../app/renderer/src/main/src/pages/yakRunnerAuditHole/YakitAuditHoleTable/YakitAuditHoleTable.tsx#L1559)，分别受模板、参数和记录条件限制。回归两版 IRify 及三版旧入口限制，联查风险详情、规则链接、AI 会话和报告。
-- **Q03　分开检查两种发包工具。** [快捷键](../../../app/renderer/src/main/src/components/HTTPFlowTable/useHTTPFlowTableShortcutKeys.ts#L189)根据记录类型分流，[WebSocket 单独发消息](../../../app/renderer/src/main/src/pages/websocket/WebsocketFuzzer.tsx#L624)，[工作区分别处理](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1651)。需有对应报文。简易版还依赖管理员能进入插件调试。检查[编辑器右键](../../knowledge-base/edition-split/entry-points.md#报文编辑器发送到-web-fuzzer)、[参数测试](../../knowledge-base/edition-split/entry-points.md#请求参数发送到-web-fuzzer)和[引擎推送](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L4198)，包括后台打开。保留数据对比、插件操作和各版已有的数据包扫描能力。
+- **Q03　分开检查两种发包工具。** [快捷键](../../../app/renderer/src/main/src/components/HTTPFlowTable/useHTTPFlowTableShortcutKeys.ts#L189)根据记录类型分流，[WebSocket 单独发消息](../../../app/renderer/src/main/src/pages/websocket/WebsocketFuzzer.tsx#L624)，[工作区分别处理](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L1651)。需有对应报文。简易版还依赖管理员能进入插件调试。检查[编辑器右键](review-h.md#h15-复核记录)、[参数测试](review-h.md#h19-复核记录)和[引擎推送](../../../app/renderer/src/main/src/pages/layout/mainOperatorContent/MainOperatorContent.tsx#L4198)，包括后台打开。保留数据对比、插件操作和各版已有的数据包扫描能力。
 - **Q04　分析器和历史页。** [AI 统计卡片](../../../app/renderer/src/main/src/pages/ai-agent/components/aiHttpFlowFuzzStatusCard/AIHttpFlowFuzzStatusCard.tsx#L70)需要主窗口、有运行 ID 且未就地展示。两版 IRify 保留从此处打开独立分析器的入口。另有[试验性流量分析](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1042)，不在本次答复内。[I01～I03 复核](review-gi.md#i01i03-范围联动复核)说明历史页、分析器和字典管理的依赖。
 - **Q07　旧分享。** [导入器按类型分发](../../../app/renderer/src/main/src/pages/fuzzer/components/ShareImport/index.tsx#L106)，[先提取流量再请求打开标签](../../../app/renderer/src/main/src/pages/fuzzer/components/ShareImport/index.tsx#L142)。按 [SCOPE-19](#scope-19-复核) 在取得分享类型后、提取流量前判断。当前未证实仍有有效旧分享，先按[分享复核记录](review-gi.md#g01g02-二次复核)区分格式和版本，用模拟响应回归成功、失败和不支持提示。保留 Memfit 正常的插件、HAR、HTTP History 和 Web Fuzzer 导入。
 
@@ -129,7 +129,7 @@ Q01 仅改变 Yakit 企业版的三个独立页，替代 C01、C08、C10 原先�
 
 **Memfit 去掉插件编辑器和 BAS 实验室两个独立页。** 此决定替代 SCOPE-01 中保留 Memfit 的 BAS 实验室这一项。六版范围不变，独立 BreachTrace 仍在本轮范围外。
 
-截图中的“插件编辑器”对应试验性菜单里的“(DEV)调试Playground”。“新建插件”、插件仓库和共用编辑器不在去除范围内。两页的[现有入口与回归检查](../../knowledge-base/edition-split/startup.md#db_chaosmaker)已核对。在 [Memfit 拆版对照](../inventory/index.html#review-memfit) 搜 `SCOPE-21` 可查两条“待移除”记录。
+截图中的“插件编辑器”对应试验性菜单里的“(DEV)调试Playground”。“新建插件”、插件仓库和共用编辑器不在去除范围内。两页的[现有入口与回归检查](../tasks/00-前期准备/DEV-01-六版页面盘点.md#scope-21-增量复核)已核对。在 [Memfit 拆版对照](../inventory/index.html#review-memfit) 搜 `SCOPE-21` 可查两条“待移除”记录。
 
 ### SCOPE-22 复核
 
@@ -145,10 +145,10 @@ Yakit 社区版、Yakit 企业版和 Memfit 继续保留该页。简易版和 IR
 
 2026-12-28 发起人确认，工作树独立页仅两版 IRify 和 Memfit 保留。开启 Coding Agent 后，三版均可从独立会话进入，Memfit 另有 AI 菜单和标签搜索。Yakit 社区版、企业版按 SCOPE-15 去掉独立会话，工作树列为待移除。简易企业版无正常入口，列为不可达。原有内嵌 AI 和实验开关的范围不在本次调整内。
 
-[入口依据](../../knowledge-base/edition-split/ai-resources.md#会话工作树) · [六版复验](../tasks/DEV-01.md#工作树入口复核)。在[拆版对照](../inventory/index.html#review)选“全部记录”搜 `SCOPE-24`，可查看 2 条待移除和 4 条回归验证。
+[入口依据与六版复验](../tasks/00-前期准备/DEV-01-六版页面盘点.md#工作树入口复核)。在[拆版对照](../inventory/index.html#review)选“全部记录”搜 `SCOPE-24`，可查看 2 条待移除和 4 条回归验证。
 
 ### 已有结论，留给开发验证
 
 - 按 [SCOPE-21](#scope-21-复核) 检查 Memfit 的试验性菜单和旧标签无法打开这两个独立页，其他插件功能正常。
-- SCOPE-08 已记录[简易版首次打开项目未自动进入安全检测](../../knowledge-base/edition-split/startup.md#simpledetect-自动打开)，手动入口可用。原需求仍待实现，首次与再次进入分开验。H04 交接恢复、H11～H14 真实服务与数据定位按 [DEV-01](../tasks/DEV-01.md#交付检查)回归。
-- [简易版历史风险](../../knowledge-base/edition-split/entry-points.md#c05-简易版历史风险)、[旧网站树和旧端口表](../../knowledge-base/edition-split/entry-points.md#旧网站树与旧端口表)仍缺正常操作路径。仅有接收代码、旧数据或共享导入，不能据此增加页面归属。正式拆分后再验证路由、共享功能和打包结果。
+- SCOPE-08 已记录[简易版首次打开项目未自动进入安全检测](review-h.md#h01-复核记录)，手动入口可用。原需求仍待实现，首次与再次进入分开验。H04 交接恢复、H11～H14 真实服务与数据定位按 [DEV-01](../tasks/00-前期准备/DEV-01-六版页面盘点.md#交付检查)回归。
+- [简易版历史风险](review-c.md#c05-历史风险复核)、[旧网站树和旧端口表](review-h.md#h05h10-复核记录)仍缺正常操作路径。仅有接收代码、旧数据或共享导入，不能据此增加页面归属。正式拆分后再验证路由、共享功能和打包结果。
