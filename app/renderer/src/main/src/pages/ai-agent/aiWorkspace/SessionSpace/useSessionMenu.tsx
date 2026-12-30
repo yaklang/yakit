@@ -1,4 +1,4 @@
-import { useCallback, useState, type MouseEvent } from 'react'
+import { useCallback, useState } from 'react'
 import type { YakitMenuItemType, YakitMenuProp } from '@/components/yakitUI/YakitMenu/YakitMenu'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { usePageInfo } from '@/store/pageInfo'
@@ -134,11 +134,5 @@ export const useSessionMenu = (item: AISession, actions: SessionMenuActions) => 
       if (key === 'pick' && source && workspaceAction) actions.openWorkspaceDialog?.(source)
     },
   }
-  const onContextMenu = (event: MouseEvent) => {
-    event.preventDefault()
-    event.stopPropagation()
-    setOpenState(true)
-  }
-
-  return { menu, open, setOpen: setOpenState, onContextMenu }
+  return { menu, open, setOpen: setOpenState }
 }

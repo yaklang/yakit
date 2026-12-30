@@ -388,21 +388,18 @@ describe('SessionSpace', () => {
     mocks.getSessions.mockReturnValue([active, other])
     const { rerender } = render(<SessionSpace />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
-    fireEvent.click(await screen.findByText('HistoryChatList.editTitle'))
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.editTitle', hidden: true }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel title' }))
     expect(mocks.updateTitle).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
-    fireEvent.click(await screen.findByText('HistoryChatList.editTitle'))
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.editTitle', hidden: true }))
     mocks.updateTitle.mockRejectedValueOnce(new Error('offline'))
     fireEvent.click(screen.getByRole('button', { name: 'Save title' }))
     await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('error', 'HistoryChatList.updateTitleFailed'))
     expect(mocks.setSessions).not.toHaveBeenCalled()
 
     rerender(<SessionSpace />)
-    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
-    fireEvent.click(await screen.findByText('HistoryChatList.editTitle'))
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.editTitle', hidden: true }))
     fireEvent.click(screen.getByRole('button', { name: 'Save title' }))
     await waitFor(() => expect(mocks.updateTitle).toHaveBeenCalledWith({ SessionID: 'session-1', Title: 'Renamed' }))
     const update = mocks.setSessions.mock.calls.at(-1)?.[0] as (prev: AISession[]) => AISession[]
@@ -418,23 +415,30 @@ describe('SessionSpace', () => {
     mocks.getSessions.mockReturnValue([active, other])
     render(<SessionSpace />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
-    fireEvent.click(await screen.findByText('HistoryChatList.delete'))
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.delete', hidden: true }))
     mocks.remove.mockRejectedValueOnce(new mocks.AISessionDeleteCancelledError('cancel'))
     fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
     await waitFor(() => expect(mocks.remove).toHaveBeenCalled())
     expect(mocks.notify).not.toHaveBeenCalled()
     expect(mocks.setSessions).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'HistoryChatList.delete', hidden: true })).not.toHaveClass(
+        'yakit-btn-loading',
+      ),
+    )
 
     mocks.remove.mockRejectedValueOnce(new Error('offline'))
-    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
-    fireEvent.click(await screen.findByText('HistoryChatList.delete'))
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.delete', hidden: true }))
     fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
     await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('error', 'HistoryChatList.deleteFailed'))
     expect(mocks.setSessions).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'HistoryChatList.delete', hidden: true })).not.toHaveClass(
+        'yakit-btn-loading',
+      ),
+    )
 
-    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.more' }))
-    fireEvent.click(await screen.findByText('HistoryChatList.delete'))
+    fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.delete', hidden: true }))
     fireEvent.click(await screen.findByRole('button', { name: 'YakitButton.ok' }))
     await waitFor(() => expect(mocks.setSessions).toHaveBeenCalledWith([other]))
     expect(mocks.setActiveChat).not.toHaveBeenCalled()
