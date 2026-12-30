@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import classNames from 'classnames'
 import { useMemoizedFn } from 'ahooks'
 import { useStore } from 'zustand'
+import { Tooltip } from 'antd'
 import { FolderAddOutlined, PencilOutlined, TrashOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { SessionStatusIcon } from '../SessionStatusIcon'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
@@ -105,47 +106,52 @@ const SessionSpaceItem: FC<SessionSpaceItemProps> = ({
           className={classNames(styles['item-more'], { [styles['item-more-visible']]: menuVisible })}
           onClick={(event) => event.stopPropagation()}
         >
-          <YakitButton
-            type="text2"
-            className={styles['item-action']}
-            title={t('HistoryChatList.editTitle')}
-            aria-label={t('HistoryChatList.editTitle')}
-            onClick={() => onEdit?.(item)}
-          >
-            <PencilOutlined size={14} color="currentColor" />
-          </YakitButton>
-          {workspaceAction && (
+          <Tooltip title={t('HistoryChatList.editTitle')}>
             <YakitButton
               type="text2"
               className={styles['item-action']}
-              title={t(workspaceAction)}
-              aria-label={t(workspaceAction)}
-              onClick={() => onWorkspaceDialog(item)}
+              aria-label={t('HistoryChatList.editTitle')}
+              onClick={() => onEdit?.(item)}
             >
-              <FolderAddOutlined size={14} color="currentColor" />
+              <PencilOutlined size={14} color="currentColor" />
             </YakitButton>
+          </Tooltip>
+          {workspaceAction && (
+            <Tooltip title={t(workspaceAction)}>
+              <YakitButton
+                type="text2"
+                className={styles['item-action']}
+                aria-label={t(workspaceAction)}
+                onClick={() => onWorkspaceDialog(item)}
+              >
+                <FolderAddOutlined size={14} color="currentColor" />
+              </YakitButton>
+            </Tooltip>
           )}
-          <YakitPopconfirm
-            title={t('HistoryChatList.deleteConfirm')}
-            open={deleteConfirmOpen}
-            onOpenChange={setDeleteConfirmOpen}
-            placement="bottomRight"
-            onConfirm={handleConfirmDelete}
-            onCancel={(event) => {
-              event?.stopPropagation()
-              setDeleteConfirmOpen(false)
-            }}
-          >
-            <YakitButton
-              type="text2"
-              className={classNames(styles['item-action'], styles['item-action-danger'])}
-              loading={delLoading}
-              title={t('HistoryChatList.delete')}
-              aria-label={t('HistoryChatList.delete')}
-            >
-              <TrashOutlined size={14} color="currentColor" />
-            </YakitButton>
-          </YakitPopconfirm>
+          <Tooltip title={t('HistoryChatList.delete')}>
+            <span className={styles['item-action-trigger']}>
+              <YakitPopconfirm
+                title={t('HistoryChatList.deleteConfirm')}
+                open={deleteConfirmOpen}
+                onOpenChange={setDeleteConfirmOpen}
+                placement="bottomRight"
+                onConfirm={handleConfirmDelete}
+                onCancel={(event) => {
+                  event?.stopPropagation()
+                  setDeleteConfirmOpen(false)
+                }}
+              >
+                <YakitButton
+                  type="text2"
+                  className={classNames(styles['item-action'], styles['item-action-danger'])}
+                  loading={delLoading}
+                  aria-label={t('HistoryChatList.delete')}
+                >
+                  <TrashOutlined size={14} color="currentColor" />
+                </YakitButton>
+              </YakitPopconfirm>
+            </span>
+          </Tooltip>
         </div>
       </div>
     </YakitDropdownMenu>

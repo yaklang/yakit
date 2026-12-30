@@ -8,6 +8,10 @@
   flex-direction: column;
 }
 
+.item-action-trigger {
+  display: inline-flex;
+}
+
 // Fuzzer 等非虚拟列表消费者：自身滚动 + 日期分组间距
 .history-chat-list {
   overflow-y: auto;

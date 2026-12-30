@@ -212,6 +212,18 @@ describe('HistoryChatList viewport rendering', () => {
     expect(mocks.setActiveChat).not.toHaveBeenCalled()
   })
 
+  it.each(['HistoryChatList.editTitle', 'SessionSpace.addToWorkspace', 'HistoryChatList.delete'])(
+    '操作按钮 %s 悬浮时显示提示',
+    async (label) => {
+      render(view('', [sessions[1]]))
+      await screen.findByText('Session 1')
+      const button = actionFor('Session 1', label)
+      expect(button).not.toHaveAttribute('title')
+      fireEvent.mouseEnter(button)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(label)
+    },
+  )
+
   it('业务页内嵌历史不提供工作区移动入口', async () => {
     render(
       <VirtuosoMockContext.Provider value={{ viewportHeight: 480, itemHeight: 32 }}>

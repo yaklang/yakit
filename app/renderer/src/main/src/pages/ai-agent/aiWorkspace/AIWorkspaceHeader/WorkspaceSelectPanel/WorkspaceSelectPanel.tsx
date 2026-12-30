@@ -1,5 +1,6 @@
 import type { FC, MouseEvent } from 'react'
 import classNames from 'classnames'
+import { Tooltip } from 'antd'
 import {
   CheckOutlined,
   CodepenOutlined,
@@ -87,28 +88,32 @@ const WorkspaceSelectPanel: FC<WorkspaceSelectPanelProps> = ({
               )}
               {item.id !== UNBOUND_WORKSPACE_ID && (
                 <div className={styles['item-actions']} onClick={(event) => event.stopPropagation()}>
-                  <YakitButton
-                    type="text2"
-                    className={styles['item-action']}
-                    aria-label={t('AIWorkspace.editWorkspace')}
-                    onClick={(event: MouseEvent) => {
-                      event.stopPropagation()
-                      onEdit(item)
-                    }}
-                  >
-                    <PencilOutlined size={14} color="currentColor" />
-                  </YakitButton>
-                  <YakitButton
-                    type="text2"
-                    className={classNames(styles['item-action'], styles['item-action-danger'])}
-                    aria-label={t('AIWorkspace.deleteWorkspace')}
-                    onClick={(event: MouseEvent) => {
-                      event.stopPropagation()
-                      onDelete(item)
-                    }}
-                  >
-                    <TrashOutlined size={14} color="currentColor" />
-                  </YakitButton>
+                  <Tooltip title={t('AIWorkspace.editWorkspace')}>
+                    <YakitButton
+                      type="text2"
+                      className={styles['item-action']}
+                      aria-label={t('AIWorkspace.editWorkspace')}
+                      onClick={(event: MouseEvent) => {
+                        event.stopPropagation()
+                        onEdit(item)
+                      }}
+                    >
+                      <PencilOutlined size={14} color="currentColor" />
+                    </YakitButton>
+                  </Tooltip>
+                  <Tooltip title={t('AIWorkspace.deleteWorkspace')}>
+                    <YakitButton
+                      type="text2"
+                      className={classNames(styles['item-action'], styles['item-action-danger'])}
+                      aria-label={t('AIWorkspace.deleteWorkspace')}
+                      onClick={(event: MouseEvent) => {
+                        event.stopPropagation()
+                        onDelete(item)
+                      }}
+                    >
+                      <TrashOutlined size={14} color="currentColor" />
+                    </YakitButton>
+                  </Tooltip>
                 </div>
               )}
             </div>

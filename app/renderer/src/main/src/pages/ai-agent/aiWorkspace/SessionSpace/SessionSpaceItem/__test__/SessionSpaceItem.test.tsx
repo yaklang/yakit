@@ -154,6 +154,17 @@ describe('SessionSpaceItem 更多菜单', () => {
     expect(screen.queryByRole('button', { name: 'SessionSpace.moveToWorkspace', hidden: true })).not.toBeInTheDocument()
   })
 
+  it.each(['HistoryChatList.editTitle', 'SessionSpace.moveToWorkspace', 'HistoryChatList.delete'])(
+    '操作按钮 %s 悬浮显示提示而不是原生 title',
+    async (label) => {
+      renderItem()
+      const button = screen.getByRole('button', { name: label, hidden: true })
+      expect(button).not.toHaveAttribute('title')
+      fireEvent.mouseEnter(button)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(label)
+    },
+  )
+
   it('确认后删除，取消不删除', async () => {
     renderItem()
     fireEvent.click(screen.getByRole('button', { name: 'HistoryChatList.delete', hidden: true }))

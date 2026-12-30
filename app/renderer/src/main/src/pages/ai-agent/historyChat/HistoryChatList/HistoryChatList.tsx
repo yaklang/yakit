@@ -552,46 +552,63 @@ const HistoryChatListItem: FC<HistoryChatListItemProps> = memo((props) => {
           style={extraVisible ? { display: 'flex' } : undefined}
           onClick={(event) => event.stopPropagation()}
         >
-          <YakitButton
-            type="text2"
-            className={styles['item-action']}
+          <Tooltip
             title={t('HistoryChatList.editTitle')}
-            aria-label={t('HistoryChatList.editTitle')}
-            onClick={edit}
+            getPopupContainer={getPopupContainer}
+            classNames={{ root: overlayClassName }}
           >
-            <PencilOutlined size={14} color="currentColor" />
-          </YakitButton>
-          {workspaceAction && (
             <YakitButton
               type="text2"
               className={styles['item-action']}
-              title={t(workspaceAction)}
-              aria-label={t(workspaceAction)}
-              onClick={() => props.onWorkspaceDialog?.(item)}
+              aria-label={t('HistoryChatList.editTitle')}
+              onClick={edit}
             >
-              <FolderAddOutlined size={14} color="currentColor" />
+              <PencilOutlined size={14} color="currentColor" />
             </YakitButton>
+          </Tooltip>
+          {workspaceAction && (
+            <Tooltip
+              title={t(workspaceAction)}
+              getPopupContainer={getPopupContainer}
+              classNames={{ root: overlayClassName }}
+            >
+              <YakitButton
+                type="text2"
+                className={styles['item-action']}
+                aria-label={t(workspaceAction)}
+                onClick={() => props.onWorkspaceDialog?.(item)}
+              >
+                <FolderAddOutlined size={14} color="currentColor" />
+              </YakitButton>
+            </Tooltip>
           )}
-          <YakitPopconfirm
-            title={t('HistoryChatList.deleteConfirm')}
-            open={deleteConfirmOpen}
-            onOpenChange={setDeleteConfirmOpen}
-            placement="bottomRight"
+          <Tooltip
+            title={t('HistoryChatList.delete')}
             getPopupContainer={getPopupContainer}
             classNames={{ root: overlayClassName }}
-            onConfirm={handleConfirmDelete}
-            onCancel={handleCancelDelete}
           >
-            <YakitButton
-              type="text2"
-              className={classNames(styles['item-action'], styles['item-action-danger'])}
-              loading={delLoading}
-              title={t('HistoryChatList.delete')}
-              aria-label={t('HistoryChatList.delete')}
-            >
-              <TrashOutlined size={14} color="currentColor" />
-            </YakitButton>
-          </YakitPopconfirm>
+            <span className={styles['item-action-trigger']}>
+              <YakitPopconfirm
+                title={t('HistoryChatList.deleteConfirm')}
+                open={deleteConfirmOpen}
+                onOpenChange={setDeleteConfirmOpen}
+                placement="bottomRight"
+                getPopupContainer={getPopupContainer}
+                classNames={{ root: overlayClassName }}
+                onConfirm={handleConfirmDelete}
+                onCancel={handleCancelDelete}
+              >
+                <YakitButton
+                  type="text2"
+                  className={classNames(styles['item-action'], styles['item-action-danger'])}
+                  loading={delLoading}
+                  aria-label={t('HistoryChatList.delete')}
+                >
+                  <TrashOutlined size={14} color="currentColor" />
+                </YakitButton>
+              </YakitPopconfirm>
+            </span>
+          </Tooltip>
         </div>
       </div>
     </YakitDropdownMenu>

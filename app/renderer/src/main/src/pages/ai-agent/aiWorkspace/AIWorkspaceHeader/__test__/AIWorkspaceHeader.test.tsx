@@ -994,6 +994,22 @@ describe('AIWorkspaceHeader', () => {
     expect(screen.getByRole('option', { name: /^default/ })).toBeInTheDocument()
   })
 
+  it.each(['AIWorkspace.editWorkspace', 'AIWorkspace.deleteWorkspace'])(
+    '工作区操作 %s 悬浮时显示提示',
+    async (label) => {
+      render(<AIWorkspaceHeader />)
+      await waitFor(() => expect(getCurrentWorkspace()?.id).toBe('0'))
+      fireEvent.click(screen.getByRole('button', { name: 'AIWorkspace.unboundName' }))
+      const option = await screen.findByRole('option', { name: /红队演练/ })
+      const button = within(option).getByRole('button', { name: label })
+      expect(button).not.toHaveAttribute('title')
+      fireEvent.mouseEnter(button)
+      await waitFor(() => {
+        expect(screen.getAllByRole('tooltip').some((tooltip) => tooltip.textContent === label)).toBe(true)
+      })
+    },
+  )
+
   it('初次进入未绑定入口，遗留的 default 工作区保留重命名和删除入口', async () => {
     mocks.queryAIWorkSpace.mockResolvedValue({ Total: 1, Data: [{ Id: 3, Name: 'default', Directories: [] }] })
     render(<AIWorkspaceHeader />)
