@@ -136,15 +136,15 @@ describe('Electron bundle contract', () => {
       '[electron-build] preserved prebuilt report assets (renderer dependencies are not installed)',
     )
     expect(result.stdout).toContain('[electron-build] production:')
-    expect(
-      await readFile(path.join(isolated, 'dist/electron/resources/report-export/assets.js'), 'utf8'),
-    ).toBe('/* prebuilt js */\n')
-    expect(
-      await readFile(path.join(isolated, 'dist/electron/resources/report-export/assets.css'), 'utf8'),
-    ).toBe('/* prebuilt css */\n')
-    expect(
-      await readFile(path.join(isolated, 'dist/electron/resources/report-export/index.html'), 'utf8'),
-    ).toBe('<html>prebuilt</html>\n')
+    expect(await readFile(path.join(isolated, 'dist/electron/resources/report-export/assets.js'), 'utf8')).toBe(
+      '/* prebuilt js */\n',
+    )
+    expect(await readFile(path.join(isolated, 'dist/electron/resources/report-export/assets.css'), 'utf8')).toBe(
+      '/* prebuilt css */\n',
+    )
+    expect(await readFile(path.join(isolated, 'dist/electron/resources/report-export/index.html'), 'utf8')).toBe(
+      '<html>prebuilt</html>\n',
+    )
     expect(
       await readFile(path.join(isolated, 'dist/electron/resources/report-export/fonts/sample.woff2'), 'utf8'),
     ).toBe('font-bytes')
