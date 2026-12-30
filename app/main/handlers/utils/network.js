@@ -1,5 +1,6 @@
 // const https = require("https");
 // const {caBundle} = require("../missedCABundle");
+const { app } = require('electron')
 const axios = require('axios')
 const url = require('url')
 const process = require('process')
@@ -266,6 +267,12 @@ const DownloadUrlByType = {
   },
 }
 
+// Apple Silicon may be running the x64 app through Rosetta.
+const getMacInstallerPlatform = (suffix) => {
+  const arch = process.arch === 'arm64' || app.runningUnderARM64Translation === true ? 'arm64' : 'x64'
+  return `darwin${suffix}-${arch}`
+}
+
 /** 获取 Yakit 下载地址 */
 const getDownloadUrl = async (version, type) => {
   const domain = await getAvailableOSSDomain()
@@ -273,11 +280,7 @@ const getDownloadUrl = async (version, type) => {
   const { name, dir, suffix } = DownloadUrlByType[type] || DownloadUrlByType['YakitCE']
   switch (process.platform) {
     case 'darwin':
-      if (process.arch === 'arm64') {
-        return `https://${domain}/${dir}/${version}/${name}-${version}-darwin${suffix}-arm64.dmg`
-      } else {
-        return `https://${domain}/${dir}/${version}/${name}-${version}-darwin${suffix}-x64.dmg`
-      }
+      return `https://${domain}/${dir}/${version}/${name}-${version}-${getMacInstallerPlatform(suffix)}.dmg`
     case 'win32':
       return `https://${domain}/${dir}/${version}/${name}-${version}-windows${suffix}-amd64.exe`
     case 'linux':
@@ -382,6 +385,7 @@ module.exports = {
   isLegacyEnginePack,
   getAvailableOSSDomain,
   getDownloadUrl,
+  getMacInstallerPlatform,
   getSuffix,
   isSlimEngineVersion,
   getOssEngineVersion,

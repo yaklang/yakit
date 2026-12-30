@@ -30,6 +30,7 @@ const {
   downloadIntranetYakit,
   downloadYakEngine,
   getDownloadUrl,
+  getMacInstallerPlatform,
   getSuffix,
   resolveEngineDownloadVersion,
 } = require('./utils/network')
@@ -181,11 +182,7 @@ const getYakitPlatform = () => {
   const suffix = getSuffix()
   switch (process.platform) {
     case 'darwin':
-      if (process.arch === 'arm64') {
-        return `darwin${suffix}-arm64`
-      } else {
-        return `darwin${suffix}-x64`
-      }
+      return getMacInstallerPlatform(suffix)
     case 'win32':
       return `windows${suffix}-amd64`
     case 'linux':
