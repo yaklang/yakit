@@ -62,17 +62,36 @@ vi.mock('@/components/yakitUI/YakitButton/YakitButton', () => ({
     onClick,
     'aria-label': ariaLabel,
     disabled,
+    icon,
+    onMouseEnter,
+    onMouseLeave,
+    onFocus,
+    onBlur,
   }: React.PropsWithChildren<{
     onClick?: () => void
     'aria-label'?: string
     disabled?: boolean
     loading?: boolean
     icon?: React.ReactNode
+    onMouseEnter?: React.MouseEventHandler<HTMLButtonElement>
+    onMouseLeave?: React.MouseEventHandler<HTMLButtonElement>
+    onFocus?: React.FocusEventHandler<HTMLButtonElement>
+    onBlur?: React.FocusEventHandler<HTMLButtonElement>
     type?: string
     size?: string
     danger?: boolean
   }>) => (
-    <button type="button" aria-label={ariaLabel} disabled={disabled} onClick={onClick}>
+    <button
+      type="button"
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onClick={onClick}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      onFocus={onFocus}
+      onBlur={onBlur}
+    >
+      {icon}
       {children}
     </button>
   ),
@@ -214,6 +233,35 @@ it('shows the browser reference action only on AI Agent pages as the active tab 
   switchTab(YakitRoute.HTTPHacker)
   expect(reference()).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'BrowserInstances.focus' })).toBeInTheDocument()
+})
+
+it.each([
+  [true, 'YTray.useBrowser'],
+  [false, 'BrowserInstances.reference'],
+] as const)('shows an icon-only browser action with a tooltip (Memfit: %s)', async (memfit, label) => {
+  mocks.isMemfit.mockReturnValue(memfit)
+  act(() => usePageInfo.setState({ currentPageTabRouteKey: YakitRoute.AI_Agent }))
+  try {
+    render(<BrowserInstanceCard instance={baseInstance({ id: 'A', online: true })} />)
+    const button = screen.getByRole('button', { name: label })
+    expect(button).toHaveTextContent('')
+    expect(button.querySelector('svg')).toBeInTheDocument()
+    fireEvent.mouseEnter(button)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(label)
+    fireEvent.click(button)
+    expect(mocks.selectBrowserInstance).toHaveBeenCalledWith('A')
+  } finally {
+    mocks.isMemfit.mockReturnValue(false)
+    act(() => usePageInfo.setState({ currentPageTabRouteKey: YakitRoute.HTTPHacker }))
+  }
+})
+
+it.each(['BrowserInstances.focus', 'BrowserInstances.more'])('shows a tooltip for %s', async (label) => {
+  render(<BrowserInstanceCard instance={baseInstance({ id: 'A', online: true })} />)
+  const button = screen.getByRole('button', { name: label })
+  if (label === 'BrowserInstances.focus') expect(button).toBeDisabled()
+  fireEvent.mouseEnter(button.parentElement!)
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(label)
 })
 
 it('uses the same URL favicon and fallback in sidebar and material browser cards', () => {

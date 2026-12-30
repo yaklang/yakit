@@ -382,34 +382,38 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({
 
   const productLabel = browserProductLabel(instance)
   const moreMenu = (
-    <YakitDropdownMenu
-      menu={{
-        width: 136,
-        data: [
-          ...(canClose
-            ? [
-                {
-                  key: 'close',
-                  label: t('BrowserInstances.close'),
-                  itemIcon: <CloseOutlined color="currentColor" />,
-                  type: 'danger' as const,
-                },
-              ]
-            : []),
-        ],
-        onClick: ({ key }) => {
-          if (key === 'close') confirmClose()
-        },
-      }}
-      dropdown={{ trigger: ['click'], placement: 'bottomRight' }}
-    >
-      <YakitButton
-        type="text2"
-        size="small"
-        icon={<DotsHorizontalOutlined color="currentColor" />}
-        aria-label={t('BrowserInstances.more')}
-      />
-    </YakitDropdownMenu>
+    <Tooltip title={t('BrowserInstances.more')}>
+      <span className={styles['card-action-trigger']}>
+        <YakitDropdownMenu
+          menu={{
+            width: 136,
+            data: [
+              ...(canClose
+                ? [
+                    {
+                      key: 'close',
+                      label: t('BrowserInstances.close'),
+                      itemIcon: <CloseOutlined color="currentColor" />,
+                      type: 'danger' as const,
+                    },
+                  ]
+                : []),
+            ],
+            onClick: ({ key }) => {
+              if (key === 'close') confirmClose()
+            },
+          }}
+          dropdown={{ trigger: ['click'], placement: 'bottomRight' }}
+        >
+          <YakitButton
+            type="text2"
+            size="small"
+            icon={<DotsHorizontalOutlined color="currentColor" />}
+            aria-label={t('BrowserInstances.more')}
+          />
+        </YakitDropdownMenu>
+      </span>
+    </Tooltip>
   )
 
   return (
@@ -463,23 +467,27 @@ export const BrowserInstanceCard: React.FC<BrowserInstanceCardProps> = ({
             {!isMaterial && !removal && instance.online && (
               <>
                 {canSendToChat && (
-                  <YakitButton
-                    type="text2"
-                    icon={<PaperAirplaneOutlined color="currentColor" />}
-                    aria-label={t(isMemfit() ? 'YTray.useBrowser' : 'BrowserInstances.reference')}
-                    onClick={() => insertBrowserInstanceMention(instance)}
-                  >
-                    {isMemfit() && t('YTray.useBrowser')}
-                  </YakitButton>
+                  <Tooltip title={t(isMemfit() ? 'YTray.useBrowser' : 'BrowserInstances.reference')}>
+                    <YakitButton
+                      type="text2"
+                      icon={<PaperAirplaneOutlined color="currentColor" />}
+                      aria-label={t(isMemfit() ? 'YTray.useBrowser' : 'BrowserInstances.reference')}
+                      onClick={() => insertBrowserInstanceMention(instance)}
+                    />
+                  </Tooltip>
                 )}
-                <YakitButton
-                  type="text2"
-                  icon={<PositionOutlined color="currentColor" />}
-                  disabled={!canFocus}
-                  loading={focusing}
-                  aria-label={t('BrowserInstances.focus')}
-                  onClick={focusBrowser}
-                />
+                <Tooltip title={t('BrowserInstances.focus')}>
+                  <span className={styles['card-action-trigger']}>
+                    <YakitButton
+                      type="text2"
+                      icon={<PositionOutlined color="currentColor" />}
+                      disabled={!canFocus}
+                      loading={focusing}
+                      aria-label={t('BrowserInstances.focus')}
+                      onClick={focusBrowser}
+                    />
+                  </span>
+                </Tooltip>
                 {moreMenu}
               </>
             )}

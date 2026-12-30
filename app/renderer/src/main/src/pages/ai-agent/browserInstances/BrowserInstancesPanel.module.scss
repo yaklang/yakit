@@ -167,6 +167,10 @@
   color: var(--Colors-Use-Neutral-Text-3-Secondary);
 }
 
+.card-action-trigger {
+  display: inline-flex;
+}
+
 .browser-avatar {
   position: relative;
   display: inline-flex;
