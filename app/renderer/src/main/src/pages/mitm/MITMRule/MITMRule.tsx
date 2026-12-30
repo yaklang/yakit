@@ -10,15 +10,20 @@ import type {
 import styles from './MITMRule.module.scss'
 import { RefreshIcon } from '@yakit-libs/yakit-ui-icons/oldicon/RefreshIcon'
 import { TableVirtualResize } from '@/components/TableVirtualResize/TableVirtualResize'
-import { useCreation, useDebounceFn, useMemoizedFn, useUpdateEffect } from 'ahooks'
+import { useCreation, useDebounceFn, useMemoizedFn, useRequest, useUpdateEffect } from 'ahooks'
 import type { ColumnsTypeProps } from '@/components/TableVirtualResize/TableVirtualResizeType'
 import classNames from 'classnames'
+import { isEqual } from 'lodash'
 import { YakitDrawer } from '@/components/yakitUI/YakitDrawer/YakitDrawer'
 import { openExternalWebsite } from '@/utils/openWebsite'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { YakitSwitch } from '@/components/yakitUI/YakitSwitch/YakitSwitch'
 
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
+import { YakitRadioButtons } from '@/components/yakitUI/YakitRadioButtons/YakitRadioButtons'
+import { useStore } from '@/store'
+import { getCloudRules, saveCloudRules } from './mitmRuleCloud'
+import { RuleSyncModal } from './RuleSyncModal'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { YakitMenu } from '@/components/yakitUI/YakitMenu/YakitMenu'
@@ -55,6 +60,8 @@ import ReactResizeDetector from 'react-resize-detector'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import {
   CogOutlined,
+  CloudDownloadOutlined,
+  CloudUploadOutlined,
   QuestionMarkCircleOutlined,
   SearchOutlined,
   BanOutlined,
@@ -217,35 +224,38 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
       return mitmContent.mitmStore.version
     }, [mitmContent.mitmStore.version])
     // 内容替代模块
-    const [rules, setRules] = useState<MITMContentReplacerRule[]>([])
-    // 性能优化：originalRules/originalWhiteList 仅在 onClose 中比较，不在 JSX 中渲染，改为 ref
-    const originalRulesRef = useRef<MITMContentReplacerRule[]>([])
+    const [localRules, setLocalRules] = useState<MITMContentReplacerRule[]>([])
+    const [cloudRules, setCloudRules] = useState<MITMContentReplacerRule[]>([])
+    const [cloudAccount, setCloudAccount] = useState('')
+    const [syncSource, setSyncSource] = useState<MITMContentReplacerRule[]>([])
+    const { isLogin, user_id, platform, token } = useStore((state) => state.userInfo)
+    const account = isLogin && token && user_id != null ? `${platform}:${user_id}` : ''
+    const canSync = ruleUse === 'mitm' && !!account
+    const isCloud = canSync && cloudAccount === account
+    const rules = isCloud ? cloudRules : localRules
+    const setRules = isCloud ? setCloudRules : setLocalRules
+    const syncLabel = isCloud ? t('MITMRule.download') : t('MITMRule.upload')
 
-    const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([])
+    const [selectedRowKeys, setSelectedRowKeys] = useState<number[]>([])
+    const [batchOpen, setBatchOpen] = useState(false)
     const [isAllSelect, setIsAllSelect] = useState<boolean>(false)
-    const [loading, setLoading] = useState<boolean>(false)
-
     const [modalVisible, setModalVisible] = useState<boolean>(false)
-
     const [isRefresh, setIsRefresh] = useState<boolean>(false)
     const [isReset, setIsReset] = useState<boolean>(false)
-
     const [isEdit, setIsEdit] = useState<boolean>(false)
-    const [isAllBan, setIsAllBan] = useState<boolean>(false)
-    const [isNoReplace, setIsNoReplace] = useState<boolean>(false)
+    const isAllBan = rules.length > 0 && rules.every((item) => item.Disabled)
+    const isNoReplace = rules.length > 0 && rules.every((item) => item.NoReplace)
     const [currentItem, setCurrentItem] = useState<MITMContentReplacerRule>()
     const [currentIndex, setCurrentIndex] = useState<number>()
     const [isUseDefRules, setIsUseDefRules] = useState<boolean>(false)
     const [whiteListVisible, setWhiteListVisible] = useState<boolean>(false)
     const [whiteList, setWhiteList] = useState<string[]>([])
-    const originalWhiteListRef = useRef<string[]>([])
     const ruleButtonRef = useRef<RuleExportAndImportHandle | null>(null)
 
-    const [addRule, setAddRule] = useState<MITMContentReplacerRule[]>([])
     const [tableTitleBodyWidth, setTableTitleBodyWidth] = useState<number>(0)
     const [valueSearch, setValueSearch] = useState<string>('')
-    const [searchFlag, setSearchFlag] = useState<boolean>(false)
-    const [searchRules, setSearchRules] = useState<MITMContentReplacerRule[]>([])
+    const [keyword, setKeyword] = useState('')
+    const searchFlag = !!keyword
     const [colorFilter, setColorFilter] = useState<string[]>([])
     const [noReplaceFilter, setNoReplaceFilter] = useState<string[]>([])
 
@@ -282,95 +292,69 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
       return menuBodyHeight.firstTabMenuBodyHeight - 58
     }, [menuBodyHeight.firstTabMenuBodyHeight])
 
-    // 性能优化：合并两个 [visible] useEffect 为一个，避免重复调用 GetCurrentRules IPC 和各自回调触发多次重渲染
-    useEffect(() => {
-      setAddRule([])
-      clearnSearch()
-      // 获取原始规则（用于 onClose 比较）+ 当前规则（用于表格展示），一次 IPC 调用同时完成
-      ipcRenderer.invoke('GetCurrentRules', {}).then((rsp: { Rules: MITMContentReplacerRule[] }) => {
-        const newRules = rsp.Rules.map((ele) => ({ ...ele, Id: ele.Index }))
-        const sortedRules = sortMitmRules(newRules)
-        originalRulesRef.current = sortedRules
-        const nextWhiteList = sortedRules?.[0]?.ExcludeSuffix || []
-        originalWhiteListRef.current = nextWhiteList
-        setRules(sortedRules)
-        setWhiteList(nextWhiteList)
+    // 本地读取未完成时不能用空数组预览下载。重新打开或导入时忽略上一次请求的迟到结果。
+    const readLocalRules = async () => {
+      const { Rules }: { Rules: MITMContentReplacerRule[] } = await ipcRenderer.invoke('GetCurrentRules', {})
+      return sortMitmRules(Rules.map((item) => ({ ...item, Id: item.Index })))
+    }
+    const localQuery = useRequest(readLocalRules, {
+      manual: true,
+      onSuccess: (list) => {
+        setLocalRules(list)
+        setWhiteList(list[0]?.ExcludeSuffix ?? [])
         setIsRefresh((prev) => !prev)
-      })
+      },
+      onError: () => failed(t('MITMRule.local_unavailable')),
+    })
+    const localReady = !!localQuery.data && !localQuery.loading && !localQuery.error
+    useEffect(() => {
+      if (ruleUse === 'historyAnalysis') clearSearch()
+      if (visible) localQuery.run()
+      else localQuery.cancel()
     }, [visible])
     useEffect(() => {
       grpcClientMITMContentReplacerUpdate(mitmVersion).on((replacers) => {
         const newRules = (replacers || []).map((ele) => ({ ...ele, Id: ele.Index }))
         const sortedRules = sortMitmRules(newRules)
-        setRules(sortedRules)
+        setLocalRules(sortedRules)
         setWhiteList(sortedRules?.[0]?.ExcludeSuffix || [])
       })
       return () => {
         grpcClientMITMContentReplacerUpdate(mitmVersion).remove()
       }
     }, [])
-    const onGetCurrentRules = useMemoizedFn(() => {
-      setLoading(true)
-      ipcRenderer
-        .invoke('GetCurrentRules', {})
-        .then((rsp: { Rules: MITMContentReplacerRule[] }) => {
-          const newRules = rsp.Rules.map((ele) => ({ ...ele, Id: ele.Index }))
-          const sortedRules = sortMitmRules(newRules)
-          setRules(sortedRules)
-          setWhiteList(sortedRules?.[0]?.ExcludeSuffix || [])
-          setIsRefresh(!isRefresh)
-        })
-        .finally(() => setTimeout(() => setLoading(false), 100))
+    const clearSelection = useMemoizedFn(() => {
+      setSelectedRowKeys([])
+      setIsAllSelect(false)
     })
-    const setBanAndNoReplace = useMemoizedFn((rules: MITMContentReplacerRule[]) => {
-      if (rules.length) {
-        const listReplace = rules.filter((item) => item.NoReplace === false)
-        const listDisabled = rules.filter((item) => item.Disabled === false)
-        setIsNoReplace(listReplace.length === 0)
-        setIsAllBan(listDisabled.length === 0)
-      } else {
-        setIsNoReplace(false)
-        setIsAllBan(false)
-      }
+    const onSelectAll = useMemoizedFn((_: string[], selected: MITMContentReplacerRule[], checked: boolean) => {
+      const ids = checked ? selected.filter((row) => !row.Disabled).map((row) => row.Id) : []
+      setSelectedRowKeys(ids)
+      setIsAllSelect(ids.length > 0)
     })
-
-    const onSelectAll = useMemoizedFn(
-      (newSelectedRowKeys: string[], selected: MITMContentReplacerRule[], checked: boolean) => {
-        if (checked) {
-          // selected 为 TableVirtualResize 当前展示的行（已含搜索与列筛选），避免全选命中被筛选隐藏的规则
-          const rows = selected.filter((ele) => !ele.Disabled)
-          setSelectedRowKeys(rows.map((ele: any) => ele.Id))
-        } else {
-          setSelectedRowKeys([])
-        }
-        setIsAllSelect(checked)
-      },
-    )
-
-    const onSelectChange = useMemoizedFn((c: boolean, keys: string, rows: MITMContentReplacerRule) => {
-      if (c) {
-        setSelectedRowKeys((prev) => [...prev, keys])
-      } else {
-        setIsAllSelect(false)
-        setSelectedRowKeys((prev) => prev.filter((ele) => ele !== keys))
-      }
+    const onSelectChange = useMemoizedFn((checked: boolean, _: string, row: MITMContentReplacerRule) => {
+      if (!checked) setIsAllSelect(false)
+      setSelectedRowKeys((prev) => (checked ? [...prev, row.Id] : prev.filter((id) => id !== row.Id)))
     })
-    const onSetCurrentRow = useDebounceFn(
+    const { run: onSetCurrentRow, cancel: cancelCurrentRow } = useDebounceFn(
       (rowDate: MITMContentReplacerRule) => {
         setCurrentItem(rowDate)
       },
       { wait: 200 },
-    ).run
+    )
     const onRemove = useMemoizedFn((rowDate: MITMContentReplacerRule) => {
+      if (cloudBusy) return
       setRules(resetMitmRulesIndex(rules.filter((t) => t.Id !== rowDate.Id)))
     })
 
     const onOpenAddOrEdit = useMemoizedFn((rowDate?: MITMContentReplacerRule) => {
+      if (cloudBusy) return
       setModalVisible(true)
       setIsEdit(true)
       setCurrentItem(mergeRuleStages(rowDate))
     })
     const onBan = useMemoizedFn((rowDate: MITMContentReplacerRule) => {
+      if (cloudBusy) return
       if (!rowDate.Disabled && rowDate.Id === currentItem?.Id) {
         setCurrentItem(undefined)
       }
@@ -380,6 +364,7 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
       setRules(sortMitmRules(newRules))
     })
     const onMoveToTop = useMemoizedFn((rowDate: MITMContentReplacerRule) => {
+      if (cloudBusy) return
       setRules(moveMitmRuleToTop(rules, rowDate))
     })
 
@@ -460,9 +445,7 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
               Result={i.Result}
               disabled={i.Disabled}
               checked={!i.NoReplace}
-              onChange={(val) => {
-                onEdit({ Id: i.Id, NoReplace: !val }, 'NoReplace')
-              }}
+              onChange={(val) => onEdit(i, 'NoReplace', !val)}
             />
           ),
         },
@@ -472,17 +455,7 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
           width: 110,
           tip: t('MITMRule.enable_substitute_then_discard_tip'),
           render: (_, i: MITMContentReplacerRule) => (
-            <YakitProtoSwitch
-              checked={i.Drop}
-              disabled={i.Disabled}
-              onChange={(val) => {
-                if (val) {
-                  onEdit({ Id: i.Id, Drop: val, NoReplace: false }, 'Drop')
-                } else {
-                  onEdit({ Id: i.Id, Drop: val }, 'Drop')
-                }
-              }}
-            />
+            <YakitProtoSwitch checked={i.Drop} disabled={i.Disabled} onChange={(val) => onEdit(i, 'Drop', val)} />
           ),
         },
         {
@@ -494,13 +467,7 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
             <YakitProtoSwitch
               disabled={i.Disabled}
               checked={i.ExtraRepeat}
-              onChange={(val) => {
-                if (val) {
-                  onEdit({ Id: i.Id, ExtraRepeat: val, NoReplace: false }, 'ExtraRepeat')
-                } else {
-                  onEdit({ Id: i.Id, ExtraRepeat: val }, 'ExtraRepeat')
-                }
-              }}
+              onChange={(val) => onEdit(i, 'ExtraRepeat', val)}
             />
           ),
         },
@@ -585,8 +552,9 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
           title: t('YakitTable.action'),
           dataKey: 'action',
           fixed: 'right',
-          width: 168,
+          width: canSync && !isCloud ? 208 : 168,
           render: (_, record: MITMContentReplacerRule) => {
+            const SyncIcon = isCloud ? CloudDownloadOutlined : CloudUploadOutlined
             return (
               <div className={styles['table-action-icon']}>
                 <TrashOutlined
@@ -622,16 +590,31 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
                     }
                   }}
                 />
-                <BanOutlined
-                  size={16}
-                  className={classNames(styles['action-icon'], {
-                    [styles['action-icon-ban-disabled']]: record.Disabled,
-                  })}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onBan(record)
-                  }}
-                />
+                {!isCloud && (
+                  <BanOutlined
+                    size={16}
+                    className={classNames(styles['action-icon'], {
+                      [styles['action-icon-ban-disabled']]: record.Disabled,
+                    })}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onBan(record)
+                    }}
+                  />
+                )}
+                {canSync && (
+                  <Tooltip title={syncLabel}>
+                    <SyncIcon
+                      size={16}
+                      aria-label={syncLabel}
+                      className={styles['action-icon']}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        openSync([record])
+                      }}
+                    />
+                  </Tooltip>
+                )}
               </div>
             )
           },
@@ -645,10 +628,11 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
       } catch (error) {
         return columnArr
       }
-    }, [excludeColumnsKey, i18nRefresh, enableDrag])
+    }, [excludeColumnsKey, i18nRefresh, enableDrag, canSync, isCloud, syncLabel])
 
     const onEditRuleAction = useMemoizedFn((checked: boolean, record: MITMContentReplacerRule, item) => {
-      record[item.value] = checked
+      if (cloudBusy) return
+      record = { ...record, [item.value]: checked }
       const first = item.value === 'EnableForRequest' || item.value === 'EnableForResponse'
       const firstChecked = record['EnableForRequest'] || record['EnableForResponse']
       const second = item.value === 'EnableForHeader' || item.value === 'EnableForBody' || item.value === 'EnableForURI'
@@ -679,44 +663,34 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
           record['EnableForResponse'] = false
         }
       }
-      const newRules: MITMContentReplacerRule[] = rules.map((item) => {
-        if (item.Id === record.Id) {
-          item = record
-        }
-        return { ...item }
-      })
-      setRules(newRules)
+      setRules(rules.map((item) => (item.Id === record.Id ? record : item)))
     })
 
-    const onEdit = useMemoizedFn((record, text: string) => {
-      const newRules: MITMContentReplacerRule[] = rules.map((item) => {
-        if (item.Id === record.Id) {
-          item[text] = record[text]
-        }
-        return { ...item }
-      })
-      setRules(newRules)
-    })
+    const onEdit = useMemoizedFn(
+      (row: MITMContentReplacerRule, key: 'NoReplace' | 'Drop' | 'ExtraRepeat', value: boolean) => {
+        if (cloudBusy) return
+        setRules(rules.map((item) => (item.Id === row.Id ? { ...item, [key]: value } : item)))
+      },
+    )
     const onMenuSelect = useMemoizedFn((key: string) => {
-      switch (key) {
-        case 'ban':
-          onBatchNoReplaceOrBan(true, 'Disabled')
-          break
-        case 'replace':
-          onBatchNoReplaceOrBan(false, 'NoReplace')
-          break
-        case 'no-replace':
-          onBatchNoReplaceOrBan(true, 'NoReplace')
-          break
-        case 'remove':
-          onBatchRemove()
-          break
-        default:
-          break
+      if (cloudBusy) return
+      setBatchOpen(false)
+      const selected = new Set(selectedRowKeys)
+      if (!selected.size) return
+      if (key === 'sync') return openSync(tableData.filter((item) => selected.has(item.Id)))
+      if (key === 'remove') {
+        setRules(resetMitmRulesIndex(rules.filter((item) => !selected.has(item.Id))))
+        setIsRefresh((prev) => !prev)
+      } else if (key === 'ban' || key === 'replace' || key === 'no-replace') {
+        const change = key === 'ban' ? { Disabled: true } : { NoReplace: key === 'no-replace' }
+        setRules(sortMitmRules(rules.map((item) => (selected.has(item.Id) ? { ...item, ...change } : item))))
       }
+      clearSelection()
     })
+
     const onOpenOrCloseModal = useMemoizedFn((b: boolean) => {
       if (b) {
+        if (cloudBusy) return
         const index = rules.length + 1
         const defRowDate: MITMContentReplacerRule = {
           EffectiveURL: '',
@@ -750,6 +724,7 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
     })
 
     const onSaveRules = useMemoizedFn((val: MITMContentReplacerRule) => {
+      if (cloudBusy) return
       const obj = splitRuleStages(val)
       if (ruleUse === 'historyAnalysis') {
         obj.NoReplace = true
@@ -765,9 +740,8 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
           failed(t('MITMRule.save_rule_not_found_tip'))
           return
         }
-        setRules(rules.map((item) => (item.Id === val.Id ? obj : { ...item })))
+        setRules(rules.map((item) => (item.Id === val.Id ? obj : item)))
       } else {
-        setAddRule((prev) => [obj, ...prev])
         const newRules = [obj, ...rules]
         const sortedRules = sortMitmRules(newRules)
         setRules(sortedRules)
@@ -781,7 +755,9 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
       }
     }
     const onSaveToDataBase = useMemoizedFn((saveOk?: () => void) => {
-      const newRules: MITMContentReplacerRule[] = rules.map((item, index) => ({
+      if (cloudBusy) return
+      if (!localReady) return warn(t('MITMRule.local_unavailable'))
+      const newRules: MITMContentReplacerRule[] = localRules.map((item, index) => ({
         ...item,
         Index: index + 1,
         ExcludeSuffix: whiteList,
@@ -792,7 +768,6 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
           .invoke('SetCurrentRules', { Rules: newRules })
           .then((e) => {
             setVisible(false)
-            setAddRule([])
             if (saveOk) {
               saveOk()
             } else {
@@ -844,7 +819,6 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
                 .then((val) => {
                   emiter.emit('onRefreshRuleEvent', mitmVersion)
                   setVisible(false)
-                  setAddRule([])
                   if (saveOk) {
                     saveOk()
                   } else {
@@ -868,7 +842,6 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
             .then((val) => {
               emiter.emit('onRefreshRuleEvent', mitmVersion)
               setVisible(false)
-              setAddRule([])
               if (saveOk) {
                 saveOk()
               } else {
@@ -889,96 +862,23 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
       }
     })
     useEffect(() => {
-      const r = rules.map((item, index) => ({ ...item, Index: index + 1 }))
-      onSetRules && onSetRules(r)
-      setBanAndNoReplace(r)
-      setAddRule((prev) => {
-        return prev.map((item) => {
-          const match = r.find((r) => r.Id === item.Id)
-          if (match) {
-            return { ...match }
-          }
-          return item
-        })
-      })
-
-      setSearchRules((prev) => {
-        return prev
-          .map((item, index) => {
-            const edited = r.find((r) => r.Id == item.Id)
-            return edited ? edited : null
-          })
-          .filter(Boolean) as MITMContentReplacerRule[]
-      })
-    }, [rules])
-
-    const onBatchNoReplaceOrBan = useMemoizedFn((checked: boolean, text: string) => {
-      if (selectedRowKeys.length === 0) return
-      setLoading(true)
-      const newRules: MITMContentReplacerRule[] = rules.map((item) => {
-        if (selectedRowKeys.findIndex((ele) => ele == `${item.Id}`) !== -1) {
-          item[text] = checked
-        }
-        return item
-      })
-      setRules(sortMitmRules([...newRules]))
-      setSelectedRowKeys([])
-      setIsAllSelect(false)
-      setTimeout(() => {
-        setLoading(false)
-      }, 200)
-    })
-
-    const onBatchRemove = useMemoizedFn(() => {
-      if (selectedRowKeys.length === 0) return
-      setLoading(true)
-      const newRules: MITMContentReplacerRule[] = []
-      rules.forEach((item) => {
-        if (selectedRowKeys.findIndex((ele) => ele == `${item.Id}`) === -1) {
-          newRules.push(item)
-        }
-      })
-      setRules(resetMitmRulesIndex(newRules))
-      setSelectedRowKeys([])
-      setIsAllSelect(false)
-      setIsRefresh(!isRefresh)
-      setTimeout(() => {
-        setLoading(false)
-      }, 200)
-    })
+      onSetRules?.(resetMitmRulesIndex(localRules))
+    }, [localRules])
 
     const onAllBan = useMemoizedFn((checked: boolean) => {
-      setIsAllBan(checked)
-      setLoading(true)
-      const newRules: MITMContentReplacerRule[] = rules.map((item) => ({ ...item, Disabled: checked }))
-      setRules(sortMitmRules(newRules))
-      setSelectedRowKeys([])
-      setIsAllSelect(false)
-      setTimeout(() => {
-        setLoading(false)
-      }, 200)
+      if (cloudBusy) return
+      setRules(sortMitmRules(rules.map((item) => ({ ...item, Disabled: checked }))))
+      clearSelection()
     })
     const onAllNoReplace = useMemoizedFn((checked: boolean) => {
-      setIsNoReplace(checked)
-      setLoading(true)
-      const newRules: MITMContentReplacerRule[] = []
-      rules.forEach((item) => {
-        if (item.Disabled) {
-          newRules.push(item)
-        } else {
-          newRules.push({ ...item, NoReplace: checked })
-        }
-      })
-      setRules(newRules)
-      setSelectedRowKeys([])
-      setIsAllSelect(false)
-      setTimeout(() => {
-        setLoading(false)
-      }, 200)
+      if (cloudBusy) return
+      setRules(rules.map((item) => (item.Disabled ? item : { ...item, NoReplace: checked })))
+      clearSelection()
     })
 
     const isAlowMoveRef = useRef<boolean>(true)
     const onMoveRow = useMemoizedFn((dragIndex: number, hoverIndex: number) => {
+      if (cloudBusy) return
       setRules((prevRules: MITMContentReplacerRule[]) => {
         // PS: 未屏蔽的规则仅能在未屏蔽的规则中进行拖拽 屏蔽的规则仅能在屏蔽的规则中进行拖拽
         if (prevRules[dragIndex].Disabled !== prevRules[hoverIndex].Disabled || !isAlowMoveRef.current) {
@@ -999,24 +899,163 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
     })
     const onMoveRowEnd = useMemoizedFn(() => {
       isAlowMoveRef.current = true
-      setRules((prevRules: MITMContentReplacerRule[]) => {
-        const newRules = prevRules.map((item, index) => ({ ...item, Index: index + 1 }))
-        return [...newRules]
-      })
+      if (cloudBusy) return
+      setRules(resetMitmRulesIndex)
     })
 
     const onOkImport = useMemoizedFn(() => {
-      clearnSearch()
-      setTimeout(() => {
-        onGetCurrentRules()
-      }, 50)
+      clearSearch()
+      localQuery.run()
+    })
+
+    const switchView = useMemoizedFn((cloud: boolean) => {
+      cancelCurrentRow()
+      setBatchOpen(false)
+      setCurrentItem(undefined)
+      setCurrentIndex(undefined)
+      setSyncSource([])
+      clearSearch()
+      setCloudAccount(cloud ? account : '')
+    })
+
+    const onCloudImport = useMemoizedFn((list: MITMContentReplacerRule[]) => {
+      if (cloudBusy) return
+      setCloudRules(list)
+      switchView(true)
+    })
+
+    const cloudQuery = useRequest<MITMContentReplacerRule[], [upload?: MITMContentReplacerRule[]]>(
+      () => getCloudRules(),
+      {
+        manual: true,
+        onSuccess: (list, [upload]) => {
+          setCloudRules(list)
+          if (upload) setSyncSource(upload)
+          else switchView(true)
+        },
+        onError: (error) => failed(t('MITMRule.cloud_load_failed', { error: String(error) })),
+      },
+    )
+    const checkCloudSnapshot = async () => {
+      const latest = await getCloudRules()
+      if (!isEqual(cloudQuery.data, latest) || token !== useStore.getState().userInfo.token) {
+        throw new Error(t('MITMRule.rules_changed'))
+      }
+      return latest
+    }
+    const cloudSave = useRequest(
+      async (list: MITMContentReplacerRule[]) => saveCloudRules(list, await checkCloudSnapshot()),
+      {
+        manual: true,
+        onSuccess: (_, [list]) => {
+          cloudQuery.mutate(list)
+          cloudQuery.run()
+          clearSelection()
+          success(t('MITMRule.cloud_saved'))
+        },
+        onError: (error) => failed(t('YakitNotification.saveFailed', { error: String(error) })),
+      },
+    )
+    const localDirty = () =>
+      !isEqual(localRules, localQuery.data) || !isEqual(whiteList, localQuery.data?.[0]?.ExcludeSuffix ?? [])
+    const sync = useRequest(
+      async (overwrite: boolean) => {
+        const ids = syncSource.map((rule) => rule.Id)
+        if (!ids.length || ids.some((id) => !Number.isSafeInteger(id)) || localDirty())
+          throw new Error(t('MITMRule.save_local_first'))
+        // 预览期间其他窗口可能修改规则，位置变化后不能沿用旧的选择。
+        await checkCloudSnapshot()
+        if (!isEqual(localRules, await readLocalRules()) || !token || token !== useStore.getState().userInfo.token) {
+          throw new Error(t('MITMRule.rules_changed'))
+        }
+        if (isCloud) {
+          await ipcRenderer.invoke('DownloadMITMReplacerRules', {
+            Token: token,
+            Filter: { Ids: ids },
+            Overwrite: overwrite,
+          })
+        } else {
+          // 本地 Id 来自引擎原始 Index，表格 Index 已按启用状态重排。
+          await ipcRenderer.invoke('UploadMITMReplacerRulesToOnline', { Token: token, Filter: { Indexes: ids } })
+        }
+      },
+      {
+        manual: true,
+        onSuccess: () => {
+          if (!isCloud) {
+            setSyncSource([])
+            clearSelection()
+            return success(t('YakitNotification.uploaded'))
+          }
+          switchView(false)
+          localQuery.run()
+          onRefreshCurrentRules()
+          success(t('MITMRule.downloaded'))
+        },
+        onError: (error) =>
+          failed(
+            t(isCloud ? 'YakitNotification.downloadFailed' : 'YakitNotification.uploadFailed', {
+              error: String(error),
+            }),
+          ),
+      },
+    )
+    const cloudBusy = cloudQuery.loading || cloudSave.loading || sync.loading
+
+    useUpdateEffect(() => {
+      if (ruleUse !== 'mitm') return
+      cloudQuery.cancel()
+      cloudSave.cancel()
+      sync.cancel()
+      setCloudRules([])
+      // 登录状态变化只清理云端操作，保留正在编辑的本地规则。
+      if (visible && !cloudAccount) {
+        setSyncSource([])
+        setBatchOpen(false)
+        return
+      }
+      switchView(false)
+      setModalVisible(false)
+      setIsEdit(false)
+    }, [account, visible])
+
+    const openSync = useMemoizedFn((source: MITMContentReplacerRule[]) => {
+      if (!canSync || !source.length || cloudBusy) return
+      if (!localReady) return warn(t('MITMRule.local_unavailable'))
+      if (localDirty()) return warn(t('MITMRule.save_local_first'))
+      if (!isCloud) return cloudQuery.run(source)
+      if (!isEqual(cloudRules, cloudQuery.data)) {
+        warn(t('MITMRule.save_before_download'))
+        return
+      }
+      setSyncSource(source)
+    })
+
+    const [cloudModal, cloudModalHolder] = Modal.useModal()
+    const leaveCloud = useMemoizedFn((close: boolean) => {
+      if (cloudBusy) return
+      const leave = () => {
+        switchView(false)
+        if (close) closeLocal()
+      }
+      if (isEqual(cloudRules, cloudQuery.data)) return leave()
+      cloudModal.confirm({
+        title: t('MITMRule.discard_cloud'),
+        content: t('MITMRule.discard_cloud_hint'),
+        okText: t('YakitButton.doNotSave'),
+        cancelText: t('YakitButton.cancel'),
+        onOk: leave,
+      })
     })
 
     const onClose = useMemoizedFn(() => {
-      if (
-        JSON.stringify(originalRulesRef.current) !== JSON.stringify(rules) ||
-        JSON.stringify(originalWhiteListRef.current) !== JSON.stringify(whiteList)
-      ) {
+      if (cloudBusy) return
+      if (isCloud) leaveCloud(true)
+      else closeLocal()
+    })
+
+    const closeLocal = useMemoizedFn(() => {
+      if (localReady && localDirty()) {
         Modal.confirm({
           title: t('YakitModal.friendlyReminder'),
           icon: <ExclamationCircleOutlined />,
@@ -1061,50 +1100,66 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
     const extra = () => {
       return (
         <div className={styles['heard-right-operation']}>
-          {ruleUse === 'mitm' && (
-            <div className={styles['heard-right-operation-disableTrafficGuard']} key={visible + ''}>
-              <label>
-                {t('MITMRule.built_in_rules')}
-                <Tooltip destroyOnHidden title={t('MITMRule.built_in_rules_tip')} placement="top">
-                  <QuestionMarkCircleOutlined color="currentColor" />
-                </Tooltip>
-                <YakitSwitch
-                  defaultChecked={disableTrafficGuardRef.current}
-                  onChange={(checked) => {
-                    disableTrafficGuardRef.current = checked
-                  }}
-                  size="middle"
-                />
-              </label>
+          {!isCloud && (
+            <>
+              {ruleUse === 'mitm' && (
+                <div className={styles['heard-right-operation-disableTrafficGuard']} key={visible + ''}>
+                  <label>
+                    {t('MITMRule.built_in_rules')}
+                    <Tooltip destroyOnHidden title={t('MITMRule.built_in_rules_tip')} placement="top">
+                      <QuestionMarkCircleOutlined color="currentColor" />
+                    </Tooltip>
+                    <YakitSwitch
+                      defaultChecked={disableTrafficGuardRef.current}
+                      disabled={cloudBusy}
+                      onChange={(checked) => {
+                        disableTrafficGuardRef.current = checked
+                      }}
+                      size="middle"
+                    />
+                  </label>
+                  <Divider type="vertical" className={styles['heard-right-operation_divider']} />
+                </div>
+              )}
+              <YakitButton
+                type="text"
+                icon={<CogOutlined color="currentColor" />}
+                disabled={cloudBusy}
+                onClick={() => setWhiteListVisible(true)}
+              >
+                {t('MITMRule.white_list')}
+              </YakitButton>
               <Divider type="vertical" className={styles['heard-right-operation_divider']} />
-            </div>
+              <YakitButton
+                type="text"
+                icon={<RefreshIcon />}
+                disabled={cloudBusy}
+                onClick={() => {
+                  setIsUseDefRules(true)
+                  ruleButtonRef.current?.onSetImportVisible(true)
+                }}
+              >
+                {t('MITMRule.default_Configuration')}
+              </YakitButton>
+              <Divider type="vertical" className={styles['heard-right-operation_divider']} />
+            </>
           )}
-          <YakitButton
-            type="text"
-            icon={<CogOutlined color="currentColor" />}
-            onClick={() => setWhiteListVisible(true)}
-          >
-            {t('MITMRule.white_list')}
-          </YakitButton>
-          <Divider type="vertical" className={styles['heard-right-operation_divider']} />
-          <YakitButton
-            type="text"
-            icon={<RefreshIcon />}
-            onClick={() => {
-              setIsUseDefRules(true)
-              ruleButtonRef.current?.onSetImportVisible(true)
-            }}
-          >
-            {t('MITMRule.default_Configuration')}
-          </YakitButton>
-          <Divider type="vertical" className={styles['heard-right-operation_divider']} />
           <RuleExportAndImportButton
-            onOkImport={onOkImport}
+            key={isCloud ? account : 'local'}
             ref={ruleButtonRef}
+            disabled={cloudBusy}
+            onOkImport={onOkImport}
             isUseDefRules={isUseDefRules}
             setIsUseDefRules={setIsUseDefRules}
+            cloud={isCloud ? { rules: cloudRules, onImport: onCloudImport } : undefined}
           />
-          <YakitButton type="primary" className={styles['button-save']} onClick={() => onSaveToDataBase()}>
+          <YakitButton
+            type="primary"
+            className={styles['button-save']}
+            loading={isCloud && cloudSave.loading}
+            disabled={cloudBusy}
+            onClick={() => (isCloud ? cloudSave.run(cloudRules) : onSaveToDataBase())}
+          >
             {t('YakitButton.save')}
           </YakitButton>
           {ruleUse === 'mitm' && (
@@ -1137,65 +1192,43 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
       // NoReplace 为单选筛选，filters 里是字符串：'' 表示全部
       setNoReplaceFilter(typeof noReplace === 'string' && noReplace !== '' ? [noReplace] : [])
       // 筛选变化后可见行集合变化，清空选中，避免批量操作命中被筛选隐藏的行
-      setSelectedRowKeys([])
-      setIsAllSelect(false)
+      clearSelection()
       setIsRefresh((prev) => !prev)
     })
-    const clearnSearch = useMemoizedFn((flag?: boolean) => {
-      if (!flag) {
+    const localSearch = useRequest(
+      async (value: string) => {
+        const result = await ipcRenderer.invoke('QueryMITMReplacerRules', { KeyWord: value })
+        return new Set<number>(result.Rules.Rules.map((rule: MITMContentReplacerRule) => rule.Index))
+      },
+      {
+        manual: true,
+        onError: (error) => {
+          setKeyword('')
+          failed(t('YakitNotification.search_failed', { error: String(error) }))
+        },
+      },
+    )
+    const clearSearch = useMemoizedFn((keepFilters = false) => {
+      localSearch.cancel()
+      localSearch.mutate(undefined)
+      if (!keepFilters) {
         setColorFilter([])
         setNoReplaceFilter([])
-        setIsReset(!isReset)
+        setIsReset((prev) => !prev)
       }
       setValueSearch('')
-      setSearchFlag(false)
-      setSearchRules([])
-      setSelectedRowKeys([])
-      setIsAllSelect(false)
+      setKeyword('')
+      clearSelection()
     })
     const onSearch = useMemoizedFn((searchValue?: string) => {
-      setLoading(true)
-      const realValue = (searchValue || '').trim()
-      if (realValue === '') {
-        clearnSearch(true)
-        setTimeout(() => setLoading(false), 100)
-      } else {
-        setSearchFlag(true)
-        ipcRenderer
-          .invoke('QueryMITMReplacerRules', { KeyWord: realValue })
-          .then((rsp) => {
-            const newRules = rsp.Rules.Rules.map((ele) => ({ ...ele, Id: ele.Index }))
-            // 确保newRules为最新的rules数据
-            rules.forEach((item) => {
-              const idx = newRules.findIndex((i) => i.Id == item.Id)
-              if (idx !== -1) {
-                newRules[idx] = {
-                  ...item,
-                }
-              }
-            })
-
-            // 只保留 rules 里还存在的项
-            const rulesIdSet = new Set(rules.map((item) => item.Id))
-            const filteredRules = newRules.filter((item) => rulesIdSet.has(item.Id))
-
-            // 新加规则 前端匹配搜索
-            const lower = realValue.toLowerCase()
-            const arr = addRule.filter((item) => {
-              return (
-                (item.VerboseName && item.VerboseName.toLowerCase().includes(lower)) ||
-                (item.Rule && item.Rule.toLowerCase().includes(lower))
-              )
-            })
-
-            setSearchRules([...filteredRules, ...arr].sort((a, b) => a.Index - b.Index))
-
-            setIsRefresh(!isRefresh)
-
-            setSelectedRowKeys([])
-            setIsAllSelect(false)
-          })
-          .finally(() => setTimeout(() => setLoading(false), 100))
+      const value = searchValue?.trim()
+      if (!value) return clearSearch(true)
+      setKeyword(value.toLowerCase())
+      clearSelection()
+      setIsRefresh((prev) => !prev)
+      if (!isCloud) {
+        localSearch.mutate(undefined)
+        localSearch.run(value)
       }
     })
     const searchEle = useMemo(() => {
@@ -1210,10 +1243,7 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
             setValueSearch(e.target.value)
           }}
           onSearch={onSearch}
-          onPressEnter={(e) => {
-            e.preventDefault()
-            onSearch(e.currentTarget.value)
-          }}
+          onPressEnter={(e) => e.preventDefault()}
         />
       )
     }, [valueSearch, i18nRefresh])
@@ -1229,10 +1259,25 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
       }),
       [isAllSelect, selectedRowKeys, onSelectAll, onSelectChange],
     )
-    const tableData = useMemo(
-      () => filterMitmRuleRows(rules, searchFlag, searchRules, colorFilter, noReplaceFilter),
-      [searchFlag, searchRules, rules, colorFilter, noReplaceFilter],
-    )
+    const tableData = useMemo(() => {
+      // 引擎只提供命中的 ID，表格始终显示当前草稿，避免重复维护搜索结果副本。
+      const savedIds = keyword && !isCloud ? new Set(localQuery.data?.map((rule) => rule.Id)) : undefined
+      const matches = keyword
+        ? rules.filter((rule) => {
+            if (savedIds?.has(rule.Id)) return localSearch.data?.has(rule.Id)
+            const fields = [rule.VerboseName, rule.Rule]
+            if (isCloud) {
+              fields.push(rule.EffectiveURL, rule.Result, ...(rule.ExtraTag ?? []))
+              rule.SecondaryStages?.forEach((stage) => fields.push(stage.Regexp))
+            }
+            return fields.some((field) => field?.toLowerCase().includes(keyword))
+          })
+        : rules
+      return filterMitmRuleRows(rules, !!keyword, matches, colorFilter, noReplaceFilter)
+    }, [rules, keyword, isCloud, localQuery.data, localSearch.data, colorFilter, noReplaceFilter])
+
+    const batchItems = batchMenuData(excludeBatchMenuKey, t)
+    if (canSync) batchItems.unshift({ key: 'sync', label: syncLabel })
     const pagination = useMemo(
       () => ({
         total: tableData.length,
@@ -1257,13 +1302,28 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
             refreshRate={50}
           />
           <TableVirtualResize<MITMContentReplacerRule>
+            key={isCloud ? 'cloud' : 'local'}
             currentIndex={currentIndex}
             isRefresh={isRefresh}
             isReset={isReset}
             titleHeight={42}
             title={
               <div className={styles['table-title-body']}>
-                <div className={styles['table-title']}>{t('MITMRule.existing_mitm_content_rules')}</div>
+                {canSync ? (
+                  <YakitRadioButtons
+                    buttonStyle="solid"
+                    wrapClassName={styles['rule-tabs']}
+                    value={isCloud ? 'cloud' : 'local'}
+                    disabled={cloudBusy}
+                    onChange={({ target }) => (target.value === 'cloud' ? cloudQuery.run() : leaveCloud(false))}
+                    options={[
+                      { label: t('MITMRule.local_rules'), value: 'local' },
+                      { label: t('MITMRule.cloud_rules'), value: 'cloud' },
+                    ]}
+                  />
+                ) : (
+                  <div className={styles['table-title']}>{t('MITMRule.existing_mitm_content_rules')}</div>
+                )}
                 <div className={styles['table-total']}>{t('MITMRule.total_rules_count', { count: rules.length })}</div>
               </div>
             }
@@ -1284,27 +1344,31 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
                     )}
                   </>
                 </div>
-                <div className={styles['table-switch']}>
-                  <span className={styles['switch-text']}>{t('YakitButton.disable_all')}</span>
-                  <YakitSwitch checked={isAllBan} onChange={(c) => onAllBan(c)} />
-                </div>
+                {!isCloud && (
+                  <div className={styles['table-switch']}>
+                    <span className={styles['switch-text']}>{t('YakitButton.disable_all')}</span>
+                    <YakitSwitch checked={isAllBan} disabled={cloudBusy} onChange={(c) => onAllBan(c)} />
+                  </div>
+                )}
                 {ruleUse === 'mitm' && (
                   <>
-                    <Divider type="vertical" style={{ margin: '0 16px' }} />
+                    {!isCloud && <Divider type="vertical" style={{ margin: '0 16px' }} />}
                     <div className={styles['table-switch']}>
                       <span className={styles['switch-text']}>{t('MITMRule.no_replace_all')}</span>
-                      <YakitSwitch checked={isNoReplace} onChange={(c) => onAllNoReplace(c)} />
+                      <YakitSwitch checked={isNoReplace} disabled={cloudBusy} onChange={(c) => onAllNoReplace(c)} />
                     </div>
                   </>
                 )}
                 <YakitPopover
+                  open={batchOpen}
+                  onOpenChange={setBatchOpen}
                   placement={'bottom'}
                   arrow={{ pointAtCenter: true }}
                   content={
                     <YakitMenu
-                      data={batchMenuData(excludeBatchMenuKey, t)}
+                      data={isCloud ? batchItems.filter(({ key }) => key !== 'ban') : batchItems}
                       selectedKeys={[]}
-                      width={92}
+                      width={canSync ? 150 : 92}
                       onSelect={({ key }) => onMenuSelect(key)}
                     />
                   }
@@ -1313,14 +1377,14 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
                 >
                   <YakitButton
                     type="outline2"
-                    disabled={selectedRowKeys.length === 0}
+                    disabled={cloudBusy || selectedRowKeys.length === 0}
                     className={classNames(styles['button-batch-remove'])}
                   >
                     {t('YakitButton.batchOperation')}
                     <ChevronDownOutlined size={16} />
                   </YakitButton>
                 </YakitPopover>
-                <YakitButton type="primary" onClick={() => onOpenOrCloseModal(true)}>
+                <YakitButton type="primary" disabled={cloudBusy} onClick={() => onOpenOrCloseModal(true)}>
                   <div className={styles['button-add-rule']}>
                     <PlusOutlined size={16} />
                     {t('MITMRule.add_rule')}
@@ -1342,13 +1406,13 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
             data={tableData}
             rowSelection={rowSelection}
             pagination={pagination}
-            loading={loading}
+            loading={cloudBusy || (!isCloud && (localQuery.loading || localSearch.loading))}
             columns={columns}
             currentSelectItem={currentItem}
             onRowClick={onSetCurrentRow}
             onMoveRow={onMoveRow}
-            enableDragSort={enableDrag}
-            enableDrag={enableDrag}
+            enableDragSort={enableDrag && !cloudBusy}
+            enableDrag={enableDrag && !cloudBusy}
             inMouseEnterTable={inMouseEnterTable}
             onMoveRowEnd={onMoveRowEnd}
             onChange={onTableChange}
@@ -1383,6 +1447,17 @@ const MITMRule: React.FC<MITMRuleProp> = React.memo(
             </div>
             {content()}
           </>
+        )}
+        {isCloud && cloudModalHolder}
+        {canSync && syncSource.length > 0 && (
+          <RuleSyncModal
+            download={isCloud}
+            source={syncSource}
+            target={isCloud ? localRules : cloudRules}
+            loading={cloudBusy}
+            onCancel={() => setSyncSource([])}
+            onConfirm={sync.run}
+          />
         )}
         {modalVisible && (
           <MITMRuleFromModal
@@ -1444,8 +1519,8 @@ const MITMRuleWhiteListModal: React.FC<MITMRuleWhiteListModalProps> = React.memo
 })
 
 export const RuleExportAndImportButton: React.FC<RuleExportAndImportButtonProps> = React.forwardRef((props, ref) => {
-  const { onOkImport, onBeforeNode, isUseDefRules, setIsUseDefRules } = props
-  const { t, i18n } = useI18nNamespaces(['mitm'])
+  const { onOkImport, onBeforeNode, isUseDefRules, setIsUseDefRules, cloud, disabled } = props
+  const { t } = useI18nNamespaces(['mitm'])
   const [exportVisible, setExportVisible] = useState<boolean>(false)
   const [importVisible, setImportVisible] = useState<boolean>(false)
   const onOk = useMemoizedFn(() => {
@@ -1473,13 +1548,19 @@ export const RuleExportAndImportButton: React.FC<RuleExportAndImportButtonProps>
   return (
     <>
       {onBeforeNode}
-      <YakitButton type="text" icon={<SaveOutlined size={16} />} onClick={() => setImportVisible(true)}>
+      <YakitButton
+        type="text"
+        icon={<SaveOutlined size={16} />}
+        disabled={disabled}
+        onClick={() => setImportVisible(true)}
+      >
         {t('RuleExportAndImportButton.import_configuration')}
       </YakitButton>
       <Divider type="vertical" style={{ margin: '0 4px' }} />
       <YakitButton
         type="text"
         icon={<ExportOutlined size={16} />}
+        disabled={disabled}
         className={styles['button-export']}
         onClick={() => {
           setExportVisible(true)
@@ -1487,12 +1568,16 @@ export const RuleExportAndImportButton: React.FC<RuleExportAndImportButtonProps>
       >
         {t('RuleExportAndImportButton.export_configuration')}
       </YakitButton>
-      {exportVisible && <MITMRuleExport visible={exportVisible} setVisible={setExportVisible} />}
+      {exportVisible && (
+        <MITMRuleExport visible={exportVisible} setVisible={setExportVisible} cloudRules={cloud?.rules} />
+      )}
       {importVisible && (
         <MITMRuleImport
           visible={importVisible}
           setVisible={setImportVisible}
           onOk={onOk}
+          cloud={cloud}
+          disabled={disabled}
           isUseDefRules={isUseDefRules}
         />
       )}

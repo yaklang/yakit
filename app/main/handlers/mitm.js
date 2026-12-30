@@ -449,6 +449,32 @@ module.exports = (win, getClient) => {
     return await asyncImportMITMReplacerRules(params)
   })
 
+  // 上传本地规则到云端
+  ipcMain.handle('UploadMITMReplacerRulesToOnline', (e, params) => {
+    return new Promise((resolve, reject) => {
+      getClient().UploadMITMReplacerRulesToOnline(params, (err, data) => {
+        if (err) {
+          reject(err)
+          return
+        }
+        resolve(data)
+      })
+    })
+  })
+
+  // 下载云端规则到本地
+  ipcMain.handle('DownloadMITMReplacerRules', (e, params) => {
+    return new Promise((resolve, reject) => {
+      getClient().DownloadMITMReplacerRules(params, (err, data) => {
+        if (err) {
+          reject(err)
+          return
+        }
+        resolve(data)
+      })
+    })
+  })
+
   // asyncGetCurrentRules wrapper
   const asyncGetCurrentRules = (params) => {
     return new Promise((resolve, reject) => {
