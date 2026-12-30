@@ -36,6 +36,8 @@ import type { YakitAutoCompleteRefProps } from '@/components/yakitUI/YakitAutoCo
 import { YakitRoute } from '@/enums/yakitRoute'
 
 import { CloudDownloadOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { handleOpenFileSystemDialog } from '@/utils/fileSystemDialog'
+import { SystemInfo } from '@/constants/hardware'
 
 export interface CVETableProp {
   available: boolean
@@ -131,6 +133,23 @@ const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
   const [searchType, setSearchType] = useState<string>('Keywords')
   const [dataBaseUpdateVisible, setDataBaseUpdateVisible] = useState<boolean>(false)
   const [dataBaseUpdateLatestMode, setDataBaseUpdateLatestMode] = useState<boolean>(false)
+  const [offlineFilePath, setOfflineFilePath] = useState<string>('')
+  const onSelectOfflineFile = useMemoizedFn(async () => {
+    if (SystemInfo.mode === 'remote') {
+      yakitFailed('远程模式下不支持离线更新，请在引擎所在机器上操作')
+      return
+    }
+    try {
+      const { canceled, filePaths } = await handleOpenFileSystemDialog({
+        title: '选择 CVE 数据库文件（default-cve.db.gzip）',
+        properties: ['openFile'],
+        filters: [{ name: 'CVE Database', extensions: ['gzip', 'gz'] }],
+      })
+      if (!canceled && filePaths[0]) setOfflineFilePath(filePaths[0])
+    } catch (error) {
+      yakitFailed(`选择文件失败: ${error}`)
+    }
+  })
 
   const [updateTime, setUpdateTime] = useState<number>() // 数据库更新时间
 
@@ -421,6 +440,7 @@ const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
                     data: [
                       { label: '只更新最新数据', key: 'update-latest-data' },
                       { label: '全量更新', key: 'update-full-data' },
+                      { label: '离线更新', key: 'update-offline' },
                     ],
                     onClick: (e) => {
                       switch (e.key) {
@@ -431,6 +451,9 @@ const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
                         case 'update-full-data':
                           setDataBaseUpdateLatestMode(false)
                           setDataBaseUpdateVisible(true)
+                          return
+                        case 'update-offline':
+                          onSelectOfflineFile()
                           return
                       }
                     },
@@ -483,9 +506,13 @@ const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
             >
               初始化数据库
             </YakitButton>
+            <YakitButton type="text" onClick={onSelectOfflineFile} style={{ marginTop: 8 }}>
+              离线更新
+            </YakitButton>
           </div>
         </>
       )}
+      <OfflineUpdateHint filePath={offlineFilePath} onClose={() => setOfflineFilePath('')} />
       <DatabaseUpdateModal
         available={available}
         latestMode={dataBaseUpdateLatestMode}
@@ -502,6 +529,42 @@ interface DatabaseUpdateModalProps {
   visible: boolean
   setVisible: (b: boolean) => void
 }
+
+interface OfflineUpdateHintProps {
+  filePath: string
+  onClose: () => void
+}
+
+const OfflineUpdateHint: React.FC<OfflineUpdateHintProps> = React.memo(({ filePath, onClose }) => {
+  const [loading, setLoading] = useState<boolean>(false)
+  const onImport = useMemoizedFn(async () => {
+    setLoading(true)
+    try {
+      await ipcRenderer.invoke('ImportCVEDatabase', filePath)
+    } catch (error) {
+      yakitFailed(`离线更新 CVE 数据库失败: ${error}`)
+      setLoading(false)
+      onClose()
+    }
+  })
+  return (
+    <YakitHint
+      visible={!!filePath}
+      title="CVE 数据库离线更新"
+      content={
+        <div className={styles['database-update-content']}>
+          <p>{filePath}</p>
+          <p>将用该文件替换本地 CVE 数据库，完成后自动重启 Yakit，正在运行的任务会中断。</p>
+        </div>
+      }
+      okButtonText="导入并重启"
+      okButtonProps={{ loading }}
+      cancelButtonProps={{ style: { display: loading ? 'none' : 'flex' } }}
+      onOk={onImport}
+      onCancel={onClose}
+    />
+  )
+})
 
 const url = 'https://cve-db.oss-cn-beijing.aliyuncs.com/default-cve.db.gzip'
 export const DatabaseUpdateModal: React.FC<DatabaseUpdateModalProps> = React.memo((props) => {

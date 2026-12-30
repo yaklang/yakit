@@ -13,12 +13,14 @@
 
 ## CVE 数据库更新弹窗
 
-[DEV-01 A01](../../edition-split/records/review-ab.md#a01-复核记录) 已确认。基线 `3000410f7`，静态核对。简易版 `yakitSE` 的正常操作不可达，其他五版可达。顶栏共用代码挂载了 `DatabaseUpdateModal`，能否显示取决于 [visible](../../../app/renderer/src/main/src/pages/cve/CVETable.tsx#L705)。不能按菜单是否可见来删除共用组件。
+[DEV-01 A01](../../edition-split/records/review-ab.md#a01-复核记录) 已确认。基线 `3000410f7`，静态核对。简易版 `yakitSE` 的正常操作不可达，其他五版可达。顶栏共用代码挂载了 `DatabaseUpdateModal`，能否显示取决于 [visible](../../../app/renderer/src/main/src/pages/cve/CVETable.tsx#L769)。不能按菜单是否可见来删除共用组件。
 
 | 入口 | 影响范围和回归检查 |
 | --- | --- |
 | [顶栏设置](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L1356) | [简易版设置](../../../app/renderer/src/main/src/components/layout/FuncDomain.tsx#L877)没有 CVE 分组，缓存管理不触发更新。新增 `onUIOpSettingMenuSelect` 发送方时检查是否能绕过菜单触发弹窗。其他五版检查全量和增量选项。 |
-| [DB_CVE → CVEViewer](../../../app/renderer/src/main/src/pages/cve/CVEViewer.tsx#L62) | 已证实 yakit、yakitEE、memfit 可从管理页打开同一弹窗。数据库就绪时查[更新按钮](../../../app/renderer/src/main/src/pages/cve/CVETable.tsx#L428)，未就绪时查[初始化按钮](../../../app/renderer/src/main/src/pages/cve/CVETable.tsx#L481)。 |
+| [DB_CVE → CVEViewer](../../../app/renderer/src/main/src/pages/cve/CVEViewer.tsx#L62) | 已证实 yakit、yakitEE、memfit 可从管理页打开同一弹窗。数据库就绪时查[更新按钮](../../../app/renderer/src/main/src/pages/cve/CVETable.tsx#L447)，未就绪时查[初始化按钮](../../../app/renderer/src/main/src/pages/cve/CVETable.tsx#L504)。 |
+
+管理页另有「离线更新」（数据库就绪时在更新菜单内，未就绪时在初始化按钮下方），顶栏弹窗没有该项。它选择 `default-cve.db.gzip` 后调用 [ImportCVEDatabase](../../../app/main/handlers/cveDatabase.js)：在独立临时目录解压，复用 Yak 引擎只读校验完整性及 CVE/CWE 表，然后停掉托管本地引擎，备份原库和日志后替换数据库，由主进程重启 Yakit。引擎仅在 db 不存在时解压 gzip，所以只复制 gzip 不会更新已有数据库。前后端均拦截远程模式，并防止重复导入。替换失败则恢复旧库后提示重启；恢复失败保留备份并提示手动处理，不自动重启。回归时检查三个版本的两处入口、坏文件不影响旧库、数据库占用和并发导入。
 
 [B04](../../edition-split/records/review-ab.md#b04-复核记录) 已确认 yakitSE、irify、irifyEE 不能进入 CVE 管理页。A01 的简易版不可达结论保持不变。irify、irifyEE 仍可从顶栏打开更新弹窗。管理页入口见 [CVE 管理页](entry-points.md#cve-管理页)。
 

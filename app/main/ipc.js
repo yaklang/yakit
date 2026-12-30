@@ -192,7 +192,7 @@ module.exports = {
   clearing: () => {
     require('./handlers/yakLocal').clearing()
   },
-  registerIPC: (win) => {
+  registerIPC: (win, relaunchApp) => {
     // YAKIT_HOME 配置管理
     const { getConfig, setConfig, getYakitHome, getAppConfigDir } = require('./filePath')
 
@@ -358,6 +358,9 @@ module.exports = {
 
     // misc
     require('./handlers/misc')(win, getClient)
+
+    // CVE database offline import
+    require('./handlers/cveDatabase')(relaunchApp)
 
     // local AI model
     require('./handlers/localAIModel')(win, getClient)
