@@ -1,12 +1,15 @@
 import '@/pages/ai-re-act/hooks/__test__/setupElectron'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
 import type { AIChatQSData } from '@/pages/ai-re-act/hooks/aiRender'
+import { AIReActTaskChatReview } from '../../../aiAgentChat/AIAgentChat'
 import { AIReActChatReview } from '../AIReActChatReview'
 
+const rawData = { contents: new Map<string, AIChatQSData>() }
 const store = createStore(() => ({
   execute: false,
+  currentReviewDetail: { token: 'review-1', renderNum: 0 },
   currentChatStatus: { status: 'processing' },
   updateStateCount: vi.fn(),
 }))
@@ -14,8 +17,11 @@ const onSend = vi.fn()
 
 vi.mock('@/pages/ai-re-act/hooks/useCurrentDataBySession', () => ({
   useCurrentStore: () => store,
-  useCurrentRawData: () => ({}),
+  useCurrentRawData: () => rawData,
+  useCurrentMeta: () => ({}),
 }))
+vi.mock('../../../aiAgentChat/AIAgentChatLayout/AIAgentChatLayout', () => ({ AIAgentChatLayout: () => null }))
+vi.mock('../../../historyChat/HistoryChat', () => ({}))
 vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: () => 'session-1' }))
 vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
   globalSessionEngine: { closeChatReview: vi.fn() },
@@ -36,6 +42,8 @@ vi.mock('@/i18n/useI18nNamespaces', () => ({
 
 afterEach(() => {
   cleanup()
+  rawData.contents.clear()
+  store.setState({ currentReviewDetail: { token: 'review-1', renderNum: 0 } })
   onSend.mockClear()
 })
 
@@ -60,20 +68,114 @@ const createToolReview = (selectors: any[]) =>
     },
   }) as unknown as AIChatQSData
 
-const createInteractiveReview = (data: Record<string, any>) =>
+const createInteractiveReview = (data: Record<string, any>, id = 'review-1') =>
   ({
-    id: 'review-1',
+    id,
     type: 'require_user_interactive',
     chatType: 'reAct',
     data: {
-      id: 'review-1',
+      id,
       prompt: '规则权限策略命中，需要确认',
       ...data,
     },
   }) as unknown as AIChatQSData
 
-const renderReview = (info: AIChatQSData) =>
-  render(<AIReActChatReview info={info} chatType="reAct" expand renderNum={1} isEmbedded />)
+const renderReview = (info: AIChatQSData) => {
+  rawData.contents.set(info.id, info)
+  return render(<AIReActChatReview info={info} chatType="reAct" expand renderNum={1} isEmbedded />)
+}
+
+describe('连续审批', () => {
+  const showReview = (info: AIChatQSData) => {
+    rawData.contents.set(info.id, info)
+    act(() => store.setState({ currentReviewDetail: { token: info.id, renderNum: 0 } }))
+  }
+
+  it('相同 renderNum 下切换到仅可拒绝的审批，不保留上一个立即执行按钮', () => {
+    showReview(createInteractiveReview({ prompt: '请求 A', selectors: reviewSelectors }))
+    render(<AIReActTaskChatReview />)
+    expect(screen.getByRole('button', { name: 'YakitButton.runNow' })).toBeInTheDocument()
+
+    const selectors = reviewSelectors.filter((item) => item.value === 'cancel')
+    showReview(createInteractiveReview({ prompt: '请求 B', selectors }, 'review-2'))
+
+    expect(screen.queryByRole('button', { name: 'YakitButton.runNow' })).not.toBeInTheDocument()
+    expect(screen.queryByText('请求 A')).not.toBeInTheDocument()
+    expect(screen.getByText('请求 B')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '拒绝执行' }))
+    expect(onSend).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          InteractiveId: 'review-2',
+          InteractiveJSONInput: JSON.stringify({ suggestion: 'cancel' }),
+        }),
+      }),
+    )
+  })
+
+  it('新审批展示自己的正文，清除上一次审批的折叠和反馈编辑状态', () => {
+    showReview(createInteractiveReview({ prompt: '请求 A', selectors: reviewSelectors }))
+    render(<AIReActTaskChatReview />)
+    fireEvent.click(screen.getByRole('button', { name: '工具选择不当' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '给 A 的反馈' } })
+    fireEvent.click(screen.getByRole('button', { name: 'AIReActTaskChatReview.hideReview' }))
+
+    showReview(createInteractiveReview({ prompt: '请求 B', selectors: reviewSelectors }, 'review-2'))
+
+    expect(screen.getByText('请求 B')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AIReActTaskChatReview.hideReview' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.runNow' }))
+    expect(onSend).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          InteractiveId: 'review-2',
+          InteractiveJSONInput: JSON.stringify({ suggestion: 'continue' }),
+        }),
+      }),
+    )
+  })
+
+  it('点击前已撤回 continue 时不提交缓存的同意操作', () => {
+    const selectors = [...reviewSelectors]
+    showReview(createInteractiveReview({ selectors }))
+    render(<AIReActTaskChatReview />)
+    const button = screen.getByRole('button', { name: 'YakitButton.runNow' })
+
+    selectors.splice(0, selectors.length)
+    fireEvent.click(button)
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('同一 ID 重新下发时，旧按钮失效，刷新后的按钮可操作新内容', () => {
+    showReview(createInteractiveReview({ prompt: '请求 A', selectors: reviewSelectors }))
+    render(<AIReActTaskChatReview />)
+    const button = screen.getByRole('button', { name: 'YakitButton.runNow' })
+
+    const next = createInteractiveReview({ prompt: '请求 B', selectors: reviewSelectors })
+    rawData.contents.set(next.id, next)
+    fireEvent.click(button)
+    expect(onSend).not.toHaveBeenCalled()
+
+    showReview(next)
+    expect(screen.getByText('请求 B')).toBeInTheDocument()
+    expect(button).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.runNow' }))
+    expect(onSend).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ optionValue: 'continue' }))
+  })
+
+  it('同一审批仅更新 renderNum 时保留反馈草稿', () => {
+    showReview(createToolReview(reviewSelectors))
+    render(<AIReActTaskChatReview />)
+    fireEvent.click(screen.getByRole('button', { name: '工具选择不当' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '保留反馈' } })
+
+    act(() => store.setState({ currentReviewDetail: { token: 'review-1', renderNum: 1 } }))
+
+    expect(screen.getByRole('textbox')).toHaveValue('保留反馈')
+    expect(onSend).not.toHaveBeenCalled()
+  })
+})
 
 describe('AIReActChatReview 安全规则拒绝执行', () => {
   it('拒绝选项来自 selectors 且 allow_extra_prompt=false 时直接发送', () => {
@@ -96,21 +198,57 @@ describe('AIReActChatReview 安全规则拒绝执行', () => {
   it('没有 cancel selector 时不展示拒绝执行按钮', () => {
     renderReview(createToolReview(reviewSelectors.filter((item) => item.value !== 'cancel')))
 
+    expect(screen.getByRole('button', { name: 'YakitButton.runNow' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '拒绝执行' })).not.toBeInTheDocument()
     expect(onSend).not.toHaveBeenCalled()
   })
 })
 
 describe('AIReActChatReview 人工询问 selectors', () => {
-  it('按 allow_extra_prompt 区分列表选项与直接按钮', () => {
+  it('continue 只显示一个立即执行按钮，保留反馈选项和拒绝执行', () => {
     renderReview(createInteractiveReview({ selectors: reviewSelectors }))
 
-    // allow_extra_prompt=true 的选项进入列表
     expect(screen.getByRole('button', { name: '工具选择不当' })).toBeInTheDocument()
-    // allow_extra_prompt=false 的选项直接展示；旧版自由文本提交不再出现
-    expect(screen.getByRole('button', { name: '同意工具使用' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '同意工具使用' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '拒绝执行' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'YakitButton.submitted' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.runNow' }))
+    expect(onSend).toHaveBeenCalledExactlyOnceWith({
+      token: 'session-1',
+      type: 'casual',
+      params: {
+        IsInteractiveMessage: true,
+        InteractiveId: 'review-1',
+        InteractiveJSONInput: JSON.stringify({ suggestion: 'continue' }),
+      },
+      optionValue: 'continue',
+    })
+  })
+
+  it('没有 continue 时仍可拒绝，不额外提供立即执行', () => {
+    renderReview(createInteractiveReview({ selectors: reviewSelectors.filter((item) => item.value !== 'continue') }))
+
+    expect(screen.getByRole('button', { name: '拒绝执行' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'YakitButton.runNow' })).not.toBeInTheDocument()
+  })
+
+  it('填写反馈时点击立即执行不会误批准', () => {
+    renderReview(createInteractiveReview({ selectors: reviewSelectors }))
+
+    fireEvent.click(screen.getByRole('button', { name: '工具选择不当' }))
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.runNow' }))
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('允许补充说明的 continue 仍打开输入框', () => {
+    const selectors = [{ value: 'continue', prompt: '补充说明', allow_extra_prompt: true }]
+    renderReview(createInteractiveReview({ selectors }))
+
+    expect(screen.queryByRole('button', { name: 'YakitButton.runNow' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '补充说明' }))
+    expect(screen.getByRole('textbox')).toBeInTheDocument()
+    expect(onSend).not.toHaveBeenCalled()
   })
 
   it('点击拒绝执行直接发送交互消息', () => {

@@ -10,6 +10,7 @@ import { RemoteAIAgentGV } from '@/enums/aiAgent'
 import { isForcedSetAIModal } from '../aiModelList/utils'
 import useAIAgentDispatcher from '../useContext/useDispatcher'
 import cloneDeep from 'lodash/cloneDeep'
+import uniqueId from 'lodash/uniqueId'
 import { AIReActChatReview } from '@/pages/ai-agent/components/aiReActChatReview/AIReActChatReview'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { ChevronDoubleDownOutlined, ChevronDoubleUpOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -737,25 +738,25 @@ export const AIAgentChat: React.FC<AIAgentChatProps> = memo(({ restoreWelcomeSet
 export const AIReActTaskChatReview: React.FC<AIReActTaskChatReviewProps> = React.memo((props) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const { footerExtra } = props
-  const [expand, setReviewExpand] = useState<boolean>(true)
+  const [collapsedReviewKey, setCollapsedReviewKey] = useState<string>()
 
   const store = useCurrentStore()
   const rawData = useCurrentRawData()
   const meta = useCurrentMeta()
-  const currentReviewDetailRenderNum = useStore(store, (state) => state.currentReviewDetail?.renderNum)
-  const currentReviewDetailToken = useStore(store, (state) => state.currentReviewDetail?.token)
+  const { token, renderNum } = useStore(store, (state) => state.currentReviewDetail)
   const currentPlanReviewExtraUpdate = useStore(store, (state) => state.currentPlanReviewExtraUpdate)
 
-  const reviewInfo = useCreation(() => {
-    return rawData.contents.get(currentReviewDetailToken)
-  }, [currentReviewDetailToken, currentReviewDetailRenderNum])
+  const reviewInfo = rawData.contents.get(token)
+  // 同一 ID 重新下发的审批也要隔离。原对象上的评分更新只改变 renderNum，保留编辑状态。
+  const reviewKey = useCreation(() => reviewInfo && uniqueId(`${token}:`), [token, reviewInfo])
+  const expand = collapsedReviewKey !== reviewKey
 
   const planReviewTreeKeywordsMap = useCreation(() => {
     return meta.planReviewExtraData
   }, [currentPlanReviewExtraUpdate])
 
   const handleExpand = useMemoizedFn(() => {
-    setReviewExpand((old) => !old)
+    setCollapsedReviewKey(expand ? reviewKey : undefined)
   })
   const renderFooter = useMemoizedFn((node) => {
     return (
@@ -787,13 +788,14 @@ export const AIReActTaskChatReview: React.FC<AIReActTaskChatReviewProps> = React
       >
         <div className={styles['review-wrapper']}>
           <AIReActChatReview
+            key={reviewKey}
             chatType={reviewInfo.chatType}
             info={reviewInfo}
             planReviewTreeKeywordsMap={planReviewTreeKeywordsMap}
             renderFooterExtra={renderFooter}
             expand={expand}
             className={styles['review-body']}
-            renderNum={currentReviewDetailRenderNum}
+            renderNum={renderNum}
           />
         </div>
       </div>
