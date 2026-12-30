@@ -138,15 +138,29 @@ export async function reportAssetDependenciesReady(root = repoRoot) {
   }
 }
 
-// 文档 worker 只依赖根项目。渲染端依赖齐全时才打包图表资源，否则主进程仍可独立构建。
-async function buildReportAssets(outputDir, mode) {
+async function hasPrebuiltReportAssets(directory) {
+  for (const name of ['assets.js', 'assets.css', 'index.html']) {
+    if (!(await exists(path.join(directory, name)))) return false
+  }
+  return true
+}
+
+// 文档 worker 只依赖根项目。渲染端依赖齐全时才打包图表资源；
+// 缺失渲染端依赖但已有预编译产物（如跨机/分阶段打包）时原样保留，否则主进程仍可独立构建。
+async function buildReportAssets(outputDir, mode, existingOutputDir = '') {
   const entry = path.join(repoRoot, 'app/renderer/src/main/src/reportExport/assets.tsx')
   if (!(await exists(entry))) return
+  const directory = path.join(outputDir, 'resources/report-export')
   if (!(await reportAssetDependenciesReady())) {
+    const prebuiltDir = existingOutputDir ? path.join(existingOutputDir, 'resources/report-export') : ''
+    if (prebuiltDir && (await hasPrebuiltReportAssets(prebuiltDir))) {
+      await cp(prebuiltDir, directory, { recursive: true })
+      console.log('[electron-build] preserved prebuilt report assets (renderer dependencies are not installed)')
+      return
+    }
     console.log('[electron-build] skip report assets: renderer dependencies are not installed')
     return
   }
-  const directory = path.join(outputDir, 'resources/report-export')
   await mkdir(directory, { recursive: true })
   await build({
     entryPoints: [entry],
@@ -236,7 +250,7 @@ export async function buildElectron({ mode = 'production' } = {}) {
       metadata[name] = result.metafile
     }
     await copyResources(staging)
-    await buildReportAssets(staging, mode)
+    await buildReportAssets(staging, mode, output)
     await writeFile(
       path.join(staging, 'build-info.json'),
       JSON.stringify({ mode, version: manifest.version, hashes }, null, 2) + '\n',
