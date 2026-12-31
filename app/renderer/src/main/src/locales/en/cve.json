@@ -1,4 +1,15 @@
 {
+  "CVEOffline": {
+    "update": "Offline update",
+    "remote": "Offline updates are unavailable in remote mode. Update the database on the machine running the engine.",
+    "chooseFile": "Select a CVE database file (default-cve.db.gzip)",
+    "fileType": "CVE database",
+    "chooseFailed": "Could not select the file. {{error}}",
+    "importFailed": "Could not update the CVE database offline. {{error}}",
+    "title": "Offline CVE database update",
+    "warning": "This file will replace the local CVE database. Yakit will restart automatically and interrupt running tasks.",
+    "confirm": "Import and restart"
+  },
   "CVEQuery": {
     "advancedQuery": "Advanced Query",
     "cveQueryConditions": "CVE Query Conditions",

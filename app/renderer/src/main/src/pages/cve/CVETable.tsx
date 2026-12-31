@@ -38,6 +38,7 @@ import { YakitRoute } from '@/enums/yakitRoute'
 import { CloudDownloadOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { handleOpenFileSystemDialog } from '@/utils/fileSystemDialog'
 import { SystemInfo } from '@/constants/hardware'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 
 export interface CVETableProp {
   available: boolean
@@ -116,6 +117,7 @@ interface CVETableListProps {
 }
 
 const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
+  const { t } = useI18nNamespaces(['cve'])
   const { available, selected, setSelected, advancedQuery, setAdvancedQuery, CVE, setCVE } = props
   const cevHeaderRef = useRef<HTMLDivElement>(null)
   const size = useSize(cevHeaderRef)
@@ -136,18 +138,18 @@ const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
   const [offlineFilePath, setOfflineFilePath] = useState<string>('')
   const onSelectOfflineFile = useMemoizedFn(async () => {
     if (SystemInfo.mode === 'remote') {
-      yakitFailed('远程模式下不支持离线更新，请在引擎所在机器上操作')
+      yakitFailed(t('CVEOffline.remote'))
       return
     }
     try {
       const { canceled, filePaths } = await handleOpenFileSystemDialog({
-        title: '选择 CVE 数据库文件（default-cve.db.gzip）',
+        title: t('CVEOffline.chooseFile'),
         properties: ['openFile'],
-        filters: [{ name: 'CVE Database', extensions: ['gzip', 'gz'] }],
+        filters: [{ name: t('CVEOffline.fileType'), extensions: ['gzip', 'gz'] }],
       })
       if (!canceled && filePaths[0]) setOfflineFilePath(filePaths[0])
     } catch (error) {
-      yakitFailed(`选择文件失败: ${error}`)
+      yakitFailed(t('CVEOffline.chooseFailed', { error: String(error) }))
     }
   })
 
@@ -440,7 +442,7 @@ const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
                     data: [
                       { label: '只更新最新数据', key: 'update-latest-data' },
                       { label: '全量更新', key: 'update-full-data' },
-                      { label: '离线更新', key: 'update-offline' },
+                      { label: t('CVEOffline.update'), key: 'update-offline' },
                     ],
                     onClick: (e) => {
                       switch (e.key) {
@@ -507,7 +509,7 @@ const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
               初始化数据库
             </YakitButton>
             <YakitButton type="text" onClick={onSelectOfflineFile} style={{ marginTop: 8 }}>
-              离线更新
+              {t('CVEOffline.update')}
             </YakitButton>
           </div>
         </>
@@ -536,13 +538,14 @@ interface OfflineUpdateHintProps {
 }
 
 const OfflineUpdateHint: React.FC<OfflineUpdateHintProps> = React.memo(({ filePath, onClose }) => {
+  const { t } = useI18nNamespaces(['cve'])
   const [loading, setLoading] = useState<boolean>(false)
   const onImport = useMemoizedFn(async () => {
     setLoading(true)
     try {
       await ipcRenderer.invoke('ImportCVEDatabase', filePath)
     } catch (error) {
-      yakitFailed(`离线更新 CVE 数据库失败: ${error}`)
+      yakitFailed(t('CVEOffline.importFailed', { error: String(error) }))
       setLoading(false)
       onClose()
     }
@@ -550,14 +553,14 @@ const OfflineUpdateHint: React.FC<OfflineUpdateHintProps> = React.memo(({ filePa
   return (
     <YakitHint
       visible={!!filePath}
-      title="CVE 数据库离线更新"
+      title={t('CVEOffline.title')}
       content={
         <div className={styles['database-update-content']}>
           <p>{filePath}</p>
-          <p>将用该文件替换本地 CVE 数据库，完成后自动重启 Yakit，正在运行的任务会中断。</p>
+          <p>{t('CVEOffline.warning')}</p>
         </div>
       }
-      okButtonText="导入并重启"
+      okButtonText={t('CVEOffline.confirm')}
       okButtonProps={{ loading }}
       cancelButtonProps={{ style: { display: loading ? 'none' : 'flex' } }}
       onOk={onImport}

@@ -23,9 +23,13 @@ vi.mock('@/components/yakitUI/YakitMenu/showByRightContext', () => ({
 vi.mock('@/utils/kv', () => ({ setRemoteValue: vi.fn() }))
 vi.mock('@/utils/randomUtil', () => ({ randomString: () => 'token' }))
 vi.mock('@/utils/openWebsite', () => ({ openExternalWebsite: vi.fn() }))
-vi.mock('@/i18n/useI18nNamespaces', () => ({
-  useI18nNamespaces: () => ({ t: (key: string) => key, i18n: {} }),
-}))
+vi.mock('@/i18n/useI18nNamespaces', async () => {
+  const { createInstance } = await import('i18next')
+  const { default: cve } = await import('@/locales/zh/cve.json')
+  const i18n = createInstance()
+  await i18n.init({ lng: 'zh', resources: { zh: { cve } }, defaultNS: 'cve' })
+  return { useI18nNamespaces: () => ({ t: i18n.t, i18n }) }
+})
 vi.mock('antd', () => ({ Divider: () => <span />, Progress: () => <span /> }))
 vi.mock('ahooks', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>
@@ -161,10 +165,19 @@ describe('CVETable 离线更新', () => {
     expect(mocks.openFileDialog).toHaveBeenCalledWith(
       expect.objectContaining({
         properties: ['openFile'],
-        filters: [{ name: 'CVE Database', extensions: ['gzip', 'gz'] }],
+        filters: [{ name: 'CVE 数据库', extensions: ['gzip', 'gz'] }],
       }),
     )
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('reports a file picker failure without starting an import', async () => {
+    renderTable()
+    mocks.openFileDialog.mockRejectedValueOnce(new Error('picker failed'))
+    fireEvent.click(screen.getByRole('button', { name: '离线更新' }))
+    await waitFor(() => expect(mocks.yakitFailed).toHaveBeenCalledWith('选择文件失败：Error: picker failed'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mocks.invoke).not.toHaveBeenCalledWith('ImportCVEDatabase', expect.anything())
   })
 
   it('shows selected file and closes hint on cancel', async () => {
@@ -221,6 +234,7 @@ describe('CVETable 离线更新', () => {
     fireEvent.click(screen.getByRole('button', { name: '数据库更新' }))
     expect(mocks.showByRightContext).toHaveBeenCalledTimes(1)
     const options = mocks.showByRightContext.mock.calls[0][0]
+    expect(options.data[2].label).toBe('离线更新')
     expect(options.data.map((item: any) => item.key)).toEqual([
       'update-latest-data',
       'update-full-data',

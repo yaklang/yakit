@@ -4,6 +4,7 @@ import os from 'node:os'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { PassThrough, Readable, Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import zlib from 'node:zlib'
@@ -21,6 +22,9 @@ describe('ImportCVEDatabase', () => {
   let rename
   let relaunch
   let validate
+  let lsof
+  let runtime
+  let stubs
   let validationQueries
   let validationCode
   let database
@@ -39,9 +43,16 @@ describe('ImportCVEDatabase', () => {
     fs.writeFileSync(target() + '-wal', 'old-wal')
 
     const db = new DatabaseSync(file('fixture.db'))
-    db.exec(
-      "CREATE TABLE cves(id INTEGER PRIMARY KEY AUTOINCREMENT, created_at DATETIME, updated_at DATETIME, deleted_at DATETIME, cve TEXT, cwe TEXT, product TEXT, vendor TEXT, severity TEXT, access_vector TEXT, access_complexity TEXT, published_date DATETIME, last_modified_data DATETIME, title TEXT, title_zh TEXT, description_main TEXT, description_main_zh TEXT, [references] BLOB); CREATE TABLE cwes(id INTEGER PRIMARY KEY, id_str TEXT, name TEXT, name_zh TEXT); INSERT INTO cwes(id,id_str,name) VALUES (1,'1','Test fixture'); INSERT INTO cves(cve,cwe,product,severity,access_vector,access_complexity,published_date,last_modified_data,title,description_main) VALUES ('fixture','1','Test fixture','LOW','LOCAL','LOW','2026-01-01','2026-01-01','Test fixture','Test fixture');",
-    )
+    db.exec(`
+      CREATE TABLE cves(id INTEGER PRIMARY KEY, deleted_at DATETIME, cve TEXT, cwe TEXT, product TEXT,
+        severity TEXT, access_vector TEXT, access_complexity TEXT, published_date DATETIME, last_modified_data DATETIME,
+        title_zh TEXT, description_main TEXT, description_main_zh TEXT, [references] BLOB);
+      CREATE TABLE cwes(id INTEGER PRIMARY KEY, id_str TEXT, name TEXT);
+      INSERT INTO cwes VALUES (1,'1','Test fixture');
+      INSERT INTO cves(cve,cwe,product,severity,access_vector,access_complexity,published_date,last_modified_data,
+        description_main,[references]) VALUES ('CVE-2026-0001','1','Test fixture','LOW','LOCAL','LOW',
+        '2026-01-01','2026-01-01','Test fixture',CAST('[]' AS BLOB));
+    `)
     db.close()
     database = fs.readFileSync(file('fixture.db'))
     fs.writeFileSync(file('import.gzip'), zlib.gzipSync(database))
@@ -52,17 +63,20 @@ describe('ImportCVEDatabase', () => {
     showMessageBox = vi.fn().mockResolvedValue({ response: 0 })
     relaunch = vi.fn().mockResolvedValue(undefined)
     rename = vi.fn(fs.promises.rename)
+    runtime = { platform: 'linux', env: {} }
+    lsof = vi.fn().mockRejectedValue({ code: 1, stdout: '', stderr: '' })
     // Test the real gzip/file lifecycle; the separate Yak process is replaced by
     // a read-only SQLite validator over the actual extracted fixture.
     validate = vi.fn(async (_, args, opts) => {
       expect(args[0]).toBe('-c')
       expect(args[1]).toBe(validationCode)
-      for (const query of Object.values(validationQueries)) expect(validationCode).toContain(query)
+      expect(opts.env.YAKIT_CVE_IMPORT_URI).toMatch(/\?mode=ro&immutable=1$/)
       const filename = fileURLToPath(opts.env.YAKIT_CVE_IMPORT_URI)
       expect(opts.env.YAKIT_HOME).toBe(path.join(path.dirname(filename), 'validator-home'))
       const db = new DatabaseSync(filename, { readOnly: true })
       try {
         if (db.prepare(validationQueries.integrity).get().quick_check !== 'ok') throw new Error('integrity')
+        if (db.prepare(validationQueries.tables).all().length !== 2) throw new Error('missing tables')
         if (!db.prepare(validationQueries.cves).get()) throw new Error('empty cves')
         if (!db.prepare(validationQueries.cwes).get()) throw new Error('empty cwes')
         return { stdout: 'CVE_DATABASE_OK\n' }
@@ -70,16 +84,23 @@ describe('ImportCVEDatabase', () => {
         db.close()
       }
     })
-    const stubs = {
+    stubs = {
+      zlib: { ...zlib },
       electron: { ipcMain: { handle: (_, fn) => (handler = fn) }, dialog: { showMessageBox } },
       fs: { ...fs, promises: { ...fs.promises, rename } },
-      child_process: { execFile: validate },
+      child_process: { execFile: (cmd, ...args) => (cmd === 'lsof' ? lsof(...args) : validate(cmd, ...args)) },
       util: { promisify: (fn) => fn },
       '../filePath': { getYakitHome: () => home, getLocalYaklangEngine: () => file('yak.exe') },
       '../security': { assertTrustedAppSender: vi.fn() },
       './utils/engineSessionRuntime': { getEngineSession: () => ({ current, withStopped }) },
     }
-    const context = { module: { exports: {} }, require: (id) => stubs[id] ?? require(id), Buffer, process, console }
+    const context = {
+      module: { exports: {} },
+      require: (id) => stubs[id] ?? require(id),
+      Buffer,
+      process: runtime,
+      console,
+    }
     vm.runInNewContext(source, context)
     validationQueries = context.module.exports.VALIDATION_QUERIES
     validationCode = context.module.exports.VALIDATION_CODE
@@ -88,6 +109,13 @@ describe('ImportCVEDatabase', () => {
   })
 
   afterEach(() => fs.rmSync(home, { recursive: true, force: true }))
+
+  const updateFixture = (sql) => {
+    const db = new DatabaseSync(file('fixture.db'))
+    db.exec(sql)
+    db.close()
+    fs.writeFileSync(file('import.gzip'), zlib.gzipSync(fs.readFileSync(file('fixture.db'))))
+  }
 
   it('validates the actual SQLite file before stopping, replaces the old database and restarts', async () => {
     await importDatabase('import.gzip')
@@ -102,7 +130,7 @@ describe('ImportCVEDatabase', () => {
 
   it('keeps the Yak validation script aligned with the exported SQL queries', () => {
     expect(validationQueries.integrity).toBe('PRAGMA quick_check(1)')
-    for (const query of Object.values(validationQueries)) expect(validationCode).toContain(query)
+    for (const query of Object.values(validationQueries)) expect(validationCode).toContain(JSON.stringify(query))
     expect(validationCode).toContain('db.OpenDatabase("sqlite3", os.Getenv("YAKIT_CVE_IMPORT_URI"))~')
     expect(validationCode).toContain('defer conn.Close()')
     expect(validationCode).toContain('assert len(result) == 1 && string(result[0]["quick_check"]) == "ok"')
@@ -116,7 +144,127 @@ describe('ImportCVEDatabase', () => {
     fs.unlinkSync(target() + '-wal')
     await importDatabase('import.gzip')
     expect(fs.readFileSync(target())).toEqual(database)
+    expect(lsof).not.toHaveBeenCalled()
     expect(relaunch).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts the legacy reference object format', async () => {
+    updateFixture(`UPDATE cves SET [references] = '{"reference_data":[]}'`)
+    await importDatabase('import.gzip')
+    expect(relaunch).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    'UPDATE cves SET [references] = NULL',
+    "UPDATE cves SET [references] = 'invalid'",
+    "UPDATE cves SET [references] = '[1]'",
+    "UPDATE cves SET cve = ''",
+    "UPDATE cves SET deleted_at = '2026-01-01'",
+    "UPDATE cwes SET id_str = ''",
+  ])('rejects unusable records before stopping: %s', async (sql) => {
+    updateFixture(sql)
+    await expect(importDatabase('import.gzip')).rejects.toThrow('校验失败')
+    expect(withStopped).not.toHaveBeenCalled()
+    expectOld()
+    expect(importDirs()).toEqual([])
+  })
+
+  it.each(['timeout', 'missing success marker'])('keeps the old database on validator %s', async (failure) => {
+    if (failure === 'timeout') validate.mockRejectedValueOnce(new Error('ETIMEDOUT'))
+    else validate.mockResolvedValueOnce({ stdout: 'not CVE_DATABASE_OK' })
+    await expect(importDatabase('import.gzip')).rejects.toThrow('校验失败')
+    expect(withStopped).not.toHaveBeenCalled()
+    expectOld()
+    expect(importDirs()).toEqual([])
+  })
+
+  it('limits decompressed bytes before validation without writing 16 GiB to disk', async () => {
+    const chunk = Buffer.alloc(16 * 1024 ** 2)
+    stubs.fs.createReadStream = () => Readable.from(Array(1025).fill(chunk))
+    stubs.zlib.createGunzip = () => new PassThrough()
+    stubs.fs.createWriteStream = () => new Writable({ write: (_, __, done) => done() })
+    await expect(importDatabase('import.gzip')).rejects.toThrow('解压后超过 16GB')
+    expect(validate).not.toHaveBeenCalled()
+    expect(withStopped).not.toHaveBeenCalled()
+    expectOld()
+    expect(importDirs()).toEqual([])
+  })
+
+  it.each(['', '-journal', '-wal', '-shm'])('preserves directories named default-cve.db%s', async (suffix) => {
+    const dir = target() + suffix
+    fs.rmSync(dir, { force: true })
+    fs.mkdirSync(dir)
+    const sentinel = path.join(dir, 'keep.txt')
+    fs.writeFileSync(sentinel, 'keep')
+    await expect(importDatabase('import.gzip')).rejects.toThrow('不是普通文件')
+    expect(fs.readFileSync(sentinel, 'utf8')).toBe('keep')
+    expect(withStopped).not.toHaveBeenCalled()
+    expect(rename).not.toHaveBeenCalled()
+    expect(importDirs()).toEqual([])
+  })
+
+  it('rechecks files created while stopping the engine', async () => {
+    withStopped.mockImplementationOnce((work) => {
+      fs.mkdirSync(target() + '-shm')
+      return work()
+    })
+    await importDatabase('import.gzip')
+    expect(rename).not.toHaveBeenCalled()
+    expect(fs.statSync(target() + '-shm').isDirectory()).toBe(true)
+    expectOld()
+  })
+
+  it('rolls back a directory substituted during the usage check', async () => {
+    const wal = target() + '-wal'
+    lsof.mockImplementationOnce(async () => {
+      fs.unlinkSync(wal)
+      fs.mkdirSync(wal)
+      fs.writeFileSync(path.join(wal, 'keep.txt'), 'keep')
+      throw Object.assign(new Error('no open files'), { code: 1, stdout: '', stderr: '' })
+    })
+    await importDatabase('import.gzip')
+    expect(fs.readFileSync(target(), 'utf8')).toBe('old')
+    expect(fs.readFileSync(path.join(wal, 'keep.txt'), 'utf8')).toBe('keep')
+    expect(importDirs()).toEqual([])
+  })
+
+  it.each(['linux', 'darwin'])('blocks external database users on %s after the managed engine stops', async (os) => {
+    runtime.platform = os
+    lsof.mockResolvedValueOnce({ stdout: '1234' })
+    await importDatabase('import.gzip')
+    expect(lsof).toHaveBeenCalledWith(['-t', '--', target(), target() + '-wal'], expect.anything())
+    expect(lsof.mock.invocationCallOrder[0]).toBeGreaterThan(withStopped.mock.invocationCallOrder[0])
+    expect(rename).not.toHaveBeenCalled()
+    expect(showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('被占用') }))
+    expectOld()
+    expect(relaunch).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not replace files when the occupancy check fails', async () => {
+    lsof.mockRejectedValueOnce({ code: 'ENOENT' })
+    await importDatabase('import.gzip')
+    expect(rename).not.toHaveBeenCalled()
+    expectOld()
+  })
+
+  it('reports Windows sharing violations and keeps the original files', async () => {
+    runtime.platform = 'win32'
+    rename.mockRejectedValueOnce(Object.assign(new Error('busy'), { code: 'EBUSY' }))
+    await importDatabase('import.gzip')
+    expect(lsof).not.toHaveBeenCalled()
+    expect(showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('被占用') }))
+    expectOld()
+  })
+
+  it('leaves another process or interrupted import staging directory intact', async () => {
+    const dir = file('.cve-import-staging')
+    fs.mkdirSync(dir)
+    const backup = path.join(dir, 'backup.db')
+    fs.writeFileSync(backup, 'backup')
+    await expect(importDatabase('import.gzip')).rejects.toThrow('正在导入')
+    expect(fs.readFileSync(backup, 'utf8')).toBe('backup')
+    expect(withStopped).not.toHaveBeenCalled()
+    expectOld()
   })
 
   it('restores the old database and WAL when the final replacement fails', async () => {

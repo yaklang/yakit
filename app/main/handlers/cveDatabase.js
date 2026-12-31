@@ -12,14 +12,22 @@ const { assertTrustedAppSender } = require('../security')
 const { getEngineSession } = require('./utils/engineSessionRuntime')
 
 const MAX_DB_SIZE = 16 * 1024 ** 3
-const runEngine = promisify(execFile)
-let importing = false
+const runFile = promisify(execFile)
 
 const VALIDATION_QUERIES = Object.freeze({
   integrity: 'PRAGMA quick_check(1)',
   tables: "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('cves', 'cwes')",
-  cves: 'SELECT id, cve, cwe, product, severity, access_vector, access_complexity, published_date, last_modified_data, deleted_at FROM cves WHERE deleted_at IS NULL LIMIT 1',
-  cwes: 'SELECT id, id_str FROM cwes LIMIT 1',
+  // GetCVE 解析 references 时接受对象或对象数组，旧版官方库中该列为 BLOB。
+  cves: `SELECT id, cve, cwe, product, severity, access_vector, access_complexity,
+                published_date, last_modified_data, title_zh, description_main, description_main_zh
+         FROM cves WHERE deleted_at IS NULL AND trim(cve) <> ''
+           AND CASE WHEN json_valid(CAST([references] AS TEXT)) THEN
+             json_type(CAST([references] AS TEXT)) = 'object' OR
+             (json_type(CAST([references] AS TEXT)) = 'array' AND NOT EXISTS (
+               SELECT 1 FROM json_each(CAST([references] AS TEXT)) WHERE type <> 'object'
+             ))
+           END LIMIT 1`,
+  cwes: "SELECT id, id_str, name FROM cwes WHERE trim(id_str) <> '' LIMIT 1",
 })
 
 // 复用 Yak 引擎的 SQLite 能力，兼容 Legacy Electron，不引入新依赖。
@@ -38,7 +46,7 @@ const VALIDATION_CODE = [
 
 const validateDatabase = async (file) => {
   try {
-    const { stdout } = await runEngine(getLocalYaklangEngine(), ['-c', VALIDATION_CODE], {
+    const { stdout } = await runFile(getLocalYaklangEngine(), ['-c', VALIDATION_CODE], {
       cwd: path.dirname(file),
       env: {
         ...process.env,
@@ -55,19 +63,49 @@ const validateDatabase = async (file) => {
   }
 }
 
+const assertRegularFile = async (file) => {
+  const stat = await fs.promises.lstat(file)
+  if (!stat.isFile()) throw new Error('数据库或日志路径不是普通文件：' + file)
+}
+
+const databaseFiles = async (target) => {
+  const files = []
+  for (const suffix of ['', '-journal', '-wal', '-shm']) {
+    const file = target + suffix
+    try {
+      await assertRegularFile(file)
+      files.push(file)
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+  }
+  return files
+}
+
+// Windows 上 SQLite 打开的文件会阻止重命名，Unix 上需要先检查其他进程的打开句柄。
+const checkDatabaseUsage = async (files) => {
+  if (process.platform === 'win32' || !files.length) return
+  try {
+    await runFile('lsof', ['-t', '--', ...files], { timeout: 10000 })
+  } catch (error) {
+    if (error.code === 1 && !error.stdout && !error.stderr) return
+    throw new Error('无法确认 CVE 数据库是否被占用，请检查 lsof 是否可用')
+  }
+  throw new Error('CVE 数据库被占用，请关闭其他 yak 进程后重试')
+}
+
 // 先备份原库和日志，替换失败时原样恢复。恢复失败保留备份，禁止自动重启。
 const replaceDatabase = async (target, temp, dir) => {
+  const files = await databaseFiles(target)
+  await checkDatabaseUsage(files)
   const moved = []
   try {
-    for (const suffix of ['', '-journal', '-wal', '-shm']) {
-      const from = target + suffix
-      const to = path.join(dir, 'backup.db' + suffix)
-      try {
-        await fs.promises.rename(from, to)
-        moved.push({ from, to })
-      } catch (error) {
-        if (error.code !== 'ENOENT') throw error
-      }
+    for (const from of files) {
+      const to = path.join(dir, 'backup.db' + from.slice(target.length))
+      await fs.promises.rename(from, to)
+      moved.push({ from, to })
+      // 占用检查期间路径可能被替换，确保清理时不会递归删除误移入的目录。
+      await assertRegularFile(to)
     }
     await fs.promises.rename(temp, target)
   } catch (error) {
@@ -103,11 +141,19 @@ const importCVEDatabase = async (filePath, relaunch) => {
 
   const home = getYakitHome()
   const target = path.join(home, 'default-cve.db')
-  const dir = await fs.promises.mkdtemp(path.join(home, '.cve-import-'))
+  // 同一数据目录下原子创建，只有创建成功的进程可以清理本次导入。
+  const dir = path.join(home, '.cve-import-staging')
+  try {
+    await fs.promises.mkdir(dir, { mode: 0o700 })
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new Error('正在导入 CVE 数据库或上次导入未完成，请检查：' + dir)
+    throw error
+  }
   const temp = path.join(dir, 'import.db')
   let stopped = false
   let failure
   try {
+    await databaseFiles(target)
     let size = 0
     const limit = new Transform({
       transform(chunk, _, callback) {
@@ -171,13 +217,7 @@ const importCVEDatabase = async (filePath, relaunch) => {
 module.exports = (relaunch) => {
   ipcMain.handle('ImportCVEDatabase', async (e, filePath) => {
     assertTrustedAppSender(e, 'ImportCVEDatabase')
-    if (importing) throw new Error('正在导入 CVE 数据库，请稍候')
-    importing = true
-    try {
-      await importCVEDatabase(filePath, relaunch)
-    } finally {
-      importing = false
-    }
+    await importCVEDatabase(filePath, relaunch)
   })
 }
 module.exports.VALIDATION_QUERIES = VALIDATION_QUERIES
