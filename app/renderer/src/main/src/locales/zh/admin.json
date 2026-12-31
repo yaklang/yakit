@@ -86,6 +86,7 @@
     "clickToSetValidityPeriod": "点击这里设置有效期"
   },
   "CreateLicense": {
+    "configUnavailable": "未能获取该企业的最新授权信息。",
     "usage": "License 已使用 {{used}} / {{total}} · 授权用户数 {{users}} · 有效期至 {{date}}",
     "generateSuccess": "生成成功",
     "selectCompanyName": "请选择企业名称",
@@ -122,6 +123,8 @@
     "failed": "批量激活失败，请检查企业配置和申请码文件",
     "forbidden": "没有批量激活 License 的权限",
     "unknown": "未能确认处理结果，请核对企业额度并联系管理员，避免重复提交。",
+    "retryTitle": "确认再次提交批量激活？",
+    "retryHint": "上次请求可能已占用企业额度，请确认已核对处理结果。再次提交可能重复扣减额度。",
     "completed": "批量处理完成，请保存结果文件，逐行查看注册码或失败原因。",
     "resultName": "License批量激活结果",
     "saved": "结果文件已保存",

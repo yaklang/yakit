@@ -86,6 +86,7 @@
     "clickToSetValidityPeriod": "Click here to set validity period"
   },
   "CreateLicense": {
+    "configUnavailable": "Could not retrieve the latest license details for this company.",
     "usage": "{{used}} / {{total}} licenses used · {{users}} users · Valid until {{date}}",
     "generateSuccess": "Generated successfully",
     "selectCompanyName": "Please select company name",
@@ -122,6 +123,8 @@
     "failed": "Batch activation failed. Check the company settings and the code file.",
     "forbidden": "You do not have permission to activate licenses in batches.",
     "unknown": "The outcome is unknown. Check the company quota and contact an administrator before submitting again.",
+    "retryTitle": "Submit another batch activation?",
+    "retryHint": "The previous request may have used company quota. Check the outcome before submitting again to avoid using quota twice.",
     "completed": "Batch processing is complete. Save the file to see the registration code or error for each row.",
     "resultName": "License batch results",
     "saved": "Results saved.",

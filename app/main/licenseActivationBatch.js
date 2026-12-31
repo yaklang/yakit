@@ -1,9 +1,20 @@
 const FormData = require('form-data')
+const AdmZip = require('adm-zip')
 const { isUint8Array } = require('node:util/types')
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const MAX_BYTES = 10 * 1024 * 1024
 const ZIP_HEADER = Buffer.from([0x50, 0x4b, 0x03, 0x04])
+
+// 只检查 ZIP 中央目录，不解压工作表。截断的 ZIP 会抛错，由调用方按结果未知处理。
+const isWorkbook = (data) => {
+  const zip = new AdmZip(data)
+  const required = ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels']
+  return (
+    required.every((path) => zip.getEntry(path)?.header.size > 0) &&
+    zip.getEntries().some((entry) => /^xl\/worksheets\/[^/]+\.xml$/.test(entry.entryName) && entry.header.size > 0)
+  )
+}
 
 const validVersion = ({ company_version, format, products }) => {
   if (format === 'legion-v2') {
@@ -66,7 +77,7 @@ const activateLicenseBatch = async (params, service) => {
     })
     if (code === 401 || data?.code === 401) return { status: 'unauthorized' }
     if (code === 403 || data?.code === 403) return { status: 'forbidden' }
-    if (code === 200 && Buffer.isBuffer(data)) return { status: 'success', file: data }
+    if (code === 200 && Buffer.isBuffer(data) && isWorkbook(data)) return { status: 'success', file: data }
     if (code === 209 || (code === 200 && (data?.ok === false || data?.reason))) {
       const reason = data?.reason || data?.message
       if (typeof reason === 'string' && reason.trim()) return { status: 'failed', reason }

@@ -86,6 +86,7 @@
     "clickToSetValidityPeriod": "點選這裡設定有效期"
   },
   "CreateLicense": {
+    "configUnavailable": "無法取得該企業的最新授權資訊。",
     "usage": "License 已使用 {{used}} / {{total}} · 授權使用者數 {{users}} · 有效期至 {{date}}",
     "generateSuccess": "生成成功",
     "selectCompanyName": "請選擇企業名稱",
@@ -122,6 +123,8 @@
     "failed": "批次啟用失敗，請檢查企業設定和申請碼檔案",
     "forbidden": "沒有批次啟用 License 的權限",
     "unknown": "無法確認處理結果，請核對企業額度並聯絡管理員，避免重複提交。",
+    "retryTitle": "確認再次提交批次啟用？",
+    "retryHint": "上次請求可能已占用企業額度，請確認已核對處理結果。再次提交可能重複扣減額度。",
     "completed": "批次處理完成，請儲存結果檔案，逐列查看註冊碼或失敗原因。",
     "resultName": "License批次啟用結果",
     "saved": "結果檔案已儲存",

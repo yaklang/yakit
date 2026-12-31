@@ -5,6 +5,9 @@ import { NetWorkApi, tokenOverdue } from '@/services/fetch'
 import { yakitDialog, yakitShell, yakitUpload } from '@/services/electronBridge'
 import { showYakitModal, YakitModalConfirm } from '@/components/yakitUI/YakitModal/YakitModalConfirm'
 import { yakitNotify } from '@/utils/notification'
+import { SystemInfo } from '@/constants/hardware'
+import { startShortcutKeyMonitor, stopShortcutKeyMonitor } from '@/utils/globalShortcutKey/utils'
+import emiter from '@/utils/eventBus/eventBus'
 import { LicenseAdminPage } from '../LicenseAdminPage'
 
 vi.hoisted(() => {
@@ -17,6 +20,11 @@ vi.hoisted(() => {
   })
 })
 const userInfo = vi.hoisted(() => ({ isLogin: true, platform: 'online', role: 'licenseAdmin' }))
+const shortcuts = vi.hoisted(() => ({ removePage: { keys: ['ctrl-cmd', 'W'] } }))
+vi.mock('@/utils/globalShortcutKey/events/pageMaps', () => ({
+  pageEventMaps: { global: { getEvents: () => shortcuts } },
+}))
+vi.mock('@/constants/hardware', () => ({ SystemInfo: { system: 'Windows_NT' } }))
 vi.mock('@/store', () => ({ useStore: (select) => select({ userInfo }) }))
 vi.mock('@/services/fetch', () => ({ NetWorkApi: vi.fn(), tokenOverdue: vi.fn() }))
 vi.mock('@/services/electronBridge', () => ({
@@ -79,10 +87,15 @@ const upload = vi.mocked(yakitUpload.activateLicenseBatch)
 const save = vi.mocked(yakitDialog.saveFileSystemDialog)
 const write = vi.mocked(yakitDialog.writeFile)
 const reveal = vi.mocked(yakitShell.openSpecifiedFile)
+const confirm = vi.mocked(YakitModalConfirm)
+const destroyConfirm = vi.fn()
 
 beforeEach(() => {
   vi.clearAllMocks()
+  SystemInfo.system = 'Windows_NT'
+  shortcuts.removePage.keys = ['ctrl-cmd', 'W']
   for (const mock of [upload, save, write, reveal]) mock.mockReset()
+  confirm.mockReturnValue({ destroy: destroyConfirm })
   Object.assign(userInfo, { isLogin: true, platform: 'online', role: 'licenseAdmin' })
   vi.mocked(NetWorkApi).mockImplementation(async ({ url }) => {
     if (url === 'license/activation') return 'example-response'
@@ -99,10 +112,11 @@ async function select(label: string, text: string) {
 }
 
 async function openForm(entry: string, version: string) {
-  render(<LicenseAdminPage />)
+  const view = render(<LicenseAdminPage />)
   fireEvent.click(screen.getByText(entry))
   await select('LicenseAdminPage.companyName', company.company)
   await select('CreateLicense.version', 'CreateLicense.' + version)
+  return view
 }
 
 function submitSingle() {
@@ -153,11 +167,12 @@ describe('单条生成 License', () => {
   it('行内入口锁定企业并使用最新授权用户数', async () => {
     render(<LicenseAdminPage />)
     const actions = await screen.findByTestId('row-actions')
-    vi.mocked(NetWorkApi).mockResolvedValueOnce({
-      data: [{ ...company, maxUser: 35 }],
-      pagemeta: { page: 1, limit: 20, total: 1, total_page: 1 },
-    })
+    const pending = Promise.withResolvers<{ data: (typeof company)[] }>()
+    vi.mocked(NetWorkApi).mockReturnValueOnce(pending.promise)
     fireEvent.click(actions.querySelector('svg')!)
+    expect(screen.getByRole('button', { name: 'YakitButton.confirm' })).toBeDisabled()
+    expect(screen.queryByText(/授权用户数 15/)).not.toBeInTheDocument()
+    await act(async () => pending.resolve({ data: [{ ...company, maxUser: 35 }] }))
     expect(await screen.findByText(company.company)).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'LicenseAdminPage.companyName' })).toBeDisabled()
     expect(screen.getByText('License 已使用 1 / 10 · 授权用户数 35 · 有效期至 2030-05-17')).toBeInTheDocument()
@@ -169,6 +184,23 @@ describe('单条生成 License', () => {
       url: 'license/activation',
       data: expect.objectContaining({ company: company.company, maxUser: 35 }),
     })
+  })
+
+  it('行内配置未命中或请求失败时不能使用旧数据，重试成功才允许提交', async () => {
+    render(<LicenseAdminPage />)
+    const actions = await screen.findByTestId('row-actions')
+    vi.mocked(NetWorkApi)
+      .mockResolvedValueOnce({ data: [secondCompany] })
+      .mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(actions.querySelector('svg')!)
+    const submit = screen.getByRole('button', { name: 'YakitButton.confirm' })
+    fireEvent.click(await screen.findByText('YakitButton.retry'))
+    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', expect.any(String)))
+    expect(submit).toBeDisabled()
+    expect(screen.queryByText(/License 已使用/)).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByText('YakitButton.retry'))
+    await waitFor(() => expect(submit).toBeEnabled())
+    expect(screen.getByText(/授权用户数 15/)).toBeInTheDocument()
   })
 
   it('旧单条请求返回后保留新打开的批量弹窗', async () => {
@@ -256,10 +288,24 @@ function chooseFile(...files: File[]) {
 }
 
 async function openBatch(version = 'enterpriseEdition') {
-  await openForm('BatchLicense.title', version)
+  const view = await openForm('BatchLicense.title', version)
   const file = new File([original], 'demo.xlsx')
   file.arrayBuffer = async () => original.buffer
   chooseFile(file)
+  return { file, view }
+}
+
+async function waitForSaveButton() {
+  const button = (await screen.findByText('BatchLicense.saveAgain')).closest('button')!
+  await waitFor(() => {
+    expect(button).toBeEnabled()
+    expect(button).not.toHaveClass('ant-btn-loading')
+  })
+  return button
+}
+
+function pressCloseShortcut() {
+  return fireEvent.keyDown(document.body, { key: 'w', code: 'KeyW', ctrlKey: true })
 }
 
 describe('批量激活 License', () => {
@@ -309,7 +355,7 @@ describe('批量激活 License', () => {
     const submit = screen.getByText('BatchLicense.submit')
     fireEvent.click(submit)
     fireEvent.click(submit)
-    const saveAgain = await screen.findByText('BatchLicense.saveAgain')
+    const saveAgain = await waitForSaveButton()
     expect(upload).toHaveBeenCalledWith({
       company: company.company,
       company_version: 'EnpriTraceAgent',
@@ -319,14 +365,16 @@ describe('批量激活 License', () => {
     expect(write).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('dismiss'))
     expect(YakitModalConfirm).toHaveBeenCalledOnce()
+    act(() => confirm.mock.calls[0][0].onCancel?.({}))
     fireEvent.click(saveAgain)
     await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'BatchLicense.saveFailed'))
-    fireEvent.click(screen.getByText('BatchLicense.saveAgain'))
+    fireEvent.click(await waitForSaveButton())
     await waitFor(() => expect(write).toHaveBeenCalledTimes(2))
     expect(write).toHaveBeenLastCalledWith({ route: 'result.xlsx', data: result })
     expect(reveal).not.toHaveBeenCalled()
     expect(yakitNotify).toHaveBeenCalledWith('success', 'BatchLicense.saved')
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(pressCloseShortcut()).toBe(true)
     expect(upload).toHaveBeenCalledOnce()
     expect(NetWorkApi).toHaveBeenCalledOnce()
     expect(NetWorkApi).toHaveBeenCalledWith(
@@ -351,7 +399,132 @@ describe('批量激活 License', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
-  it.each(['unauthorized', 'forbidden', 'unknown'] as const)('%s 时不保存或自动重试', async (status) => {
+  it('批量弹窗只拦截当前配置的关闭快捷键，关闭后恢复全局处理', async () => {
+    const globalShortcut = vi.fn()
+    emiter.on('onGlobalShortcutKey', globalShortcut)
+    startShortcutKeyMonitor()
+    try {
+      await openBatch()
+      shortcuts.removePage.keys = ['ctrl-cmd', 'K']
+      SystemInfo.system = 'Darwin'
+      expect(pressCloseShortcut()).toBe(true)
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      const key = { key: 'k', code: 'KeyK', metaKey: true }
+      expect(fireEvent.keyDown(document.body, { ...key, repeat: true })).toBe(false)
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(fireEvent.keyDown(screen.getByLabelText('BatchLicense.file'), key)).toBe(false)
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(confirm).not.toHaveBeenCalled()
+      expect(globalShortcut).not.toHaveBeenCalled()
+      expect(fireEvent.keyDown(document.body, key)).toBe(true)
+      expect(globalShortcut).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('removePage'))
+    } finally {
+      stopShortcutKeyMonitor()
+      emiter.off('onGlobalShortcutKey', globalShortcut)
+    }
+  })
+
+  it('上传或保存中拦截关闭快捷键，未保存时只在确认放弃后关闭弹窗', async () => {
+    const pending = Promise.withResolvers<LicenseBatchResult>()
+    const dialog = Promise.withResolvers<{ canceled: boolean; filePath: string }>()
+    upload.mockReturnValueOnce(pending.promise)
+    save.mockReturnValueOnce(dialog.promise)
+    await openBatch()
+    fireEvent.click(screen.getByText('BatchLicense.submit'))
+    await waitFor(() => expect(upload).toHaveBeenCalledOnce())
+    expect(pressCloseShortcut()).toBe(false)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await act(async () => pending.resolve({ status: 'success', file: result }))
+    expect(save).toHaveBeenCalledOnce()
+    expect(pressCloseShortcut()).toBe(false)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(confirm).not.toHaveBeenCalled()
+    await act(async () => dialog.resolve({ canceled: true, filePath: '' }))
+    await waitForSaveButton()
+    expect(pressCloseShortcut()).toBe(false)
+    expect(pressCloseShortcut()).toBe(false)
+    expect(confirm).toHaveBeenCalledOnce()
+    act(() => confirm.mock.calls[0][0].onCancel?.({}))
+    expect(screen.getByText('BatchLicense.saveAgain')).toBeInTheDocument()
+    expect(pressCloseShortcut()).toBe(false)
+    act(() => confirm.mock.calls[1][0].onOk?.({}))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(pressCloseShortcut()).toBe(true)
+    expect(upload).toHaveBeenCalledOnce()
+  })
+
+  it('退出登录后清理放弃确认和关页监听，过期确认不能影响新页面', async () => {
+    upload.mockResolvedValueOnce({ status: 'success', file: result })
+    save.mockResolvedValueOnce({ canceled: true })
+    const { view } = await openBatch()
+    fireEvent.click(screen.getByText('BatchLicense.submit'))
+    await waitForSaveButton()
+    expect(pressCloseShortcut()).toBe(false)
+    expect(confirm).toHaveBeenCalledOnce()
+    userInfo.isLogin = false
+    view.rerender(<LicenseAdminPage />)
+    expect(destroyConfirm).toHaveBeenCalledOnce()
+    expect(pressCloseShortcut()).toBe(true)
+    userInfo.isLogin = true
+    view.rerender(<LicenseAdminPage />)
+    fireEvent.click(screen.getByText('BatchLicense.title'))
+    act(() => confirm.mock.calls[0][0].onOk?.({}))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('旧 preload 或文件读取失败时不发请求，恢复后可以再次提交', async () => {
+    const { file } = await openBatch()
+    const button = screen.getByText('BatchLicense.submit').closest('button')!
+    try {
+      Reflect.deleteProperty(yakitUpload, 'activateLicenseBatch')
+      fireEvent.click(button)
+      await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'BatchLicense.restartRequired'))
+    } finally {
+      yakitUpload.activateLicenseBatch = upload
+    }
+    file.arrayBuffer = vi.fn().mockRejectedValueOnce(new Error('locked')).mockResolvedValueOnce(original.buffer)
+    fireEvent.click(button)
+    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'BatchLicense.readFailed'))
+    expect(upload).not.toHaveBeenCalled()
+    upload.mockResolvedValueOnce({ status: 'forbidden' })
+    await waitFor(() => expect(screen.getByText('BatchLicense.submit').closest('button')).toBeEnabled())
+    fireEvent.click(button)
+    await waitFor(() => expect(upload).toHaveBeenCalledOnce())
+  })
+
+  it('结果未知时重新核对所选企业的额度，确认前不重复提交', async () => {
+    await openBatch()
+    const pending = Promise.withResolvers<{ data: (typeof company)[] }>()
+    vi.mocked(NetWorkApi)
+      .mockClear()
+      .mockResolvedValueOnce({ data: [secondCompany], pagemeta: { page: 1, limit: 20, total: 1, total_page: 1 } })
+      .mockReturnValueOnce(pending.promise)
+    upload.mockResolvedValueOnce({ status: 'unknown' }).mockResolvedValueOnce({ status: 'forbidden' })
+    fireEvent.click(screen.getByText('BatchLicense.submit'))
+    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'BatchLicense.unknown'))
+    expect(NetWorkApi).toHaveBeenCalledTimes(2)
+    expect(NetWorkApi).toHaveBeenLastCalledWith(
+      expect.objectContaining({ params: expect.objectContaining({ keywords: company.company, page: 1 }) }),
+    )
+    expect(screen.queryByText(/已使用 1 \/ 10/)).not.toBeInTheDocument()
+    expect(screen.getByText('BatchLicense.submit').closest('button')).toBeDisabled()
+    await act(async () => pending.resolve({ data: [{ ...company, useActivationNum: 2 }] }))
+    expect(screen.getByText(/已使用 2 \/ 10/)).toBeInTheDocument()
+    await select('LicenseAdminPage.companyName', secondCompany.company)
+    await select('LicenseAdminPage.companyName', company.company)
+    expect(screen.getByText(/已使用 2 \/ 10/)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('BatchLicense.submit'))
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce())
+    act(() => confirm.mock.calls[0][0].onCancel?.({}))
+    expect(upload).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByText('BatchLicense.submit'))
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2))
+    await act(async () => confirm.mock.calls[1][0].onOk?.({}))
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(2))
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it.each(['unauthorized', 'forbidden'] as const)('%s 时不保存或自动重试', async (status) => {
     await openBatch()
     upload.mockResolvedValueOnce({ status })
     vi.mocked(NetWorkApi).mockClear()
@@ -360,7 +533,6 @@ describe('批量激活 License', () => {
       if (status === 'unauthorized') expect(tokenOverdue).toHaveBeenCalledWith({ userInfo })
       else expect(yakitNotify).toHaveBeenCalledWith('error', 'BatchLicense.' + status)
     })
-    if (status === 'unknown') expect(NetWorkApi).toHaveBeenCalledOnce()
     expect(upload).toHaveBeenCalledOnce()
     expect(save).not.toHaveBeenCalled()
   })
@@ -372,7 +544,7 @@ describe('批量激活 License', () => {
     })
     fireEvent.click(screen.getByText('BatchLicense.submit'))
     await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'BatchLicense.unknown'))
-    expect(screen.getByText('BatchLicense.submit').closest('button')).toBeEnabled()
+    await waitFor(() => expect(screen.getByText('BatchLicense.submit').closest('button')).toBeEnabled())
     fireEvent.click(screen.getByText('dismiss'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(upload).toHaveBeenCalledOnce()

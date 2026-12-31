@@ -1,4 +1,7 @@
 // @vitest-environment node
+const { readFileSync } = require('node:fs')
+const { runInNewContext } = require('node:vm')
+const AdmZip = require('adm-zip')
 const axios = require('axios')
 const { activateLicenseBatch } = require('../licenseActivationBatch')
 
@@ -10,9 +13,9 @@ const payload = {
   fileName: '申请码.XLSX',
   file: Uint8Array.from([80, 75, 3, 4, 255, 0, 128]),
 }
-const resultBytes = Buffer.from([80, 75, 3, 4, 0, 129, 255, 42])
+const resultBytes = readFileSync(new URL('../../assets/导入模板.xlsx', import.meta.url))
 
-// 走真实 Axios 请求和响应转换，适配器只返回内存中的合成数据。
+// 走真实 Axios 请求和响应转换，适配器只返回本地测试数据。
 const request = async (status, type, body, input = payload) => {
   const adapter = vi.fn(async () => ({ status, headers: { 'content-type': type }, data: Buffer.from(body) }))
   const service = axios.create({ adapter })
@@ -64,6 +67,22 @@ describe('license/activation/batch', () => {
     expect(body).not.toContain('company_version')
   })
 
+  it('treats truncated archives, plain ZIP files and workbooks without sheets as unknown', async () => {
+    const zip = new AdmZip()
+    zip.addFile('notes.txt', Buffer.from('not a workbook'))
+    const noSheets = new AdmZip(resultBytes)
+    noSheets.deleteFile('xl/worksheets/sheet1.xml')
+    for (const bytes of [
+      resultBytes.subarray(0, 8),
+      resultBytes.subarray(0, -10),
+      zip.toBuffer(),
+      noSheets.toBuffer(),
+    ]) {
+      const { result } = await request(200, xlsx, bytes)
+      expect(result).toEqual({ status: 'unknown' })
+    }
+  })
+
   it('rejects invalid fields, filenames and file sizes before posting', async () => {
     const service = vi.fn()
     for (const invalid of [
@@ -94,6 +113,25 @@ describe('license/activation/batch', () => {
     expect(result).toEqual({ status: 'failed', reason: '申请码超过限制' })
   })
 
+  it.each([200, 209])('prioritizes authentication codes in HTTP %i JSON responses', async (code) => {
+    for (const [businessCode, status] of [
+      [401, 'unauthorized'],
+      [403, 'forbidden'],
+    ]) {
+      const body = JSON.stringify({ code: businessCode, ok: false, reason: 'error' })
+      const { result } = await request(code, 'application/json', body)
+      expect(result).toEqual({ status })
+    }
+  })
+
+  it.each([
+    [200, '{"ok":false,"message":"额度不足"}'],
+    [209, '{"message":"额度不足"}'],
+  ])('uses the message when an HTTP %i business failure has no reason', async (code, body) => {
+    const { result } = await request(code, binary, body)
+    expect(result).toEqual({ status: 'failed', reason: '额度不足' })
+  })
+
   it.each([
     [401, 'application/json', '{}', 'unauthorized'],
     [403, 'text/html', '', 'forbidden'],
@@ -110,6 +148,32 @@ describe('license/activation/batch', () => {
   it('does not retry or forward network errors to the renderer', async () => {
     const service = vi.fn().mockRejectedValue(new Error('timeout'))
     await expect(activateLicenseBatch(payload, service)).resolves.toEqual({ status: 'unknown' })
+    expect(service).toHaveBeenCalledOnce()
+  })
+
+  it('rejects an untrusted IPC sender before calling the service', async () => {
+    const handlers = new Map()
+    const service = vi.fn().mockResolvedValue({ code: 403 })
+    const module = { exports: {} }
+    runInNewContext(readFileSync(new URL('../api/upload.js', import.meta.url), 'utf8'), {
+      module,
+      require: (id) => {
+        if (id === 'electron') return { ipcMain: { handle: (name, handler) => handlers.set(name, handler) } }
+        if (id === '../httpServer') return { service }
+        if (id === '../security') return require('../security')
+        if (id === '../licenseActivationBatch') return { activateLicenseBatch }
+        return {}
+      },
+    })
+    module.exports()
+    const activate = handlers.get('license-activation-batch')
+    expect(() => activate({ senderFrame: { url: 'https://untrusted.invalid/' } }, payload)).toThrow(
+      'untrusted IPC sender for license-activation-batch',
+    )
+    expect(service).not.toHaveBeenCalled()
+    await expect(activate({ senderFrame: { url: 'http://localhost:3000/' } }, payload)).resolves.toEqual({
+      status: 'forbidden',
+    })
     expect(service).toHaveBeenCalledOnce()
   })
 })

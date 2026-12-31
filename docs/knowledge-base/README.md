@@ -56,7 +56,7 @@
 | `ShareImport`、`HTTPFlowsExtract`、导入 loading、`send-to-tab` | [Q07 不支持的 MITM 分享提示后停止](../edition-split/records/product-questions.md#scope-19-复核)、[MITM 导入条件与验证范围](../edition-split/records/review-h.md#scope-08-首屏与分享导入)、跳转异常 | [分享导入与工作区分发](edition-split/entry-points.md#分享导入与工作区分发) · DEV-01 H11～H14 二次复核 |
 | `AccountAdminPage`、`account-admin`、用户管理 | 企业账号用户管理、头像菜单 | [账号菜单用户管理](edition-split/views.md#账号菜单用户管理) · DEV-01 F01，关联 F04 |
 | `TrustListPage`、`trust-list`、平台用户管理 | 平台用户管理、头像菜单 | [账号菜单平台用户管理](edition-split/views.md#账号菜单平台用户管理) · DEV-01 F04，关联 F01 |
-| `LicenseAdminPage`、`license-admin`、License管理、`LicensePage` | License 管理页、企业激活页、头像菜单 | [账号菜单License管理](edition-split/views.md#账号菜单license管理) · DEV-01 F05，关联 F04 |
+| `LicenseAdminPage`、`license-admin`、License管理、`license/activation/batch`、`LicensePage` | License 管理页、批量激活与结果保存、企业激活页、头像菜单 | [账号菜单License管理](edition-split/views.md#账号菜单license管理) · DEV-01 F05，关联 F04 |
 | `EnterpriseJudgeLogin`、`LicensePage`、`CheckLicense`、`isJudgeLicense` | 启动时的企业授权校验与激活页 | [企业授权激活](edition-split/startup.md#企业授权激活) · DEV-01 J01，关联 F05 |
 | `ConfigPrivateDomain`、`EnterpriseJudgeLogin`、`get-login-user-info`、企业域登录 | 企业启动登录、工作台登录与私有域地址回填 | [企业域配置与登录](edition-split/startup.md#企业域配置与登录) · DEV-01 J02，关联 J01 |
 | `DownloadAllPlugin`、`QueryYakScript`、`SimpleDetect`、`GlobalState` | 简易版导入插件弹窗、状态栏下载提示 | [插件下载提示](edition-split/startup.md#插件下载提示) · DEV-01 J03，关联 H01 |

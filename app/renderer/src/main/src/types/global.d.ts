@@ -257,13 +257,14 @@ declare global {
     name: string
   }
 
-  interface LicenseBatchPayload {
-    company: string
+  type LicenseActivationConfig = { company: string } & (
+    | { company_version: 'EnpriTrace' | 'EnpriTraceAgent'; format?: never; products?: never }
+    | { company_version?: never; format: 'legion-v2'; products: string }
+  )
+
+  type LicenseBatchPayload = LicenseActivationConfig & {
     fileName: string
     file: Uint8Array
-    company_version?: string
-    format?: 'legion-v2'
-    products?: string
   }
 
   type LicenseBatchResult =

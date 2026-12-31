@@ -128,6 +128,12 @@
 
 ## 账号菜单License管理
 
+批量激活沿用本页的版本和角色条件。依据 `49489fc11b6` 和本地修订，以下流程已用 Vitest 模拟请求验证。实际服务端额度变化及 Electron 文件对话框仍需联调。
+
+- [单条与批量激活](../../../app/renderer/src/main/src/pages/loginOperationMenu/LicenseAdminPage.tsx) 共用企业摘要。行内生成要等最新配置匹配企业 ID。批量结果未知时刷新列表和所选企业的额度，在同一弹窗再次提交该企业需要确认。
+- [主进程上传](../../../app/main/licenseActivationBatch.js) 通过 `license-activation-batch` 调用 `license/activation/batch`。回归时用真实工作簿、截断文件、普通 ZIP 和 JSON 业务错误检查响应处理。客户端检查工作簿结构，行级错误见返回文件。
+- 批量弹窗挂载期间拦截当前配置的 `removePage` 快捷键。处理和保存期间禁止关闭，有未保存结果时先确认放弃，重新保存复用原结果。弹窗卸载时移除监听。隔离浏览器验证遮罩能阻止鼠标点击底层标签、关闭按钮和唤起标签右键菜单。程序直接移除页面或强退不受弹窗保护。
+
 [DEV-01 F05](../../edition-split/records/review-df.md#f05-复核记录) 已确认。基线 `3000410f7`，静态核对。License 管理页是 [YakitRoute.LicenseAdminPage → LicenseAdminPage](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1028)。yakitEE、yakitSE、irifyEE 当前正常操作不可达。yakit、irify、memfit 保持可达。企业激活页是 [LicensePage](../../../app/renderer/src/main/src/pages/LicensePage.tsx#L22)，属于启动登录流程，不是本页。
 
 | 改动点 | 可能影响的已有功能和版本 | 如何回归 |
