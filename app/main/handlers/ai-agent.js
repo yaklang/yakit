@@ -321,6 +321,20 @@ module.exports = (win, getClient) => {
   // #endregion
 
   //#region ai tool
+  const exportAIToolMap = new Map()
+  ipcMain.handle('cancel-ExportAITool', handlerHelper.cancelHandler(exportAIToolMap))
+  ipcMain.handle('ExportAITool', (_, params, token) => {
+    const stream = getClient().ExportAITool(params)
+    handlerHelper.registerHandler(win, stream, exportAIToolMap, token)
+  })
+
+  const importAIToolMap = new Map()
+  ipcMain.handle('cancel-ImportAITool', handlerHelper.cancelHandler(importAIToolMap))
+  ipcMain.handle('ImportAITool', (_, params, token) => {
+    const stream = getClient().ImportAITool(params)
+    handlerHelper.registerHandler(win, stream, importAIToolMap, token)
+  })
+
   const asyncGetAIToolList = (params) => {
     return new Promise((resolve, reject) => {
       getClient().GetAIToolList(params, (err, data) => {

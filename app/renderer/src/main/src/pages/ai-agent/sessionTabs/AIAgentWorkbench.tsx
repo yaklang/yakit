@@ -149,9 +149,11 @@ export const AIAgentWorkbench: React.FC<AIAgentProps> = (props) => {
     const close = () => {
       setTabs((current) => {
         const index = current.findIndex((item) => item.id === tab.id)
+        if (index === -1) return current
         const next = current.filter((item) => item.id !== tab.id)
         if (!next.length) next.push(freshTab())
-        if (activeId === tab.id) setActiveId(next[Math.min(index, next.length - 1)].id)
+        const nextId = next[Math.min(index, next.length - 1)].id
+        setActiveId((id) => (id === tab.id ? nextId : id))
         return next
       })
     }

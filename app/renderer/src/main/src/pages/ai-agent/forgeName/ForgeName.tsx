@@ -679,7 +679,7 @@ export const BatchExportAIforge = memo(
           }
           return params
         }}
-        isProgressFinished={(p: ExportImportAIForgeProgress) => p.Percent === 100 && p.MessageType === 'success'}
+        isProgressFinished={(p: ExportImportAIForgeProgress) => p.Percent >= 100 && p.MessageType !== 'error'}
       />
     )
   }),
@@ -757,7 +757,7 @@ export const ImportAIforge = memo(
           Overwrite: true,
           ...values,
         })}
-        isProgressFinished={(p: ExportImportAIForgeProgress) => p.Percent === 100 && p.MessageType === 'success'}
+        isProgressFinished={(p: ExportImportAIForgeProgress) => p.Percent >= 100 && p.MessageType !== 'error'}
       />
     )
   }),

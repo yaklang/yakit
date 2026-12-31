@@ -92,8 +92,8 @@ export const handleTaskPlanEnd: (
   })
   store.getState().updateState({ currentPlan: newPlanTree })
 
-  // end 只清展示文案，保留 taskID / coordinatorId / status（status 由 settle 写）
-  store.getState().updateCurrentLoadingTitle({ planTitle: '已结束' })
+  // 规划结束后外层会话可能仍在执行，清空规划标题以回退到会话进度。
+  store.getState().updateCurrentLoadingTitle({ planTitle: isChatEnd ? '已结束' : '' })
   if (isChatEnd) {
     meta.taskPlanEndGate = cloneDeep(DefaultTaskPlanEndGate)
   } else {
