@@ -87,6 +87,8 @@
   },
   "CreateLicense": {
     "configUnavailable": "Could not retrieve the latest license details for this company.",
+    "configFallback": "The latest license details are unavailable. You can continue.",
+    "configConflict": "This name now belongs to a different company. Close this dialog, refresh the list and select the company again.",
     "usage": "{{used}} / {{total}} licenses used · {{users}} users · Valid until {{date}}",
     "generateSuccess": "Generated successfully",
     "selectCompanyName": "Please select company name",
@@ -106,6 +108,7 @@
   },
   "BatchLicense": {
     "title": "Batch Activate Licenses",
+    "configConflict": "This name now belongs to a different company. Select the company again.",
     "file": "Code file",
     "chooseFile": "Select or drop one .xlsx file here",
     "fileHint": "Up to 1,000 codes and 10 MB.",
@@ -116,6 +119,7 @@
     "templateSaveFailed": "Could not save the template. Try downloading it again.",
     "templateRevealFailed": "The template was saved to {{path}}, but its folder could not be opened.",
     "invalidFile": "Choose one non-empty .xlsx file up to 10 MB.",
+    "invalidFileName": "Invalid file name. Rename the file and select it again.",
     "readFailed": "Unable to read the file. Select it again.",
     "restartRequired": "Restart the application to load batch activation, then try again.",
     "submit": "Confirm batch activation",

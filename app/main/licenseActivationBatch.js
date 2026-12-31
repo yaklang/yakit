@@ -79,8 +79,8 @@ const activateLicenseBatch = async (params, service) => {
     if (code === 403 || data?.code === 403) return { status: 'forbidden' }
     if (code === 200 && Buffer.isBuffer(data) && isWorkbook(data)) return { status: 'success', file: data }
     if (code === 209 || (code === 200 && (data?.ok === false || data?.reason))) {
-      const reason = data?.reason || data?.message
-      if (typeof reason === 'string' && reason.trim()) return { status: 'failed', reason }
+      const reason = [data?.reason, data?.message].find((value) => typeof value === 'string' && value.trim())
+      if (reason || data?.ok === false) return { status: 'failed', reason: reason ?? '' }
     }
   } catch {
     // 超时、断网时服务端可能已扣减额度，不能自动重试。

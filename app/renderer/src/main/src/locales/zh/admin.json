@@ -87,6 +87,8 @@
   },
   "CreateLicense": {
     "configUnavailable": "未能获取该企业的最新授权信息。",
+    "configFallback": "未获取到最新授权信息，可继续操作。",
+    "configConflict": "该名称对应的企业已变更，请关闭弹窗，刷新列表后重新选择。",
     "usage": "License 已使用 {{used}} / {{total}} · 授权用户数 {{users}} · 有效期至 {{date}}",
     "generateSuccess": "生成成功",
     "selectCompanyName": "请选择企业名称",
@@ -106,6 +108,7 @@
   },
   "BatchLicense": {
     "title": "批量激活License",
+    "configConflict": "该名称对应的企业已变更，请重新选择企业。",
     "file": "申请码文件",
     "chooseFile": "点击选择或拖入一个 .xlsx 文件",
     "fileHint": "最多 1000 条，文件不超过 10 MB。",
@@ -116,6 +119,7 @@
     "templateSaveFailed": "模板保存失败，请重新下载。",
     "templateRevealFailed": "模板已保存到 {{path}}，但无法打开所在文件夹。",
     "invalidFile": "请选择一个非空的 .xlsx 文件，大小不超过 10 MB",
+    "invalidFileName": "文件名无效，请重命名后重新选择。",
     "readFailed": "无法读取文件，请重新选择",
     "restartRequired": "当前窗口尚未加载批量激活功能，请重启客户端后再试。",
     "submit": "确认批量激活",

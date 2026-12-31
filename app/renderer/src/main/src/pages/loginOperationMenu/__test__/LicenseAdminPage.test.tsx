@@ -83,6 +83,7 @@ const company = {
   durationDate: new Date(2030, 4, 17).getTime() / 1000,
 }
 const secondCompany = { ...company, id: 8, company: 'Second Co', useActivationNum: 0, maxActivationNum: 5, maxUser: 2 }
+const companyList = { data: [company, secondCompany], pagemeta: { page: 1, limit: 20, total: 2, total_page: 1 } }
 const upload = vi.mocked(yakitUpload.activateLicenseBatch)
 const save = vi.mocked(yakitDialog.saveFileSystemDialog)
 const write = vi.mocked(yakitDialog.writeFile)
@@ -94,12 +95,12 @@ beforeEach(() => {
   vi.clearAllMocks()
   SystemInfo.system = 'Windows_NT'
   shortcuts.removePage.keys = ['ctrl-cmd', 'W']
-  for (const mock of [upload, save, write, reveal]) mock.mockReset()
+  for (const mock of [upload, save, write, reveal, vi.mocked(NetWorkApi)]) mock.mockReset()
   confirm.mockReturnValue({ destroy: destroyConfirm })
   Object.assign(userInfo, { isLogin: true, platform: 'online', role: 'licenseAdmin' })
   vi.mocked(NetWorkApi).mockImplementation(async ({ url }) => {
     if (url === 'license/activation') return 'example-response'
-    return { data: [company, secondCompany], pagemeta: { page: 1, limit: 20, total: 2, total_page: 1 } }
+    return companyList
   })
 })
 
@@ -133,6 +134,60 @@ it.each(['LicenseAdminPage.generateLicense', 'BatchLicense.title'])('%s 切换�
   await select('LicenseAdminPage.companyName', secondCompany.company)
   expect(screen.getByText('License 已使用 0 / 5 · 授权用户数 2 · 有效期至 2030-05-17')).toBeInTheDocument()
   expect(NetWorkApi).toHaveBeenCalledTimes(2)
+})
+
+describe('企业搜索与分页', () => {
+  async function openCompanySearch() {
+    render(<LicenseAdminPage />)
+    fireEvent.click(screen.getByText('BatchLicense.title'))
+    const input = screen.getByRole('combobox', { name: 'LicenseAdminPage.companyName' })
+    fireEvent.mouseDown(input)
+    await screen.findByText(company.company, { selector: '.ant-select-item-option-content' })
+    vi.mocked(NetWorkApi).mockClear()
+    return input
+  }
+
+  it('先前的搜索结果晚到时保留最新的企业列表', async () => {
+    const input = await openCompanySearch()
+    const earlier = Promise.withResolvers<{ data: (typeof company)[] }>()
+    vi.mocked(NetWorkApi)
+      .mockReturnValueOnce(earlier.promise)
+      .mockResolvedValueOnce({ data: [secondCompany] })
+    fireEvent.change(input, { target: { value: 'C' } })
+    fireEvent.change(input, { target: { value: 'Co' } })
+    expect(NetWorkApi).toHaveBeenCalledTimes(2)
+    expect(NetWorkApi).toHaveBeenLastCalledWith(
+      expect.objectContaining({ params: expect.objectContaining({ keywords: 'Co', page: 1 }) }),
+    )
+    await waitFor(() => expect(screen.queryByText(company.company)).not.toBeInTheDocument())
+    await act(async () => earlier.resolve({ data: [company] }))
+    expect(screen.getByText(secondCompany.company, { selector: '.ant-select-item-option-content' })).toBeInTheDocument()
+    expect(screen.queryByText(company.company)).not.toBeInTheDocument()
+  })
+
+  it('触底追加同一关键词的下一页，加载中和末页不重复请求', async () => {
+    const input = await openCompanySearch()
+    const pagemeta = { page: 1, limit: 20, total: 21, total_page: 2 }
+    const next = Promise.withResolvers<{ data: (typeof company)[]; pagemeta: typeof pagemeta }>()
+    vi.mocked(NetWorkApi)
+      .mockResolvedValueOnce({ data: [company], pagemeta })
+      .mockReturnValueOnce(next.promise)
+    fireEvent.change(input, { target: { value: 'Co' } })
+    await waitFor(() => expect(screen.queryByText(secondCompany.company)).not.toBeInTheDocument())
+    const list = document.querySelector('.rc-virtual-list-holder')!
+    Object.defineProperties(list, { offsetHeight: { value: 100 }, scrollHeight: { value: 300 } })
+    fireEvent.scroll(list, { target: { scrollTop: 200 } })
+    fireEvent.scroll(list)
+    expect(NetWorkApi).toHaveBeenCalledTimes(2)
+    expect(NetWorkApi).toHaveBeenLastCalledWith(
+      expect.objectContaining({ params: expect.objectContaining({ keywords: 'Co', page: 2, limit: 20 }) }),
+    )
+    await act(async () => next.resolve({ data: [secondCompany], pagemeta: { ...pagemeta, page: 2 } }))
+    expect(screen.getByText(company.company, { selector: '.ant-select-item-option-content' })).toBeInTheDocument()
+    expect(screen.getByText(secondCompany.company, { selector: '.ant-select-item-option-content' })).toBeInTheDocument()
+    fireEvent.scroll(list, { target: { scrollTop: 200 } })
+    expect(NetWorkApi).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('单条生成 License', () => {
@@ -186,21 +241,93 @@ describe('单条生成 License', () => {
     })
   })
 
-  it('行内配置未命中或请求失败时不能使用旧数据，重试成功才允许提交', async () => {
+  it.each([
+    { scenario: '未匹配到 ID', data: [secondCompany], total: 101 },
+    { scenario: '空列表', data: [], total: 0 },
+  ])('行内核验返回 $scenario 时沿用原企业，仅查询一次且不显示旧额度', async ({ data, total }) => {
     render(<LicenseAdminPage />)
     const actions = await screen.findByTestId('row-actions')
     vi.mocked(NetWorkApi)
-      .mockResolvedValueOnce({ data: [secondCompany] })
+      .mockClear()
+      .mockResolvedValueOnce({ data, pagemeta: { page: 1, limit: 100, total, total_page: Math.ceil(total / 100) } })
+    fireEvent.click(actions.querySelector('svg')!)
+    expect(await screen.findByText('CreateLicense.configFallback')).toBeInTheDocument()
+    expect(screen.queryByText(/License 已使用/)).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'LicenseAdminPage.companyName' })).toBeDisabled()
+    expect(NetWorkApi).toHaveBeenCalledOnce()
+    expect(NetWorkApi).toHaveBeenCalledWith(
+      expect.objectContaining({ params: expect.objectContaining({ keywords: company.company, page: 1, limit: 100 }) }),
+    )
+    await select('CreateLicense.version', 'CreateLicense.enterpriseEdition')
+    submitSingle()
+    await waitFor(() => expect(showYakitModal).toHaveBeenCalledOnce())
+    expect(NetWorkApi).toHaveBeenCalledWith({
+      method: 'post',
+      url: 'license/activation',
+      data: expect.objectContaining({ company: company.company, maxUser: company.maxUser }),
+    })
+  })
+
+  it('行内核验同名不同 ID 时提示重新选择，不能向该企业生成 License', async () => {
+    render(<LicenseAdminPage />)
+    const actions = await screen.findByTestId('row-actions')
+    vi.mocked(NetWorkApi)
+      .mockClear()
+      .mockResolvedValueOnce({ data: [{ ...secondCompany, company: company.company }] })
+    fireEvent.click(actions.querySelector('svg')!)
+    expect(await screen.findByText('CreateLicense.configConflict')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'YakitButton.confirm' })).toBeDisabled()
+    expect(screen.queryByText(/License 已使用/)).not.toBeInTheDocument()
+    expect(NetWorkApi).toHaveBeenCalledOnce()
+  })
+
+  it.each([{}, { data: null }, { ok: false, data: [] }, { data: [{}] }, { data: [{ ...company, maxUser: null }] }])(
+    '行内核验响应异常时不按空列表处理 %#',
+    async (response) => {
+      render(<LicenseAdminPage />)
+      const actions = await screen.findByTestId('row-actions')
+      vi.mocked(NetWorkApi).mockResolvedValueOnce(response)
+      fireEvent.click(actions.querySelector('svg')!)
+      expect(await screen.findByText('YakitButton.retry')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'YakitButton.confirm' })).toBeDisabled()
+      expect(screen.queryByText('CreateLicense.configFallback')).not.toBeInTheDocument()
+    },
+  )
+
+  it('原记录不完整时即使核验返回空列表也不能提交', async () => {
+    vi.mocked(NetWorkApi)
+      .mockResolvedValueOnce({ ...companyList, data: [{ ...company, maxUser: null }] })
+      .mockResolvedValueOnce({ data: [] })
+    render(<LicenseAdminPage />)
+    const actions = await screen.findByTestId('row-actions')
+    fireEvent.click(actions.querySelector('svg')!)
+    expect(await screen.findByText('YakitButton.retry')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'YakitButton.confirm' })).toBeDisabled()
+  })
+
+  it('行内核验请求失败时禁用提交，手动重试命中才恢复最新摘要', async () => {
+    render(<LicenseAdminPage />)
+    const actions = await screen.findByTestId('row-actions')
+    vi.mocked(NetWorkApi)
+      .mockClear()
       .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ data: [{ ...company, maxUser: 35 }] })
     fireEvent.click(actions.querySelector('svg')!)
     const submit = screen.getByRole('button', { name: 'YakitButton.confirm' })
-    fireEvent.click(await screen.findByText('YakitButton.retry'))
-    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', expect.any(String)))
+    const retry = await screen.findByText('YakitButton.retry')
+    const firstPage = expect.objectContaining({
+      params: expect.objectContaining({ keywords: company.company, page: 1, limit: 100 }),
+    })
+    expect(NetWorkApi).toHaveBeenCalledOnce()
+    expect(NetWorkApi).toHaveBeenCalledWith(firstPage)
     expect(submit).toBeDisabled()
+    expect(yakitNotify).toHaveBeenCalledWith('error', expect.any(String))
     expect(screen.queryByText(/License 已使用/)).not.toBeInTheDocument()
-    fireEvent.click(await screen.findByText('YakitButton.retry'))
+    fireEvent.click(retry)
     await waitFor(() => expect(submit).toBeEnabled())
-    expect(screen.getByText(/授权用户数 15/)).toBeInTheDocument()
+    expect(NetWorkApi).toHaveBeenCalledTimes(2)
+    expect(NetWorkApi).toHaveBeenLastCalledWith(firstPage)
+    expect(screen.getByText(/授权用户数 35/)).toBeInTheDocument()
   })
 
   it('旧单条请求返回后保留新打开的批量弹窗', async () => {
@@ -343,6 +470,28 @@ describe('批量激活 License', () => {
     expect(upload).not.toHaveBeenCalled()
   })
 
+  it('选择或拖入非法文件名时清空原文件，重新选择合法文件后恢复提交', async () => {
+    await openBatch()
+    const submit = screen.getByText('BatchLicense.submit').closest('button')
+    chooseFile(new File([original], '客户"A".xlsx'))
+    expect(yakitNotify).toHaveBeenLastCalledWith('error', 'BatchLicense.invalidFileName')
+    expect(screen.queryByText('demo.xlsx')).not.toBeInTheDocument()
+    expect(submit).toBeDisabled()
+    const valid = new File([original], '客户申请码.XLSX')
+    chooseFile(valid)
+    expect(submit).toBeEnabled()
+    fireEvent.drop(screen.getByLabelText('BatchLicense.file'), {
+      dataTransfer: { files: [new File([original], '客户\\A.xlsx')] },
+    })
+    expect(yakitNotify).toHaveBeenCalledTimes(2)
+    expect(yakitNotify).toHaveBeenLastCalledWith('error', 'BatchLicense.invalidFileName')
+    expect(submit).toBeDisabled()
+    fireEvent.drop(screen.getByLabelText('BatchLicense.file'), { dataTransfer: { files: [valid] } })
+    expect(screen.getByText(valid.name)).toBeInTheDocument()
+    expect(submit).toBeEnabled()
+    expect(upload).not.toHaveBeenCalled()
+  })
+
   it('分布式切回便携版后清除模块，取消保存或写入失败均可再次保存，无需重新激活', async () => {
     await openBatch('distributed')
     expect(screen.getByText('BatchLicense.submit').closest('button')).toBeDisabled()
@@ -397,6 +546,20 @@ describe('批量激活 License', () => {
     })
     expect(screen.getByText('demo.xlsx')).toBeInTheDocument()
     expect(save).not.toHaveBeenCalled()
+  })
+
+  it('明确失败且原因为空时保留表单，重试无需核验额度或二次确认', async () => {
+    await openBatch()
+    vi.mocked(NetWorkApi).mockClear()
+    upload.mockResolvedValueOnce({ status: 'failed', reason: '' }).mockResolvedValueOnce({ status: 'forbidden' })
+    fireEvent.click(screen.getByText('BatchLicense.submit'))
+    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'BatchLicense.failed'))
+    expect(screen.getByText('demo.xlsx')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('BatchLicense.submit'))
+    await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'BatchLicense.forbidden'))
+    expect(upload).toHaveBeenCalledTimes(2)
+    expect(NetWorkApi).not.toHaveBeenCalled()
+    expect(confirm).not.toHaveBeenCalled()
   })
 
   it('批量弹窗只拦截当前配置的关闭快捷键，关闭后恢复全局处理', async () => {
@@ -466,10 +629,13 @@ describe('批量激活 License', () => {
     expect(destroyConfirm).toHaveBeenCalledOnce()
     expect(pressCloseShortcut()).toBe(true)
     userInfo.isLogin = true
-    view.rerender(<LicenseAdminPage />)
-    fireEvent.click(screen.getByText('BatchLicense.title'))
+    await act(async () => view.rerender(<LicenseAdminPage />))
+    await act(async () => {
+      fireEvent.click(screen.getByText('BatchLicense.title'))
+    })
     act(() => confirm.mock.calls[0][0].onOk?.({}))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByText(/License 已使用/)).not.toBeInTheDocument()
   })
 
   it('旧 preload 或文件读取失败时不发请求，恢复后可以再次提交', async () => {
@@ -504,7 +670,7 @@ describe('批量激活 License', () => {
     await waitFor(() => expect(yakitNotify).toHaveBeenCalledWith('error', 'BatchLicense.unknown'))
     expect(NetWorkApi).toHaveBeenCalledTimes(2)
     expect(NetWorkApi).toHaveBeenLastCalledWith(
-      expect.objectContaining({ params: expect.objectContaining({ keywords: company.company, page: 1 }) }),
+      expect.objectContaining({ params: expect.objectContaining({ keywords: company.company, page: 1, limit: 100 }) }),
     )
     expect(screen.queryByText(/已使用 1 \/ 10/)).not.toBeInTheDocument()
     expect(screen.getByText('BatchLicense.submit').closest('button')).toBeDisabled()
@@ -522,6 +688,102 @@ describe('批量激活 License', () => {
     await act(async () => confirm.mock.calls[1][0].onOk?.({}))
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(2))
     expect(save).not.toHaveBeenCalled()
+  })
+
+  it('批量核验未命中时保留文件和重试确认，切换企业不会误显示原额度', async () => {
+    await openBatch()
+    vi.mocked(NetWorkApi)
+      .mockClear()
+      .mockResolvedValueOnce(companyList)
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce(companyList)
+      .mockResolvedValueOnce({ data: [{ ...company, useActivationNum: 3 }] })
+    upload.mockResolvedValueOnce({ status: 'unknown' }).mockResolvedValueOnce({ status: 'unknown' })
+    const submit = screen.getByText('BatchLicense.submit').closest('button')!
+    fireEvent.click(submit)
+    expect(await screen.findByText('CreateLicense.configFallback')).toBeInTheDocument()
+    expect(screen.getByText('demo.xlsx')).toBeInTheDocument()
+    expect(screen.queryByText(/License 已使用/)).not.toBeInTheDocument()
+    expect(NetWorkApi).toHaveBeenCalledTimes(2)
+    expect(NetWorkApi).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        params: expect.objectContaining({ page: 1, limit: 20 }),
+      }),
+    )
+    expect(NetWorkApi).toHaveBeenLastCalledWith(
+      expect.objectContaining({ params: expect.objectContaining({ keywords: company.company, page: 1, limit: 100 }) }),
+    )
+    expect(submit).toBeEnabled()
+    await select('LicenseAdminPage.companyName', secondCompany.company)
+    expect(screen.queryByText('CreateLicense.configFallback')).not.toBeInTheDocument()
+    expect(screen.getByText(/授权用户数 2 /)).toBeInTheDocument()
+    await select('LicenseAdminPage.companyName', company.company)
+    expect(screen.getByText('CreateLicense.configFallback')).toBeInTheDocument()
+    fireEvent.click(submit)
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce())
+    act(() => confirm.mock.calls[0][0].onCancel?.({}))
+    expect(upload).toHaveBeenCalledOnce()
+    fireEvent.click(submit)
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2))
+    await act(async () => confirm.mock.calls[1][0].onOk?.({}))
+    expect(upload).toHaveBeenCalledTimes(2)
+    expect(upload.mock.calls[1][0]).toMatchObject({ company: company.company, file: original })
+    expect(upload.mock.calls[1][0]).not.toHaveProperty('maxUser')
+    expect(await screen.findByText(/License 已使用 3 /)).toBeInTheDocument()
+    expect(screen.queryByText('CreateLicense.configFallback')).not.toBeInTheDocument()
+  })
+
+  it('批量核验同名不同 ID 时清除冲突项，保留文件并允许选择其他企业', async () => {
+    await openBatch()
+    vi.mocked(NetWorkApi)
+      .mockResolvedValueOnce(companyList)
+      .mockResolvedValueOnce({ data: [{ ...company, id: 99 }] })
+    upload.mockResolvedValueOnce({ status: 'unknown' })
+    fireEvent.click(screen.getByText('BatchLicense.submit'))
+    expect(await screen.findByText('BatchLicense.configConflict')).toBeInTheDocument()
+    expect(screen.getByText('BatchLicense.submit').closest('button')).toBeDisabled()
+    expect(screen.getByText('demo.xlsx')).toBeInTheDocument()
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'LicenseAdminPage.companyName' }))
+    const other = await screen.findByText(secondCompany.company, { selector: '.ant-select-item-option-content' })
+    expect(screen.queryByText(company.company, { selector: '.ant-select-item-option-content' })).not.toBeInTheDocument()
+    fireEvent.click(other)
+    expect(screen.queryByText('BatchLicense.configConflict')).not.toBeInTheDocument()
+    expect(screen.getByText('BatchLicense.submit').closest('button')).toBeEnabled()
+    expect(upload).toHaveBeenCalledOnce()
+  })
+
+  it('批量冲突后重新搜索并选择同名新企业仍需确认', async () => {
+    await openBatch()
+    const replacement = { ...company, id: 99, maxUser: 38 }
+    vi.mocked(NetWorkApi)
+      .mockResolvedValueOnce(companyList)
+      .mockResolvedValueOnce({ data: [replacement] })
+      .mockResolvedValueOnce({ ...companyList, data: [replacement] })
+    upload.mockResolvedValueOnce({ status: 'unknown' })
+    fireEvent.click(screen.getByText('BatchLicense.submit'))
+    await screen.findByText('BatchLicense.configConflict')
+    const input = screen.getByRole('combobox', { name: 'LicenseAdminPage.companyName' })
+    fireEvent.mouseDown(input)
+    fireEvent.change(input, { target: { value: company.company } })
+    fireEvent.click(await screen.findByText(company.company, { selector: '.ant-select-item-option-content' }))
+    expect(await screen.findByText(/授权用户数 38 /)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('BatchLicense.submit'))
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce())
+    expect(upload).toHaveBeenCalledOnce()
+  })
+
+  it('批量核验匹配同一 ID 的新名称后仍需确认才能重试', async () => {
+    await openBatch()
+    vi.mocked(NetWorkApi)
+      .mockResolvedValueOnce(companyList)
+      .mockResolvedValueOnce({ data: [{ ...company, company: 'Renamed Co', maxUser: 25 }] })
+    upload.mockResolvedValueOnce({ status: 'unknown' })
+    fireEvent.click(screen.getByText('BatchLicense.submit'))
+    expect(await screen.findByText(/授权用户数 25 /)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('BatchLicense.submit'))
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce())
+    expect(upload).toHaveBeenCalledOnce()
   })
 
   it.each(['unauthorized', 'forbidden'] as const)('%s 时不保存或自动重试', async (status) => {

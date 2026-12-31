@@ -87,6 +87,8 @@
   },
   "CreateLicense": {
     "configUnavailable": "無法取得該企業的最新授權資訊。",
+    "configFallback": "未取得最新授權資訊，仍可繼續操作。",
+    "configConflict": "此名稱對應的企業已變更，請關閉視窗，重新整理清單後再選擇。",
     "usage": "License 已使用 {{used}} / {{total}} · 授權使用者數 {{users}} · 有效期至 {{date}}",
     "generateSuccess": "生成成功",
     "selectCompanyName": "請選擇企業名稱",
@@ -106,6 +108,7 @@
   },
   "BatchLicense": {
     "title": "批次啟用License",
+    "configConflict": "此名稱對應的企業已變更，請重新選擇企業。",
     "file": "申請碼檔案",
     "chooseFile": "點選或拖入一個 .xlsx 檔案",
     "fileHint": "最多 1000 筆，檔案不可超過 10 MB。",
@@ -116,6 +119,7 @@
     "templateSaveFailed": "範本儲存失敗，請重新下載。",
     "templateRevealFailed": "範本已儲存至 {{path}}，但無法開啟所在資料夾。",
     "invalidFile": "請選擇一個非空的 .xlsx 檔案，大小不可超過 10 MB",
+    "invalidFileName": "檔名無效，請重新命名後再選擇。",
     "readFailed": "無法讀取檔案，請重新選擇",
     "restartRequired": "目前視窗尚未載入批次啟用功能，請重新啟動應用程式後再試。",
     "submit": "確認批次啟用",

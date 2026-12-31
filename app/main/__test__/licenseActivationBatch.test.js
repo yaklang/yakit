@@ -89,6 +89,8 @@ describe('license/activation/batch', () => {
       { company: ' ' },
       { fileName: 'test.xls' },
       { fileName: '../test.xlsx' },
+      { fileName: '客户"A".xlsx' },
+      { fileName: '客户\\A.xlsx' },
       { fileName: 'test"\r\n.xlsx' },
       { file: 'test.xlsx' },
       { file: new Uint8Array() },
@@ -124,6 +126,19 @@ describe('license/activation/batch', () => {
     }
   })
 
+  it.each([200, 209])('keeps explicit HTTP %i failures even without a usable error message', async (code) => {
+    for (const [reason, message, expected] of [
+      ['', undefined, ''],
+      ['   ', ' ', ''],
+      ['   ', '额度不足', '额度不足'],
+      ['申请码超过限制', '额度不足', '申请码超过限制'],
+    ]) {
+      const body = JSON.stringify({ ok: false, reason, message })
+      const { result } = await request(code, 'application/json', body)
+      expect(result).toEqual({ status: 'failed', reason: expected })
+    }
+  })
+
   it.each([
     [200, '{"ok":false,"message":"额度不足"}'],
     [209, '{"message":"额度不足"}'],
@@ -139,6 +154,7 @@ describe('license/activation/batch', () => {
     [200, xlsx, '', 'unknown'],
     [200, binary, '<html>Proxy error</html>', 'unknown'],
     [200, 'text/plain', resultBytes, 'unknown'],
+    [209, 'application/json', '{"ok":false,', 'unknown'],
     [209, binary, resultBytes, 'unknown'],
   ])('does not save a non-file response (%i %s)', async (code, type, bytes, status) => {
     const { result } = await request(code, type, bytes)

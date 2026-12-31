@@ -26,6 +26,11 @@ export const BatchLicenseFile: FC<BatchLicenseFileProps> = ({ file, onChange, di
       yakitNotify('error', t('BatchLicense.invalidFile'))
       return
     }
+    if (selected.name.includes('\0') || !/^[^"\\/\r\n]+\.xlsx$/i.test(selected.name)) {
+      onChange(undefined)
+      yakitNotify('error', t('BatchLicense.invalidFileName'))
+      return
+    }
     onChange(selected)
   }
 
