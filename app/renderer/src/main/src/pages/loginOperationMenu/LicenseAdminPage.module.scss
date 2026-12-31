@@ -73,3 +73,69 @@
     }
   }
 }
+
+.company-usage {
+  font-size: 12px;
+  text-wrap: balance;
+}
+
+.batch-file {
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  font-size: 12px;
+  line-height: 18px;
+  .file-picker {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 14px;
+    border: 1px dashed var(--Colors-Use-Neutral-Border);
+    border-radius: 4px;
+    background: var(--Colors-Use-Neutral-Bg);
+    color: var(--Colors-Use-Neutral-Text-1-Title);
+    &:hover,
+    &:focus-within {
+      border-color: var(--Colors-Use-Main-Primary);
+    }
+    svg {
+      color: var(--Colors-Use-Main-Primary);
+    }
+    span {
+      max-width: 100%;
+    }
+    input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+      &:disabled {
+        cursor: not-allowed;
+      }
+    }
+  }
+  .file-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 4px 0;
+    button {
+      padding-inline: 0;
+      border-inline-width: 0;
+    }
+  }
+}
+
+.batch-result {
+  margin: 8px 0 16px;
+}
+
+.batch-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--Colors-Use-Neutral-Border);
+}

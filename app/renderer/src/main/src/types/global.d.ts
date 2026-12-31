@@ -257,6 +257,20 @@ declare global {
     name: string
   }
 
+  interface LicenseBatchPayload {
+    company: string
+    fileName: string
+    file: Uint8Array
+    company_version?: string
+    format?: 'legion-v2'
+    products?: string
+  }
+
+  type LicenseBatchResult =
+    | { status: 'success'; file: Uint8Array }
+    | { status: 'failed'; reason: string }
+    | { status: 'unauthorized' | 'forbidden' | 'unknown' }
+
   interface ExtractDataToFileRequest {
     JsonOutput?: boolean
     CSVOutput?: boolean
@@ -1092,6 +1106,7 @@ declare global {
       splitUpload: (payload: SplitUploadPayload) => Promise<SplitUploadResponse>
       uploadImgBase64: (payload: UploadImgBase64Payload) => Promise<UploadImgApiResponse>
       uploadFile: (payload: UploadFilePayload) => Promise<UploadFileApiResponse>
+      activateLicenseBatch: (payload: LicenseBatchPayload) => Promise<LicenseBatchResult>
     }
     exporter: {
       writeToFile: (payload: ExtractDataToFilePayload) => Promise<GrpcEmptyResponse>

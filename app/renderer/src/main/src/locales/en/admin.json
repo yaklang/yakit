@@ -86,6 +86,7 @@
     "clickToSetValidityPeriod": "Click here to set validity period"
   },
   "CreateLicense": {
+    "usage": "{{used}} / {{total}} licenses used · {{users}} users · Valid until {{date}}",
     "generateSuccess": "Generated successfully",
     "selectCompanyName": "Please select company name",
     "version": "Version",
@@ -101,6 +102,33 @@
     "codeAudit": "Code Audit",
     "hids": "HIDS",
     "ai": "AI"
+  },
+  "BatchLicense": {
+    "title": "Batch Activate Licenses",
+    "file": "Code file",
+    "chooseFile": "Select or drop one .xlsx file here",
+    "fileHint": "Up to 1,000 codes and 10 MB.",
+    "downloadTemplate": "Download template",
+    "templateName": "License application codes",
+    "templateSheet": "Application codes",
+    "templateInstructions": "Instructions (fill in column A only)\n1. Paste the first full application code in A2, the next in A3, and so on.\n2. Limit the file to 1,000 codes and 10 MB. Leave registration codes blank.\n3. After uploading, save the results. Column B of the results shows each registration code or error.",
+    "templateSaveFailed": "Could not save the template. Try downloading it again.",
+    "templateRevealFailed": "The template was saved to {{path}}, but its folder could not be opened.",
+    "invalidFile": "Choose one non-empty .xlsx file up to 10 MB.",
+    "readFailed": "Unable to read the file. Select it again.",
+    "restartRequired": "Restart the application to load batch activation, then try again.",
+    "submit": "Confirm batch activation",
+    "processing": "Processing. Please do not submit again.",
+    "failed": "Batch activation failed. Check the company settings and the code file.",
+    "forbidden": "You do not have permission to activate licenses in batches.",
+    "unknown": "The outcome is unknown. Check the company quota and contact an administrator before submitting again.",
+    "completed": "Batch processing is complete. Save the file to see the registration code or error for each row.",
+    "resultName": "License batch results",
+    "saved": "Results saved.",
+    "saveFailed": "Could not save the results. Try saving again.",
+    "saveAgain": "Save again",
+    "discardTitle": "Discard unsaved results?",
+    "discardHint": "You won’t be able to recover the results from this window. This batch may have already used company quota."
   },
   "RoleAdminPage": {
     "roleName": "Role Name",
