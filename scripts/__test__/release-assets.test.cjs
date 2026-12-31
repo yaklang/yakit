@@ -219,11 +219,29 @@ test('already published immutable releases are verified read-only without requir
   assert.throws(() => createHelper(f).publish(), /identity/)
 })
 
-const unzip = process.platform === 'win32' ? 'C:/Program Files/Git/usr/bin/unzip.exe' : 'unzip'
-test('download checks real ZIPs and safely collects filenames with spaces without root dependencies', (t) => {
+function runUnzip(args, options) {
+  // The Ubuntu collection job uses system unzip. Windows test runners may not have it.
+  if (process.platform !== 'win32') return execFileSync('unzip', args, options)
+
+  const [mode, archive, entry, destination] = args
+  const zip = new AdmZip(archive)
+  if (mode === '-Z1')
+    return zip
+      .getEntries()
+      .map((item) => item.entryName)
+      .join('\r\n')
+  if (mode === '-p') return zip.readAsText(entry)
+  if (mode === '-q' && entry === '-d') {
+    zip.extractAllTo(destination)
+    return ''
+  }
+  throw new Error('Unexpected unzip arguments')
+}
+
+test('download checks real ZIPs and safely collects filenames with spaces', (t) => {
   const f = fixture(t)
   const exec = (file, args, options) => {
-    if (file === 'unzip') return execFileSync(unzip, args, options)
+    if (file === 'unzip') return runUnzip(args, options)
     if (args[0] === 'api') return JSON.stringify(f.release)
     const dir = args[args.indexOf('--dir') + 1]
     fs.writeFileSync(path.join(dir, 'native-linux-x64.zip'), f.archive())
@@ -263,7 +281,7 @@ test('download refuses to overwrite a package already present in the collection 
   const exec = (file, args, options) => {
     if (file === 'unzip') {
       if (args[0] === '-q') extracted = true
-      return execFileSync(unzip, args, options)
+      return runUnzip(args, options)
     }
     if (args[0] === 'api') return JSON.stringify(f.release)
     fs.writeFileSync(path.join(args[args.indexOf('--dir') + 1], 'native-linux-x64.zip'), f.archive())
