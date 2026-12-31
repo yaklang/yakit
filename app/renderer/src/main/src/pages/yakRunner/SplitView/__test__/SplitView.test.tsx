@@ -5,11 +5,12 @@ import { SplitView } from '../SplitView'
 
 const elements = [{ element: <div>上栏</div> }, { element: <input aria-label="下栏" /> }]
 
-const CollapsibleSplit = () => {
+const CollapsibleSplit = ({ firstPaneCollapsedHeight }: { firstPaneCollapsedHeight?: number }) => {
   const [hidden, setHidden] = useState(false)
   return (
     <SplitView
       isVertical
+      firstPaneCollapsedHeight={firstPaneCollapsedHeight}
       isLastHidden={hidden}
       lastPaneToggle={{ expandLabel: '展开', collapseLabel: '收起', onChange: setHidden }}
       elements={elements}
@@ -52,6 +53,26 @@ describe('SplitView 下栏折叠', () => {
     expect(upper.style.height).toBe('300px')
     expect(container.querySelector<HTMLElement>('.test-sash')?.style.top).toBe('300px')
     expect(screen.getByRole('textbox')).toHaveValue('保留输入')
+  })
+
+  it('上栏折叠时分隔线不可拖动，展开恢复上次拖动高度', () => {
+    const { container, rerender } = render(<CollapsibleSplit />)
+    const wrapper = container.querySelector('[data-split-view-id]')!
+    const upper = screen.getByText('上栏').parentElement!
+    const divider = container.querySelector<HTMLElement>('.test-sash')!
+    const drag = (from: number, to: number) => {
+      fireEvent.mouseDown(divider, { clientY: from })
+      fireEvent.mouseMove(wrapper, { clientY: to })
+      fireEvent.mouseUp(document)
+    }
+    drag(240, 300)
+    rerender(<CollapsibleSplit firstPaneCollapsedHeight={44} />)
+    expect(upper.style.height).toBe('44px')
+    expect(divider.style.top).toBe('44px')
+    drag(44, 120)
+    rerender(<CollapsibleSplit />)
+    expect(upper.style.height).toBe('300px')
+    expect(divider.style.top).toBe('300px')
   })
 
   it('收起时容器变高，重新展开按原分栏比例恢复', () => {

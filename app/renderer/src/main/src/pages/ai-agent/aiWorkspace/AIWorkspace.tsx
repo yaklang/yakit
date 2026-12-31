@@ -57,7 +57,7 @@ const AIWorkspace: FC = () => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const [selected, setSelected] = useState<FileNodeProps | undefined>()
   const [isSearchView, setIsSearchView] = useState(false)
-  const [sessionsCollapsed, setSessionsCollapsed] = useState(false)
+  const [collapsedPane, setCollapsedPane] = useState<'files' | 'sessions'>()
   const [dragging, setDragging] = useState(false)
   const [createRequest, setCreateRequest] = useState<{ id: number; paths: string[] }>()
   const [searchScope, setSearchScope] = useState<FileTreeSearchScopeValue>(FileTreeSearchScope.All)
@@ -190,11 +190,13 @@ const AIWorkspace: FC = () => {
               minWidth={0}
               minHeight={80}
               defaultSizes={hasPaths ? [0.7, 1.3] : [164, undefined]}
-              isLastHidden={sessionsCollapsed}
+              // 标题 32px，拖放区上下边框 4px，给分隔线按钮留 8px。
+              firstPaneCollapsedHeight={collapsedPane === 'files' ? 44 : undefined}
+              isLastHidden={collapsedPane === 'sessions'}
               lastPaneToggle={{
                 collapseLabel: t('AIWorkspace.collapseSessions'),
                 expandLabel: t('AIWorkspace.expandSessions'),
-                onChange: setSessionsCollapsed,
+                onChange: (hidden) => setCollapsedPane(hidden ? 'sessions' : undefined),
               }}
               className={styles['ai-workspace-split']}
               sashClassName={styles['ai-workspace-sash']}
@@ -207,6 +209,8 @@ const AIWorkspace: FC = () => {
                           <FileTreeSystemListWrapper
                             variant="sidebar"
                             isOpen
+                            expanded={collapsedPane !== 'files'}
+                            onExpandedChange={(expanded) => setCollapsedPane(expanded ? undefined : 'files')}
                             title={t('FileTreeSystem.fileSystem')}
                             path={workspaceDirectories}
                             onOpenFolder={() => addToCurrentWorkspace(true)}

@@ -10,6 +10,8 @@ export interface SplitViewProp {
   minHeight?: number
   /** 是否隐藏最后一块 */
   isLastHidden?: boolean
+  /** 上下两栏启用 lastPaneToggle 时，指定上栏折叠高度。取消后恢复拖动位置。 */
+  firstPaneCollapsedHeight?: number
   /** 仅适用于上下两栏。由调用方通过 isLastHidden 控制下栏，展开时保留拖动后的尺寸。 */
   lastPaneToggle?: {
     collapseLabel: string
