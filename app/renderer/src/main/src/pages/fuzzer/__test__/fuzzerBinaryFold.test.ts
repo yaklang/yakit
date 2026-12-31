@@ -1,13 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { TFunction } from '@/i18n/useI18nNamespaces'
-import {
-  editorFoldBinaryFuzztag,
-  fuzzTagModeOptions,
-  fuzzerBinaryFoldThresholdOptions,
-  fuzzerBinarySettingsVisible,
-  useFuzzerBinaryFold,
-} from '../fuzzerBinaryFold'
+import { fuzzTagModeOptions, fuzzerBinaryFoldThresholdOptions, useFuzzerBinaryFold } from '../fuzzerBinaryFold'
 
 const t = ((key: string, opts?: Record<string, unknown>) =>
   opts ? `${key}:${JSON.stringify(opts)}` : key) as unknown as TFunction
@@ -30,43 +24,16 @@ describe('fuzzerBinaryFold', () => {
     ])
   })
 
-  it('useFuzzerBinaryFold 默认跟随全局开关，页签覆盖后独立生效且可调整阈值', () => {
-    const { result, rerender } = renderHook(({ enabled }) => useFuzzerBinaryFold(enabled), {
-      initialProps: { enabled: true },
-    })
-    expect(result.current.defaultBinaryFold).toBe(true)
-    expect(result.current.foldBinaryFuzztag).toBe(true)
-    expect(result.current.binaryFoldThreshold).toBe(32)
-
-    rerender({ enabled: false })
-    expect(result.current.foldBinaryFuzztag).toBe(false)
+  it('各页签独立控制折叠和阈值，默认折叠超过 32 字节的标签', () => {
+    const first = renderHook(useFuzzerBinaryFold)
+    const second = renderHook(useFuzzerBinaryFold)
 
     act(() => {
-      result.current.setFoldBinaryFuzztag(true)
-      result.current.setBinaryFoldThreshold(0)
+      first.result.current.setFoldBinaryFuzztag(false)
+      first.result.current.setBinaryFoldThreshold(0)
     })
-    expect(result.current.foldBinaryFuzztag).toBe(true)
-    expect(result.current.binaryFoldThreshold).toBe(0)
 
-    rerender({ enabled: false })
-    expect(result.current.defaultBinaryFold).toBe(false)
-    expect(result.current.foldBinaryFuzztag).toBe(true)
-  })
-
-  it('全局关闭或 FuzzTag 关闭时不显示二进制弹层控件', () => {
-    expect(fuzzerBinarySettingsVisible(false, 'standard')).toBe(false)
-    expect(fuzzerBinarySettingsVisible(false, 'legacy')).toBe(false)
-    expect(fuzzerBinarySettingsVisible(true, 'close')).toBe(false)
-    expect(fuzzerBinarySettingsVisible(true, 'standard')).toBe(true)
-    expect(fuzzerBinarySettingsVisible(true, 'legacy')).toBe(true)
-  })
-
-  it('Web Fuzzer 请求和响应共用同一三态：全局关闭或不显示组件时禁用，关闭折叠时仍渲染', () => {
-    // HTTPFuzzerPage / FuzzerSequence 都用这个结果传给请求编辑器和 ResponseViewer。
-    expect(editorFoldBinaryFuzztag(false, true, false)).toBeUndefined()
-    expect(editorFoldBinaryFuzztag(false, true, true)).toBeUndefined()
-    expect(editorFoldBinaryFuzztag(true, false, true)).toBeUndefined()
-    expect(editorFoldBinaryFuzztag(true, true, false)).toBe(false)
-    expect(editorFoldBinaryFuzztag(true, true, true)).toBe(true)
+    expect(first.result.current).toMatchObject({ foldBinaryFuzztag: false, binaryFoldThreshold: 0 })
+    expect(second.result.current).toMatchObject({ foldBinaryFuzztag: true, binaryFoldThreshold: 32 })
   })
 })

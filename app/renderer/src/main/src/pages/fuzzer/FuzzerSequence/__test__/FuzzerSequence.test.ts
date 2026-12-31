@@ -4,7 +4,6 @@ import { EventEmitter } from 'node:events'
 import ts from 'typescript'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fuzzerRawStore, fuzzerSequenceScope, saveFuzzerRaw } from '../../fuzzerRawStore'
-import { editorFoldBinaryFuzztag } from '../../fuzzerBinaryFold'
 
 // Exercise the actual parameter builder and start guard without loading Monaco/Electron.
 const source = ts.createSourceFile(
@@ -835,20 +834,14 @@ describe('sequence/concurrency keep-alive pin', () => {
 })
 
 describe('binary fold wiring', () => {
-  const code = declarations(['globalBinaryEnabled', 'binaryEditorFold'])
-  const evaluate = (globalEnabled: boolean, fuzzTagMode: string) =>
-    new Function(
-      'useBinaryDisplayEnabled',
-      'advancedConfigValue',
-      'editorFoldBinaryFuzztag',
-      `${code}\nreturn { globalBinaryEnabled, binaryEditorFold }`,
-    )(() => globalEnabled, { fuzzTagMode }, editorFoldBinaryFuzztag)
-
-  it('derives one fold state from global switch and fuzzTagMode for request and response', () => {
-    expect(evaluate(true, 'standard')).toEqual({ globalBinaryEnabled: true, binaryEditorFold: true })
-    expect(evaluate(true, 'close')).toEqual({ globalBinaryEnabled: true, binaryEditorFold: undefined })
-    expect(evaluate(false, 'standard')).toEqual({ globalBinaryEnabled: false, binaryEditorFold: undefined })
-    expect(evaluate(false, 'close')).toEqual({ globalBinaryEnabled: false, binaryEditorFold: undefined })
+  it('uses the shared display preference unless the sequence disables FuzzTag', () => {
+    const code = declarations(['showBinary', 'binaryEditorFold'])
+    const evaluate = new Function('useBinaryDisplayEnabled', 'advancedConfigValue', `${code}\nreturn binaryEditorFold`)
+    expect(evaluate(() => true, { fuzzTagMode: 'standard' })).toBe(true)
+    expect(evaluate(() => true, { fuzzTagMode: 'legacy' })).toBe(true)
+    expect(evaluate(() => true, { fuzzTagMode: 'close' })).toBeUndefined()
+    expect(evaluate(() => false, { fuzzTagMode: 'standard' })).toBeUndefined()
+    expect(evaluate(() => false, { fuzzTagMode: 'close' })).toBeUndefined()
   })
 
   it('passes the same fold state and 32-byte threshold to both editors', () => {
