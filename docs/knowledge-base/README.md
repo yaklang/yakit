@@ -15,6 +15,7 @@
 
 | 改动点或搜索词 | 可能受影响的已有功能 | 主题与来源 |
 | --- | --- | --- |
+| `MITMRule`、内容规则配置、云端规则、`planRuleSync`、`ExcludeSuffix`、`cloudRuleConfig` | MITM 切页草稿、本地读取重试与保存、账号隔离、云端整组保存、gRPC 上传下载、白名单判重与同键冲突、历史流量分析共用编辑器 | [MITM 规则云端同步](mitm-rule-sync.md) · PR #4648 |
 | `pages.json`、`build.mjs`、`build.test.mjs`、`.prettierignore`、`original`、`implementationAudit`、`caseLine` | 六版清单、启动与工作区、按版本筛选、后续导入审计 | [页面归属与证据](edition-split/inventory.md) · [格式化与生成清单](edition-split/inventory.md#清单更新) · [清单自动化测试](edition-split/inventory.md#清单自动化测试) · [0.7 交付字段](edition-split/inventory.md#07-交付字段) · DEV-01 0.1、0.2、[0.7 验收与回归范围](../edition-split/tasks/DEV-01.md#交付检查) |
 | `splitReview`、`entryGroups`、产品要求、待处理合计、待移除、拆版处理 | 核对页面和页内操作的调整，按版本搜索详情里的入口和按钮名称 | [拆版对照](edition-split/inventory.md#拆版对照) · [PLAN-03](../edition-split/tasks/PLAN-03.md#验收) |
 | 总表状态、单版清单、清单搜索、入口摘要、两版对比、详情版本切换 | 核对三种状态的展示、计数、筛选、不可达原因和各版首次打开方式 | [页面、实现和入口](edition-split/inventory.md#页面实现和入口) · [PLAN-03 清单复验](../edition-split/tasks/PLAN-03.md#清单复验) |

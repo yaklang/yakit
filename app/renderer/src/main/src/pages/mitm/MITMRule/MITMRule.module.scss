@@ -1,3 +1,98 @@
+.rule-tabs {
+  margin-right: 12px;
+  white-space: nowrap;
+}
+
+.rule-tabs,
+.sync-mode {
+  :global(.ant-radio-button-wrapper-checked.ant-radio-button-wrapper-disabled) {
+    color: var(--Colors-Use-Main-Pressed);
+    background: var(--Colors-Use-Main-Bg-Hover);
+    border-color: var(--Colors-Use-Main-Border);
+  }
+}
+
+.sync-body {
+  display: grid;
+  gap: 12px;
+  max-height: 65vh;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--Colors-Use-Neutral-Text-2-Primary);
+}
+
+.sync-mode {
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  gap: 12px;
+
+  > span {
+    text-align: right;
+    line-height: 24px;
+  }
+}
+
+.sync-help {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--Colors-Use-Neutral-Text-3-Secondary);
+}
+
+.sync-preview {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--Colors-Use-Neutral-Border);
+  border-radius: 4px;
+  background: var(--Colors-Use-Neutral-Bg);
+}
+
+.sync-rows {
+  max-height: 150px;
+  overflow: auto;
+  margin-top: 8px;
+  border: 1px solid var(--Colors-Use-Neutral-Border);
+  border-radius: 4px;
+}
+
+.sync-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  font-size: 11px;
+
+  & + & {
+    border-top: 1px solid var(--Colors-Use-Neutral-Border);
+  }
+
+  .sync-name {
+    flex: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+.sync-info,
+.sync-warning {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px 12px;
+  font-size: 11px;
+  line-height: 1.6;
+  border-radius: 4px;
+  border: 1px solid var(--Colors-Use-Main-Border);
+  background: var(--Colors-Use-Main-Bg);
+}
+
+.sync-warning {
+  border-color: var(--Colors-Use-Warning-Border);
+  background: var(--Colors-Use-Warning-Bg);
+  color: var(--Colors-Use-Warning-Primary);
+}
+
 .mitm-rule-drawer {
   :global {
     .ant-drawer-body {
@@ -249,11 +344,9 @@
 }
 
 .popover-remove {
-  padding-top: 6px;
-
   :global {
     .ant-popover-inner {
-      padding: 6px 4px 8px;
+      padding: 0;
     }
   }
 }

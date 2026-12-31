@@ -544,6 +544,9 @@ service Yak {
   rpc QueryMITMReplacerRules(QueryMITMReplacerRulesRequest) returns (QueryMITMReplacerRulesResponse);
   rpc DeduplicateMITMReplacerRules(Empty) returns (DbOperateMessage);
   rpc GenerateURL(GenerateURLRequest) returns (GenerateURLResponse);
+  // 社区版个人规则同步。上传和下载均支持指定单条、多条或按列表条件筛选。
+  rpc UploadMITMReplacerRulesToOnline(UploadMITMReplacerRulesRequest) returns (DbOperateMessage);
+  rpc DownloadMITMReplacerRules(DownloadMITMReplacerRulesRequest) returns (DbOperateMessage);
 
   rpc ExtractDataToFile(stream ExtractDataToFileRequest) returns (stream ExtractDataToFileResult);
 
@@ -11416,4 +11419,30 @@ message SecvecAutoTagConfig {
   string MinAttackTier = 3;
   // T4_Critical 命中时是否自动追加 YAKIT_COLOR_RED（默认 false）
   bool IncludeColorTags = 4;
+}
+
+message UploadMITMReplacerRulesRequest {
+  string Token = 1;
+  UploadMITMReplacerRulesFilter Filter = 2;
+}
+
+message UploadMITMReplacerRulesFilter {
+  string KeyWord = 1;
+  repeated int32 Indexes = 2;
+  repeated string Colors = 3;
+  optional bool NoReplace = 4;
+}
+
+message DownloadMITMReplacerRulesRequest {
+  string Token = 1;
+  DownloadMITMReplacerRulesFilter Filter = 2;
+  // 默认按 Rule、Result、VerboseName 合并并保留本地独有规则。true 覆盖本地规则。
+  bool Overwrite = 3;
+}
+
+message DownloadMITMReplacerRulesFilter {
+  string KeyWord = 1;
+  repeated int64 Ids = 2;
+  repeated string Colors = 3;
+  optional bool NoReplace = 4;
 }

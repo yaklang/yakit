@@ -47,6 +47,7 @@ export interface MITMRuleProp {
   ruleUse?: 'mitm' | 'historyAnalysis'
   status: MitmStatus
   visible: boolean
+  inViewport?: boolean
   setVisible?: (b: boolean) => void
   getContainer?: HTMLElement | (() => HTMLElement) | false
   excludeColumnsKey?: string
@@ -139,7 +140,14 @@ export interface RuleContentProps {
   children?: ReactNode
 }
 
+export interface CloudRuleConfig {
+  rules: MITMContentReplacerRule[]
+  onImport: (rules: MITMContentReplacerRule[]) => void
+}
+
 export interface RuleExportAndImportButtonProps {
+  disabled?: boolean
+  cloud?: CloudRuleConfig
   onOkImport?: () => void
   onBeforeNode?: ReactNode
   ref?: any
