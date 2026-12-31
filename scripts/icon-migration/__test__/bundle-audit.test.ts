@@ -1,8 +1,9 @@
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { resolve } from 'node:path'
+import { resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { auditPackageBundle } from '../audit-package-bundle.mjs'
+import { iconManifestPath } from '../source-manifest.mjs'
 import {
   displayName,
   entryCode,
@@ -84,6 +85,89 @@ describe('audit-package-bundle', () => {
     expect(written.public_internal_display_name_map.outline[0]).toHaveProperty('internal_binding')
   })
 
+  it('keeps release and edition-check manifests separate and outside the published pages', () => {
+    const cache = resolve('app/renderer/src/main/build/icon-audit')
+    const roots = ['pages', 'src/main/build/edition-check/yakit', 'src/main/build/edition-check/memfit']
+    const paths = roots.flatMap((root) =>
+      ['main', 'link'].map((renderer) => iconManifestPath(resolve('app/renderer', root, renderer), renderer)),
+    )
+    expect(new Set(paths).size).toBe(paths.length)
+    for (const path of paths) expect(path.startsWith(cache + sep)).toBe(true)
+  })
+
+  it('rejects missing, invalid and stale manifests before auditing icons', async () => {
+    const { root, dist, packageRoot, runDir, sourceRoot } = await createFixture()
+    const options = { runDir, dist, packageRoot, renderer: 'main', sourceRoots: [sourceRoot] }
+    await expect(auditPackageBundle({ ...options, mode: 'production' })).rejects.toThrow(/manifest/i)
+
+    const sourceManifest = resolve(root, 'manifest.json')
+    const audit = () => auditPackageBundle({ ...options, mode: 'fixture', sourceManifest })
+    const valid = { renderer: 'main', source_files: [resolve(sourceRoot, 'consumer.tsx')], js_files: ['bundle.js'] }
+    await expect(audit()).rejects.toThrow(/manifest/i)
+    for (const contents of [
+      '{',
+      JSON.stringify({ ...valid, source_files: [] }),
+      JSON.stringify({ ...valid, source_files: [...valid.source_files, resolve(sourceRoot, 'missing.tsx')] }),
+      JSON.stringify({ ...valid, renderer: 'link' }),
+      JSON.stringify({ ...valid, js_files: ['stale.js'] }),
+    ]) {
+      await writeFile(sourceManifest, contents)
+      await expect(audit(), contents).rejects.toThrow(/manifest/i)
+    }
+  })
+
+  it('checks main bundle retention against the selected edition but guards imports across editions', async () => {
+    const fixture = await createFixture()
+    const consumer = resolve(fixture.sourceRoot, 'consumer.tsx')
+    const other = resolve(fixture.sourceRoot, 'other-edition.tsx')
+    const manifest = resolve(fixture.root, 'main-module-manifest.json')
+    const writeManifest = (source_files: string[], js_files = ['bundle.js']) =>
+      writeFile(manifest, JSON.stringify({ renderer: 'main', source_files, js_files }))
+    const icon = unusedDisplayName('outline')
+    const imports = `import { ${icon} } from '@yakit-libs/yakit-ui-icons/outline'
+import { UnusedLegacyIcon } from '@yakit-libs/yakit-ui-icons/oldicon/UnusedLegacyIcon'`
+    await writeFile(other, imports)
+    const audit = () =>
+      auditPackageBundle({
+        runDir: fixture.runDir,
+        mode: 'fixture',
+        renderer: 'main',
+        dist: fixture.dist,
+        packageRoot: fixture.packageRoot,
+        sourceRoots: [fixture.sourceRoot],
+        sourceManifest: manifest,
+      })
+    const findings = async () =>
+      JSON.parse(await readFile(resolve(fixture.runDir, 'bundle', 'fixture-main.json'), 'utf8')).findings
+
+    // 有本版直接导入却没打包，仍须报错。
+    await writeManifest([consumer, other])
+    await expect(audit()).rejects.toThrow('bundle audit failed')
+    expect((await findings()).imported_not_retained).toContain(`outline: ${icon} -> ${icon}`)
+
+    // 另一版的图标无需打入本版，也不能用来解释本版多出的图标。
+    await writeManifest([consumer])
+    const artifact = await audit()
+    expect(artifact.exit_status).toBe('pass')
+    expect(artifact.observations.source_imported_not_retained).toEqual([
+      `outline: ${icon} -> ${icon}`,
+      'oldicon: UnusedLegacyIcon -> UnusedLegacyIcon',
+    ])
+    await writeFile(resolve(fixture.dist, 'extra.js'), `const leaked = makeIcon(renderExtra, '${icon}')`)
+    await writeManifest([consumer], ['bundle.js', 'extra.js'])
+    await writeFile(
+      other,
+      `${imports}\nimport '@yakit-libs/yakit-ui-icons/registry'\nimport { MissingOutlined } from '@yakit-libs/yakit-ui-icons/outline'`,
+    )
+    await expect(audit()).rejects.toThrow('bundle audit failed')
+    const result = await findings()
+    expect(result.retained_unimported).toContain(`outline: ${icon}`)
+    expect(result.forbidden).toHaveLength(1)
+    expect(result.ambiguous_or_missing_mapping).toContain(
+      'outline: imported public name has no mapping: MissingOutlined',
+    )
+  })
+
   it('allows partial retention from the Link UI entry while enforcing direct imports', async () => {
     const fixture = await createFixture()
     const manifest = resolve(fixture.root, 'link-module-manifest.json')
@@ -95,7 +179,10 @@ describe('audit-package-bundle', () => {
     const uiImports = `import { ${publicName('outline')}, ${unusedDisplayName('outline')} } from '@yakit-libs/yakit-ui-icons/outline'`
     await writeFile(uiEntry, uiImports)
     await writeFile(consumer, otherImports)
-    await writeFile(manifest, JSON.stringify({ source_files: [consumer, uiEntry] }))
+    await writeFile(
+      manifest,
+      JSON.stringify({ renderer: 'link', source_files: [consumer, uiEntry], js_files: ['bundle.js'] }),
+    )
 
     const audit = () =>
       auditPackageBundle({

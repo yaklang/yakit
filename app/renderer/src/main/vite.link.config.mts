@@ -1,8 +1,12 @@
-import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
-import { createRendererConfig, createThemeCssPlugin } from './vite.shared.mjs'
+import {
+  createIconSourceManifestPlugin,
+  createRendererConfig,
+  createThemeCssPlugin,
+  normalizeModuleId,
+} from './vite.shared.mjs'
 import { devLinkPort } from '../../../main/devPorts.js'
 
 /**
@@ -16,7 +20,6 @@ const linkPublicDir = path.resolve(rootDir, '.link-public')
 const mainPagesRoot = path.resolve(rootDir, 'src/pages')
 const mainNewAppRoot = path.resolve(rootDir, 'src/newApp')
 
-const normalizeModuleId = (id: string) => id.replace(/\\/g, '/').split('?')[0]
 const mainPagePrefix = `${normalizeModuleId(mainPagesRoot)}/`
 const mainNewAppPrefix = `${normalizeModuleId(mainNewAppRoot)}/`
 
@@ -55,30 +58,14 @@ function linkModuleBoundaryPlugin(): Plugin {
         this.error(`Link 构建禁止 window.require，请改用 preload bridge：${moduleId}`)
       }
     },
-    generateBundle({ dir }) {
-      const moduleIds = [...this.getModuleIds()].map(normalizeModuleId)
-      const leaked = moduleIds.filter(isForbiddenLinkModule)
+    generateBundle() {
+      const leaked = [...this.getModuleIds()].filter(isForbiddenLinkModule)
 
       if (leaked.length) {
         this.error(
           `Link 构建包含主窗口页面模块，请检查 Link 入口是否引用了 @/pages 或 @/newApp：\n${leaked.slice(0, 10).join('\n')}`,
         )
       }
-
-      const sourcePrefix = `${normalizeModuleId(path.resolve(rootDir, 'src'))}/`
-      const sourceFiles = moduleIds
-        .filter(
-          (id) =>
-            (id.startsWith(sourcePrefix) && /\.(?:[cm]?[jt]sx?)$/.test(id)) ||
-            id.endsWith('/node_modules/@yakit-libs/yakit-ui/dist/index.js'),
-        )
-        .filter((id) => !id.split('/').some((segment) => ['__test__', '__tests__'].includes(segment)))
-        .filter((id) => !/\.(?:test|spec)\.[^/]+$/.test(id))
-        .sort()
-      // 图标审计清单跟随实际输出目录，独立构建不覆盖日常产物。
-      const linkSourceManifest = path.resolve(dir || outDir, '../.link-module-manifest.json')
-      fs.mkdirSync(path.dirname(linkSourceManifest), { recursive: true })
-      fs.writeFileSync(linkSourceManifest, `${JSON.stringify({ source_files: sourceFiles }, null, 2)}\n`)
     },
   }
 }
@@ -119,7 +106,11 @@ export default defineConfig(({ mode, command }) => {
         replacement: path.resolve(rootDir, 'src/engineLinkStartup/utils/emptyImage.ts'),
       },
     ],
-    pluginsBefore: [createThemeCssPlugin(linkPublicDir), linkModuleBoundaryPlugin()],
+    pluginsBefore: [
+      createThemeCssPlugin(linkPublicDir),
+      linkModuleBoundaryPlugin(),
+      createIconSourceManifestPlugin('link'),
+    ],
     serverPort: devLinkPort(),
     warmupClientFiles: [
       './engine-link.html',

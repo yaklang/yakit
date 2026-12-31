@@ -1,6 +1,6 @@
 import { ipcRendererMock, resetIpcMocks } from '@/pages/ai-re-act/hooks/__test__/setupElectron'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { TabsProps } from 'antd'
+import type * as AntdModule from 'antd'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PrivateExpertRouteMenu, PrivateScanRouteMenu, ResidentPluginName } from '@/routes/newRoute'
 import { isIRify } from '@/utils/envfile'
@@ -39,9 +39,9 @@ vi.mock('@/pages/pluginHub/utils/grpc', () => ({
 vi.mock('@/utils/notification', () => ({ failed: vi.fn(), yakitNotify: vi.fn() }))
 vi.mock('@/components/yakitUI/YakitModal/YakitModal', () => ({ YakitModal: () => null }))
 vi.mock('antd', async (original) => ({
-  ...(await original<typeof import('antd')>()),
+  ...(await original<typeof AntdModule>()),
   Dropdown: ({ popupRender }: { popupRender: () => React.ReactNode }) => popupRender(),
-  Tabs: ({ items, onTabClick }: TabsProps) =>
+  Tabs: ({ items, onTabClick }: AntdModule.TabsProps) =>
     items?.map(({ key }) => (
       <button key={key} onClick={(event) => onTabClick?.(key, event)}>
         {key}

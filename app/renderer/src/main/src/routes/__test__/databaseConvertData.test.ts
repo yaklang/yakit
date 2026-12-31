@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { isCommunityEdition } from '@/utils/envfile'
+import type * as DeprecatedMenu from '../deprecatedMenu'
 import { databaseConvertData, type DatabaseFirstMenuProps } from '../newRoute'
 
 vi.mock('@/utils/envfile', () => ({
@@ -16,7 +17,7 @@ vi.mock('@/pages/layout/NotepadMenu/utils', () => ({
   getNotepadNameByEditionMulLang: () => '记事本',
 }))
 vi.mock('../deprecatedMenu', async (original) => ({
-  ...(await original<typeof import('../deprecatedMenu')>()),
+  ...(await original<typeof DeprecatedMenu>()),
   // 现有一级废弃清单为空，用测试分组验证同名前缀不会被过滤。
   EnterpriseDeprecatedFirstMenu: ['旧分组 v2'],
 }))
