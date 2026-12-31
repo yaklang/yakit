@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import ts from 'typescript'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as YakitPopoverModule from '../../../components/yakitUI/YakitPopover/YakitPopover'
@@ -9,12 +9,17 @@ import { createMcpWebFuzzerExecutionSlot } from '../mcpWebFuzzerExecutionSlot'
 import {
   canTriggerSendShortcut,
   collapseFuzzerRequestOptions,
+  FuzzerBinarySwitches,
   FuzzerRequestMore,
   FuzzerRequestToolbar,
   newWebFuzzerTab,
   SecondNodeExtra,
   type FuzzerResponse,
 } from '../HTTPFuzzerPage'
+import { useFuzzerBinaryFold } from '../fuzzerBinaryFold'
+import { binaryDisplayEnabledStore, useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
+import { RemoteHistoryGV } from '@/enums/history'
+import * as kv from '@/utils/kv'
 import { useEditorHeaderVisibility } from '@/store/editorHeaderVisibility'
 import { onSendToTab } from '@/components/HTTPFlowTable/HTTPFlowTable.actions'
 import type { HTTPFlow } from '@/components/HTTPFlowTable/HTTPFlowTable.constants'
@@ -182,6 +187,53 @@ describe('HTTPFuzzerPage MCP execution lifecycle', () => {
     expect(slot.isInFlight()).toBe(false)
     expect(consumeMcpWebFuzzerExecution(pageId)?.executionId).toBe('race-mcp')
   })
+})
+
+it('History 关闭后可在 Web Fuzzer 重新开启显示，文字不触发开关，折叠不写回共享设置', ({ onTestFinished }) => {
+  const Options = () => {
+    const showBinary = useBinaryDisplayEnabled()
+    const { foldBinaryFuzztag, setFoldBinaryFuzztag } = useFuzzerBinaryFold()
+    return (
+      <FuzzerBinarySwitches
+        showBinary={showBinary}
+        foldBinaryFuzztag={foldBinaryFuzztag}
+        setFoldBinaryFuzztag={setFoldBinaryFuzztag}
+      />
+    )
+  }
+  const original = binaryDisplayEnabledStore.getSnapshot()
+  const save = vi.spyOn(kv, 'setRemoteValue').mockResolvedValue(undefined)
+  onTestFinished(() => {
+    binaryDisplayEnabledStore.setEnabled(original)
+    save.mockRestore()
+  })
+
+  const show = 'HttpQueryAdvancedConfig.showFuzzTagComponent'
+  const fold = 'YakitEditor.binaryFold'
+  binaryDisplayEnabledStore.setEnabled(false)
+  render(<Options />)
+  const displaySwitch = screen.getByRole('switch', { name: show })
+  expect(displaySwitch).not.toBeChecked()
+  expect(screen.queryByRole('switch', { name: fold })).toBeNull()
+
+  fireEvent.click(screen.getByText(show))
+  expect(displaySwitch).not.toBeChecked()
+  fireEvent.click(displaySwitch)
+  expect(binaryDisplayEnabledStore.getSnapshot()).toBe(true)
+  expect(save).toHaveBeenLastCalledWith(RemoteHistoryGV.BinaryDisplayEnabled, 'true')
+  save.mockClear()
+
+  const foldSwitch = screen.getByRole('switch', { name: fold })
+  fireEvent.click(screen.getByText(fold))
+  expect(foldSwitch).toBeChecked()
+  fireEvent.click(foldSwitch)
+  expect(foldSwitch).not.toBeChecked()
+  expect(save).not.toHaveBeenCalled()
+
+  act(() => binaryDisplayEnabledStore.setEnabled(false))
+  expect(displaySwitch).not.toBeChecked()
+  fireEvent.click(displaySwitch)
+  expect(screen.getByRole('switch', { name: fold })).not.toBeChecked()
 })
 
 it('collapses request options below 400px and disables header hiding only while HEX is active', async () => {

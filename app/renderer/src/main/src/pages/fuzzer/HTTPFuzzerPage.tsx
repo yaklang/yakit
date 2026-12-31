@@ -172,14 +172,8 @@ import { browserTransformRequestFields } from '@/pages/browserExtension/browserT
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
 import { defYakitAutoCompleteRef } from '@/components/yakitUI/YakitAutoComplete/YakitAutoComplete'
 import type { YakitAutoCompleteRefProps } from '@/components/yakitUI/YakitAutoComplete/YakitAutoCompleteType'
-import { useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
-import {
-  editorFoldBinaryFuzztag,
-  fuzzTagModeOptions,
-  fuzzerBinaryFoldThresholdOptions,
-  fuzzerBinarySettingsVisible,
-  useFuzzerBinaryFold,
-} from './fuzzerBinaryFold'
+import { binaryDisplayEnabledStore, useBinaryDisplayEnabled } from '@/store/binaryDisplayEnabled'
+import { fuzzTagModeOptions, fuzzerBinaryFoldThresholdOptions, useFuzzerBinaryFold } from './fuzzerBinaryFold'
 import { availableColors } from '@/components/HTTPFlowTable/HTTPFlowTable.availableColors'
 import PluginTabs from '@/components/businessUI/PluginTabs/PluginTabs'
 import {
@@ -1069,6 +1063,36 @@ export const FuzzerRequestMore = (props: {
 
 export const collapseFuzzerRequestOptions = (width: number) => width < 400
 
+export const FuzzerBinarySwitches = (props: {
+  showBinary: boolean
+  foldBinaryFuzztag: boolean
+  setFoldBinaryFuzztag: (fold: boolean) => void
+}) => {
+  const { showBinary, foldBinaryFuzztag, setFoldBinaryFuzztag } = props
+  const { t } = useI18nNamespaces(['webFuzzer', 'yakitUi'])
+  const showLabel = t('HttpQueryAdvancedConfig.showFuzzTagComponent')
+  const foldLabel = t('YakitEditor.binaryFold')
+  return (
+    <>
+      <div className={styles['binary-display-row']}>
+        <span>
+          {showLabel}
+          <Tooltip title={t('HttpQueryAdvancedConfig.fuzzTagComponentTip', { example: '{{hexd(00)}}' })}>
+            <InformationCircleOutlined size={14} />
+          </Tooltip>
+        </span>
+        <YakitSwitch aria-label={showLabel} checked={showBinary} onChange={binaryDisplayEnabledStore.setEnabled} />
+      </div>
+      {showBinary && (
+        <div>
+          <span>{foldLabel}</span>
+          <YakitSwitch aria-label={foldLabel} checked={foldBinaryFuzztag} onChange={setFoldBinaryFuzztag} />
+        </div>
+      )}
+    </>
+  )
+}
+
 const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
   const { queryPagesDataById, updatePagesDataCacheById } = usePageInfo(
     (s) => ({
@@ -1280,15 +1304,13 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
 
   const [hex, setHex] = useState<boolean>(false)
   const [privacy, setPrivacy] = useState(false)
-  const [showBinary, setShowBinary] = useState(true)
+  const showBinary = useBinaryDisplayEnabled()
   const { fuzzTagMode } = advancedConfigValue
-  const globalBinaryEnabled = useBinaryDisplayEnabled()
-  const { foldBinaryFuzztag, setFoldBinaryFuzztag, binaryFoldThreshold, setBinaryFoldThreshold } =
-    useFuzzerBinaryFold(globalBinaryEnabled)
-  const binarySettingsVisible = fuzzerBinarySettingsVisible(globalBinaryEnabled, fuzzTagMode)
+  const { foldBinaryFuzztag, setFoldBinaryFuzztag, binaryFoldThreshold, setBinaryFoldThreshold } = useFuzzerBinaryFold()
+  const binarySettingsVisible = fuzzTagMode !== 'close'
   const binaryVisible = binarySettingsVisible && showBinary
-  // 请求和响应共用：全局关闭或不显示组件时是 undefined，页签关掉折叠时是 false。
-  const binaryEditorFold = editorFoldBinaryFuzztag(globalBinaryEnabled, binaryVisible, foldBinaryFuzztag)
+  // undefined 隐藏组件，false 保留内联预览但不折叠。
+  const binaryEditorFold = binaryVisible ? foldBinaryFuzztag : undefined
 
   const hotPatchCodeRef = useRef<string>(initWebFuzzerPageInfo().hotPatchCode)
   const hotPatchCodeWithParamGetterRef = useRef<string>('')
@@ -2798,21 +2820,11 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
           />
         </div>
         {binarySettingsVisible && (
-          <label>
-            <span>
-              {t('HttpQueryAdvancedConfig.showFuzzTagComponent')}
-              <Tooltip title={t('HttpQueryAdvancedConfig.fuzzTagComponentTip', { example: '{{hexd(00)}}' })}>
-                <InformationCircleOutlined size={14} onClick={(e) => e.preventDefault()} />
-              </Tooltip>
-            </span>
-            <YakitSwitch checked={showBinary} onChange={setShowBinary} />
-          </label>
-        )}
-        {binaryVisible && (
-          <label>
-            {t('YakitEditor.binaryFold')}
-            <YakitSwitch checked={foldBinaryFuzztag} onChange={setFoldBinaryFuzztag} />
-          </label>
+          <FuzzerBinarySwitches
+            showBinary={showBinary}
+            foldBinaryFuzztag={foldBinaryFuzztag}
+            setFoldBinaryFuzztag={setFoldBinaryFuzztag}
+          />
         )}
         {binaryVisible && foldBinaryFuzztag && (
           <div>
@@ -2845,7 +2857,6 @@ const HTTPFuzzerPageCore: React.FC<HTTPFuzzerPageProp> = (props) => {
     showBinary,
     binarySettingsVisible,
     binaryVisible,
-    globalBinaryEnabled,
     foldBinaryFuzztag,
     binaryFoldThreshold,
     i18nRefresh,

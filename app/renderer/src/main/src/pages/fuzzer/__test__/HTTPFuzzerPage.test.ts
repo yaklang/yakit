@@ -7,7 +7,6 @@ import { createHTTPFuzzerRun } from '../httpFuzzerRun'
 import { fuzzerPageScope, fuzzerRawStore, saveFuzzerRaw } from '../fuzzerRawStore'
 import { FuzzerResponseSizeWarnBytes } from '@/defaultConstants/HTTPFuzzerPage'
 import { createMcpWebFuzzerExecutionSlot } from '../mcpWebFuzzerExecutionSlot'
-import { editorFoldBinaryFuzztag, fuzzerBinarySettingsVisible } from '../fuzzerBinaryFold'
 import { applyWebFuzzerPageRuntimeRefresh } from '../webFuzzerPageRefresh'
 import { createWorkspaceHandoff, registerWorkspaceEditor } from '@/store/webFuzzerHandoff'
 
@@ -1587,7 +1586,7 @@ describe('fetch-extracted-to-table listener isolation', () => {
 })
 
 describe('binary fold page wiring', () => {
-  const foldCode = ['binarySettingsVisible', 'binaryVisible', 'binaryEditorFold']
+  const foldCode = ['showBinary', 'binarySettingsVisible', 'binaryVisible', 'binaryEditorFold']
     .map((name) =>
       findOne(
         (node) =>
@@ -1600,50 +1599,40 @@ describe('binary fold page wiring', () => {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText
   const resolveFoldState = ({
-    globalEnabled,
     fuzzTagMode,
     showBinary,
     fold,
   }: {
-    globalEnabled: boolean
     fuzzTagMode: string
     showBinary: boolean
     fold: boolean
   }) =>
     new Function(
-      'globalBinaryEnabled',
       'fuzzTagMode',
-      'showBinary',
+      'useBinaryDisplayEnabled',
       'foldBinaryFuzztag',
-      'fuzzerBinarySettingsVisible',
-      'editorFoldBinaryFuzztag',
       `${transpiledFoldCode}\nreturn { binarySettingsVisible, binaryVisible, binaryEditorFold }`,
-    )(globalEnabled, fuzzTagMode, showBinary, fold, fuzzerBinarySettingsVisible, editorFoldBinaryFuzztag)
+    )(fuzzTagMode, () => showBinary, fold)
 
   it.each([
     {
-      label: 'global binary display disabled hides controls and editor folding',
-      input: { globalEnabled: false, fuzzTagMode: 'standard', showBinary: true, fold: true },
-      expected: { binarySettingsVisible: false, binaryVisible: false, binaryEditorFold: undefined },
-    },
-    {
       label: 'fuzzTagMode close hides controls and editor folding',
-      input: { globalEnabled: true, fuzzTagMode: 'close', showBinary: true, fold: true },
+      input: { fuzzTagMode: 'close', showBinary: true, fold: true },
       expected: { binarySettingsVisible: false, binaryVisible: false, binaryEditorFold: undefined },
     },
     {
-      label: 'show component off keeps controls visible but disables editor components',
-      input: { globalEnabled: true, fuzzTagMode: 'standard', showBinary: false, fold: true },
+      label: 'History display off keeps the Web Fuzzer switch available to re-enable components',
+      input: { fuzzTagMode: 'standard', showBinary: false, fold: true },
       expected: { binarySettingsVisible: true, binaryVisible: false, binaryEditorFold: undefined },
     },
     {
       label: 'fold component off renders inline previews without folding',
-      input: { globalEnabled: true, fuzzTagMode: 'legacy', showBinary: true, fold: false },
+      input: { fuzzTagMode: 'legacy', showBinary: true, fold: false },
       expected: { binarySettingsVisible: true, binaryVisible: true, binaryEditorFold: false },
     },
     {
       label: 'default enabled state folds components',
-      input: { globalEnabled: true, fuzzTagMode: 'standard', showBinary: true, fold: true },
+      input: { fuzzTagMode: 'standard', showBinary: true, fold: true },
       expected: { binarySettingsVisible: true, binaryVisible: true, binaryEditorFold: true },
     },
   ])('$label', ({ input, expected }) => {
@@ -1657,7 +1646,7 @@ describe('binary fold page wiring', () => {
         node.declarationList.declarations.some((declaration) => declaration.name.getText(source) === 'fuzzTagSettings'),
     ).getText(source)
     expect(settings).toContain('{binarySettingsVisible && (')
-    expect(settings).toContain('{binaryVisible && (')
+    expect(settings).toContain('showBinary={showBinary}')
     expect(settings).toContain('{binaryVisible && foldBinaryFuzztag && (')
     expect(settings).not.toContain('{renderFuzz &&')
   })

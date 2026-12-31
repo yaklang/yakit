@@ -527,7 +527,7 @@
     gap: 4px;
   }
 
-  > div + label {
+  > .binary-display-row {
     border-top: 1px solid var(--Colors-Use-Neutral-Border);
     padding-top: 8px;
   }
