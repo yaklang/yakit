@@ -168,7 +168,7 @@ const chatElement = (sessionId = 'session-1', ref = createRef<AIReActChatContent
   </SessionContext.Provider>
 )
 const getScroller = () => document.querySelector<HTMLElement>('[data-virtuoso-scroller]')!
-const isSpinning = () => document.querySelector('.ant-spin-spinning') !== null
+const isSpinning = () => document.querySelector('.yakit-spin-spinning') !== null
 const finishPositioning = async () => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1000)

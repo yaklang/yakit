@@ -5,7 +5,12 @@
 }
 .export-select {
   text-align: center;
-  .item {
+  .columns {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    padding: 24px;
+    gap: 10px 0;
     margin-bottom: 10px;
   }
   .button-box {

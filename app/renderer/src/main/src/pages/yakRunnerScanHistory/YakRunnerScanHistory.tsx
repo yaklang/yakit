@@ -1,3 +1,4 @@
+import { type CheckboxChangeEvent } from '@yakit-libs/yakit-ui'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -36,7 +37,7 @@ import { showYakitModal } from '@/components/yakitUI/YakitModal/YakitModalConfir
 import { YakitResizeBox } from '@/components/yakitUI/YakitResizeBox/YakitResizeBox'
 import { genDefaultPagination, type QueryGeneralResponse } from '../invoker/schema'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
-import { Tooltip, type CheckboxChangeEvent } from 'antd'
+import { Tooltip } from 'antd'
 import {
   ArrowCircleRightOutlined,
   ChevronDownOutlined,

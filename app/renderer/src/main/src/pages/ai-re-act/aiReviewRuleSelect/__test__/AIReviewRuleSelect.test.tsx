@@ -72,10 +72,7 @@ vi.mock('@/pages/ai-agent/defaultConstant', async () => {
     },
   }
 })
-vi.mock('@/components/yakitUI/YakitSelect/YakitSelect', async () => {
-  const { Select } = await import('antd')
-  return { YakitSelect: Select }
-})
+vi.mock('@/hook/useResultEmpty/SearchEmpty', () => ({ useEmptyImage: () => undefined }))
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.setting.ReviewPolicy = 'ai'
@@ -94,9 +91,9 @@ describe('AIReviewRuleSelect selected display', () => {
     mocks.setting.ReviewPolicy = policy
     const { container } = render(<AIReviewRuleSelect />)
 
-    const selected = container.querySelector('.ant-select-selection-item')!
+    const selected = container.querySelector('.ant-select-content')!
     expect(selected).toHaveTextContent(label)
-    expect(container.querySelector('.ant-select-arrow')).toBeNull()
+    expect(container.querySelector('.ant-select-suffix')).toBeNull()
     expect(container.querySelector('.ant-select')).toHaveClass('ant-select-borderless')
     const icon = selected.querySelector(`.${styles['select-icon-wrapper']}`)!
     expect(icon.classList).toHaveLength(1)
@@ -242,7 +239,7 @@ describe('AIReviewRuleSelect selected display', () => {
     fireEvent.mouseDown(document.body)
 
     expect(screen.getByRole('combobox')).toHaveAttribute('aria-expanded', 'false')
-    expect(container.querySelector('.ant-select-selection-item')).toHaveTextContent('YOLO')
+    expect(container.querySelector('.ant-select-content')).toHaveTextContent('YOLO')
     expect(mocks.onSend).not.toHaveBeenCalled()
     expect(mocks.setSetting).not.toHaveBeenCalled()
   })

@@ -2,6 +2,182 @@
 /* PostCSS 在此层剔除组件库的全局 reset，保留 antd 和浏览器的基础排版。 */
 @import '@yakit-libs/yakit-ui/style.css' layer(yakit-ui);
 
+:where(.yakit-switch-wrapper) {
+  padding: 3px;
+}
+
+.yakit-switch {
+  --yakit-switch-shadow: none;
+  border: 1px solid transparent;
+
+  &.yakit-switch-checked {
+    border-color: var(--Colors-Use-Main-Border);
+  }
+  &.yakit-switch-disabled {
+    border-color: var(--Colors-Use-Neutral-Border);
+    background: var(--Colors-Use-Neutral-Bg);
+  }
+}
+
+:where(.yakit-radio-group-button-item) {
+  font-family: inherit;
+  padding-inline: 15px;
+}
+
+/* Tree 内部的 antd 运行时样式不在 CSS 层中，需恢复旧版勾选主题色。 */
+.yakit-tree .ant-tree {
+  .ant-tree-checkbox-checked:not(.ant-tree-checkbox-disabled) {
+    background: var(--Colors-Use-Main-Primary);
+    border-color: var(--Colors-Use-Main-Primary);
+
+    &:hover {
+      background: var(--Colors-Use-Main-Hover);
+      border-color: var(--Colors-Use-Main-Hover);
+    }
+  }
+
+  .ant-tree-checkbox-indeterminate:not(.ant-tree-checkbox-disabled) {
+    background: var(--Colors-Use-Basic-Background);
+    border: 2px solid var(--Colors-Use-Main-Primary);
+
+    &::after {
+      width: 10px;
+      height: 10px;
+      border: 0;
+      border-radius: 2px;
+      background: var(--Colors-Use-Main-Primary);
+    }
+
+    &:hover {
+      border-color: var(--Colors-Use-Main-Hover);
+    }
+  }
+
+  .ant-tree-checkbox-disabled.ant-tree-checkbox-checked {
+    background: var(--Colors-Use-Neutral-Disable);
+    border-color: var(--Colors-Use-Neutral-Disable);
+
+    &::after {
+      border-color: var(--Colors-Use-Basic-White);
+    }
+  }
+
+  .ant-tree-checkbox-disabled.ant-tree-checkbox-indeterminate::after {
+    border: 0;
+    background: var(--Colors-Use-Neutral-Disable);
+  }
+}
+
+/* Select 运行时注入的默认样式优先于组件库所在的 CSS 层。 */
+body {
+  --yakit-select-font-family: var(--ant-font-family, inherit);
+}
+
+.yakit-select.ant-select {
+  --yakit-select-tracking: normal;
+  --ant-select-height: 28px;
+  --ant-select-font-size: 12px;
+  --ant-select-font-height: 16px;
+  --ant-select-line-height: 16px;
+  --ant-select-padding-horizontal: 12px;
+  --ant-select-border-radius: 4px;
+  width: 100%;
+  font-family: var(--yakit-select-font-family);
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: normal;
+  color: var(--Colors-Use-Neutral-Text-1-Title);
+
+  &.yakit-select-small {
+    --ant-select-height: 24px;
+    --ant-select-padding-horizontal: 8px;
+  }
+  &.yakit-select-large {
+    --ant-select-height: 32px;
+  }
+  &.ant-select-outlined:not(:hover, .ant-select-focused, .ant-select-status-error, .ant-select-status-warning) {
+    --ant-select-border-color: var(--Colors-Use-Neutral-Border);
+  }
+  &.ant-select-disabled {
+    background: var(--Colors-Use-Neutral-Bg-Hover);
+    color: var(--Colors-Use-Neutral-Disable);
+  }
+  &:where(.ant-select-single) {
+    height: var(--ant-select-height);
+    padding: 0 var(--ant-select-padding-horizontal);
+  }
+  .ant-select-placeholder {
+    color: var(--Colors-Use-Neutral-Disable);
+  }
+  &.ant-select-single.ant-select-open .ant-select-content-has-value {
+    opacity: 1;
+  }
+  .ant-select-suffix {
+    color: var(--Colors-Use-Neutral-Text-3-Secondary);
+    width: 16px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    svg {
+      width: 16px;
+      height: 16px;
+      flex: none;
+    }
+  }
+  &:where(.ant-select-multiple) {
+    padding: 1px 4px;
+    min-height: var(--ant-select-height);
+    height: auto;
+
+    .ant-select-placeholder {
+      inset-inline-start: 7px;
+    }
+    .yakit-select-tag {
+      display: flex;
+      margin-block: 0 4px;
+      margin-inline-end: 8px;
+    }
+    .yakit-select-tag .yakit-tag {
+      margin-inline-end: 0;
+    }
+  }
+}
+
+.yakit-select-dropdown.ant-select-dropdown {
+  padding: 6px 4px;
+  border: 1px solid var(--Colors-Use-Neutral-Bg-Hover);
+  border-radius: 4px;
+  background: var(--Colors-Use-Basic-Background);
+  box-shadow: 0 8px 16px var(--Colors-Use-Basic-Shadow);
+
+  .ant-select-item {
+    font-family: var(--yakit-select-font-family);
+    font-size: 14px;
+    letter-spacing: normal;
+    line-height: 22px;
+    border-radius: 4px;
+  }
+  .ant-select-item-option:not(.ant-select-item-option-grouped) {
+    padding: 6px 8px;
+  }
+  .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+    background: var(--Colors-Use-Main-Bg);
+    color: var(--Colors-Use-Main-Primary);
+    font-weight: 400;
+  }
+  .ant-select-item-option-disabled {
+    color: var(--Colors-Use-Neutral-Disable);
+  }
+  &.yakit-select-dropdown-multiple .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+    background: var(--Colors-Use-Basic-Background);
+    color: var(--Colors-Use-Neutral-Text-1-Title);
+    &.ant-select-item-option-active {
+      background: var(--Colors-Use-Neutral-Bg-Hover);
+    }
+  }
+}
+
 /* 仅校准迁移前的按钮，页面自定义样式和新组件继续使用各自的规则。 */
 [data-yakit-button] {
   font-family: var(--ant-font-family, inherit);
@@ -237,5 +413,189 @@
     &:focus {
       z-index: 1;
     }
+  }
+}
+
+/* 旧卡片的操作区可能是一整排工具按钮。 */
+:where([data-yakit-card], [data-antd-card]) > .yakit-card-header > .yakit-card-header-extra {
+  max-width: 100%;
+  margin-left: auto;
+}
+
+:where([data-yakit-card]) {
+  background: transparent;
+  > .yakit-card-header {
+    gap: 0;
+    > .yakit-card-header-title {
+      flex: 0 1 auto;
+    }
+    > .yakit-card-header-extra {
+      flex: 1 0 auto;
+    }
+  }
+}
+
+/* antd 卡片默认随内容撑高，编辑器等满高布局由页面指定。 */
+:where([data-antd-card]) {
+  height: auto;
+  overflow: visible;
+  border-radius: 8px;
+  font-family: var(--ant-font-family, inherit);
+  font-size: 14px;
+  line-height: 22px;
+
+  > .yakit-card-header {
+    height: auto;
+    min-height: 56px;
+    padding: 0 24px;
+    flex-shrink: 0;
+    margin-bottom: -1px;
+    line-height: inherit;
+    > .yakit-card-header-title {
+      font-size: 16px;
+      font-weight: 600;
+    }
+    > .yakit-card-header-extra {
+      display: block;
+    }
+  }
+  > .yakit-card-body {
+    display: block;
+    overflow: visible;
+    padding: 24px;
+  }
+  &:where(.yakit-card-size-small) {
+    > .yakit-card-header {
+      min-height: 38px;
+      padding: 0 12px;
+      > .yakit-card-header-title {
+        font-size: 14px;
+      }
+    }
+    > .yakit-card-body {
+      padding: 12px;
+    }
+  }
+}
+
+:where([data-yakit-checkbox]) {
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: center;
+  width: 16px;
+  height: 16px;
+
+  &:has(> .yakit-checkbox-with-content) {
+    display: flex;
+    width: auto;
+    height: auto;
+  }
+  > .yakit-checkbox-with-content {
+    padding-right: 8px;
+    align-items: center;
+  }
+}
+
+/* 保留旧选项之间的 8px 间距，网格和 Codec 由各页面设置。 */
+:where(.yakit-checkbox-group) {
+  gap: 0 8px;
+}
+
+/* 16px 复选框沿用 antd 的对勾比例，固定左边距避免列表中偏移 1px。 */
+:where(.yakit-checkbox-medium.yakit-checkbox-checked) .yakit-checkbox-inner {
+  color: var(--Colors-Use-Basic-White);
+  .yakit-checkbox-icon {
+    display: none;
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 3px;
+    box-sizing: border-box;
+    width: calc(16px * 5 / 14);
+    height: calc(16px * 8 / 14);
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg) translate(-50%, -50%);
+  }
+}
+
+/* 保留旧复选框的文字、边框和半选色块。 */
+:where([data-yakit-checkbox], .yakit-checkbox-group) {
+  .yakit-checkbox-label {
+    color: var(--Colors-Use-Neutral-Text-1-Title);
+    font-family: var(--ant-font-family, inherit);
+    font-size: 14px;
+    letter-spacing: normal;
+  }
+  .yakit-checkbox-disabled .yakit-checkbox-inner {
+    background: var(--Colors-Use-Neutral-Bg);
+    color: var(--Colors-Use-Neutral-Border);
+  }
+  .yakit-checkbox-disabled.yakit-checkbox-checked .yakit-checkbox-inner {
+    background: var(--Colors-Use-Neutral-Disable);
+    border-color: var(--Colors-Use-Neutral-Disable);
+  }
+  .yakit-checkbox-indeterminate .yakit-checkbox-inner {
+    background: var(--Colors-Use-Neutral-Bg);
+    border-width: 2px;
+  }
+  .yakit-checkbox-indeterminate-mark {
+    width: 10px;
+    height: 10px;
+    background: var(--Colors-Use-Main-Primary);
+    border: none;
+  }
+  .yakit-checkbox-disabled .yakit-checkbox-indeterminate-mark {
+    background: var(--Colors-Use-Neutral-Disable);
+  }
+  .yakit-checkbox:not(.yakit-checkbox-disabled) {
+    .yakit-checkbox-inner {
+      border-color: var(--Colors-Use-Neutral-Border);
+    }
+    &:is(:hover, :focus-within, .yakit-checkbox-checked, .yakit-checkbox-indeterminate) .yakit-checkbox-inner {
+      border-color: var(--Colors-Use-Main-Border);
+    }
+    /* 鼠标悬停只改变边框，键盘聚焦仍保留焦点环。 */
+    &:hover:not(.yakit-checkbox-indeterminate) .yakit-checkbox-inner {
+      background: var(--Colors-Use-Basic-Background);
+    }
+    &.yakit-checkbox-checked:hover .yakit-checkbox-inner {
+      background: var(--Colors-Use-Main-Primary);
+    }
+    .yakit-checkbox-input:focus:not(:focus-visible) + .yakit-checkbox-inner {
+      box-shadow: none;
+    }
+  }
+}
+
+/* 原 Tag 的文字和图标保持单行，右侧间距允许业务页面覆盖。 */
+:where(.yakit-tag) {
+  font-family: var(--ant-font-family, inherit);
+  line-height: 20px;
+  letter-spacing: normal;
+  margin-inline-end: 8px;
+  max-width: none;
+  white-space: nowrap;
+  padding: 0 6px;
+
+  > .yakit-tag-content {
+    white-space: inherit;
+  }
+  &.yakit-tag-color-default {
+    --yakit-tag-color-bg: var(--Colors-Use-Neutral-Bg-Hover);
+  }
+  &.yakit-tag-color-error {
+    --yakit-tag-color-bg: var(--Colors-Use-Error-Bg-Hover);
+  }
+  &.yakit-tag-color-success {
+    --yakit-tag-color-bg: var(--Colors-Use-Success-Bg-Hover);
+  }
+  &.yakit-tag-color-warning {
+    --yakit-tag-color-bg: var(--Colors-Use-Warning-Bg-Hover);
+  }
+  &.yakit-tag-color-purple {
+    --yakit-tag-color-bg: var(--Colors-Use-Purple-Bg-Hover);
   }
 }

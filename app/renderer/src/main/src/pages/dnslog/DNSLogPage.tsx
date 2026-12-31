@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Select, Form, Space, Divider, Row, Col } from 'antd'
+import { Form, Space, Divider, Row, Col } from 'antd'
 import { useCreation, useDebounceFn, useGetState, useMemoizedFn } from 'ahooks'
 import { failed, warn } from '../../utils/notification'
 import { formatTimestamp } from '../../utils/timeUtil'
@@ -67,8 +67,6 @@ export interface DNSLogEvent {
   Timestamp: number
   Index?: number
 }
-
-const { Option } = Select
 
 export interface SendMenuDnslogProps {
   dnsLogType: 'builtIn' | 'custom'
@@ -681,6 +679,7 @@ export const DNSLogPage: React.FC<DNSLogPageProp> = (props) => {
                       label={t('DNSLogPage.autoRefreshRecords')}
                     >
                       <YakitSwitch
+                        aria-label={t('DNSLogPage.autoRefreshRecords')}
                         checked={autoQuery}
                         onChange={(val) => {
                           setAutoQuery(val)

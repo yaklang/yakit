@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef, useState, startTransition } from 'react'
 import { useMemoizedFn, useSize } from 'ahooks'
 import type { FileTreeNodeProps, FileTreeProps, FileNodeProps } from './FileTreeType'
-import { Tree } from 'antd'
+import { Tree } from '@/components/yakitUI/YakitTree/Tree'
 import { ChevronRightOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { showByRightContext } from '@/components/yakitUI/YakitMenu/showByRightContext'
 import type { YakitMenuItemProps, YakitMenuItemType } from '@/components/yakitUI/YakitMenu/YakitMenu'

@@ -715,10 +715,12 @@ export const PluginTypeSelect: React.FC<YakitSelectProps> = memo((props) => {
     <YakitSelect
       {...rest}
       wrapperClassName={classNames(styles['plugin-type-select'], wrapperClassName)}
-      classNames={{
-        popup: {
-          root: classNames(styles['plugin-type-select-dropdown'], props.classNames?.popup?.root),
-        },
+      classNames={(info) => {
+        const names = typeof props.classNames === 'function' ? props.classNames(info) : props.classNames
+        return {
+          ...names,
+          popup: { ...names?.popup, root: classNames(styles['plugin-type-select-dropdown'], names?.popup?.root) },
+        }
       }}
     >
       {DefaultTypeList.map((item, index) => {

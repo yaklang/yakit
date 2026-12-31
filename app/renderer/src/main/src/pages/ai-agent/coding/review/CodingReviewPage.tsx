@@ -7,7 +7,7 @@ import {
   reuseReviewSubmission,
   type ReviewSubmissionReceipt,
 } from './submission'
-import { Spin } from 'antd'
+import { Spin } from '@yakit-libs/yakit-ui'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'

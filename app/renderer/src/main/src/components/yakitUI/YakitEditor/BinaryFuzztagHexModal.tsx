@@ -23,7 +23,7 @@ import { yakitNotify } from '@/utils/notification'
 import { Uint8ArrayToString } from '@/utils/str'
 import { saveABSFileToOpen } from '@/utils/openWebsite'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import type { TextAreaRef } from 'antd/lib/input/TextArea'
+import type { TextAreaRef } from '@yakit-libs/yakit-ui'
 
 const { ipcRenderer } = window.require('electron')
 

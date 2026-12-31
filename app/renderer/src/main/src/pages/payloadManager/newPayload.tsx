@@ -3282,7 +3282,7 @@ export const PayloadLocalContent: React.FC<PayloadLocalContentProps> = (props) =
               onChange={(e) => {
                 setParams({ ...params, Keyword: e.target.value })
               }}
-              style={{ maxWidth: 200 }}
+              wrapperStyle={{ width: 200, maxWidth: '100%' }}
               onSearch={() => {
                 onQueryPayload(undefined, undefined, true)
               }}
@@ -3714,7 +3714,7 @@ export const PayloadOnlineContent: React.FC<PayloadLocalContentProps> = (props) 
               onChange={(e) => {
                 setParams({ ...params, keyword: e.target.value })
               }}
-              style={{ maxWidth: 200 }}
+              wrapperStyle={{ width: 200, maxWidth: '100%' }}
               onSearch={() => {
                 onQueryPayload(undefined, undefined, true)
               }}

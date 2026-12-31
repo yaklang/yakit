@@ -1,3 +1,4 @@
+import { Checkbox } from '@yakit-libs/yakit-ui'
 import React, { useEffect, useRef, useState } from 'react'
 import type {
   SimpleDetectForm,
@@ -5,7 +6,7 @@ import type {
   SimpleDetectProps,
   SimpleDetectValueProps,
 } from './SimpleDetectType'
-import { Checkbox, Form, Progress, Slider } from 'antd'
+import { Form, Progress, Slider } from 'antd'
 import {
   ExpandAndRetract,
   type ExpandAndRetractExcessiveState,
@@ -901,9 +902,9 @@ const SimpleDetectFormContent: React.FC<SimpleDetectFormContentProps> = React.me
               <Form.Item noStyle name="pluginGroup" initialValue={['CVE合规类漏洞', '弱口令']}>
                 <Checkbox.Group className={styles['plugin-group-wrapper']} disabled={disabled}>
                   {groupOptions.map((ele) => (
-                    <YakitCheckbox key={ele} value={ele}>
+                    <Checkbox key={ele} value={ele}>
                       {ele}
-                    </YakitCheckbox>
+                    </Checkbox>
                   ))}
                 </Checkbox.Group>
               </Form.Item>

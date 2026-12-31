@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Button } from '@yakit-libs/yakit-ui'
-import { Checkbox, Form, Popover, Space, Tag, Tooltip, Typography } from 'antd'
+import { Button, Checkbox, Tag } from '@yakit-libs/yakit-ui'
+import { Form, Popover, Space, Tooltip, Typography } from 'antd'
 import {
   CaretRightOutlined,
   PoweroffOutlined,

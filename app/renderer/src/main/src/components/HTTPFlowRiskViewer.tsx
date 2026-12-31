@@ -1,6 +1,7 @@
+import { Card } from '@yakit-libs/yakit-ui'
 import type React from 'react'
 import { useState } from 'react'
-import { Card, Divider, Space } from 'antd'
+import { Divider, Space } from 'antd'
 import { LogLevelToCode } from './HTTPFlowTable/HTTPFlowTable'
 import { YakEditor } from '@/utils/editors'
 import { CopyComponents, YakitTag } from './yakitUI/YakitTag/YakitTag'
@@ -33,6 +34,7 @@ export const HTTPFlowRiskViewer: React.FC<HTTPFlowRiskViewerProp> = (props) => {
   return (
     <>
       <Card
+        data-antd-card
         style={{ width: '100%' }}
         size={'small'}
         title={
@@ -75,7 +77,7 @@ export const HTTPFlowRiskViewer: React.FC<HTTPFlowRiskViewerProp> = (props) => {
           </div>
           {showFragment &&
             (fragment || []).map((i) => (
-              <Card variant="borderless" hoverable={true} styles={{ body: { padding: 8 } }}>
+              <Card data-antd-card variant="borderless" hoverable={true} styles={{ body: { padding: 8 } }}>
                 <Space direction={'vertical'} style={{ width: '100%' }}>
                   <div style={{ display: 'flex', alignItems: 'center' }}>
                     <span style={{ marginLeft: 8 }}>{highlight}</span>

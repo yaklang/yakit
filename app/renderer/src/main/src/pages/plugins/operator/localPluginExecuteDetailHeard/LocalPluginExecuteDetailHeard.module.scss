@@ -64,7 +64,7 @@
 }
 .code-error-wrapper {
   :global {
-    .ant-card-bordered {
+    .yakit-card:not(.yakit-card-bordered-hidden) {
       border: 0;
     }
     .ant-form-item-control-input-content {

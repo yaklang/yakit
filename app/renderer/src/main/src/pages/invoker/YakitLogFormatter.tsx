@@ -1,5 +1,6 @@
+import { Card } from '@yakit-libs/yakit-ui'
 import React, { useEffect, useRef, useState } from 'react'
-import { Card, Col, Divider, Row, Space } from 'antd'
+import { Col, Divider, Row, Space } from 'antd'
 import { formatTime, formatTimestamp } from '../../utils/timeUtil'
 import type { GraphData } from '../graph/base'
 import { HTTPFlowRiskViewer, type YakitHTTPFlowRisk } from '../../components/HTTPFlowRiskViewer'
@@ -84,6 +85,7 @@ export const YakitLogFormatter: React.FC<YakitLogFormatterProp> = React.memo((pr
             <Space direction={'vertical'} style={{ width: '100%' }}>
               {showTime && <div className={styles['log-time']}>{formatTime(timestamp)}</div>}
               <Card
+                data-antd-card
                 size={'small'}
                 title={<YakitTag color="success">直接结果(表格)</YakitTag>}
                 extra={

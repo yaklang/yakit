@@ -119,7 +119,7 @@ const timelineElement = (sessionId = 'session-1') => (
 )
 const renderTimeline = () => render(timelineElement())
 const getScroller = () => document.querySelector<HTMLElement>('[data-virtuoso-scroller]')!
-const isSpinning = () => document.querySelector('.ant-spin-spinning') !== null
+const isSpinning = () => document.querySelector('.yakit-spin-spinning') !== null
 const finishPositioning = async () => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1000)

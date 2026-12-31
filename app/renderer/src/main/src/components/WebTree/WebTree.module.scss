@@ -30,11 +30,9 @@
       color: var(--Colors-Use-Main-Primary);
     }
 
-    .ant-spin-spinning {
+    .yakit-spin-spinning {
       margin-top: 20px;
-      .ant-spin-dot {
-        margin: auto;
-      }
+      align-items: flex-start;
     }
 
     .ant-tree-indent-unit {
@@ -149,7 +147,8 @@
     }
 
     .ant-tree-iconEle {
-      margin-right: 2px;
+      margin-left: -1px;
+      margin-right: 3px;
     }
 
     .ant-tree-node-content-wrapper {
@@ -169,6 +168,7 @@
       margin-bottom: 1px;
       align-items: center;
       .ant-tree-checkbox {
+        align-self: center;
         margin-top: 0;
         order: -1;
       }

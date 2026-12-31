@@ -1,7 +1,7 @@
 import type React from 'react'
 import { memo, useEffect, useRef, useState } from 'react'
 import { useDebounceFn, useInViewport, useMemoizedFn, useVirtualList } from 'ahooks'
-import type { InputRef } from 'antd'
+import { type InputRef } from '@yakit-libs/yakit-ui'
 import { PencilAltOutlined, PlusCircleOutlined, TrashOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import type { PluginEnvInfo, PluginEnvVariablesProps } from './PluginEnvVariablesType'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'

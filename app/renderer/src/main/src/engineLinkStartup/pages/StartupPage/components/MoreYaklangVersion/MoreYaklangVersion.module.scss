@@ -20,7 +20,7 @@
     height: 28px;
     margin-bottom: 8px;
     :global {
-      .ant-input {
+      :is(.yakit-input-slot-input, input.yakit-input, .yakit-search-input-slot-field) {
         font-size: 14px;
         height: 26px;
       }

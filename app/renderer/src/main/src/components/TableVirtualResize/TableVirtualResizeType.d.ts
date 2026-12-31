@@ -1,7 +1,6 @@
 import { type CSSProperties, type ReactNode } from 'react'
-import { type SearchProps } from 'antd/lib/input'
-import { type SelectProps } from 'antd'
-import { type YakitInputProps } from '../yakitUI/YakitInput/YakitInputType'
+import type { YakitSelectProps } from '../yakitUI/YakitSelect/YakitSelectType'
+import type { YakitInputProps, YakitInputSearchProps } from '../yakitUI/YakitInput/YakitInputType'
 import { type YakitProtoCheckboxProps } from './YakitProtoCheckbox/YakitProtoCheckbox'
 
 /**
@@ -143,11 +142,10 @@ export interface ColumnsTypeProps {
   customStyle?: boolean
 }
 
-interface FilterSearchInputProps extends SearchProps {
+interface FilterSearchInputProps extends YakitInputSearchProps {
+  variant?: YakitInputProps['variant']
   isShowIcon?: boolean
 }
-
-interface FilterSearchMultipleProps extends SelectProps {}
 
 export interface SorterProps {
   sorterKey?: string
@@ -164,7 +162,7 @@ export interface SorterProps {
  * @property {FiltersItemProps[]}  filters  表头的筛选菜单项c
  * @property {boolean}  filterSearch  筛选菜单项是否可搜索
  * @property {FilterSearchInputProps}  filterSearchInputProps  input的props属性
- * @property {FilterSearchMultipleProps}  filterMultipleProps  继承antd的SelectProps
+ * @property {YakitSelectProps}  filterMultipleProps  多选筛选框属性
  * @property {boolean}  filterMultiple  是否多选 filtersType 为select才有效
  * @property {ReactNode}  filterIcon  自定义 filter 图标
  * @property {YakitInputProps}  filterInputProps  input的props属性
@@ -182,7 +180,7 @@ export interface FilterProps {
   filters?: FiltersItemProps[] // 	表头的筛选菜单项c
   filterSearch?: boolean // 筛选菜单项是否可搜索
   filterSearchInputProps?: FilterSearchInputProps // input的props属性
-  filterMultipleProps?: FilterSearchMultipleProps // input的props属性
+  filterMultipleProps?: YakitSelectProps
   filterMultiple?: boolean // 是否多选 filtersType 为select才有效
   filterIcon?: ReactNode // 自定义 filter 图标
   filterInputProps?: FilterInputProps // input的props属性

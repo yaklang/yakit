@@ -1,9 +1,9 @@
+import { Tag } from '@yakit-libs/yakit-ui'
 import type React from 'react'
 import type { ReportItem } from './schema'
 import { SafeMarkdown } from './markdownRender'
 import { YakEditor } from '../../../utils/editors'
 import { AutoCard } from '../../../components/AutoCard'
-import { Tag } from 'antd'
 import { FoldTable, JSONTableRender, ReportMergeTable, RiskTable } from './jsonTableRender'
 import { PieGraph } from '../../graph/PieGraph'
 import { BarGraph } from '../../graph/BarGraph'
@@ -25,7 +25,7 @@ const tryParseJSON = (raw: string) => {
 export const ReportItemRender: React.FC<ReportItemRenderProp> = (props) => {
   const { type, content } = props.item
   const fallback = (
-    <AutoCard style={{ width: '100%' }} size={'small'} extra={<Tag color={'red'}>{props.item.type}</Tag>}>
+    <AutoCard style={{ width: '100%' }} size={'small'} extra={<Tag color="error">{props.item.type}</Tag>}>
       <div style={{ height: 300 }}>
         <YakEditor value={props.item.content} />
       </div>

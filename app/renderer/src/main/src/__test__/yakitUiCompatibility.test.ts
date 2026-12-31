@@ -8,9 +8,25 @@ import { compile } from 'sass'
 import { build, preprocessCSS, resolveConfig } from 'vite'
 import { describe, expect, it } from 'vitest'
 import { createRendererConfig } from '../../vite.shared.mjs'
-import { yakitUiButtonPlugin } from '../../vite.yakitUi.mjs'
 
 const rootDir = fileURLToPath(new URL('../../', import.meta.url))
+
+const rendererConfig = () =>
+  createRendererConfig({
+    rootDir,
+    outDir: resolve(rootDir, 'dist'),
+    mode: 'test',
+    command: 'build',
+    base: './',
+    input: {},
+    publicDir: 'public',
+    define: {},
+    pluginsBefore: [],
+    serverPort: 3000,
+    warmupClientFiles: [],
+    optimizeDepsEntries: [],
+    cssCodeSplit: false,
+  })
 
 describe('yakit-ui 迁移兼容性', () => {
   it('保留 antd reset、主题和按钮样式，移除组件库的全局标签重置', async () => {
@@ -35,13 +51,13 @@ describe('yakit-ui 迁移兼容性', () => {
     expect(layers['yakit-ui'].filter(unscopedAnt)).toEqual([])
   })
 
-  it.each(['', '?v=123abc'])('Button 入口 index.js%s 只依赖 React、classnames 和 outline 图标', async (query) => {
+  it.each(['', '?v=123abc'])('组件库入口 index.js%s 保留已迁移的组件', async (query) => {
     const entry = resolve(rootDir, 'node_modules/@yakit-libs/yakit-ui/dist/index.js')
     const result = await build({
       root: rootDir,
       configFile: false,
       logLevel: 'silent',
-      plugins: [yakitUiButtonPlugin()],
+      plugins: rendererConfig().plugins,
       build: {
         write: false,
         minify: false,
@@ -52,31 +68,32 @@ describe('yakit-ui 迁移兼容性', () => {
     const bundle = Array.isArray(result) ? result[0] : result
     if (!('output' in bundle)) throw new Error('Expected a single build output')
     const [chunk] = bundle.output
-    expect(chunk.exports).toContain('Button')
-    expect(chunk.imports.sort()).toEqual([
-      '@yakit-libs/yakit-ui-icons/outline',
-      'classnames',
-      'react',
-      'react/jsx-runtime',
-    ])
+    expect(chunk.exports).toEqual(
+      expect.arrayContaining([
+        'Button',
+        'Card',
+        'Checkbox',
+        'CheckableTagGroup',
+        'CollapseText',
+        'CopyText',
+        'Dropdown',
+        'DropdownMenuPanel',
+        'Input',
+        'InputNumber',
+        'Radio',
+        'YakitRadioButtons',
+        'Select',
+        'Spin',
+        'Switch',
+        'Tag',
+        'TagCopy',
+        'Tree',
+      ]),
+    )
   })
 
   it('Main 与 Link 共享 CSS target，保留现代 JS target 并展开旧按钮的嵌套样式', async () => {
-    const config = createRendererConfig({
-      rootDir,
-      outDir: resolve(rootDir, 'dist'),
-      mode: 'test',
-      command: 'build',
-      base: './',
-      input: {},
-      publicDir: 'public',
-      define: {},
-      pluginsBefore: [],
-      serverPort: 3000,
-      warmupClientFiles: [],
-      optimizeDepsEntries: [],
-      cssCodeSplit: false,
-    })
+    const config = rendererConfig()
     expect(config.build?.target).toBe('esnext')
     const cssTarget = config.build?.cssTarget
     expect(cssTarget).toBe('chrome108')
@@ -94,6 +111,81 @@ describe('yakit-ui 迁移兼容性', () => {
     expect(nested).toEqual([])
     expect(selectors.some((selector) => selector.includes('[data-yakit-button].yakit-btn-loading'))).toBe(true)
     expect(selectors.some((selector) => /yakit-btn-icon-only.*yakit-btn-small/.test(selector))).toBe(true)
+  })
+
+  it('保留两种卡片的内边距、复选框组间距、对勾和半选标记', async () => {
+    const source = await readFile(resolve(rootDir, 'src/styles/yakit-ui.css'), 'utf8')
+    const { code } = await transform(source, { loader: 'css', target: 'chrome108' })
+    const cardPadding: string[] = []
+    const groupGap: string[] = []
+    const tick: Record<string, string> = {}
+    const mark: Record<string, string> = {}
+    postcss.parse(code).walkRules((rule) => {
+      if (rule.selector.includes('[data-antd-card]') && rule.selector.endsWith('.yakit-card-body')) {
+        rule.walkDecls('padding', (decl) => {
+          cardPadding.push(decl.value)
+        })
+      }
+      if (rule.selector === ':where(.yakit-checkbox-group)') {
+        rule.walkDecls('gap', (decl) => {
+          groupGap.push(decl.value)
+        })
+      }
+      if (rule.selector.includes('.yakit-checkbox-checked') && rule.selector.endsWith('.yakit-checkbox-inner::after')) {
+        rule.walkDecls((decl) => {
+          tick[decl.prop] = decl.value
+        })
+      }
+      if (rule.selector.endsWith('.yakit-checkbox-indeterminate-mark') && !rule.selector.includes('disabled')) {
+        rule.walkDecls((decl) => {
+          mark[decl.prop] = decl.value
+        })
+      }
+    })
+    expect(cardPadding).toEqual(['24px', '12px'])
+    expect(groupGap).toEqual(['0 8px'])
+    expect(tick).toMatchObject({
+      left: '3px',
+      'border-width': '0 2px 2px 0',
+      transform: 'rotate(45deg) translate(-50%, -50%)',
+    })
+    expect(mark).toMatchObject({ width: '10px', height: '10px', background: 'var(--Colors-Use-Main-Primary)' })
+  })
+
+  it('网站树勾选和半选使用主题主色，且不覆盖其他树组件', async () => {
+    const source = await readFile(resolve(rootDir, 'src/styles/yakit-ui.css'), 'utf8')
+    const { code } = await transform(source, { loader: 'css', target: 'chrome108' })
+    const rules = postcss.parse(code)
+    const backgrounds: Record<string, string> = {}
+    rules.walkRules((rule) => {
+      if (!rule.selector.startsWith('.yakit-tree .ant-tree ')) return
+      rule.walkDecls('background', (decl) => {
+        backgrounds[rule.selector] = decl.value
+      })
+    })
+    expect(backgrounds['.yakit-tree .ant-tree .ant-tree-checkbox-checked:not(.ant-tree-checkbox-disabled)']).toBe(
+      'var(--Colors-Use-Main-Primary)',
+    )
+    expect(
+      backgrounds['.yakit-tree .ant-tree .ant-tree-checkbox-indeterminate:not(.ant-tree-checkbox-disabled)::after'],
+    ).toBe('var(--Colors-Use-Main-Primary)')
+    expect(backgrounds['.yakit-tree .ant-tree .ant-tree-checkbox-disabled.ant-tree-checkbox-checked']).toBe(
+      'var(--Colors-Use-Neutral-Disable)',
+    )
+  })
+
+  it('搜索框保留输入框固有宽度，并允许窄工具栏收缩', () => {
+    const css = postcss.parse(compile(resolve(rootDir, 'src/components/yakitUI/YakitInput/YakitInput.module.scss')).css)
+    const field: Record<string, string> = {}
+    css.walkRules((rule) => {
+      if (rule.selector === '.search :global .yakit-search-input-slot-field') {
+        rule.walkDecls((decl) => {
+          field[decl.prop] = decl.value
+        })
+      }
+    })
+    expect(field['min-width']).toBe('0')
+    expect(field.width).toBeUndefined()
   })
 
   it('旧 YakitMenu 不继承新库 Dropdown 的 160px 最小宽度', () => {

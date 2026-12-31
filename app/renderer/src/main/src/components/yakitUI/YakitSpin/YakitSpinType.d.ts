@@ -1,9 +1,8 @@
-import { type SpinProps } from 'antd'
+import type { SpinProps, SpinRef } from '@yakit-libs/yakit-ui'
+import type { Ref } from 'react'
 
-/**
- * @description YakitAutoCompleteProps 的属性
- * @augments YakitSpinProps 继承antd的 SpinProps 默认属性
- */
-export interface YakitSpinProps extends Omit<SpinProps, 'className'> {
-  ref?: any
+export interface YakitSpinProps extends Omit<SpinProps, 'size'> {
+  size?: SpinProps['size'] | 'default'
+  wrapperClassName?: string
+  ref?: Ref<SpinRef>
 }

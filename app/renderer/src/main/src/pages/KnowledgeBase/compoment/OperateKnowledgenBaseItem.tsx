@@ -172,6 +172,7 @@ const OperateKnowledgenBaseItem: FC<TOperateKnowledgenBaseItemProps> = ({
         <DotsVerticalSolid
           onClick={(e) => {
             e.stopPropagation()
+            setMenuOpen(!menuOpen)
             setMenuSelectedId(items.ID)
           }}
           className={styles['dotsvertical-icon']}

@@ -24,7 +24,8 @@
   }
   // 首屏 loading 遮罩层默认全宽居中，接入内容轨道后圆点才会落在消息列表中心。
   // 直接子级限定只命中包住列表的这层 Spin，不影响后续嵌入消息内容的 Spin。
-  > :global(.ant-spin-nested-loading) > :global(div) > :global(.ant-spin) {
+  > :global(.yakit-spin-nested) > :global(.yakit-spin-section) {
+    transform: translateY(-50%);
     inset-inline: 0;
     @include mixin.ai-right-panel-content-track;
   }
@@ -66,7 +67,7 @@
     align-items: center;
     justify-content: center;
 
-    :global(.ant-spin) {
+    :global(.yakit-spin) {
       position: static;
       width: auto;
       height: auto;

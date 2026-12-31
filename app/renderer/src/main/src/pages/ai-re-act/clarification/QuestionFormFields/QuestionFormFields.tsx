@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import { ConfigProvider, Form, Radio } from 'antd'
+import { ConfigProvider, Form } from 'antd'
+import { Radio } from '@yakit-libs/yakit-ui'
 import zhCN from 'antd/locale/zh_CN'
 import zhTW from 'antd/locale/zh_TW'
 import enUS from 'antd/locale/en_US'

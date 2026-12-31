@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Button } from '@yakit-libs/yakit-ui'
-import { Space, Table, Tag } from 'antd'
+import { Button, Tag } from '@yakit-libs/yakit-ui'
+import { Space, Table } from 'antd'
 import {
   type ExecHistoryRecord,
   genDefaultPagination,
@@ -107,7 +107,7 @@ export const PluginHistoryTable: React.FC<PluginHistoryTableProp> = (props) => {
           },
           {
             title: '耗时',
-            render: (r: ExecHistoryRecord) => <Tag color={'geekblue'}>{r.DurationMs}ms</Tag>,
+            render: (r: ExecHistoryRecord) => <Tag color="blue">{r.DurationMs}ms</Tag>,
             width: 100,
           },
           {
@@ -119,20 +119,20 @@ export const PluginHistoryTable: React.FC<PluginHistoryTableProp> = (props) => {
             title: '状态',
             width: 120,
             render: (r: ExecHistoryRecord) =>
-              r.Ok ? <Tag color={'green'}>执行成功</Tag> : <Tag color={'red'}>执行失败</Tag>,
+              r.Ok ? <Tag color="success">执行成功</Tag> : <Tag color="error">执行失败</Tag>,
           },
           {
             title: '执行结果/失败原因',
             render: (r: ExecHistoryRecord) =>
               r.Ok ? (
                 <Space>
-                  {r.Stdout && <Tag color={'geekblue'}>标准输出内容长度[{r.StdoutLen}]</Tag>}
-                  {r.Stderr && <Tag color={'orange'}>标准错误内容长度[{r.StderrLen}]</Tag>}
+                  {r.Stdout && <Tag color="blue">标准输出内容长度[{r.StdoutLen}]</Tag>}
+                  {r.Stderr && <Tag color="orange">标准错误内容长度[{r.StderrLen}]</Tag>}
                   {!r.Stdout && !r.Stderr ? <Tag>无输出</Tag> : undefined}
                 </Space>
               ) : (
                 <Space>
-                  <Tag color={'red'}>{r.Reason}</Tag>
+                  <Tag color="error">{r.Reason}</Tag>
                 </Space>
               ),
           },

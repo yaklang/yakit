@@ -29,13 +29,13 @@
   justify-content: space-between;
   position: relative;
   :global {
-    .ant-select-multiple .ant-select-selector {
+    .yakit-select-multiple-mode {
       padding: 1px 46px 1px 28px;
     }
-    .ant-select-multiple .ant-select-selection-placeholder {
+    .ant-select-multiple .ant-select-placeholder {
       left: 36px;
     }
-    .ant-select-selection-overflow {
+    .ant-select-content {
       max-width: calc(100% - 28px);
     }
     .ant-select-clear {

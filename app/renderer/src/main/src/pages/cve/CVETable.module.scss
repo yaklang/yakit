@@ -52,6 +52,10 @@
     .cve-list-title-extra {
       display: flex;
       align-items: center;
+
+      > :first-child {
+        width: 272px;
+      }
     }
   }
   .cve-list-title {
@@ -349,7 +353,7 @@
       line-height: 16px;
       margin-left: 24px;
       margin-bottom: 12px;
-      :first-child {
+      > :first-child {
         margin-right: 4px;
       }
     }

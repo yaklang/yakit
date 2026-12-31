@@ -82,22 +82,16 @@
   overflow: hidden;
   background-color: var(--Colors-Use-Basic-Background);
   :global {
-    .ant-card-head {
+    .yakit-card-header {
       background-color: var(--Colors-Use-Basic-Background);
       height: 32px;
       min-height: 32px;
       box-sizing: content-box;
       border-bottom: 1px solid var(--Colors-Use-Neutral-Border);
-      .ant-card-head-wrapper {
-        height: 100%;
-        .ant-card-head-title {
-          padding: 0px;
-          display: flex;
-          align-items: center;
-        }
-        .ant-card-extra {
-          padding: 0px;
-        }
+      padding: 0 12px;
+      .yakit-card-header-title {
+        display: flex;
+        align-items: center;
       }
     }
     .flex-card {
@@ -108,7 +102,7 @@
 .type-options-checkable-tag {
   display: flex;
   :global {
-    .ant-tag {
+    .yakit-tag {
       margin-right: 2px;
     }
   }

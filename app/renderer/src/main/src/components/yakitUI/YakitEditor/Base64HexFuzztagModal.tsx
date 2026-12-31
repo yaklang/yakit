@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useMemo, useRef, useState } from 'react'
-import type { TextAreaRef } from 'antd/lib/input/TextArea'
+import type { TextAreaRef } from '@yakit-libs/yakit-ui'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { type BinaryFuzztagEntry, bytesToHex } from './binaryFuzztag'

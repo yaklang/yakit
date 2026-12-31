@@ -228,7 +228,7 @@
       }
 
       :global {
-        .ant-select:not(.ant-select-customize-input) .ant-select-selector {
+        .yakit-select {
           background-color: transparent;
         }
       }
@@ -575,7 +575,7 @@
     gap: 2px;
 
     :global {
-      .ant-input {
+      :is(.yakit-input-slot-input, input.yakit-input, .yakit-search-input-slot-field) {
         text-align: right;
         line-height: 16px;
         height: 16px;

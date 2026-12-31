@@ -1,7 +1,8 @@
 import styles from './WebFuzzerAiTestMenu.module.scss'
 
 import React, { useEffect, useMemo, useState } from 'react'
-import { Dropdown, Tooltip } from 'antd'
+import { Tooltip } from 'antd'
+import { YakitDropdown as Dropdown } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdown'
 import { useMemoizedFn } from 'ahooks'
 import classNames from 'classnames'
 

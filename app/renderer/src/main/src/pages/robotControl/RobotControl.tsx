@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { InputRef } from 'antd'
+import { type InputRef } from '@yakit-libs/yakit-ui'
 import { useMemoizedFn, useVirtualList } from 'ahooks'
 import classNames from 'classnames'
 import { DingTalkSocialColorful, FeishuSocialColorful } from '@yakit-libs/yakit-ui-icons/colorful'

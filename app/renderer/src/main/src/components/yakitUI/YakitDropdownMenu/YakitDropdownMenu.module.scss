@@ -1,3 +1,23 @@
+.popup {
+  letter-spacing: normal;
+
+  &:has(:global(.ant-menu-submenu)) {
+    overflow: visible;
+  }
+
+  // 自定义弹层已经有自己的边框、阴影和内边距。
+  > :global(.yakit-dropdown-panel) {
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+
+  :global(.ant-menu-root) {
+    padding: 4px;
+  }
+}
+
 .yakit-dropdown-menu {
   border-radius: 4px;
   box-shadow: 0px 8px 16px 0px var(--Colors-Use-Basic-Shadow);
@@ -5,4 +25,14 @@
 }
 .yakit-dropdown-menu-div {
   display: block;
+}
+
+.library-menu {
+  padding: 4px;
+  background: var(--Colors-Use-Basic-Background);
+  border-radius: 4px;
+
+  :global(.yakit-dropdown-menu-item-label) {
+    line-height: 16px;
+  }
 }

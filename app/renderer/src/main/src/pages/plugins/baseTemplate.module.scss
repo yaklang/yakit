@@ -386,11 +386,11 @@
 .plugin-modify-info-wrapper {
   .modify-input {
     :global {
-      .ant-input[disabled] {
+      .yakit-input[disabled] {
         background-color: transparent;
         border-color: transparent;
       }
-      .ant-input-prefix {
+      .yakit-input-slot-prefix {
         svg {
           width: 16px;
           height: 16px;
@@ -401,7 +401,7 @@
   }
   .multiple-modify-select {
     :global {
-      .ant-select-selector {
+      .yakit-select {
         padding-left: 30px !important;
       }
     }

@@ -1,5 +1,6 @@
+import { Card } from '@yakit-libs/yakit-ui'
 import React, { useEffect, useMemo, useState } from 'react'
-import { Card, Divider, List, Space } from 'antd'
+import { Divider, List, Space } from 'antd'
 import { formatTimestamp } from '../../utils/timeUtil'
 import { ReloadOutlined, DeleteOutlined } from '@ant-design/icons'
 import { useMemoizedFn } from 'ahooks'
@@ -216,6 +217,7 @@ export const HTTPFuzzerHistorySelector: React.FC<HTTPFuzzerHistorySelectorProp> 
                 }
               >
                 <Card
+                  data-antd-card
                   size={'small'}
                   style={{ marginBottom: 4, width: '100%' }}
                   styles={{ body: { paddingTop: 4, paddingBottom: 4 } }}

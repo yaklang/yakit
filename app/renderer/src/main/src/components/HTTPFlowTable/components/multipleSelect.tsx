@@ -22,7 +22,8 @@ export const MultipleSelect: React.FC<SelectSearchProps> = (props) => {
     selectContainerStyle,
   } = props
   const { t, i18n } = useI18nNamespaces(['yakitUi'])
-  const { filterSearch, filterSearchInputProps = {} } = filterProps || {}
+  const { filterSearch, filterSearchInputProps } = filterProps || {}
+  const { isShowIcon: _isShowIcon, ...inputProps } = filterSearchInputProps || {}
 
   const containerRef = useRef(null)
   const wrapperRef = useRef(null)
@@ -121,7 +122,7 @@ export const MultipleSelect: React.FC<SelectSearchProps> = (props) => {
                 onChange={(e) => {
                   onChangeSearchVal && onChangeSearchVal(e.target.value)
                 }}
-                {...filterSearchInputProps}
+                {...inputProps}
               />
             </div>
           </div>

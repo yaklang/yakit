@@ -247,7 +247,10 @@ export const PluginItem: React.FC<PluginItemProps> = React.memo((props) => {
               <button
                 type="button"
                 className={classNames(styles['action-btn'], { [styles['action-btn-active']]: settingMenuOpen })}
-                onClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onSettingMenuOpenChange(!settingMenuOpen)
+                }}
               >
                 <CogOutlined size={16} color="currentColor" />
               </button>

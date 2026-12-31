@@ -262,7 +262,7 @@ const mockSummaryHeight = (initialHeight: number) => {
 }
 
 const clickSceneSelector = (combobox: HTMLElement) => {
-  const selector = combobox.closest('.ant-select-selector')!
+  const selector = combobox.closest('.yakit-select')!
   fireEvent.mouseDown(selector)
   fireEvent.click(selector)
 }
@@ -1598,7 +1598,7 @@ describe('输入框资料栏', () => {
     expect(scene).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByTitle('测试场景')).toHaveTextContent('测试场景')
     expect(sceneIcon('测试场景')).toHaveStyle({ color: 'var(--Colors-Use-Main-Primary)' })
-    fireEvent.mouseDown(scene.closest('.ant-select')!.querySelector('.ant-select-clear')!)
+    fireEvent.click(scene.closest('.ant-select')!.querySelector('.ant-select-clear')!)
     expect(sceneIcon(label)).toHaveStyle({ color: 'var(--Colors-Use-Neutral-Text-2-Primary)' })
 
     expect(model).toHaveAttribute('data-icon-only', 'false')
@@ -1700,20 +1700,20 @@ describe('输入框资料栏', () => {
     expect(within(menu).getByRole('button', { name: '默认模型选择' })).toHaveAttribute('data-icon-only', 'false')
     expect(within(menu).getByRole('button', { name: 'AIRightPanel.aiSettings' })).toBeInTheDocument()
     const scene = within(menu).getByRole('combobox', { name: 'AiAgengt.focusMode' })
-    const placeholder = scene.closest('.ant-select-selector')?.querySelector('.ant-select-selection-placeholder')
+    const placeholder = scene.closest('.yakit-select')?.querySelector('.ant-select-placeholder')
     expect(placeholder).toHaveTextContent('AiAgengt.focusMode')
     await waitFor(() => expect(placeholder).toBeVisible())
     clickSceneSelector(scene)
     expect(scene).toHaveAttribute('aria-expanded', 'true')
     await screen.findByText('更多菜单场景')
     clickSceneSelector(scene)
-    expect(scene).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(scene).toHaveAttribute('aria-expanded', 'false'))
     expect(screen.getByRole('dialog', { name: 'YakitButton.more' })).toBe(menu)
     clickSceneSelector(scene)
     fireEvent.click(await screen.findByText('更多菜单场景'))
     const sceneTrigger = scene.closest('.ant-select')
     expect(sceneTrigger?.querySelector('.ant-select-clear')).toBeInTheDocument()
-    expect(sceneTrigger?.querySelector('.ant-select-arrow')).toBeInTheDocument()
+    expect(sceneTrigger?.querySelector('.ant-select-suffix')).toBeInTheDocument()
 
     fireEvent.click(more)
     expect(more).toHaveAttribute('aria-expanded', 'false')
@@ -2773,7 +2773,7 @@ describe('输入框资料栏', () => {
     act(() => ref.current?.setMention({ mentionType: 'focusMode', mentionId: 'fallback', mentionName: 'fallback' }))
     expect(screen.getByTitle('fallback')).toBeInTheDocument()
     const clear = scene.closest('.ant-select')!.querySelector('.ant-select-clear')!
-    fireEvent.mouseDown(clear)
+    fireEvent.click(clear)
     expect(scene).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(send)
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ focusMode: undefined }))

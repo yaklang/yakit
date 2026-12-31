@@ -1,177 +1,127 @@
-import { Input, type InputRef, Space } from 'antd'
-import type React from 'react'
-import { forwardRef, useState } from 'react'
+import { Input, type InputRef, type TextAreaRef } from '@yakit-libs/yakit-ui'
+import { ResizerIcon } from '@yakit-libs/yakit-ui-icons/oldicon/ResizerIcon'
+import { SolidCloseCircleIcon } from '@yakit-libs/yakit-ui-icons/oldicon/SolidCloseCircleIcon'
+import EyeInvisibleOutlined from '@ant-design/icons/lib/icons/EyeInvisibleOutlined'
+import EyeOutlined from '@ant-design/icons/lib/icons/EyeOutlined'
+import SearchOutlined from '@ant-design/icons/lib/icons/SearchOutlined'
+import { Space } from 'antd'
+import classNames from 'classnames'
+import { forwardRef } from 'react'
 import type {
   YakitInputSearchProps,
   YakitInputProps,
   InternalTextAreaProps,
   InternalInputPasswordProps,
 } from './YakitInputType'
+import { useInputState } from './useInputState'
 import styles from './YakitInput.module.scss'
-import classNames from 'classnames'
-import { useMemoizedFn } from 'ahooks'
-import { ResizerIcon } from '@yakit-libs/yakit-ui-icons/oldicon/ResizerIcon'
-import type { TextAreaRef } from 'antd/lib/input/TextArea'
-import { SolidCloseCircleIcon } from '@yakit-libs/yakit-ui-icons/oldicon/SolidCloseCircleIcon'
 
-/**
- * @description: 输入
- * @augments InputProps 继承antd的Input默认属性
- */
-const InternalInput: React.FC<YakitInputProps & React.RefAttributes<InputRef>> = forwardRef(
-  (props, ref: React.Ref<InputRef>) => {
-    const { size, wrapperClassName, className, wrapperStyle, allowClear, ...restProps } = props
-    return (
-      <div
-        className={classNames(
-          styles['yakit-input-wrapper'],
-          {
-            [styles['yakit-input-wrapper-large']]: size === 'large',
-            [styles['yakit-input-wrapper-small']]: size === 'small',
-            [styles['yakit-input-disabled']]: !!props.disabled,
-          },
-          wrapperClassName,
-        )}
-        style={{ ...(wrapperStyle || {}) }}
-      >
-        <Input
-          allowClear={allowClear ? { clearIcon: <SolidCloseCircleIcon style={{ display: 'flex' }} /> } : undefined}
-          spellCheck={false}
-          {...restProps}
-          ref={ref}
-          size="middle"
-          className={classNames(
-            styles['yakit-input-middle'],
-            {
-              [styles['yakit-input-large']]: size === 'large',
-              [styles['yakit-input-small']]: size === 'small',
-            },
-            className,
-          )}
-        >
-          {props.children}
-        </Input>
-      </div>
-    )
+const clearIcon = { clearIcon: <SolidCloseCircleIcon style={{ display: 'flex' }} /> }
+
+const InternalInput = forwardRef<InputRef, YakitInputProps>(function InternalInput(
+  { size = 'middle', wrapperClassName, wrapperStyle, allowClear, addonBefore, addonAfter, ...props },
+  ref,
+) {
+  const state = useInputState(props)
+  return (
+    <div className={classNames(styles.input, wrapperClassName)} style={wrapperStyle}>
+      {addonBefore && <span className="yakit-input-addon">{addonBefore}</span>}
+      <Input
+        spellCheck={false}
+        {...props}
+        {...state}
+        ref={ref}
+        allowClear={allowClear === true ? clearIcon : allowClear}
+        size={size === 'maxLarge' ? 'middle' : size}
+      />
+      {addonAfter && <span className="yakit-input-addon">{addonAfter}</span>}
+    </div>
+  )
+})
+
+const Search = forwardRef<InputRef, YakitInputSearchProps>(function Search(
+  { size = 'middle', wrapperClassName, wrapperStyle, allowClear = true, enterButton = true, ...props },
+  ref,
+) {
+  const state = useInputState(props)
+  return (
+    <div className={classNames(styles.search, wrapperClassName)} style={wrapperStyle}>
+      <Input.Search
+        spellCheck={false}
+        variant={enterButton ? 'main-bg' : 'box'}
+        iconPosition="back"
+        searchIcon={<SearchOutlined />}
+        {...props}
+        {...state}
+        ref={ref}
+        enterButton={enterButton}
+        allowClear={allowClear === true ? clearIcon : allowClear}
+        size={size === 'maxLarge' ? 'huge' : size}
+      />
+    </div>
+  )
+})
+
+const TextArea = forwardRef<TextAreaRef, InternalTextAreaProps>(function TextArea(
+  {
+    wrapperClassName,
+    wrapperStyle,
+    isShowResize = true,
+    resizeClassName,
+    size = 'middle',
+    bordered,
+    onKeyDown,
+    onPressEnter,
+    allowClear,
+    ...props
   },
-)
+  ref,
+) {
+  const state = useInputState(props)
+  return (
+    <div className={classNames(styles.textarea, !isShowResize && styles.fixed, wrapperClassName)} style={wrapperStyle}>
+      <Input.TextArea
+        spellCheck={false}
+        variant={bordered === false ? 'borderless' : undefined}
+        {...props}
+        {...state}
+        rows={props.rows ?? (props.autoSize ? 1 : undefined)}
+        ref={ref}
+        allowClear={allowClear === true ? clearIcon : allowClear}
+        size={size === 'maxLarge' ? 'large' : size}
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          if (event.key === 'Enter' && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+            onPressEnter?.(event)
+          }
+        }}
+      />
+      {isShowResize && <ResizerIcon className={classNames('textArea-resizer-icon', resizeClassName)} />}
+    </div>
+  )
+})
 
-const InternalSearch: React.FC<YakitInputSearchProps & React.RefAttributes<InputRef>> = forwardRef(
-  (props, ref: React.Ref<InputRef>) => {
-    const { size, wrapperClassName, className, wrapperStyle, allowClear = true, ...restProps } = props
-    const antdSearchSize = size === 'small' ? 'small' : size === 'large' || size === 'maxLarge' ? 'large' : 'middle'
-    const searchSizeClass =
-      size === 'small'
-        ? styles['yakit-search-small']
-        : size === 'large'
-          ? styles['yakit-search-large']
-          : size === 'maxLarge'
-            ? styles['yakit-search-maxLarge']
-            : styles['yakit-search-middle']
-    const [focus, setFocus] = useState<boolean>(false)
-    const onFocus = useMemoizedFn((e) => {
-      setFocus(true)
-      if (props.onFocus) props.onFocus(e)
-    })
-    const onBlur = useMemoizedFn((e) => {
-      setFocus(false)
-      if (props.onBlur) props.onBlur(e)
-    })
-    return (
-      <div
-        className={classNames(
-          styles['yakit-search-wrapper'],
-          {
-            [styles['yakit-search-wrapper-large']]: size === 'large',
-            [styles['yakit-search-wrapper-small']]: size === 'small',
-            [styles['yakit-search-wrapper-maxLarge']]: size === 'maxLarge',
-            [styles['yakit-search-wrapper-focus']]: focus,
-            [styles['yakit-search-disabled']]: !!props.disabled,
-          },
-          wrapperClassName,
-        )}
-        style={{ ...(wrapperStyle || {}) }}
-      >
-        <Input.Search
-          allowClear={allowClear ? { clearIcon: <SolidCloseCircleIcon style={{ display: 'flex' }} /> } : undefined}
-          enterButton
-          spellCheck={false}
-          {...restProps}
-          ref={ref}
-          onFocus={onFocus}
-          onBlur={onBlur}
-          size={antdSearchSize}
-          className={classNames(searchSizeClass, className)}
-        />
-      </div>
-    )
-  },
-)
+const Password = forwardRef<InputRef, InternalInputPasswordProps>(function Password(
+  { wrapperClassName, wrapperStyle, size = 'middle', allowClear, ...props },
+  ref,
+) {
+  const state = useInputState(props)
+  return (
+    <div
+      className={classNames(styles.password, size === 'large' && styles.large, wrapperClassName)}
+      style={wrapperStyle}
+    >
+      <Input.Password
+        spellCheck={false}
+        iconRender={(visible) => (visible ? <EyeOutlined /> : <EyeInvisibleOutlined />)}
+        {...props}
+        {...state}
+        ref={ref}
+        size={size === 'maxLarge' ? 'large' : size}
+        allowClear={allowClear === true ? clearIcon : allowClear}
+      />
+    </div>
+  )
+})
 
-const InternalTextArea: React.FC<InternalTextAreaProps & React.RefAttributes<TextAreaRef>> = forwardRef(
-  (props, ref: React.Ref<TextAreaRef>) => {
-    const { wrapperClassName, wrapperStyle, isShowResize = true, resizeClassName = '', ...restProps } = props
-    return (
-      <div
-        className={classNames(
-          styles['yakit-textArea-wrapper'],
-          {
-            [styles['yakit-textArea-disabled']]: !!props.disabled,
-            [styles['yakit-textArea-resize-hide']]: !isShowResize,
-          },
-          wrapperClassName,
-        )}
-        style={{ ...(wrapperStyle || {}) }}
-      >
-        <Input.TextArea spellCheck={false} {...restProps} ref={ref} />
-        {isShowResize && <ResizerIcon className={classNames('textArea-resizer-icon', resizeClassName)} />}
-      </div>
-    )
-  },
-)
-
-const InternalInputPassword: React.FC<InternalInputPasswordProps & React.RefAttributes<InputRef>> = forwardRef(
-  (props, ref: React.Ref<InputRef>) => {
-    const { wrapperClassName, wrapperStyle, size, className, allowClear, ...restProps } = props
-    return (
-      <div
-        className={classNames(
-          styles['yakit-password-wrapper-middle'],
-          {
-            [styles['yakit-password-large']]: size === 'large',
-            [styles['yakit-password-small']]: size === 'small',
-            [styles['yakit-password-maxLarge']]: size === 'maxLarge',
-            [styles['yakit-password-disabled']]: !!props.disabled,
-          },
-          wrapperClassName,
-        )}
-        style={{ ...(wrapperStyle || {}) }}
-      >
-        <Input.Password
-          allowClear={allowClear ? { clearIcon: <SolidCloseCircleIcon style={{ display: 'flex' }} /> } : undefined}
-          spellCheck={false}
-          {...restProps}
-          ref={ref}
-        />
-      </div>
-    )
-  },
-)
-
-type CompoundedComponent = React.ForwardRefExoticComponent<YakitInputProps & React.RefAttributes<InputRef>> & {
-  Search: typeof InternalSearch
-  TextArea: typeof InternalTextArea
-  Password: typeof InternalInputPassword
-  Group: typeof Space.Compact
-}
-
-/**
- * @description: 输入
- * @augments InputProps 继承antd的Input默认属性
- */
-export const YakitInput = InternalInput as CompoundedComponent
-
-YakitInput.Search = InternalSearch
-YakitInput.TextArea = InternalTextArea
-YakitInput.Password = InternalInputPassword
-YakitInput.Group = Space.Compact
+export const YakitInput = Object.assign(InternalInput, { Search, TextArea, Password, Group: Space.Compact })

@@ -6,11 +6,11 @@ import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import { failed } from '@/utils/notification'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { PaperClipOutlined, PhotographOutlined, XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
-import { Input, Upload } from 'antd'
+import { Upload } from 'antd'
+import { Input, type TextAreaRef } from '@yakit-libs/yakit-ui'
 import { PaperAirplaneSolid } from '@yakit-libs/yakit-ui-icons/solid'
 import cloneDeep from 'lodash/cloneDeep'
 import { httpDeleteOSSResource, httpUploadImgBase64 } from '@/apiUtils/http'
-import type { TextAreaRef } from 'antd/lib/input/TextArea'
 import { ImagePreviewList } from '@/pages/pluginHub/utilsUI/UtilsTemplate'
 import { handleOpenFileSystemDialog } from '@/utils/fileSystemDialog'
 import { getLocalFileLinkInfo } from '@/components/MilkdownEditor/CustomFile/utils'
@@ -255,7 +255,8 @@ export const PluginImageTextarea: React.FC<PluginImageTextareaProps> = memo(
     // 文本区域聚焦状态
     const handleFocus = useMemoizedFn(() => {
       setTextareaFocus(true)
-      textAreaRef.current!.focus({ cursor: 'end' })
+      const textarea = textAreaRef.current?.nativeElement
+      textarea?.setSelectionRange(textarea.value.length, textarea.value.length)
     })
     // 文本区域失焦状态
     const handleBlur = useMemoizedFn(() => {
@@ -264,7 +265,7 @@ export const PluginImageTextarea: React.FC<PluginImageTextareaProps> = memo(
 
     // 文本区域聚焦后光标设置到文本内容最后
     const handleTextareaFocus = useMemoizedFn(() => {
-      !textareaFocus && textAreaRef.current!.focus({ cursor: 'end' })
+      !textareaFocus && textAreaRef.current?.focus()
     })
     /** ---------- 操作相关 End ---------- */
 
@@ -303,6 +304,7 @@ export const PluginImageTextarea: React.FC<PluginImageTextareaProps> = memo(
         )}
 
         <Input.TextArea
+          rows={1}
           ref={textAreaRef}
           className={styles['plugin-image-textarea-body']}
           value={value}

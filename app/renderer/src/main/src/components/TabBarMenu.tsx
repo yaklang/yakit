@@ -1,5 +1,6 @@
 import type React from 'react'
-import { Menu, Dropdown } from 'antd'
+import { Menu } from 'antd'
+import { YakitDropdown as Dropdown } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdown'
 
 export interface MenuInfoProps {
   key: string

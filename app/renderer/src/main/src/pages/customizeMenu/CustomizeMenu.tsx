@@ -26,7 +26,8 @@ import {
   type ResponderProvided,
   type DropResult,
 } from '@hello-pangea/dnd'
-import { Avatar, Input, Tooltip, Modal } from 'antd'
+import { Avatar, Tooltip, Modal } from 'antd'
+import { Input } from '@yakit-libs/yakit-ui'
 import { useCreation, useDebounceEffect, useHover, useMemoizedFn, useThrottleFn } from 'ahooks'
 import { randomString } from '@/utils/randomUtil'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'

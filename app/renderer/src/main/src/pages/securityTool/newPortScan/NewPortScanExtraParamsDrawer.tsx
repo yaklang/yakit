@@ -1,6 +1,7 @@
+import { Checkbox } from '@yakit-libs/yakit-ui'
 import React, { useEffect, useRef, useState } from 'react'
 import type { PortScanExecuteExtraFormValue } from './NewPortScanType'
-import { Checkbox, Form, type FormInstance, Tooltip } from 'antd'
+import { Form, type FormInstance, Tooltip } from 'antd'
 import { useCreation, useMemoizedFn } from 'ahooks'
 import { YakitDrawer } from '@/components/yakitUI/YakitDrawer/YakitDrawer'
 import styles from './NewPortScanExtraParamsDrawer.module.scss'
@@ -414,16 +415,16 @@ export const FingerprintSettingsPanel: React.FC<FingerprintSettingsPanelProps> =
           <>
             <Form.Item label={t('ScanPortForm.presetPort')} name="presetPort">
               <Checkbox.Group className={styles['preset-port-group-wrapper']} onChange={onCheckPresetPort}>
-                <YakitCheckbox value={'fast'}>{t('ScanPortForm.fast')}</YakitCheckbox>
-                <YakitCheckbox value={'middle'}>{t('ScanPortForm.middle')}</YakitCheckbox>
-                <YakitCheckbox value={'slow'}>{t('ScanPortForm.slow')}</YakitCheckbox>
-                <YakitCheckbox value={'top100'}>{t('ScanPortForm.top100')}</YakitCheckbox>
-                <YakitCheckbox value={'topweb'}>{t('ScanPortForm.topweb')}</YakitCheckbox>
-                <YakitCheckbox value={'top1000+'}>{t('ScanPortForm.top1000')}</YakitCheckbox>
-                <YakitCheckbox value={'topdb'}>{t('ScanPortForm.topdb')}</YakitCheckbox>
-                <YakitCheckbox value={'topudp'}>{t('ScanPortForm.topudp')}</YakitCheckbox>
-                <YakitCheckbox value={'defect'}>{t('ScanPortForm.defect')}</YakitCheckbox>
-                <YakitCheckbox value={'all'}>{t('ScanPortForm.all')}</YakitCheckbox>
+                <Checkbox value={'fast'}>{t('ScanPortForm.fast')}</Checkbox>
+                <Checkbox value={'middle'}>{t('ScanPortForm.middle')}</Checkbox>
+                <Checkbox value={'slow'}>{t('ScanPortForm.slow')}</Checkbox>
+                <Checkbox value={'top100'}>{t('ScanPortForm.top100')}</Checkbox>
+                <Checkbox value={'topweb'}>{t('ScanPortForm.topweb')}</Checkbox>
+                <Checkbox value={'top1000+'}>{t('ScanPortForm.top1000')}</Checkbox>
+                <Checkbox value={'topdb'}>{t('ScanPortForm.topdb')}</Checkbox>
+                <Checkbox value={'topudp'}>{t('ScanPortForm.topudp')}</Checkbox>
+                <Checkbox value={'defect'}>{t('ScanPortForm.defect')}</Checkbox>
+                <Checkbox value={'all'}>{t('ScanPortForm.all')}</Checkbox>
               </Checkbox.Group>
             </Form.Item>
             <Form.Item

@@ -3,7 +3,7 @@ import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'reac
 import { useMemoizedFn } from 'ahooks'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { CodeScoreModule } from '@/pages/plugins/funcTemplate'
-import { Radio } from 'antd'
+import { Radio } from '@yakit-libs/yakit-ui'
 import type { YakitPluginOnlineDetail } from '@/pages/plugins/online/PluginsOnlineType'
 import { apiFetchOnlinePluginInfo } from '@/pages/plugins/utils'
 import type { YakScript } from '@/pages/invoker/schema'

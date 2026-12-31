@@ -78,18 +78,18 @@
     flex: 1;
     overflow: hidden;
     :global {
-      .ant-spin-nested-loading {
+      .yakit-spin-nested {
         height: 100%;
       }
-      .ant-spin {
+      .yakit-spin {
         color: var(--Colors-Use-Main-Primary);
       }
 
-      .ant-spin-text {
+      .yakit-spin-tip {
         color: var(--Colors-Use-Main-Primary);
       }
 
-      .ant-spin-dot-item {
+      .yakit-spin-dot-item {
         background-color: var(--Colors-Use-Main-Primary);
       }
     }
@@ -347,13 +347,13 @@
 
 .chrome-input-group {
   :global {
-    .ant-input-affix-wrapper {
+    .yakit-input-slot-root {
       border-radius: 0px;
     }
   }
   :first-child {
     :global {
-      .ant-input-affix-wrapper {
+      .yakit-input-slot-root {
         border-top-left-radius: 4px;
         border-bottom-left-radius: 4px;
         border-right-width: 0;
@@ -366,7 +366,7 @@
   }
   :last-child {
     :global {
-      .ant-input-affix-wrapper {
+      .yakit-input-slot-root {
         border-top-right-radius: 4px;
         border-bottom-right-radius: 4px;
       }

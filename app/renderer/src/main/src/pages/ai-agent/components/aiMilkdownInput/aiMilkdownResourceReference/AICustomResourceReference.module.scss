@@ -58,7 +58,7 @@
   max-height: 194px;
   overflow-y: auto;
 
-  > :global(.ant-tag) {
+  :global(.yakit-tag) {
     max-width: 100%;
     margin: 0;
     overflow: hidden;

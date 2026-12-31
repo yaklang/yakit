@@ -1,3 +1,4 @@
+import { Checkbox } from '@yakit-libs/yakit-ui'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import styles from './JsonFormWrapper.module.scss'
 import validator from '@rjsf/validator-ajv8' // 添加这行
@@ -8,8 +9,6 @@ import { YakitInput } from '../yakitUI/YakitInput/YakitInput'
 import { YakitDragger } from '../yakitUI/YakitForm/YakitForm'
 import { useMemoizedFn, useUpdateEffect } from 'ahooks'
 import { YakitInputNumber } from '../yakitUI/YakitInputNumber/YakitInputNumber'
-import { Checkbox } from 'antd'
-import { YakitCheckbox } from '../yakitUI/YakitCheckbox/YakitCheckbox'
 import { YakitSwitch } from '../yakitUI/YakitSwitch/YakitSwitch'
 import { YakitRadioButtons } from '../yakitUI/YakitRadioButtons/YakitRadioButtons'
 import classNames from 'classnames'
@@ -322,20 +321,19 @@ export const JsonFormWrapper: React.FC<JsonFormWrapperProps> = React.memo((props
     const uiStyle = uiSchema?.['ui:component_style'] || {}
     const { enumOptions, enumDisabled } = options
     return (
-      <Checkbox.Group onChange={(value) => onChange(value)} style={uiStyle}>
+      <Checkbox.Group value={value} onChange={onChange} style={uiStyle}>
         {(enumOptions as any[]).map((option: any, index: number) => {
-          const checked: boolean = value.indexOf(option.value) !== -1
           const itemDisabled: any = enumDisabled && (enumDisabled as string[]).indexOf(option.value) !== -1
           return (
-            <YakitCheckbox
+            <Checkbox
               id={`${id}_${index}`}
-              checked={checked}
+              key={option.value}
               disabled={disabled || itemDisabled || readonly}
               autoFocus={autofocus && index === 0}
               value={option.value}
             >
               {option.label}
-            </YakitCheckbox>
+            </Checkbox>
           )
         })}
       </Checkbox.Group>

@@ -46,7 +46,7 @@ export interface FileTreeContentSearchViewProps extends UseFileContentSearchOpti
 const focusSearchInput = (root: HTMLElement | null) => {
   if (!root) return
   const input =
-    root.querySelector<HTMLInputElement>('.ant-input-search input') ||
+    root.querySelector<HTMLInputElement>('.yakit-search-input input') ||
     root.querySelector<HTMLInputElement>('input[type="search"]') ||
     root.querySelector<HTMLInputElement>('[role="searchbox"]')
   input?.focus()

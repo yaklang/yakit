@@ -15,12 +15,11 @@ import { FolderOpenSvgIcon } from '@yakit-libs/yakit-ui-icons/oldicon/FolderOpen
 import ReactResizeDetector from 'react-resize-detector'
 import { CopyComponents, YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { formatTimestamp } from '@/utils/timeUtil'
-import { Divider, Dropdown, type DropdownProps, Form, Progress, Tooltip } from 'antd'
-import { YakitMenu, type YakitMenuProp } from '@/components/yakitUI/YakitMenu/YakitMenu'
+import { Divider, Form, Progress, Tooltip } from 'antd'
+import { YakitDropdownMenu as DropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { randomString } from '@/utils/randomUtil'
-import { normalizeDropdownProps } from '@/utils/antdCompat'
 import { openABSFileLocated } from '@/utils/openWebsite'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import type { YaklangEngineMode } from '@/yakitGVDefine'
@@ -2607,28 +2606,6 @@ export const TransferProject: React.FC<TransferProjectProps> = memo((props) => {
         </div>
       </div>
     </div>
-  )
-})
-
-/** 可能准备写成基础组件 */
-interface DropdownMenuProps {
-  dropdown?: Omit<DropdownProps, 'overlay'>
-  menu: YakitMenuProp
-  children?: ReactNode
-}
-/** 可能准备写成基础组件 */
-const DropdownMenu: React.FC<DropdownMenuProps> = memo((props) => {
-  const { dropdown = {}, menu, children } = props
-  const dropdownProps = normalizeDropdownProps(dropdown)
-
-  const overlay = useMemo(() => {
-    return <YakitMenu {...menu} />
-  }, [menu])
-
-  return (
-    <Dropdown {...dropdownProps} popupRender={() => overlay}>
-      {children}
-    </Dropdown>
   )
 })
 

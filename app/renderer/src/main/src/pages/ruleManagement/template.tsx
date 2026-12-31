@@ -50,7 +50,8 @@ import {
   FolderOpenSolid,
   ReplySolid,
 } from '@yakit-libs/yakit-ui-icons/solid'
-import { Descriptions, Form, type InputRef, Modal, Progress, Tooltip } from 'antd'
+import { Descriptions, Form, Modal, Progress, Tooltip } from 'antd'
+import { type InputRef } from '@yakit-libs/yakit-ui'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitCheckbox } from '@/components/yakitUI/YakitCheckbox/YakitCheckbox'

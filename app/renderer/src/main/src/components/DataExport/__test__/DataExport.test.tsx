@@ -1,7 +1,7 @@
 import type React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ExportExcel } from '../DataExport'
+import { ExportExcel, ExportSelect } from '../DataExport'
 
 const mocks = vi.hoisted(() => ({
   exportJsonToExcel: vi.fn(() => Promise.resolve()),
@@ -31,9 +31,6 @@ vi.mock('@/components/yakitUI/YakitButton/YakitButton', () => ({
 vi.mock('@/components/yakitUI/YakitModal/YakitModal', () => ({
   YakitModal: ({ open, children }: React.PropsWithChildren<{ open?: boolean }>) =>
     open ? <div role="dialog">{children}</div> : null,
-}))
-vi.mock('@/components/yakitUI/YakitCheckbox/YakitCheckbox', () => ({
-  YakitCheckbox: ({ children }: React.PropsWithChildren) => <label>{children}</label>,
 }))
 
 const smallResponse = {
@@ -99,4 +96,23 @@ describe('ExportExcel onClose', () => {
     expect(mocks.exportJsonToExcel).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
   })
+})
+
+it('重新勾选导出字段时保持原列顺序', async () => {
+  const setExportTitle = vi.fn()
+  render(
+    <ExportSelect
+      exportKey="fields"
+      exportValue={['名称', { key: 'time', title: '时间' }]}
+      setExportTitle={setExportTitle}
+      getData={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  )
+  const name = screen.getByRole('checkbox', { name: '名称' })
+  await waitFor(() => expect(name).toBeChecked())
+  fireEvent.click(name)
+  expect(setExportTitle).toHaveBeenLastCalledWith(['time'])
+  fireEvent.click(screen.getByText('名称'))
+  expect(setExportTitle).toHaveBeenLastCalledWith(['名称', 'time'])
 })

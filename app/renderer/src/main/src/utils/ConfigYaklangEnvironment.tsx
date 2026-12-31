@@ -1,8 +1,8 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { showModal } from '@/utils/showModal'
-import { Button } from '@yakit-libs/yakit-ui'
-import { Alert, Form, Space, Spin, Table, Tag, Tooltip } from 'antd'
+import { Button, Tag, Spin } from '@yakit-libs/yakit-ui'
+import { Alert, Form, Space, Table, Tooltip } from 'antd'
 import { useMemoizedFn } from 'ahooks'
 import { CopyableField, InputItem } from '@/utils/inputUtil'
 import { PlusOutlined, QuestionOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -144,7 +144,7 @@ export const ConfigYaklangEnvironment: React.FC<ConfigYaklangEnvironmentProp> = 
           title: t('ConfigYaklangEnvironment.environmentVariableName'),
           render: (e: EnvKey) => (
             <Space>
-              <Tag color={'geekblue'}>{e.Key}</Tag>
+              <Tag color="blue">{e.Key}</Tag>
               {e.Verbose && (
                 <Tooltip title={e.Verbose}>
                   <Button type="link1" size="medium" icon={<QuestionOutlined />} />

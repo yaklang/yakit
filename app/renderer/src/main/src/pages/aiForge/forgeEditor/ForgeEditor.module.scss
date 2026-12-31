@@ -229,7 +229,7 @@
 
   .item-input {
     :global {
-      .ant-input-prefix {
+      .yakit-input-slot-prefix {
         svg {
           width: 16px;
           height: 16px;
@@ -241,7 +241,7 @@
 
   .item-select {
     :global {
-      .ant-select-selector {
+      .yakit-select {
         padding-left: 30px !important;
         padding-top: 0 !important;
         padding-bottom: 1px !important;
@@ -271,7 +271,7 @@
 .forge-type-select {
   width: 100%;
 
-  :global(.ant-select-selection-item) {
+  :global(.ant-select-content-has-value) {
     height: 21px;
 
     .forge-type-select-option {

@@ -93,7 +93,7 @@
       border-radius: 4px;
     }
 
-    .ant-input-group-addon {
+    .yakit-search-input {
       border-radius: 4px;
     }
   }
@@ -122,7 +122,7 @@
     display: flex;
     align-items: center;
 
-    :global(.ant-tag) {
+    :global(.yakit-tag) {
       min-width: 0;
       max-width: 100%;
       overflow: hidden;
@@ -130,12 +130,12 @@
       align-items: center;
     }
 
-    :global(.ant-tag .ant-tag-close-icon),
-    :global(.ant-tag .anticon-close) {
+    :global(.yakit-tag .yakit-tag-close),
+    :global(.yakit-tag .anticon-close) {
       flex-shrink: 0;
     }
 
-    :global(.ant-tag span.content-ellipsis) {
+    :global(.yakit-tag span.content-ellipsis) {
       min-width: 0;
       flex: 1 1 auto;
     }
@@ -409,12 +409,12 @@
       padding: 0 4px;
 
       :global {
-        .ant-input {
+        :is(.yakit-input-slot-input, input.yakit-input, .yakit-search-input-slot-field) {
           font-size: 14px;
           height: 26px;
         }
 
-        .ant-select-selection-overflow {
+        .ant-select-content {
           flex-wrap: nowrap;
           overflow-x: overlay;
         }
@@ -460,7 +460,7 @@
       margin: 0px !important;
     }
 
-    .ant-input-group.ant-input-group-compact > .ant-select:last-child > .ant-select-selector {
+    .ant-space-compact > :last-child > .yakit-select {
       border-top-left-radius: 0;
       border-bottom-left-radius: 0;
       border-top-right-radius: 4px;
@@ -473,22 +473,22 @@
       }
     }
 
-    .ant-input-group.ant-input-group-compact > *:first-child {
+    .ant-space-compact > *:first-child {
       border-top-left-radius: 4px;
       border-bottom-left-radius: 4px;
     }
 
-    .ant-input-number:hover {
+    .yakit-input-number:hover {
       z-index: 1;
       border-left-width: 1px;
     }
 
-    .ant-input-number-focused {
+    .yakit-input-number:focus-within {
       border-left-width: 1px !important;
       margin-left: 1px;
     }
 
-    .ant-input-group.ant-input-group-compact > *:not(:last-child) {
+    .ant-space-compact > *:not(:last-child) {
       margin-right: 0;
     }
   }
@@ -695,11 +695,11 @@
   width: 60px;
 
   :global {
-    .ant-select-arrow {
+    .ant-select-suffix {
       z-index: 1;
     }
 
-    .ant-select-selector {
+    .yakit-select {
       border-left-width: 0 !important;
       border-top-left-radius: 0 !important;
       border-bottom-left-radius: 0 !important;
@@ -713,22 +713,18 @@
       }
     }
 
-    .ant-select-focused {
-      .ant-select-selector {
-        z-index: 1;
-        border-left-width: 1px !important;
-        border-top-left-radius: 4px !important;
-        border-bottom-left-radius: 4px !important;
-      }
+    .ant-select-focused.yakit-select {
+      z-index: 1;
+      border-left-width: 1px !important;
+      border-top-left-radius: 4px !important;
+      border-bottom-left-radius: 4px !important;
     }
 
-    .ant-select-open {
-      .ant-select-selector {
-        z-index: 1;
-        border-left-width: 1px !important;
-        border-top-left-radius: 4px !important;
-        border-bottom-left-radius: 4px !important;
-      }
+    .ant-select-open.yakit-select {
+      z-index: 1;
+      border-left-width: 1px !important;
+      border-top-left-radius: 4px !important;
+      border-bottom-left-radius: 4px !important;
     }
   }
 }

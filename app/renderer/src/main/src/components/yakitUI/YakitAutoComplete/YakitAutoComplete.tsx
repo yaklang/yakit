@@ -68,21 +68,24 @@ export const YakitAutoComplete = React.forwardRef<YakitAutoCompleteRefProps, Yak
     [cacheHistoryData, restProps.value, loading],
   )
   /**@description 缓存 cacheHistoryDataKey 对应的数据 */
-  const onSetRemoteValues = useMemoizedFn((newValue: string) => {
+  const onSetRemoteValues = useMemoizedFn(async (newValue: string, delCacheValue?: string) => {
     if (!cacheHistoryDataKey) return
-    onSetRemoteValuesBase({ cacheHistoryDataKey, newValue, isCacheDefaultValue }).then((value) => {
-      setCacheHistoryData({
-        defaultValue: value.defaultValue || '',
-        options: value.options,
-      })
-    })
+    const history = await onSetRemoteValuesBase({
+      cacheHistoryDataKey,
+      newValue,
+      isCacheDefaultValue,
+      delCacheValue,
+    }).catch(() => undefined)
+    if (history) setCacheHistoryData(history)
   })
   /**@description 获取 cacheHistoryDataKey 对应的数据 */
   const onGetRemoteValues = useMemoizedFn((init?: boolean) => {
     if (!cacheHistoryDataKey) return
     if (init) setLoading(true)
     onGetRemoteValuesBase(cacheHistoryDataKey)
+      .catch(() => undefined)
       .then((cacheData) => {
+        if (!cacheData) return
         let value = cacheData.defaultValue ? cacheData.defaultValue : ''
         let newOption = cacheData.options || props.options || []
         // 当缓存不存在的时候，若有初始默认值
@@ -109,19 +112,7 @@ export const YakitAutoComplete = React.forwardRef<YakitAutoCompleteRefProps, Yak
 
   const delCatchOptionItem = (e: React.MouseEvent<Element, MouseEvent>, item: YakitOptionTypeProps) => {
     e.stopPropagation()
-    if (cacheHistoryDataKey) {
-      onSetRemoteValuesBase({
-        cacheHistoryDataKey,
-        newValue: '',
-        isCacheDefaultValue,
-        delCacheValue: item.value,
-      }).then((value) => {
-        setCacheHistoryData({
-          defaultValue: value.defaultValue,
-          options: value.options,
-        })
-      })
-    }
+    onSetRemoteValues('', item.value)
   }
 
   const renderItem = (item: YakitOptionTypeProps) => {

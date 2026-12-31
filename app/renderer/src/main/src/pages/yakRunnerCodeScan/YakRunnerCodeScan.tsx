@@ -23,7 +23,8 @@ import type {
   CreateSSAProjectResponse,
   CodeScanRuleSettingProps,
 } from './YakRunnerCodeScanType'
-import { Col, Divider, Form, Radio, Row, Slider, Tooltip } from 'antd'
+import { Col, Divider, Form, Row, Slider, Tooltip } from 'antd'
+import { Radio } from '@yakit-libs/yakit-ui'
 import {
   useControllableValue,
   useCreation,

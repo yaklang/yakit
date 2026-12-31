@@ -1,13 +1,5 @@
-import {
-  Children,
-  createElement,
-  isValidElement,
-  type CSSProperties,
-  type FC,
-  type ReactElement,
-  type ReactNode,
-} from 'react'
-import type { CardProps, CollapseProps, TabsProps } from 'antd'
+import { Children, createElement, isValidElement, type FC, type ReactElement, type ReactNode } from 'react'
+import type { CollapseProps, TabsProps } from 'antd'
 
 /** antd 5 不再从 checkbox/Group 导出该类型，保持 v4 语义供业务复用 */
 export type CheckboxValueType = string | number | boolean
@@ -137,34 +129,4 @@ export function childrenToCollapseItems(children: ReactNode): CollapseProps['ite
     })
   }
   return items
-}
-
-/** 剥掉 Card 已废弃的 bodyStyle / headStyle / bordered，避免 antd 5 warning */
-export function normalizeCardProps<T extends Record<string, unknown>>(props: T = {} as T) {
-  const { bodyStyle, headStyle, styles, bordered, variant, ...rest } = props as T & {
-    bodyStyle?: CSSProperties
-    headStyle?: CSSProperties
-    styles?: CardProps['styles']
-    bordered?: boolean
-    variant?: CardProps['variant'] | 'filled'
-  }
-
-  const mergedVariant: CardProps['variant'] =
-    variant === 'filled'
-      ? 'outlined'
-      : (variant ?? (bordered === false ? 'borderless' : bordered === true ? 'outlined' : undefined))
-  const mergedStyles =
-    bodyStyle || headStyle || styles
-      ? {
-          ...styles,
-          ...(headStyle ? { header: { ...(styles?.header as CSSProperties), ...headStyle } } : {}),
-          ...(bodyStyle ? { body: { ...(styles?.body as CSSProperties), ...bodyStyle } } : {}),
-        }
-      : styles
-
-  return {
-    ...rest,
-    ...(mergedVariant != null ? { variant: mergedVariant } : {}),
-    ...(mergedStyles ? { styles: mergedStyles } : {}),
-  } as CardProps
 }

@@ -375,7 +375,10 @@ const AIPlanReviewTreeItem: React.FC<AIPlanReviewTreeItemProps> = React.memo((pr
               }}
             >
               <YakitButton
-                onClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setVisible(!visible)
+                }}
                 type="text2"
                 icon={<PlusSmOutlined color="currentColor" />}
                 className={styles['plus-sm-icon']}

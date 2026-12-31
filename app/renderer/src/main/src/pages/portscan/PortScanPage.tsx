@@ -1,6 +1,8 @@
+import { Checkbox, Input } from '@yakit-libs/yakit-ui'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Checkbox, Divider, Form, Input, InputNumber, Space, Tooltip } from 'antd'
+import { Divider, Form, Space, Tooltip } from 'antd'
+import { YakitInputNumber } from '@/components/yakitUI/YakitInputNumber/YakitInputNumber'
 import { InputInteger, InputItem, ManyMultiSelectForString, SelectOne, SwitchItem } from '../../utils/inputUtil'
 import { failed, yakitInfo } from '../../utils/notification'
 import { PresetPorts } from './schema'
@@ -536,7 +538,7 @@ export const ScanPortForm: React.FC<ScanPortFormProp> = (props) => {
               >
                 {t('ScanPortForm.enableCrawler')}
               </Checkbox>
-              <InputNumber
+              <YakitInputNumber
                 addonBefore={t('ScanPortForm.crawlerRequestCount')}
                 value={params.BasicCrawlerRequestMax}
                 onChange={(e) => setParams({ ...params, BasicCrawlerRequestMax: e as number })}

@@ -1,5 +1,5 @@
 import type * as Ahooks from 'ahooks'
-import type * as Antd from 'antd'
+import type * as TreeModule from '@/components/yakitUI/YakitTree/Tree'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -52,22 +52,19 @@ vi.mock('ahooks', async (importOriginal) => {
     useSize: () => measuredSize.current,
   }
 })
-vi.mock('antd', async (importOriginal) => {
-  const antd = await importOriginal<typeof Antd>()
-  const OriginalDirectoryTree = antd.Tree.DirectoryTree
+vi.mock('@/components/yakitUI/YakitTree/Tree', async (importOriginal) => {
+  const tree = await importOriginal<typeof TreeModule>()
+  const OriginalDirectoryTree = tree.DirectoryTree<FileNodeProps>
   type DirectoryTreeProps = ComponentProps<typeof OriginalDirectoryTree>
   const DirectoryTree = (props: DirectoryTreeProps) => {
     directoryTreeProps.current = {
       height: typeof props.height === 'number' ? props.height : undefined,
-      treeData: props.treeData as FileNodeProps[] | undefined,
-      selectedKeys: props.selectedKeys as Key[] | undefined,
+      treeData: props.treeData,
+      selectedKeys: props.selectedKeys,
     }
     return <OriginalDirectoryTree {...props} />
   }
-  const Tree = Object.assign((...args: Parameters<typeof antd.Tree>) => antd.Tree(...args), antd.Tree, {
-    DirectoryTree,
-  })
-  return { ...antd, Tree }
+  return { ...tree, DirectoryTree }
 })
 
 const FileTree = ({ searchQuery }: { searchQuery?: string }) => {

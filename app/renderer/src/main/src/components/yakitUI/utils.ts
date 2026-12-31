@@ -78,78 +78,32 @@ export interface SetRemoteValuesBaseProps {
   /**删除缓存选项 */
   delCacheValue?: string
 }
-/**
- * 缓存 cacheHistoryDataKey 对应的数据
- * @param  {SetRemoteValuesBaseProps} params
- * @returns
- */
-export const onSetRemoteValuesBase: (params: SetRemoteValuesBaseProps) => Promise<CacheDataHistoryProps> = (params) => {
-  return new Promise((resolve, reject) => {
-    const {
-      cacheHistoryDataKey,
-      newValue,
-      cacheHistoryListLength = 10,
-      isCacheDefaultValue = true,
-      delCacheValue,
-    } = params
-    onGetRemoteValuesBase(cacheHistoryDataKey).then((oldCacheHistoryData) => {
-      let cacheHistory: CacheDataHistoryProps = {
-        options: [],
-        defaultValue: '',
-      }
-      let cacheData = {
-        options: cacheHistory.options,
-        defaultValue: isCacheDefaultValue ? cacheHistory.defaultValue : '',
-      }
 
-      oldCacheHistoryData.options.forEach((i, index, arr) => {
-        if (typeof i === 'string') {
-          arr[index] = { value: i, label: i }
-        }
-      })
+/** 读不到原有历史时直接返回错误，避免用空列表覆盖历史。 */
+export const onSetRemoteValuesBase = async ({
+  cacheHistoryDataKey,
+  newValue,
+  cacheHistoryListLength = 10,
+  isCacheDefaultValue = true,
+  delCacheValue,
+}: SetRemoteValuesBaseProps): Promise<CacheDataHistoryProps> => {
+  const history = await onGetRemoteValuesBase(cacheHistoryDataKey)
+  let options = history.options
+  let defaultValue = newValue
 
-      if (delCacheValue === undefined) {
-        const index = oldCacheHistoryData.options.findIndex((l) => l.value === newValue)
-        if (index === -1) {
-          const newHistoryList = newValue
-            ? [{ value: newValue, label: newValue }, ...oldCacheHistoryData.options].filter(
-                (_, index) => index < cacheHistoryListLength,
-              )
-            : oldCacheHistoryData.options
-          cacheHistory = {
-            options: newHistoryList,
-            defaultValue: newValue,
-          }
-        } else {
-          cacheHistory = {
-            options: oldCacheHistoryData.options,
-            defaultValue: newValue,
-          }
-        }
-        cacheData = {
-          options: cacheHistory.options,
-          defaultValue: isCacheDefaultValue ? cacheHistory.defaultValue : '',
-        }
-      } else {
-        // 删除缓存
-        const newHistoryList = oldCacheHistoryData.options.filter((item) => item.value !== delCacheValue)
-        cacheData = {
-          options: newHistoryList,
-          defaultValue: isCacheDefaultValue ? oldCacheHistoryData.defaultValue : '',
-        }
-        cacheHistory = {
-          options: newHistoryList,
-          defaultValue: oldCacheHistoryData.defaultValue,
-        }
-      }
-      setRemoteValue(cacheHistoryDataKey, JSON.stringify(cacheData))
-        .then(() => {
-          resolve(cacheHistory)
-        })
-        .catch((e) => {
-          yakitNotify('error', `${cacheHistoryDataKey}缓存字段保存数据出错:` + e)
-          reject(e)
-        })
-    })
-  })
+  if (delCacheValue !== undefined) {
+    options = options.filter((item) => item.value !== delCacheValue)
+    defaultValue = history.defaultValue
+  } else if (newValue && !options.some((item) => item.value === newValue)) {
+    options = [{ value: newValue, label: newValue }, ...options].slice(0, Math.max(0, cacheHistoryListLength))
+  }
+
+  const data = { options, defaultValue: isCacheDefaultValue ? defaultValue : '' }
+  try {
+    await setRemoteValue(cacheHistoryDataKey, JSON.stringify(data))
+    return { options, defaultValue }
+  } catch (error) {
+    yakitNotify('error', `${cacheHistoryDataKey}缓存字段保存数据出错:` + error)
+    throw error
+  }
 }

@@ -1,5 +1,5 @@
 import { ChevronDownOutlined } from '@yakit-libs/yakit-ui-icons/outline'
-import { Tree } from 'antd'
+import { DirectoryTree } from '@/components/yakitUI/YakitTree/Tree'
 import FileTreeSystemItem from '../FileTreeSystemItem/FileTreeSystemIem'
 import {
   forwardRef,
@@ -248,7 +248,7 @@ const FileTreeSystemList = forwardRef<FileTreeSystemListRef, FileTreeSystemListP
         {!initialized ? (
           <div className={styles['file-tree-system-list-loading']} />
         ) : (
-          <Tree.DirectoryTree
+          <DirectoryTree
             draggable
             height={treeHeight}
             itemHeight={TREE_ITEM_HEIGHT}

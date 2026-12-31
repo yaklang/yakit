@@ -35,15 +35,11 @@
       min-width: 0;
 
       :global {
-        .ant-input-group-wrapper {
-          height: auto;
-        }
-
-        .ant-input-group > .ant-input {
+        .yakit-input:has(+ .yakit-input-addon) {
           height: 32px;
         }
 
-        .ant-input-group-addon {
+        .yakit-input-addon {
           padding: 0 8px;
           vertical-align: middle;
         }
@@ -163,7 +159,7 @@
     display: flex;
 
     :global {
-      .ant-input {
+      .yakit-input {
         border-radius: 4px;
         min-height: 24px !important;
         max-height: 72px !important;

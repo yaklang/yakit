@@ -1,5 +1,6 @@
+import { Card } from '@yakit-libs/yakit-ui'
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Card, Col, Row, Statistic, Tooltip } from 'antd'
+import { Col, Row, Statistic, Tooltip } from 'antd'
 import type { YakExecutorParam } from '../invoker/YakExecutorParams'
 import type { StatusCardProps } from '../yakitStore/viewers/base'
 import type { YakScript } from '../invoker/schema'
@@ -508,7 +509,7 @@ export const StatusCardViewer = React.memo((p: { status: StatusCardProps[] }) =>
       {p.status.map((i) => {
         return (
           <Col span={6} style={{ marginBottom: 8 }}>
-            <Card hoverable={true} variant="outlined" size={'small'}>
+            <Card data-antd-card hoverable={true} variant="outlined" size={'small'}>
               <Statistic title={i.Id} value={i.Data} />
             </Card>
           </Col>

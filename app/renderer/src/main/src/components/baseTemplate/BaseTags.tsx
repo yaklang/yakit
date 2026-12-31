@@ -1,11 +1,12 @@
+import { Tag, type TagProps } from '@yakit-libs/yakit-ui'
 import React, { useMemo, useEffect, useRef, useState } from 'react'
-import { Tag, type TagProps, Tooltip } from 'antd'
+import { Tooltip } from 'antd'
 import { useGetState } from 'ahooks'
 
 import './BaseTags.scss'
 import classNames from 'classnames'
 import styles from './BaswButton.module.scss'
-export interface TagsListProps extends TagProps {
+export interface TagsListProps extends Omit<TagProps, 'size'> {
   data: string[]
   ellipsis?: boolean
   className?: string
@@ -103,14 +104,16 @@ export const TagsList: React.FC<TagsListProps> = React.memo((props) => {
       ))}
       {ellipsis && ellipsisTags.length > 0 && (
         <Tooltip title={tooltipStr}>
-          <Tag
-            className={classNames(styles[sizeClass], styles['base-tags-list-tag'], {
-              [styles[className || '']]: !!className,
-            })}
-            {...otherProps}
-          >
-            ...
-          </Tag>
+          <span>
+            <Tag
+              className={classNames(styles[sizeClass], styles['base-tags-list-tag'], {
+                [styles[className || '']]: !!className,
+              })}
+              {...otherProps}
+            >
+              ...
+            </Tag>
+          </span>
         </Tooltip>
       )}
     </div>

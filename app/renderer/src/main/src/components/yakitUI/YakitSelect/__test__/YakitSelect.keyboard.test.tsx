@@ -1,4 +1,5 @@
 import { Form } from 'antd'
+import { createRef } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +14,9 @@ vi.mock('@/utils/clipboard', () => ({ setClipboardText: vi.fn() }))
 vi.mock('../../utils', () => ({ onGetRemoteValuesBase: vi.fn(), onSetRemoteValuesBase: vi.fn() }))
 
 import { YakitSelect } from '../YakitSelect'
+import type { YakitBaseSelectRef } from '../YakitSelectType'
+import { onGetRemoteValuesBase, onSetRemoteValuesBase } from '../../utils'
+import { setRemoteValue } from '@/utils/kv'
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', (media: string) => ({
@@ -53,6 +57,45 @@ async function chooseAddress() {
 }
 
 describe('YakitSelect native Tab navigation in forms', () => {
+  it('只允许删除未选中的历史标签，保留当前值和缓存格式', async () => {
+    const options = ['one', 'two'].map((value) => ({ label: value, value }))
+    vi.mocked(onGetRemoteValuesBase).mockResolvedValue({ defaultValue: 'one,two', options })
+    render(<YakitSelect mode="tags" cacheHistoryDataKey="history" value={['one']} virtual={false} />)
+    await userEvent.click(screen.getByRole('combobox'))
+    const remove = await screen.findByRole('button', { name: '删除选项' })
+    expect(remove.closest('[role="option"]')).toHaveTextContent('two')
+    fireEvent.click(remove)
+    await waitFor(() => expect(screen.queryByRole('button', { name: '删除选项' })).toBeNull())
+    expect(setRemoteValue).toHaveBeenCalledWith(
+      'history',
+      JSON.stringify({ options: [options[0]], defaultValue: 'one' }),
+    )
+  })
+
+  it('读取历史失败时仍能使用页面选项，不改写当前值', async () => {
+    vi.mocked(onGetRemoteValuesBase).mockRejectedValueOnce(new Error('offline'))
+    const onChange = vi.fn()
+    render(
+      <YakitSelect cacheHistoryDataKey="history" options={[{ value: 'one' }]} virtual={false} onChange={onChange} />,
+    )
+    await userEvent.click(screen.getByRole('combobox'))
+    expect(await screen.findByRole('option', { name: 'one' })).toBeInTheDocument()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('保存失败后保留已加载的历史选项', async () => {
+    const ref = createRef<YakitBaseSelectRef>()
+    const options = [{ value: 'one', label: 'one' }]
+    vi.mocked(onGetRemoteValuesBase).mockResolvedValueOnce({ defaultValue: 'one', options })
+    vi.mocked(onSetRemoteValuesBase).mockRejectedValueOnce(new Error('offline'))
+    render(<YakitSelect ref={ref} cacheHistoryDataKey="history" />)
+    const history = { defaultValue: ['one'], options }
+    await waitFor(() => expect(ref.current?.onGetRemoteValues()).toEqual(history))
+    await ref.current?.onSetRemoteValues(['two'])
+    expect(onSetRemoteValuesBase).toHaveBeenCalledOnce()
+    expect(ref.current?.onGetRemoteValues()).toEqual(history)
+  })
+
   it('preserves a clicked tag on Tab and moves focus to the next field', async () => {
     render(<Fixture />)
     const input = await chooseAddress()

@@ -1,16 +1,9 @@
-import type React from 'react'
-import { type ReactNode } from 'react'
-import { Dropdown, type DropDownProps } from 'antd'
-import { normalizeDropdownProps } from '@/utils/antdCompat'
+import type { ReactNode } from 'react'
+import type { DropdownProps } from 'antd'
+import { useMenuDropdown, usesAntDropdown, YakitDropdown } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdown'
 import { BaseMenu, type BaseMenuProps } from './BaseMenu'
 
 import './DropdownMenu.css'
-
-type Partial<T> = {
-  [P in keyof T]?: T[P]
-}
-type OptionalDropDownProps = Partial<DropDownProps>
-interface DropdownProps extends OptionalDropDownProps {}
 
 export interface DropdownMenuProps {
   dropdown?: DropdownProps
@@ -18,38 +11,29 @@ export interface DropdownMenuProps {
   onClick?: (info: string) => any
   children?: ReactNode
 }
-export const DropdownMenu: React.FC<DropdownMenuProps> = (props) => {
-  const {
-    dropdown: { popupRender, overlay, ...restDropdown } = {},
-    menu: { data = [], onClick: onclick, ...restMenu } = {},
-    onClick,
-    children,
-  } = props
-  const dropdownProps = normalizeDropdownProps(restDropdown)
+export const DropdownMenu = ({ dropdown = {}, menu, onClick, children }: DropdownMenuProps) => {
+  const { popupRender, overlay, ...rest } = dropdown
+  const dropdownProps = useMenuDropdown(rest)
 
-  const Menus = () => {
+  const renderPopup = (originNode: ReactNode) => {
+    if (popupRender) return popupRender(originNode)
+    if (overlay) return typeof overlay === 'function' ? overlay() : overlay
     return (
       <BaseMenu
-        data={data || []}
-        {...restMenu}
-        onClick={(e) => {
-          const { key, keyPath, domEvent } = e
-          if (onClick) onClick(key)
-          if (onclick) onclick(e)
+        {...menu}
+        onClick={(info) => {
+          // antd 右键菜单会自行通知关闭。
+          if (!usesAntDropdown(rest)) dropdownProps.onOpenChange(false, { source: 'menu' })
+          onClick?.(info.key)
+          menu.onClick?.(info)
         }}
-      ></BaseMenu>
+      />
     )
   }
 
-  const renderPopup = (originNode: React.ReactNode) => {
-    if (popupRender) return popupRender(originNode)
-    if (overlay) return typeof overlay === 'function' ? overlay() : overlay
-    return Menus()
-  }
-
   return (
-    <Dropdown popupRender={renderPopup} {...dropdownProps}>
-      {children ? children : <></>}
-    </Dropdown>
+    <YakitDropdown {...dropdownProps} popupRender={renderPopup}>
+      {children}
+    </YakitDropdown>
   )
 }

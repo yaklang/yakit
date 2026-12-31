@@ -17,7 +17,7 @@ import { callCommand } from '@milkdown/kit/utils'
 import { getMentionId, mentionCommand } from '../utils/mentionPlugin'
 import { apiNotepadEit } from './utils'
 import classNames from 'classnames'
-import type { InputRef } from 'antd'
+import { type InputRef } from '@yakit-libs/yakit-ui'
 import { useStore } from '@/store'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 export const mentionFactory = slashFactory('Commands')

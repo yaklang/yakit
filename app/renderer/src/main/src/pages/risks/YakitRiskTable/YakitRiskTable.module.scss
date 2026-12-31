@@ -423,12 +423,14 @@ div.md-content {
 
 .packetHistoryDropdownMenu {
   :global {
-    .ant-dropdown-menu-item {
+    .ant-dropdown-menu-item,
+    .ant-menu-item {
       .ant-typography {
         color: var(--Colors-Use-Neutral-Text-1-Title);
       }
     }
-    .ant-dropdown-menu-item-active {
+    .ant-dropdown-menu-item-active,
+    .ant-menu-item-active {
       .ant-typography {
         color: var(--Colors-Use-Basic-White);
       }

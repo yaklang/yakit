@@ -1,135 +1,138 @@
-import { Tag } from 'antd'
-import type React from 'react'
-import { useState } from 'react'
-import type { CopyComponentsProps, YakitTagProps } from './YakitTagType'
+import { Tag, TagCopy, type TagColor } from '@yakit-libs/yakit-ui'
+import { forwardRef, useState } from 'react'
+import type { CopyComponentsProps, YakitTagColor, YakitTagProps } from './YakitTagType'
 import styles from './YakitTag.module.scss'
 import classNames from 'classnames'
-import { useMemoizedFn } from 'ahooks'
+import { useTimeout } from 'ahooks'
 import CheckOutlined from '@ant-design/icons/lib/icons/CheckOutlined'
-import LoadingOutlined from '@ant-design/icons/lib/icons/LoadingOutlined'
-import { success } from '@/utils/notification'
-import { XOutlined, DocumentDuplicateOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { setClipboardText } from '@/utils/clipboard'
+import { yakitNotify } from '@/utils/notification'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 
-/**
- * 更新说明
- * 1、关闭按钮增加hover主题色
- * 2.height 修为不加border
- */
+const tagColors: Record<YakitTagColor, TagColor> = {
+  main: 'primary',
+  danger: 'error',
+  info: 'orange',
+  success: 'success',
+  green: 'success',
+  warning: 'warning',
+  serious: 'error',
+  red: 'error',
+  yellow: 'yellow',
+  purple: 'purple',
+  blue: 'blue',
+  cyan: 'cyan',
+  bluePurple: 'magenta',
+  white: 'default',
+  lakeBlue: 'lake-blue',
+}
 
-/**
- * @description: tag
- * @augments TagProps 继承antd的TagProps默认属性
- * @param {middle|large|small} size 默认middle 16 20 24
- * @param {"main"|"danger" | "info" | "success" | "warning"|"serious" |"yellow"| "purple" | "blue" | "cyan" | "bluePurple"} color 颜色
- * @param {boolean} disable
- * @param {boolean} enableCopy 是否可复制
- * @param {e} onAfterCopy 复制后的回调
- */
-export const YakitTag: React.FC<YakitTagProps> = (props) => {
-  const {
+export const YakitTag = forwardRef<HTMLSpanElement, YakitTagProps>(function YakitTag(
+  {
     color,
     size,
     disable,
     className,
+    style,
     enableCopy,
     iconColor,
     copyText,
+    onAfterCopy,
     border,
     fullRadius,
     closable,
     closeIcon,
-    ...restProps
-  } = props
-  const isClosable = !!(closable || enableCopy)
-  const onAfterCopy = useMemoizedFn((e) => {
-    if (props.onAfterCopy) props.onAfterCopy(e)
-  })
-  return (
+    onClose,
+    onClick,
+    icon,
+    'aria-label': ariaLabel,
+    children,
+    ...attributes
+  },
+  ref,
+) {
+  const tag = (
     <Tag
-      {...restProps}
-      closable={isClosable}
-      closeIcon={
-        enableCopy ? (
-          <CopyComponents copyText={copyText || ''} onAfterCopy={onAfterCopy} iconColor={iconColor} />
-        ) : isClosable ? (
-          (closeIcon ?? <XOutlined color="currentColor" />)
-        ) : undefined
-      }
-      className={classNames(
-        styles['yakit-tag-middle'],
-        {
-          [styles['yakit-tag-small']]: size === 'small',
-          [styles['yakit-tag-large']]: size === 'large',
-          [styles['yakit-tag-default-color']]: !color,
-          [styles['yakit-tag-main']]: color === 'main',
-          [styles['yakit-tag-danger']]: color === 'danger',
-          [styles['yakit-tag-info']]: color === 'info',
-          [styles['yakit-tag-success']]: color === 'success' || color === 'green',
-          [styles['yakit-tag-warning']]: color === 'warning',
-          [styles['yakit-tag-serious']]: color === 'serious' || color === 'red',
-          [styles['yakit-tag-yellow']]: color === 'yellow',
-          [styles['yakit-tag-purple']]: color === 'purple',
-          [styles['yakit-tag-blue']]: color === 'blue',
-          [styles['yakit-tag-cyan']]: color === 'cyan',
-          [styles['yakit-tag-bluePurple']]: color === 'bluePurple',
-          [styles['yakit-tag-white']]: color === 'white',
-          [styles['yakit-tag-lakeBlue']]: color === 'lakeBlue',
-          [styles['yakit-tag-border']]: border !== false,
-          [styles['yakit-tag-fullRadius']]: !!fullRadius,
-        },
-        className,
-      )}
-      onClose={(e) => {
-        if (disable || enableCopy) return
-        if (props.onClose) props.onClose(e)
-      }}
+      className={classNames(styles.tag, color && styles[color], className)}
+      style={style}
+      color={color && tagColors[color]}
+      size={size === 'small' || size === 'large' ? size : 'medium'}
+      shape={fullRadius ? 'round' : 'default'}
+      bordered={border}
+      disabled={disable}
+      aria-label={ariaLabel}
+      icon={icon}
+      closable={!enableCopy && closable}
+      closeIcon={!enableCopy && closable ? closeIcon : undefined}
+      onClose={onClose}
+      onClick={onClick}
     >
       {enableCopy && copyText ? (
         <span className="content-ellipsis" title={copyText}>
           {copyText}
         </span>
       ) : (
-        props.children
+        children
+      )}
+      {enableCopy && copyText && (
+        <CopyComponents disabled={disable} copyText={copyText} onAfterCopy={onAfterCopy} iconColor={iconColor} />
       )}
     </Tag>
   )
-}
 
-export const CopyComponents: React.FC<CopyComponentsProps> = (props) => {
-  const { className, iconColor, copySuccessText } = props
-  const { t, i18n } = useI18nNamespaces(['yakitUi'])
-  const [loading, setLoading] = useState<boolean>(false)
-  const [isShowSure, setIsShowSure] = useState<boolean>(false)
-  const onCopy = useMemoizedFn((e) => {
-    e.stopPropagation()
-    if (!props.copyText) return
-    setLoading(true)
-    setClipboardText(props.copyText, {
-      hiddenHint: true,
-      finalCallback: () => {
-        setTimeout(() => {
-          setLoading(false)
-          setIsShowSure(true)
-          setTimeout(() => {
-            setIsShowSure(false)
-          }, 2000)
-          success(copySuccessText || t('YakitNotification.copySuccess'))
-        }, 1000)
-      },
-    })
-    if (props.onAfterCopy) props.onAfterCopy(e)
-  })
+  // 组件库不透传 DOM 属性，按需为 Tooltip、编辑器和原生 title 保留挂载节点。
+  if (!ref && !Object.keys(attributes).length) return tag
   return (
-    <div className={classNames(styles['yakit-copy'], className || '')} onClick={onCopy}>
-      {(loading && <LoadingOutlined style={{ color: 'var(--Colors-Use-Main-Primary)' }} />) || (
-        <>
-          {(isShowSure && <CheckOutlined style={{ color: 'var(--Colors-Use-Success-Primary)' }} />) || (
-            <DocumentDuplicateOutlined size={16} style={{ color: iconColor || 'var(--Colors-Use-Main-Primary)' }} />
-          )}
-        </>
-      )}
-    </div>
+    <span ref={ref} {...attributes}>
+      {tag}
+    </span>
+  )
+})
+
+export const CopyComponents: React.FC<CopyComponentsProps> = ({
+  className,
+  iconColor,
+  copySuccessText,
+  copyText,
+  disabled,
+  onAfterCopy,
+}) => {
+  const { t } = useI18nNamespaces(['yakitUi'])
+  const [fallbackPending, setFallbackPending] = useState(false)
+  const [fallbackCopied, setFallbackCopied] = useState(false)
+  useTimeout(() => setFallbackCopied(false), fallbackCopied ? 2000 : undefined)
+  const hintText = copySuccessText || t('YakitNotification.copySuccess')
+
+  return (
+    <span
+      className={classNames(styles['yakit-copy'], className, { [styles['fallback-copied']]: fallbackCopied })}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <TagCopy
+        color={iconColor || 'var(--Colors-Use-Main-Primary)'}
+        copyText={copyText}
+        disabled={disabled || !copyText || fallbackPending}
+        onCopy={(event, { ok, text }) => {
+          if (ok) {
+            setFallbackCopied(false)
+            yakitNotify('success', hintText)
+            onAfterCopy?.(event.nativeEvent)
+            return
+          }
+          // 系统剪贴板权限不足时，保留原先的 Electron 复制通道。
+          setFallbackCopied(false)
+          setFallbackPending(true)
+          setClipboardText(text, {
+            hintText,
+            successCallback: () => {
+              setFallbackCopied(true)
+              onAfterCopy?.(event.nativeEvent)
+            },
+            finalCallback: () => setFallbackPending(false),
+          })
+        }}
+      />
+      {fallbackCopied && <CheckOutlined className={styles['fallback-check']} />}
+    </span>
   )
 }

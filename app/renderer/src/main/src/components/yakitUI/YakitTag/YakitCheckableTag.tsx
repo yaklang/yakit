@@ -1,35 +1,18 @@
+import { Tag } from '@yakit-libs/yakit-ui'
 import classNames from 'classnames'
-import React from 'react'
+import { memo } from 'react'
 import type { YakitCheckableTagProps } from './YakitTagType'
 import styles from './YakitTag.module.scss'
-import { Tag } from 'antd'
 
-const { CheckableTag } = Tag
-
-export const YakitCheckableTag: React.FC<YakitCheckableTagProps> = React.memo((props) => {
-  const { wrapClassName, disable, ...resProps } = props
+export const YakitCheckableTag = memo(function YakitCheckableTag({
+  wrapClassName,
+  disable,
+  disabled,
+  ...props
+}: YakitCheckableTagProps) {
   return (
-    <div
-      className={classNames(
-        styles['yakit-checked-tag-wrap'],
-        {
-          [styles['yakit-checked-tag-disable']]: disable,
-          [styles['yakit-checked-tag-checked-disable']]: disable && props.checked,
-        },
-        wrapClassName,
-      )}
-    >
-      <CheckableTag
-        {...resProps}
-        onClick={(e) => {
-          if (!disable && props.onClick) props.onClick(e)
-        }}
-        onChange={(c) => {
-          if (!disable && props.onChange) props.onChange(c)
-        }}
-      >
-        {props.children}
-      </CheckableTag>
+    <div className={classNames(styles.checkable, wrapClassName)}>
+      <Tag.CheckableTag {...props} disabled={disabled ?? disable} />
     </div>
   )
 })

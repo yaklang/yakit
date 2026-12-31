@@ -3607,6 +3607,8 @@ export const HTTPFlowTable = React.memo<HTTPFlowTableProp>((props) => {
                 dropdown={{
                   trigger: ['hover'],
                   placement: 'bottom',
+                  // 刷新按钮在工具栏最右侧，抵消组件库预留的窗口边距。
+                  overlayStyle: { translate: '8px 0' },
                 }}
               >
                 <Badge dot={offsetData.length > 0} offset={[-5, 4]} className={style['http-history-table-badge']}>

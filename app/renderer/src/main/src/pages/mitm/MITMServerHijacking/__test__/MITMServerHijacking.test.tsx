@@ -248,7 +248,7 @@ describe('MITMServerHijacking 下游代理面板', () => {
   it('输入地址失焦只保存草稿，不新增代理节点', async () => {
     render(<Host tipParts={[]} str="" />)
     await openPanel()
-    const input = document.querySelector('.ant-popover .ant-select-selection-search-input') as HTMLInputElement
+    const input = document.querySelector('.ant-popover [role="combobox"]') as HTMLInputElement
     expect(input).toBeTruthy()
     fireEvent.change(input, { target: { value: 'http://127.0.0.1:9999' } })
     fireEvent.blur(input)
@@ -312,7 +312,7 @@ describe('MITMServerHijacking 下游代理面板', () => {
 
   it('关闭 tag 等价关闭开关：清引擎并移除 tag', async () => {
     render(<Host tipParts={[{ key: 'downstreamProxy', value: 'http://x:1' }]} str="http://x:1" />)
-    const closeIcon = document.querySelector('.ant-tag-close-icon') as HTMLElement
+    const closeIcon = document.querySelector('.yakit-tag-close') as HTMLElement
     expect(closeIcon).toBeTruthy()
     fireEvent.click(closeIcon)
     await waitFor(() => {

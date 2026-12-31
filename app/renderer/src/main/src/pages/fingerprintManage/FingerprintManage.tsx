@@ -23,7 +23,8 @@ import { YakitCheckbox } from '@/components/yakitUI/YakitCheckbox/YakitCheckbox'
 import { FolderOpenSolid } from '@yakit-libs/yakit-ui-icons/solid'
 import { yakitNotify } from '@/utils/notification'
 import { cloneDeep } from 'lodash'
-import { Divider, Form, type InputRef, Table, Tooltip } from 'antd'
+import { Divider, Form, Table, Tooltip } from 'antd'
+import { type InputRef } from '@yakit-libs/yakit-ui'
 import {
   type BatchUpdateFingerprintToGroupRequest,
   type FingerprintFilter,

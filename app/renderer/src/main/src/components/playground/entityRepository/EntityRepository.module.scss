@@ -172,7 +172,7 @@
   }
 
   .attributeTags {
-    .ant-tag {
+    .yakit-tag {
       margin: 2px;
       font-size: 11px;
     }
@@ -183,7 +183,7 @@
       margin-bottom: 8px;
     }
 
-    .ant-input {
+    .yakit-input {
       font-size: 12px;
     }
   }
@@ -192,7 +192,7 @@
     background-color: var(--Colors-Use-Neutral-Bg);
     border-color: var(--Colors-Use-Neutral-Border);
 
-    .ant-card-body {
+    .yakit-card-body {
       padding: 12px;
     }
   }
@@ -202,7 +202,7 @@
       gap: 8px;
     }
 
-    .ant-input {
+    .yakit-input {
       font-size: 12px;
     }
   }
@@ -237,7 +237,7 @@
         margin-bottom: 12px;
       }
 
-      .ant-input {
+      .yakit-input {
         width: 100% !important;
       }
     }

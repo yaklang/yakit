@@ -1,3 +1,4 @@
+import { Checkbox } from '@yakit-libs/yakit-ui'
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type {
   NewPortScanExecuteProps,
@@ -27,7 +28,7 @@ import {
 } from '@yakit-libs/yakit-ui-icons/outline'
 
 import classNames from 'classnames'
-import { Checkbox, Divider, Form } from 'antd'
+import { Divider, Form } from 'antd'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import cloneDeep from 'lodash/cloneDeep'
 import { ScanKind, defaultPorts } from '@/pages/portscan/PortScanPage'
@@ -672,6 +673,8 @@ const NewPortScanExecuteForm: React.FC<NewPortScanExecuteFormProps> = React.memo
     })
   })
 
+  // 模板外层还有删除按钮，Group 只会自动给直接子项传 checked。
+  const presetPorts = Form.useWatch('presetPort', form)
   const onDeleteTemplate = useMemoizedFn((templateKey: string) => {
     const newTemplates = { ...portTemplates }
     delete newTemplates[templateKey]
@@ -695,7 +698,7 @@ const NewPortScanExecuteForm: React.FC<NewPortScanExecuteFormProps> = React.memo
     }
   })
   const onResetPort = useMemoizedFn(() => {
-    form.setFieldsValue({ Ports: defaultPorts, presetPort: undefined })
+    form.setFieldsValue({ Ports: defaultPorts, presetPort: [] })
   })
   return (
     <>
@@ -721,18 +724,18 @@ const NewPortScanExecuteForm: React.FC<NewPortScanExecuteFormProps> = React.memo
           onChange={onCheckPresetPort}
           disabled={disabled}
         >
-          <YakitCheckbox value={'top100'}>{t('ScanPortForm.top100')}</YakitCheckbox>
-          <YakitCheckbox value={'topweb'}>{t('ScanPortForm.topweb')}</YakitCheckbox>
-          <YakitCheckbox value={'top1000+'}>{t('ScanPortForm.top1000')}</YakitCheckbox>
-          <YakitCheckbox value={'topdb'}>{t('ScanPortForm.topdb')}</YakitCheckbox>
-          <YakitCheckbox value={'topudp'}>{t('ScanPortForm.topudp')}</YakitCheckbox>
+          <Checkbox value={'top100'}>{t('ScanPortForm.top100')}</Checkbox>
+          <Checkbox value={'topweb'}>{t('ScanPortForm.topweb')}</Checkbox>
+          <Checkbox value={'top1000+'}>{t('ScanPortForm.top1000')}</Checkbox>
+          <Checkbox value={'topdb'}>{t('ScanPortForm.topdb')}</Checkbox>
+          <Checkbox value={'topudp'}>{t('ScanPortForm.topudp')}</Checkbox>
           {Object.keys(portTemplates).map((templateKey) => (
             <div key={templateKey} className={styles['template-checkbox-wrapper']}>
-              <YakitCheckbox value={templateKey}>
+              <Checkbox value={templateKey} checked={!!presetPorts?.includes(templateKey)}>
                 <div className={'content-ellipsis'} style={{ maxWidth: 110 }} title={templateKey}>
                   {templateKey}
                 </div>
-              </YakitCheckbox>
+              </Checkbox>
               {disabled ? (
                 <TrashOutlined
                   className={styles['template-not-allowed-del-icon']}

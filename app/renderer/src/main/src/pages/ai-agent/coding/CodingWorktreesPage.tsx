@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
-import { Alert, Spin, Tooltip } from 'antd'
+import { Alert, Tooltip } from 'antd'
+import { Spin } from '@yakit-libs/yakit-ui'
 import {
   FolderOutlined,
   GitMergeOutlined,

@@ -44,7 +44,12 @@ const CodeScanExtraParamsDrawer: React.FC<CodeScanExtraParamsDrawerProps> = Reac
         <Form.Item label="并发" name="Concurrency" initialValue={5}>
           <YakitInputNumber type="horizontal" min={1} />
         </Form.Item>
-        <Form.Item label="内存扫描" name="Memory" tooltip="内存扫描只会存储漏洞，不会存储过程数据">
+        <Form.Item
+          label="内存扫描"
+          name="Memory"
+          valuePropName="checked"
+          tooltip="内存扫描只会存储漏洞，不会存储过程数据"
+        >
           <YakitSwitch size="large" checkedChildren="开" unCheckedChildren="关" />
         </Form.Item>
       </Form>

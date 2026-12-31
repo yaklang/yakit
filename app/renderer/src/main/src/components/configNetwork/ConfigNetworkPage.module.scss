@@ -513,24 +513,7 @@
       min-width: 0;
 
       :global {
-        .yakit-input-wrapper {
-          width: 100%;
-        }
-
-        .ant-input-group-wrapper {
-          background: var(--Colors-Use-Neutral-Bg-Hover);
-          border-color: var(--Colors-Use-Neutral-Border);
-        }
-
-        .ant-input-group {
-          border: 1px solid var(--Colors-Use-Neutral-Border);
-          border-radius: 4px;
-          overflow: hidden;
-          background: var(--Colors-Use-Neutral-Bg-Hover);
-        }
-
-        .ant-input-group .ant-input,
-        .ant-input[readonly] {
+        .yakit-input[readonly] {
           background: var(--Colors-Use-Neutral-Bg-Hover) !important;
           color: var(--Colors-Use-Neutral-Text-1-Title);
           border-color: var(--Colors-Use-Neutral-Border);
@@ -544,7 +527,7 @@
           }
         }
 
-        .ant-input-group-addon {
+        .yakit-input-addon {
           background: var(--Colors-Use-Neutral-Bg) !important;
           border-color: var(--Colors-Use-Neutral-Border);
           padding: 0 6px;
@@ -567,16 +550,13 @@
           }
         }
 
-        .ant-select {
+        .yakit-select {
           width: 100%;
+          background: var(--Colors-Use-Neutral-Bg-Hover) !important;
+          border-color: var(--Colors-Use-Neutral-Border) !important;
+          color: var(--Colors-Use-Neutral-Text-1-Title);
 
-          .ant-select-selector {
-            background: var(--Colors-Use-Neutral-Bg-Hover) !important;
-            border-color: var(--Colors-Use-Neutral-Border) !important;
-            color: var(--Colors-Use-Neutral-Text-1-Title);
-          }
-
-          .ant-select-arrow {
+          .ant-select-suffix {
             color: var(--Colors-Use-Neutral-Text-3-Secondary);
           }
         }

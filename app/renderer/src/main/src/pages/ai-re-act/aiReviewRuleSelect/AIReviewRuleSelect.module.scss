@@ -11,31 +11,25 @@
     .ant-select {
       border-radius: 20px;
     }
-    .ant-select-selection-search {
-      display: none;
-    }
     .ant-select-single:hover {
       background-color: var(--Colors-Use-Basic-Shadow);
     }
 
-    .ant-select-single .ant-select-selector .ant-select-selection-item {
+    .ant-select-single .ant-select-content-has-value {
       font-size: 11px;
       display: flex;
       align-items: center;
       height: 16px;
       line-height: 16px;
     }
-    .ant-select-single:not(.ant-select-customize-input) .ant-select-selector {
+    .yakit-select-single-mode {
       padding: 4px 6px;
       display: flex;
       align-items: center;
       border-radius: 6px;
     }
-    .ant-select .ant-select-arrow {
-      right: 0;
+    .ant-select .ant-select-suffix {
       height: 16px;
-      padding: 0 4px;
-      top: 10px;
     }
   }
 }
@@ -48,16 +42,15 @@
       background: transparent;
       border-radius: 6px;
     }
-    .ant-select.ant-select-single.ant-select-borderless:not(.ant-select-customize-input) .ant-select-selector {
+    .yakit-select.ant-select-single.ant-select-borderless {
       padding: 2px 6px;
       background: transparent;
       border: none;
       box-shadow: none;
       border-radius: 6px;
     }
-    .ant-select-single.ant-select-show-arrow .ant-select-selection-item {
+    .ant-select-single .ant-select-content-has-value {
       min-width: 0;
-      padding-right: 16px;
     }
     .ant-select.ant-select-single:not(.ant-select-disabled):hover,
     .ant-select.ant-select-open,
@@ -212,11 +205,11 @@
 /* 已选场景有关闭按钮时不展示下拉箭头，并去掉箭头预留宽度 */
 .ai-chat-select-wrapper:has([data-select-clear]) {
   :global {
-    .ant-select-arrow {
+    .ant-select-suffix {
       display: none;
     }
-    .ant-select-single.ant-select-show-arrow .ant-select-selection-item,
-    .ant-select-single.ant-select-show-arrow .ant-select-selection-placeholder {
+    .ant-select-single .ant-select-content-has-value,
+    .ant-select-single .ant-select-placeholder {
       padding-right: 0;
     }
   }
@@ -285,7 +278,7 @@
       .ant-select-focused:not(.ant-select-open, .ant-select-disabled, :hover) {
         background-color: transparent;
       }
-      .ant-select.ant-select-single.ant-select-borderless:not(.ant-select-customize-input) .ant-select-selector {
+      .yakit-select.ant-select-single.ant-select-borderless {
         height: 24px;
         padding: 4px 2px 4px 6px;
         border-radius: 9999px;
@@ -294,14 +287,14 @@
           padding-inline-start: 2px;
         }
       }
-      .ant-select-single .ant-select-selector .ant-select-selection-item {
+      .ant-select-single .ant-select-content-has-value {
         padding-right: 0;
       }
     }
 
     @container ai-chat-textarea (max-width: 300px) {
       :global {
-        .ant-select.ant-select-single.ant-select-borderless:not(.ant-select-customize-input) .ant-select-selector {
+        .yakit-select.ant-select-single.ant-select-borderless {
           padding-inline: 4px;
         }
       }

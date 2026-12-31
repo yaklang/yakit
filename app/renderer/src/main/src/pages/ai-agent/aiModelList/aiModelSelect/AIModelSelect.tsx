@@ -322,7 +322,7 @@ const CurrentAIModelSelect: React.FC<AIModelSelectProps> = React.memo((props) =>
         <AIChatSelect
           aria-label={t('AIModelSelect.selectModel')}
           variant="borderless"
-          dropdownAlign={{ htmlRegion: 'visible' }}
+          popupAlign={{ htmlRegion: 'visible' }}
           classNames={{
             popup: { root: classNames(styles['model-select-popup'], styles['community-model-select-popup']) },
           }}

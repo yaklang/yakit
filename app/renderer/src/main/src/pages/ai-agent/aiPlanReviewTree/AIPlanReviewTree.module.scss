@@ -214,12 +214,10 @@
         border-radius: 4px;
         background: var(--Colors-Use-Neutral-Bg);
         :global {
-          .ant-select-disabled.ant-select:not(.ant-select-customize-input) {
-            .ant-select-selector {
+          .yakit-select.ant-select-disabled {
+            cursor: default;
+            input {
               cursor: default;
-              input {
-                cursor: default;
-              }
             }
           }
         }

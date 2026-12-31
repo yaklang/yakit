@@ -187,18 +187,18 @@
       line-height: 16px;
       height: 16px;
     }
-    .ant-select:not(.ant-select-customize-input) .ant-select-selector {
+    .yakit-select {
       height: 20px;
       padding: 3px 6px;
     }
-    .ant-select-single .ant-select-selector .ant-select-selection-item {
+    .ant-select-single .ant-select-content-has-value {
       line-height: 12px;
       font-size: 11px;
     }
     .ant-select-item {
       font-size: 12px;
     }
-    .ant-select .ant-select-arrow {
+    .ant-select .ant-select-suffix {
       width: 12px;
     }
     .ant-select-item:not(.ant-select-item-option-grouped) {

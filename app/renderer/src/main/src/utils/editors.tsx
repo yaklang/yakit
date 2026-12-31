@@ -1,3 +1,4 @@
+import { Card } from '@yakit-libs/yakit-ui'
 import { useManualPreviewNetwork } from './useManualPreviewNetwork'
 import type { PreviewNetwork } from './httpPreviewResources'
 import React, { type ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -8,7 +9,7 @@ import './monacoSpec/theme'
 import './monacoSpec/fuzzHTTPMonacoSpec'
 import './monacoSpec/yakEditor'
 import './monacoSpec/html'
-import { Card, Form, Tooltip } from 'antd'
+import { Form, Tooltip } from 'antd'
 import { EnterOutlined, FullscreenOutlined, SettingOutlined, ThunderboltFilled } from '@ant-design/icons'
 import type { HTTPFlowBodyByIdRequest, HTTPPacketFuzzable } from '../components/HTTPHistory'
 import ReactResizeDetector from 'react-resize-detector'
@@ -1487,6 +1488,7 @@ export const NewHTTPCard: React.FC<NewHTTPCardProps> = (props) => {
   return (
     <div className={styles['new-http-packet-editor']}>
       <Card
+        data-antd-card
         className={'flex-card'}
         size={'small'}
         loading={loading}

@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { InputNumber, Select } from 'antd'
+import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
+import { YakitInputNumber } from '@/components/yakitUI/YakitInputNumber/YakitInputNumber'
 import { preventImplicitFormSubmit } from '../formKeyboard'
 
 describe('编辑表单回车行为', () => {
@@ -17,7 +18,7 @@ describe('编辑表单回车行为', () => {
           onSubmit()
         }}
       >
-        <InputNumber aria-label="CVSS" min={0} max={10} onPressEnter={onPressEnter} />
+        <YakitInputNumber aria-label="CVSS" min={0} max={10} onPressEnter={onPressEnter} />
         <button type="submit">确定</button>
       </form>,
     )
@@ -41,7 +42,7 @@ describe('编辑表单回车行为', () => {
           onSubmit()
         }}
       >
-        <Select mode="tags" onChange={onChange} options={[]} />
+        <YakitSelect mode="tags" onChange={onChange} options={[]} />
         <button type="submit">确定</button>
       </form>,
     )

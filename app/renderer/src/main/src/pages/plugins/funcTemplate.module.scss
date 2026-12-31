@@ -157,7 +157,9 @@
 // -------------------- FuncSearch ↓↓↓ --------------------
 .func-search-wrapper {
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
+  width: 300px;
+  min-width: 0;
   .search-body {
     display: block;
   }

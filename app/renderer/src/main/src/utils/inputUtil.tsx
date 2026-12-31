@@ -1,21 +1,7 @@
 import type React from 'react'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
-import { Button } from '@yakit-libs/yakit-ui'
-import {
-  Checkbox,
-  Col,
-  Form,
-  Input,
-  InputNumber,
-  Row,
-  Spin,
-  Tag,
-  Tooltip,
-  Typography,
-  Upload,
-  type FormItemProps,
-  type CheckboxOptionType,
-} from 'antd'
+import { Button, Checkbox, type CheckboxOptionType, Tag, Spin, Input } from '@yakit-libs/yakit-ui'
+import { Col, Form, Row, Tooltip, Typography, Upload, type FormItemProps } from 'antd'
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import TimeRange, { TimePoint } from './timeRange'
 import type { CheckboxValueType } from '@/utils/antdCompat'
@@ -507,7 +493,7 @@ export interface InputNumberProps extends InputBase {
 export const InputFloat: React.FC<InputNumberProps> = (p) => {
   return (
     <Item label={p.label} style={{ ...p.formItemStyle }} help={p.help}>
-      <InputNumber
+      <YakitInputNumber
         size={p.size}
         min={p.min}
         max={p.max}
@@ -883,12 +869,14 @@ export const EditableTagsGroup: React.FC<EditableTagsGroupProps> = (p) => {
               </Button>,
             ]}
           >
-            <Tag
-              color={p.randomColor ? randomColor() : 'geekblue'}
-              onClick={(e) => p.onTagClicked && p.onTagClicked(tag)}
-            >
-              {tag}
-            </Tag>
+            <span>
+              <Tag
+                color={p.randomColor ? randomColor() : 'blue'}
+                onClick={(e) => p.onTagClicked && p.onTagClicked(tag)}
+              >
+                {tag}
+              </Tag>
+            </span>
           </YakitPopover>
         )
       })}

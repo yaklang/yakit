@@ -58,7 +58,7 @@ it('窄屏仍显示审核策略文字时，缩小图标前的留白', () => {
   reviewRuleCss.walkAtRules('container', (query) => {
     if (query.params !== 'ai-chat-textarea (300px < width < 360px)') return
     query.walkRules((rule) => {
-      if (!rule.selector.endsWith('.ant-select-selector')) return
+      if (!rule.selector.endsWith('.yakit-select.ant-select-single.ant-select-borderless')) return
       rule.walkDecls('padding-inline-start', (decl) => {
         insets.push(decl.value)
       })

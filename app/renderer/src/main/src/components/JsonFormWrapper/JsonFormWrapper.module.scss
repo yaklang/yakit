@@ -1,11 +1,6 @@
 .json-schema-box {
   :global {
-    .has-error :not(.ant-input-disabled):not(.ant-input-borderless).ant-input:focus,
-    .has-error
-      :not(.ant-input-affix-wrapper-disabled):not(.ant-input-affix-wrapper-borderless).ant-input-affix-wrapper:focus,
-    .has-error :not(.ant-input-disabled):not(.ant-input-borderless).ant-input-focused,
-    .has-error
-      :not(.ant-input-affix-wrapper-disabled):not(.ant-input-affix-wrapper-borderless).ant-input-affix-wrapper-focused {
+    .has-error .yakit-input:not(.yakit-input-disabled, .yakit-input-borderless):focus-within {
       border-color: var(--Colors-Use-Error-Border);
       // box-shadow: 0 0 0 2px var(--input-box-shadow-color);
     }

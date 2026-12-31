@@ -1,6 +1,5 @@
 import { type YakitInputSearchProps } from '../yakitUI/YakitInput/YakitInputType'
 import { type YakitSelectProps } from '../yakitUI/YakitSelect/YakitSelectType'
-import type { InputProps } from 'antd'
 import type { ReactNode } from 'react'
 interface OptionProps {
   label: string
@@ -18,7 +17,7 @@ interface OptionProps {
  * @param {YakitInputSearchProps} inputSearchModuleTypeProps afterModuleType=input,时传入的inputProps
  * @param {YakitSelectProps} selectModuleTypeProps afterModuleType=select,时传入的inputProps
  */
-export interface YakitCombinationSearchProps extends Omit<InputProps, 'size'> {
+export interface YakitCombinationSearchProps extends Omit<YakitInputSearchProps, 'size'> {
   afterModuleType?: 'input' | 'select'
   beforeOptionWidth?: number
   valueBeforeOption?: string | number

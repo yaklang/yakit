@@ -1,11 +1,11 @@
+import { Checkbox } from '@yakit-libs/yakit-ui'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Checkbox, Divider } from 'antd'
+import { Divider } from 'antd'
 import { useDebounceFn, useMemoizedFn } from 'ahooks'
 import styles from './NewCodecUIStore.module.scss'
 import classNames from 'classnames'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
-import { YakitCheckbox } from '@/components/yakitUI/YakitCheckbox/YakitCheckbox'
 import type { CheckboxValueType } from '@/utils/antdCompat'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { ArrowsExpandOutlined, SearchOutlined, ArrowsCollapseOutlined } from '@yakit-libs/yakit-ui-icons/outline'
@@ -171,9 +171,9 @@ export const NewCodecCheckUI: React.FC<NewCodecCheckUIProps> = (props) => {
     <div className={styles['new-codec-check-ui']}>
       <Checkbox.Group value={value} onChange={onChange}>
         {options.map((item) => (
-          <YakitCheckbox key={item.label} value={item.value} disabled={disabled}>
+          <Checkbox key={item.label} value={item.value} disabled={disabled}>
             <div className={styles['text']}>{item.label}</div>
-          </YakitCheckbox>
+          </Checkbox>
         ))}
       </Checkbox.Group>
     </div>

@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@yakit-libs/yakit-ui'
-import { Space, Table, Tag, Form, Typography, Card, Tabs, Input } from 'antd'
+import { Button, Card, Input, Tag } from '@yakit-libs/yakit-ui'
+import { Space, Table, Form, Typography, Tabs } from 'antd'
 import { genDefaultPagination, type PaginationSchema, type QueryGeneralRequest } from '../../../pages/invoker/schema'
 import { useGetState, useMemoizedFn } from 'ahooks'
 import {
@@ -504,7 +504,7 @@ export const EntityRepositoryPage: React.FC = () => {
       dataIndex: 'Type',
       key: 'Type',
       width: 150,
-      render: (text: string) => <Tag color="green">{text}</Tag>,
+      render: (text: string) => <Tag color="success">{text}</Tag>,
     },
     {
       title: 'Source Entity ID',
@@ -572,7 +572,7 @@ export const EntityRepositoryPage: React.FC = () => {
             ),
             children: (
               <div className={styles.tabContent}>
-                <Card className={styles.card}>
+                <Card data-antd-card className={styles.card}>
                   <div className={styles.actionButtons}>
                     <Space>
                       <Button
@@ -618,7 +618,7 @@ export const EntityRepositoryPage: React.FC = () => {
             disabled: !selectedRepository,
             children: (
               <div className={styles.tabContent}>
-                <Card className={styles.card}>
+                <Card data-antd-card className={styles.card}>
                   {selectedRepository && (
                     <div className={styles.repositoryInfo}>
                       <div className={styles.repositoryName}>Entities in: {selectedRepository.Name}</div>
@@ -655,7 +655,7 @@ export const EntityRepositoryPage: React.FC = () => {
                   </div>
 
                   {/* Entity Filter Form */}
-                  <Card size="small" className={styles.filterCard} style={{ marginBottom: 16 }}>
+                  <Card data-antd-card size="small" className={styles.filterCard} style={{ marginBottom: 16 }}>
                     <div style={{ marginBottom: 8, fontSize: 12 }}>
                       <SearchOutlined /> Filter entities (all fields are optional)
                     </div>
@@ -728,7 +728,7 @@ export const EntityRepositoryPage: React.FC = () => {
             disabled: !selectedRepository,
             children: (
               <div className={styles.tabContent}>
-                <Card className={styles.card}>
+                <Card data-antd-card className={styles.card}>
                   {selectedRepository && (
                     <div className={styles.repositoryInfo}>
                       <div className={styles.repositoryName}>Relationships in: {selectedRepository.Name}</div>
@@ -751,7 +751,7 @@ export const EntityRepositoryPage: React.FC = () => {
                   </div>
 
                   {/* Relationship Filter Form */}
-                  <Card size="small" className={styles.filterCard} style={{ marginBottom: 16 }}>
+                  <Card data-antd-card size="small" className={styles.filterCard} style={{ marginBottom: 16 }}>
                     <div style={{ marginBottom: 8, fontSize: 12 }}>
                       <SearchOutlined /> Filter relationships (all fields are optional)
                     </div>
@@ -821,7 +821,7 @@ export const EntityRepositoryPage: React.FC = () => {
             disabled: !selectedRepository,
             children: (
               <div className={styles.tabContent}>
-                <Card className={styles.card}>
+                <Card data-antd-card className={styles.card}>
                   {selectedRepository && (
                     <div className={styles.repositoryInfo}>
                       <div className={styles.repositoryName}>ERM Diagram for: {selectedRepository.Name}</div>
@@ -830,7 +830,7 @@ export const EntityRepositoryPage: React.FC = () => {
                   )}
 
                   {/* ERM Generation Form */}
-                  <Card size="small" className={styles.filterCard} style={{ marginBottom: 16 }}>
+                  <Card data-antd-card size="small" className={styles.filterCard} style={{ marginBottom: 16 }}>
                     <div style={{ marginBottom: 8, fontSize: 12, color: '#666' }}>
                       <FileTextOutlined /> ERM Diagram Generation Settings
                     </div>
@@ -929,7 +929,7 @@ export const EntityRepositoryPage: React.FC = () => {
                   {/* SVG Display */}
                   {ermViewMode === 'svg' && ermDot && (
                     <div className={styles.ermDiagram}>
-                      <Card title="ERM Diagram (SVG)" size="small">
+                      <Card data-antd-card title="ERM Diagram (SVG)" size="small">
                         <div className={styles.svgContainer}>
                           <GraphComponent dot={ermDot} />
                         </div>
@@ -940,7 +940,7 @@ export const EntityRepositoryPage: React.FC = () => {
                   {/* DOT Code Display */}
                   {ermViewMode === 'dot' && ermDot && (
                     <div className={styles.ermDiagram}>
-                      <Card title="DOT Format" size="small">
+                      <Card data-antd-card title="DOT Format" size="small">
                         <pre className={styles.dotContent}>{ermDot}</pre>
                       </Card>
                     </div>

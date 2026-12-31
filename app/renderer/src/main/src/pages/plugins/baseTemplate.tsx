@@ -1,3 +1,4 @@
+import { type CheckboxChangeEvent } from '@yakit-libs/yakit-ui'
 import React, { Suspense, lazy, type ReactNode, memo, useEffect, useImperativeHandle, useMemo, useState } from 'react'
 import type {
   CollaboratorInfoProps,
@@ -36,7 +37,7 @@ import {
 } from '@yakit-libs/yakit-ui-icons/outline'
 
 import { RollingLoadList } from '@/components/RollingLoadList/RollingLoadList'
-import { Form, Tooltip, type CheckboxChangeEvent } from 'antd'
+import { Form, Tooltip } from 'antd'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { formatDate } from '@/utils/timeUtil'
 import { CopyComponents, YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'

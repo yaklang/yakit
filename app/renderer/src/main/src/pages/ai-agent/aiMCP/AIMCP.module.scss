@@ -59,7 +59,7 @@
   }
   .ai-mcp-list-spin {
     height: 100%;
-    :global(.ant-spin-container) {
+    :global(.yakit-spin-container) {
       height: 100%;
     }
   }
@@ -157,9 +157,7 @@
     }
   }
 
-  :global(.ant-tag).ai-mcp-type-tag {
-    --ant-tag-default-bg: var(--Colors-Use-Blue-Focus);
-    --ant-tag-default-color: var(--Colors-Use-Blue-Primary);
+  :global(.yakit-tag).ai-mcp-type-tag {
     border: none;
     background: var(--Colors-Use-Blue-Focus);
     color: var(--Colors-Use-Blue-Primary);
@@ -179,9 +177,7 @@
     background: var(--Colors-Use-Neutral-Bg-Hover);
   }
 
-  :global(.ant-tag).ai-mcp-type-tag {
-    --ant-tag-default-bg: var(--Colors-Use-Neutral-Border);
-    --ant-tag-default-color: var(--Colors-Use-Neutral-Text-3-Secondary);
+  :global(.yakit-tag).ai-mcp-type-tag {
     border: none;
     background: var(--Colors-Use-Neutral-Border);
     background-color: var(--Colors-Use-Neutral-Border);
@@ -486,7 +482,7 @@
       height: 1px;
       background: var(--Colors-Use-Neutral-Bg-Hover);
     }
-    > :global(.ant-tag) {
+    > :global(.yakit-tag) {
       flex-shrink: 0;
       margin-right: 0;
       margin-inline-end: 0;

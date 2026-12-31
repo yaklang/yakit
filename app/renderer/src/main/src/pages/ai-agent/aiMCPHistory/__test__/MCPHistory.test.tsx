@@ -127,12 +127,12 @@ describe('MCPHistory 调用历史', () => {
     fireEvent.click(screen.getByTitle('YakitButton.refresh'))
     expect(screen.queryByText('encode-tool')).not.toBeInTheDocument()
     expect(screen.queryByText('MCPHistory.emptyList')).not.toBeInTheDocument()
-    expect(document.querySelector('.ant-spin-spinning')).toBeInTheDocument()
+    expect(document.querySelector('.yakit-spin-spinning')).toBeInTheDocument()
     await act(async () => {
       resolveRefresh(responseFor([summary(3, 'refreshed-tool')]))
     })
     expect(await screen.findByText('refreshed-tool')).toBeInTheDocument()
-    expect(document.querySelector('.ant-spin-spinning')).not.toBeInTheDocument()
+    expect(document.querySelector('.yakit-spin-spinning')).not.toBeInTheDocument()
   })
 
   it('默认按成功状态查询第一页', async () => {

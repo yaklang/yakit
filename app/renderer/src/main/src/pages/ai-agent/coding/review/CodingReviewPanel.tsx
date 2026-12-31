@@ -1,7 +1,7 @@
+import { Checkbox, type InputRef } from '@yakit-libs/yakit-ui'
 import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { v4 as uuid } from 'uuid'
 import classNames from 'classnames'
-import { Checkbox, type InputRef } from 'antd'
 import { useLocalStorageState, useSize } from 'ahooks'
 import {
   ArrowLeftOutlined,

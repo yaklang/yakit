@@ -23,7 +23,8 @@ import { NotepadRemoteGV } from '@/enums/notepad'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { PlusOutlined, TrashOutlined, ImportOutlined, ExportOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 
-import { Dropdown, Tooltip } from 'antd'
+import { Tooltip } from 'antd'
+import { YakitDropdown as Dropdown } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdown'
 import {
   NotepadExport,
   NotepadImport,

@@ -1,7 +1,7 @@
 import type React from 'react'
 import { type ReactNode, useEffect, useState } from 'react'
-import { Button } from '@yakit-libs/yakit-ui'
-import { Input, Radio, Avatar } from 'antd'
+import { Button, Radio } from '@yakit-libs/yakit-ui'
+import { Avatar } from 'antd'
 import locale from 'antd/es/date-picker/locale/zh_CN'
 import type { API } from '@/services/swagger/resposeType'
 import { useDebounceFn, useGetState } from 'ahooks'
@@ -25,7 +25,6 @@ import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { YakitDatePicker } from '@/components/yakitUI/YakitDatePicker/YakitDatePicker'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { setClipboardText } from '@/utils/clipboard'
-const { TextArea } = Input
 const { ipcRenderer } = window.require('electron')
 export interface ControlOperationProps {
   controlName: string

@@ -1,34 +1,28 @@
-import React from 'react'
-import { Tree, type TreeDataNode as TreeNode, type TreeProps } from 'antd'
+import { Tree, type YakitTreeProps } from '@yakit-libs/yakit-ui'
+import { memo, type Key } from 'react'
 import { YakitEmpty } from '../YakitEmpty/YakitEmpty'
-import styles from './YakitTree.module.scss'
-import classNames from 'classnames'
-import { ChevronDownOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 
-export type TreeKey = string | number | bigint
-interface YakitTreeProps extends TreeProps {
-  showIcon?: boolean // 是否展示treeNode节点前的icon 默认 -> 展示
-  treeData: TreeNode[] // 需要满足 DataNode类型的数组
+export type TreeKey = Key
+
+interface Props extends YakitTreeProps {
+  treeData: NonNullable<YakitTreeProps['treeData']>
   classNameWrapper?: string
+  rootClassName?: string
 }
 
-const YakitTree: React.FC<YakitTreeProps> = React.memo((props) => {
-  const { showLine = true, showIcon = true, classNameWrapper } = props
-
-  return (
-    <div className={classNames(styles.yakitTree, classNameWrapper)}>
-      {props.treeData.length ? (
-        <Tree
-          {...props}
-          showLine={showLine ? { showLeafIcon: false } : false}
-          showIcon={showIcon}
-          switcherIcon={<ChevronDownOutlined className={styles['switcher-icon']} color="currentColor" />}
-        ></Tree>
-      ) : (
-        <YakitEmpty />
-      )}
-    </div>
-  )
-})
+const YakitTree = memo(({ showLine = true, showIcon = true, classNameWrapper, treeData, ...props }: Props) => (
+  <div className={classNameWrapper}>
+    {treeData.length ? (
+      <Tree
+        {...props}
+        treeData={treeData}
+        showLine={showLine === true ? { showLeafIcon: false } : showLine}
+        showIcon={showIcon}
+      />
+    ) : (
+      <YakitEmpty />
+    )}
+  </div>
+))
 
 export default YakitTree

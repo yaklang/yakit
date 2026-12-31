@@ -1,6 +1,6 @@
 import { NoPaddingRoute } from '@/routes/newRoute'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Spin } from 'antd'
+import { Spin } from '@yakit-libs/yakit-ui'
 import { useMap, useMemoizedFn } from 'ahooks'
 import styles from './RenderSubPage.module.scss'
 import type { RenderFuzzerSequenceProps, RenderSubPageProps } from './RenderSubPageType'

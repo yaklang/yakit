@@ -63,7 +63,9 @@ import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitCombinationSearch } from '@/components/YakitCombinationSearch/YakitCombinationSearch'
 import { YakitCheckbox } from '@/components/yakitUI/YakitCheckbox/YakitCheckbox'
-import { Dropdown, Form, Radio, Tooltip } from 'antd'
+import { Form, Tooltip } from 'antd'
+import { YakitDropdown as Dropdown } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdown'
+import { Radio } from '@yakit-libs/yakit-ui'
 import { YakitMenu } from '@/components/yakitUI/YakitMenu/YakitMenu'
 import { formatDate } from '@/utils/timeUtil'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
@@ -438,6 +440,7 @@ export const FuncFilterPopover: React.FC<FuncFilterPopoverProps> = memo((props) 
   }, [onClick, type, menurest])
   return (
     <Dropdown
+      open={show}
       rootClassName={styles['func-filter-popover']}
       popupRender={() => overlay}
       placement={placement}

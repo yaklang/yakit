@@ -10,7 +10,7 @@ import type {
   FileToChatQuestionList,
   QSInputTextareaProps,
 } from './type'
-import { Input } from 'antd'
+import { Input, type TextAreaRef } from '@yakit-libs/yakit-ui'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitRoute } from '@/enums/yakitRoute'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
@@ -21,7 +21,6 @@ import {
   PlusSmOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import { useCreation, useInViewport, useMemoizedFn, useUpdateEffect } from 'ahooks'
-import type { TextAreaRef } from 'antd/lib/input/TextArea'
 import classNames from 'classnames'
 import styles from './template.module.scss'
 import { AIMilkdownInput } from '../components/aiMilkdownInput/AIMilkdownInput'
@@ -105,6 +104,7 @@ export const QSInputTextarea: React.FC<QSInputTextareaProps & RefAttributes<Text
 
     return (
       <Input.TextArea
+        rows={1}
         {...rest}
         ref={ref}
         className={classNames(styles['qs-input-textarea'], className)}

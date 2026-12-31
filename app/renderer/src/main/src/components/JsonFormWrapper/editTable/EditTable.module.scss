@@ -8,7 +8,7 @@
 }
 .input-textarea {
   :global {
-    .ant-input-suffix {
+    .yakit-input-slot-suffix {
       &:hover {
         color: var(--Colors-Use-Main-Primary);
       }

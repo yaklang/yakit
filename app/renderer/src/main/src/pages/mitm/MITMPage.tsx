@@ -514,7 +514,7 @@ export const MITMPage: React.FC<MITMPageProp> = (props) => {
         cacheHistoryDataKey: CacheDropDownGV.MITMDefaultHostHistoryList,
         newValue: valObj.host,
         isCacheDefaultValue: true,
-      })
+      }).catch(() => undefined)
       setRemoteValue(CONST_DEFAULT_ENABLE_INITIAL_PLUGIN, valObj.enableInitialPlugin ? 'true' : '')
     } catch (error) {}
   })

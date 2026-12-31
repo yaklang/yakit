@@ -368,7 +368,7 @@
       }
 
       :global {
-        .ant-spin-nested-loading > div > .ant-spin {
+        .yakit-spin-nested > .yakit-spin-section {
           top: 20%;
         }
       }
@@ -493,7 +493,8 @@
   border-radius: 4px;
   padding: 8px 4px;
 
-  :global(.ant-dropdown-menu-item.ant-dropdown-menu-item-only-child span) {
+  :global(.ant-dropdown-menu-item.ant-dropdown-menu-item-only-child span),
+  :global(.ant-menu-item.ant-menu-item-only-child span) {
     &.all-icon {
       color: #4a94f8;
     }
@@ -572,22 +573,22 @@
 
   .export-form-item-password-wrapper {
     :global {
-      .ant-input-affix-wrapper {
+      .yakit-input-slot-root {
         border: 1px solid var(--Colors-Use-Neutral-Border);
         border-radius: 4px;
       }
-      .ant-input-affix-wrapper:not(.ant-input-affix-wrapper-disabled):hover {
+      .yakit-input-slot-root:not(.yakit-input-disabled):hover {
         border-color: var(--Colors-Use-Main-Hover);
       }
-      .ant-input-affix-wrapper:focus {
+      .yakit-input-slot-root:focus {
         border-color: var(--Colors-Use-Main-Primary);
         box-shadow: 0 0 0 2px var(--Colors-Use-Main-Focus);
       }
-      .ant-input-affix-wrapper-focused {
+      .yakit-input-focused {
         border-color: var(--Colors-Use-Main-Primary);
         box-shadow: 0 0 0 2px var(--Colors-Use-Main-Focus);
       }
-      .ant-input-password-icon.anticon {
+      .yakit-input-password-toggle {
         color: var(--Colors-Use-Neutral-Disable);
       }
     }

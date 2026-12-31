@@ -131,6 +131,7 @@ const AIModelContextSettings: FC<AIModelContextSettingsProps> = ({ ref, source, 
             )}
           </div>
           <YakitInputNumber
+            key={primaryModel?.ContextOwnerId}
             aria-label={t('AIContextUsage.threshold')}
             value={value == null ? null : value / 1000}
             placeholder="—"

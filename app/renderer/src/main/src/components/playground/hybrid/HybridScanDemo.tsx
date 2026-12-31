@@ -1,3 +1,4 @@
+import { Tag } from '@yakit-libs/yakit-ui'
 import React, { useEffect, useState } from 'react'
 import { YakitResizeBox } from '@/components/yakitUI/YakitResizeBox/YakitResizeBox'
 import type {
@@ -9,7 +10,7 @@ import type {
   HybridScanStatisticResponse,
 } from '@/models/HybridScan'
 import { genDefaultPagination } from '@/pages/invoker/schema'
-import { Divider, Space, Tag } from 'antd'
+import { Divider, Space } from 'antd'
 import { AutoCard } from '@/components/AutoCard'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { randomString } from '@/utils/randomUtil'

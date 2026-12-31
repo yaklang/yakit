@@ -1,3 +1,4 @@
+import { Tag } from '@yakit-libs/yakit-ui'
 import type React from 'react'
 import { useEffect, useState, useRef } from 'react'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
@@ -5,7 +6,7 @@ import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
-import { Space, Divider, Tag, Collapse } from 'antd'
+import { Space, Divider, Collapse } from 'antd'
 import { useMemoizedFn } from 'ahooks'
 import { failed, getMessageApi } from '@/utils/notification'
 import type {

@@ -552,7 +552,9 @@ describe('FuncDomain 设置菜单（UIOpSetting）', () => {
   const openProjectMenu = async () => {
     openSettingMenu()
     const project = await screen.findByText('FuncDomain.project')
-    fireEvent.mouseEnter(project.closest('.ant-menu-submenu-title') ?? project)
+    const title = project.closest('.ant-menu-submenu-title') ?? project
+    fireEvent.mouseEnter(title)
+    fireEvent.mouseMove(title)
     await screen.findByText('FuncDomain.changeProject', undefined, { timeout: 5000 })
   }
 

@@ -1,8 +1,8 @@
+import { Checkbox } from '@yakit-libs/yakit-ui'
 import type { WebFuzzerSynSettingFormValueProps, WebFuzzerSynSettingProps } from './WebFuzzerSynSettingType'
 import styles from './WebFuzzerSynSetting.module.scss'
 import React, { useEffect, useState } from 'react'
-import { Checkbox, Form } from 'antd'
-import { YakitCheckbox } from '@/components/yakitUI/YakitCheckbox/YakitCheckbox'
+import { Form } from 'antd'
 import { YakitRadioButtons } from '@/components/yakitUI/YakitRadioButtons/YakitRadioButtons'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
@@ -177,13 +177,11 @@ const WebFuzzerSynSetting: React.FC<WebFuzzerSynSettingProps> = React.memo((prop
             className={styles['setting-type-form-item']}
           >
             <Checkbox.Group>
-              <div style={{ display: 'flex' }}>
-                {types(t).map((ele) => (
-                  <YakitCheckbox key={ele.value} value={ele.value}>
-                    {ele.label}
-                  </YakitCheckbox>
-                ))}
-              </div>
+              {types(t).map((ele) => (
+                <Checkbox key={ele.value} value={ele.value}>
+                  {ele.label}
+                </Checkbox>
+              ))}
             </Checkbox.Group>
           </Form.Item>
           <Form.Item

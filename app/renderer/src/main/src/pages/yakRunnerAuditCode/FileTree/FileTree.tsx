@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react'
 import { useMemoizedFn, useSize } from 'ahooks'
 import type { FileTreeNodeProps, FileTreeProps, FileNodeProps } from './FileTreeType'
-import { Tree } from 'antd'
+import { Tree } from '@/components/yakitUI/YakitTree/Tree'
 import { ChevronRightOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { FolderDefault, FolderDefaultExpanded, KeyToIcon } from '../../yakRunner/FileTree/icon'
 import { LoadingOutlined } from '@ant-design/icons'

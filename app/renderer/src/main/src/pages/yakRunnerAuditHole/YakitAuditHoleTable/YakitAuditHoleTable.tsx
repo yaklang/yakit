@@ -11,7 +11,8 @@ import type {
 } from './YakitAuditHoleTableType'
 import styles from './YakitAuditHoleTable.module.scss'
 import { TableVirtualResize } from '@/components/TableVirtualResize/TableVirtualResize'
-import { Badge, Divider, Form, Input, Tooltip } from 'antd'
+import { Badge, Divider, Form, Tooltip } from 'antd'
+import { Input, type TextAreaRef } from '@yakit-libs/yakit-ui'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { useControllableValue, useCreation, useInViewport, useMemoizedFn, useUpdateEffect } from 'ahooks'
@@ -90,7 +91,6 @@ import { RemoteAuditHoleGV } from '@/enums/auditHole'
 import { useStore } from '@/store'
 import { PopoverArrowIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PopoverArrowIcon'
 import { PaperAirplaneSolid } from '@yakit-libs/yakit-ui-icons/solid'
-import type { TextAreaRef } from 'antd/lib/input/TextArea'
 import { YakitEmpty } from '@/components/yakitUI/YakitEmpty/YakitEmpty'
 import importExportStyles from '@/pages/fingerprintManage/ImportExportModal/ImportExportModal.module.scss'
 import { JSONParseLog } from '@/utils/tool'
@@ -1752,7 +1752,8 @@ export const AuditResultHistory: React.FC<AuditResultHistoryProps> = React.memo(
   // 文本区域聚焦状态
   const handleFocus = useMemoizedFn(() => {
     setTextareaFocus(true)
-    textAreaRef.current!.focus({ cursor: 'end' })
+    const textarea = textAreaRef.current?.nativeElement
+    textarea?.setSelectionRange(textarea.value.length, textarea.value.length)
   })
   // 文本区域失焦状态
   const handleBlur = useMemoizedFn(() => {
@@ -1760,7 +1761,7 @@ export const AuditResultHistory: React.FC<AuditResultHistoryProps> = React.memo(
   })
   // 文本区域聚焦后光标设置到文本内容最后
   const handleTextareaFocus = useMemoizedFn(() => {
-    textAreaRef.current!.focus({ cursor: 'end' })
+    textAreaRef.current?.focus()
   })
   /** ---------- 操作相关 End ---------- */
   return (
@@ -1807,6 +1808,7 @@ export const AuditResultHistory: React.FC<AuditResultHistoryProps> = React.memo(
         </div>
 
         <Input.TextArea
+          rows={1}
           ref={textAreaRef}
           className={styles['textarea-body']}
           value={value}

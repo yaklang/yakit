@@ -1,5 +1,6 @@
+import { Checkbox } from '@yakit-libs/yakit-ui'
 import React from 'react'
-import { Checkbox, Tooltip } from 'antd'
+import { Tooltip } from 'antd'
 import { QuestionCircleOutlined, UserOutlined } from '@ant-design/icons'
 import type { YakScript } from '../../pages/invoker/schema'
 import { showModal } from '../../utils/showModal'

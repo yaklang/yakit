@@ -1,7 +1,7 @@
 .mitm-http-list {
   height: 100%;
 
-  .ant-spin-nested-loading {
+  .yakit-spin-nested {
     height: 100%;
   }
 
@@ -27,7 +27,7 @@
       justify-content: flex-end;
       align-items: center;
 
-      .ant-checkbox-wrapper {
+      .yakit-checkbox {
         margin-left: 4px;
       }
     }

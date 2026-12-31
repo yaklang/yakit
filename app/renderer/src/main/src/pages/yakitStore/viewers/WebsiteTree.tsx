@@ -1,7 +1,8 @@
 import type React from 'react'
 import { useEffect, useState, useRef } from 'react'
-import { Button } from '@yakit-libs/yakit-ui'
-import { Card, Col, Form, Pagination, Row, Space, Spin, Tree, Menu, Popover, Checkbox } from 'antd'
+import { Button, Card, Checkbox, Spin } from '@yakit-libs/yakit-ui'
+import { Col, Form, Pagination, Row, Space, Menu, Popover } from 'antd'
+import { Tree } from '@/components/yakitUI/YakitTree/Tree'
 import { type AntDTreeData, ConvertWebsiteForestToTreeData, type WebsiteForest } from '../../../components/WebsiteTree'
 import { HTTPFlowMiniTable } from '../../../components/HTTPFlowMiniTable'
 import { genDefaultPagination, type QueryGeneralResponse } from '../../invoker/schema'
@@ -210,8 +211,9 @@ export const WebsiteTreeViewer: React.FC<WebsiteTreeViewerProp> = (props) => {
     <>
       <Row gutter={8} style={{ height: '100%' }}>
         <Col span={7} style={{ height: '100%', overflow: 'auto' }}>
-          <Spin spinning={loading} style={{ height: '100%' }} wrapperClassName="Website-tree-spin">
+          <Spin spinning={loading} style={{ height: '100%' }} className="Website-tree-spin">
             <Card
+              data-antd-card
               className="Website-tree-card"
               title={
                 <>
@@ -506,6 +508,7 @@ export const WebsiteTreeViewer: React.FC<WebsiteTreeViewerProp> = (props) => {
         </Col>
         <Col span={17} style={{ height: '100%' }}>
           <Card
+            data-antd-card
             size={'small'}
             className={'flex-card'}
             title={'HTTP Flow Record'}

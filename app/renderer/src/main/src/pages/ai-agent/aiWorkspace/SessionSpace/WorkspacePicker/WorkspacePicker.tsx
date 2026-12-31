@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FC, type KeyboardEvent } from 'react'
-import type { InputRef } from 'antd'
+import { type InputRef } from '@yakit-libs/yakit-ui'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import { CodepenOutlined, PlusOutlined, SearchOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'

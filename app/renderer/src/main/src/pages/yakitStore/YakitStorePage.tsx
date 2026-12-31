@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useEffect, useState, useRef, type ReactNode } from 'react'
-import { Spin } from 'antd'
+import { Spin } from '@yakit-libs/yakit-ui'
 import type { QueryYakScriptRequest, QueryYakScriptsResponse, YakScript } from '../invoker/schema'
 import { failed } from '../../utils/notification'
 import { useStore } from '@/store'

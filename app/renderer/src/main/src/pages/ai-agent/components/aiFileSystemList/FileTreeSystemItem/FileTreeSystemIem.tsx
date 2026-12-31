@@ -22,7 +22,7 @@ import emiter from '@/utils/eventBus/eventBus'
 import { removeFromCurrentWorkspace } from '../../../aiWorkspace/workspaceSelection'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
-import type { InputRef } from 'antd'
+import { type InputRef } from '@yakit-libs/yakit-ui'
 import { useMemoizedFn } from 'ahooks'
 import {
   getPathJoin,

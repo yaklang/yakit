@@ -1,7 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import fs from 'node:fs'
 import path from 'path'
-import { yakitUiButtonPlugin } from './app/renderer/src/main/vite.yakitUi.mjs'
 import { createEditionAlias } from './app/renderer/src/main/editionAlias.mjs'
 
 const RENDERER_MAIN_SRC = path.resolve(__dirname, 'app/renderer/src/main/src')
@@ -48,7 +47,6 @@ function resolveAtRoot(root: string, id: string) {
 /** Vitest 覆盖两个子项目：app/main、app/renderer/src/main（link 源码位于 src/engineLinkStartup，与 scripts/ci-select-vitest-tests.js 一致） */
 export default defineConfig({
   plugins: [
-    yakitUiButtonPlugin(),
     {
       name: 'stub-style-modules',
       enforce: 'pre',
@@ -111,7 +109,6 @@ export default defineConfig({
     ],
   },
   test: {
-    server: { deps: { inline: ['@yakit-libs/yakit-ui'] } },
     environment: 'jsdom',
     globals: true,
     css: false,

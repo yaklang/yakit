@@ -7,7 +7,6 @@ import type { Plugin, PluginOption, UserConfig } from 'vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import { yakitUiIconsPurePlugin } from '../../vite-plugins/yakitUiIconsPurePlugin.mjs'
 import { createProcessEnvDefines } from '../../vite-plugins/yakitProcessEnv.mjs'
-import { yakitUiButtonPlugin } from './vite.yakitUi.mjs'
 
 /** 本文件与两份 vite 配置同目录，用它推导 theme.css 生成脚本与 public 目录 */
 const thisDir = path.dirname(fileURLToPath(import.meta.url))
@@ -85,7 +84,6 @@ export const createRendererConfig = (options: RendererConfigOptions): UserConfig
     define: { ...createProcessEnvDefines(options.mode, rootDir), ...options.define },
     plugins: [
       ...options.pluginsBefore,
-      yakitUiButtonPlugin(),
       yakitUiIconsPurePlugin(),
       react(),
       nodePolyfills({

@@ -134,7 +134,10 @@ export const AIMarkdown: React.FC<AIMarkdownProps> = React.memo((props) => {
                 aria-haspopup="menu"
                 aria-expanded={copyOpen}
                 icon={<DocumentDuplicateOutlined color="currentColor" />}
-                onClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setCopyOpen(!copyOpen)
+                }}
               />
             </Tooltip>
           </YakitDropdownMenu>

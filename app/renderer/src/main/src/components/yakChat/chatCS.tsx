@@ -36,7 +36,8 @@ import {
   SolidYakitPluginGrayIcon,
   SolidYakitPluginIcon,
 } from '@yakit-libs/yakit-ui-icons/oldicon'
-import { Drawer, Input, Progress, Tooltip } from 'antd'
+import { Drawer, Progress, Tooltip } from 'antd'
+import { Input } from '@yakit-libs/yakit-ui'
 import type {
   CacheChatCSProps,
   ChatCSAnswer,
@@ -1341,6 +1342,7 @@ export const YakChatCS: React.FC<YakChatCSProps> = (props) => {
                 )}
                 <div className={styles['footer-wrapper']}>
                   <Input.TextArea
+                    rows={1}
                     className={styles['text-area-wrapper']}
                     variant="borderless"
                     placeholder={`问我任何问题...(${convertKeyboardToUIKey(
@@ -2737,6 +2739,7 @@ const ChatCsPromptForm: React.FC<ChatCsPromptFormProps> = memo((props) => {
               <div className={styles['title']}>{item}：</div>
               <div className={styles['input-text-area']}>
                 <Input.TextArea
+                  rows={1}
                   autoSize={true}
                   variant="borderless"
                   className={styles['text-area-wrapper']}

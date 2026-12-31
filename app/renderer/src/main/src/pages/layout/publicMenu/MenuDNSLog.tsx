@@ -331,11 +331,7 @@ export const MenuDNSLog: React.FC<MenuDNSLogProps> = React.memo((props) => {
             </YakitButton>
           )}
         </div>
-        {!!domain && (
-          <YakitTag className={styles['dnslog-yakit-tag']} color="info" copyText={domain} enableCopy={true}>
-            {domain}
-          </YakitTag>
-        )}
+        {!!domain && <YakitTag color="info" copyText={domain} enableCopy />}
         {/* 显示条件：已生成域名 & 有历史数据 & 宽度过小 */}
         {!!domain && isHide && records.length > 0 && (
           <YakitButton type="text" onClick={onInfoAll}>

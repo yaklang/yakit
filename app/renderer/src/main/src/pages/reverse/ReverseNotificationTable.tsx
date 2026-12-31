@@ -1,5 +1,6 @@
+import { Tag } from '@yakit-libs/yakit-ui'
 import React, { useState } from 'react'
-import { Form, Space, Table, Tag } from 'antd'
+import { Form, Space, Table } from 'antd'
 import type { ReverseNotification } from './ReverseServerPage'
 import { CopyableField, ManyMultiSelectForString, SwitchItem } from '../../utils/inputUtil'
 import { AutoSpin } from '../../components/AutoSpin'
@@ -78,19 +79,19 @@ export const ReverseNotificationTable = React.memo<ReverseNotificationTableProps
             render: (i: ReverseNotification) => {
               switch (i.type) {
                 case 'rmi':
-                  return <Tag color={'red'}>RMI连接</Tag>
+                  return <Tag color="error">RMI连接</Tag>
                 case 'rmi-handshake':
-                  return <Tag color={'orange'}>RMI握手</Tag>
+                  return <Tag color="orange">RMI握手</Tag>
                 case 'http':
-                  return <Tag color={'red'}>HTTP</Tag>
+                  return <Tag color="error">HTTP</Tag>
                 case 'https':
-                  return <Tag color={'red'}>HTTPS</Tag>
+                  return <Tag color="error">HTTPS</Tag>
                 case 'tls':
-                  return <Tag color={'orange'}>TLS</Tag>
+                  return <Tag color="orange">TLS</Tag>
                 case 'tcp':
-                  return <Tag color={'green'}>TCP</Tag>
+                  return <Tag color="success">TCP</Tag>
                 default:
-                  return <Tag color={'geekblue'}>{i.type}</Tag>
+                  return <Tag color="blue">{i.type}</Tag>
               }
             },
           },

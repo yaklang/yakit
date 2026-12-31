@@ -1,9 +1,10 @@
+import { Tag } from '@yakit-libs/yakit-ui'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { AutoCard } from '@/components/AutoCard'
 import { EngineConsole } from '@/pages/engineConsole/EngineConsole'
 import { failed, info, success } from '@/utils/notification'
-import { Form, Progress, Space, Tag } from 'antd'
+import { Form, Progress, Space } from 'antd'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { randomString } from '@/utils/randomUtil'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
@@ -127,7 +128,7 @@ export const VulinboxManager: React.FC<VulinboxManagerProp> = (props) => {
             <div>{t('VulinboxManager.title')}</div>
             {available ? (
               <>
-                <Tag color={'green'}>{t('VulinboxManager.installed')}</Tag>
+                <Tag color="success">{t('VulinboxManager.installed')}</Tag>
                 {started && currentParams && (
                   <YakitButton
                     type="outline2"
@@ -145,7 +146,7 @@ export const VulinboxManager: React.FC<VulinboxManagerProp> = (props) => {
                 )}
               </>
             ) : (
-              <Tag color={'red'}>{t('VulinboxManager.notInstalled')}</Tag>
+              <Tag color="error">{t('VulinboxManager.notInstalled')}</Tag>
             )}
             <YakitButton
               type="text"

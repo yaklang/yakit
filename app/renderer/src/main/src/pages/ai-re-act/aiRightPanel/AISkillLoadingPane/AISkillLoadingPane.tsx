@@ -178,6 +178,7 @@ export const AISkillLoadingPane: FC<AISkillLoadingPaneProps> = ({ loadState, onT
     <div className={styles['content']} ref={contentRef}>
       <div className={styles['toolbar']}>
         <YakitInput.Search
+          role="searchbox"
           wrapperClassName={styles['search']}
           placeholder={t('AISkillLoadingPane.searchPlaceholder')}
           aria-label={t('AISkillLoadingPane.searchPlaceholder')}

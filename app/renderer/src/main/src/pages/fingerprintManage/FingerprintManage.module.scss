@@ -399,7 +399,7 @@
 
 .editableCell-select {
   :global {
-    .ant-select:not(.ant-select-customize-input) .ant-select-selector {
+    .yakit-select {
       border-radius: 0;
     }
   }

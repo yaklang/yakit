@@ -22,14 +22,15 @@ import {
   ImportOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import { emitOpenEngineConsole } from '@/components/baseConsole/openEngineConsole'
-import { Dropdown, Tooltip } from 'antd'
+import { Tooltip } from 'antd'
+import { YakitDropdownMenu } from '@/components/yakitUI/YakitDropdownMenu/YakitDropdownMenu'
 import classNames from 'classnames'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 import useShortcutKeyTrigger from '@/utils/globalShortcutKey/events/useShortcutKeyTrigger'
 import { getStorageHotPatchManagementShortcutKeyEvents } from '@/utils/globalShortcutKey/events/page/hotPatchManagement'
 import { ShortcutKeyPage } from '@/utils/globalShortcutKey/events/pageMaps'
 import { registerShortcutKeyHandle, unregisterShortcutKeyHandle } from '@/utils/globalShortcutKey/utils'
-import { YakitMenu, type YakitMenuItemType } from '@/components/yakitUI/YakitMenu/YakitMenu'
+import type { YakitMenuItemType } from '@/components/yakitUI/YakitMenu/YakitMenu'
 import { showByRightContext } from '@/components/yakitUI/YakitMenu/showByRightContext'
 import { YakitAutoComplete } from '@/components/yakitUI/YakitAutoComplete/YakitAutoComplete'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
@@ -792,36 +793,33 @@ export const HotPatchManagement: React.FC = () => {
           }}
         />
       </Tooltip>
-      <Dropdown
-        placement="bottomRight"
-        trigger={['click']}
-        popupRender={() => (
-          <YakitMenu
-            className={styles['hot-patch-menu']}
-            popupClassName={styles['hot-patch-menu']}
-            width={180}
-            data={[
-              {
-                key: 'create-template',
-                label: t('HotCodeTemplate.create_hot_patch_template'),
-                itemIcon: <DocumentAddOutlined color="currentColor" />,
-              },
-              {
-                key: 'create-group',
-                label: t('HotCodeTemplate.create_group'),
-                itemIcon: <PlusCircleOutlined color="currentColor" />,
-              },
-            ]}
-            onClick={({ key, domEvent }) => {
-              domEvent.stopPropagation()
-              if (key === 'create-template') onAddNewTemplate(type)
-              if (key === 'create-group') onOpenCreateGroupModal(type)
-            }}
-          />
-        )}
+      <YakitDropdownMenu
+        dropdown={{ placement: 'bottomRight', trigger: ['click'] }}
+        menu={{
+          className: styles['hot-patch-menu'],
+          popupClassName: styles['hot-patch-menu'],
+          width: 180,
+          data: [
+            {
+              key: 'create-template',
+              label: t('HotCodeTemplate.create_hot_patch_template'),
+              itemIcon: <DocumentAddOutlined color="currentColor" />,
+            },
+            {
+              key: 'create-group',
+              label: t('HotCodeTemplate.create_group'),
+              itemIcon: <PlusCircleOutlined color="currentColor" />,
+            },
+          ],
+          onClick: ({ key, domEvent }) => {
+            domEvent.stopPropagation()
+            if (key === 'create-template') onAddNewTemplate(type)
+            if (key === 'create-group') onOpenCreateGroupModal(type)
+          },
+        }}
       >
         <YakitButton size="small" type="outline1" icon={<PlusOutlined color="currentColor" />} />
-      </Dropdown>
+      </YakitDropdownMenu>
     </div>
   ))
 

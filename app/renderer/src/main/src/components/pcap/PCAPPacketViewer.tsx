@@ -1,5 +1,6 @@
+import { Checkbox, Spin } from '@yakit-libs/yakit-ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Checkbox, Progress, Spin, Tooltip } from 'antd'
+import { Alert, Progress, Tooltip } from 'antd'
 import {
   DatabaseOutlined,
   DocumentDownloadOutlined,

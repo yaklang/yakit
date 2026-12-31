@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Form, Tree } from 'antd'
+import { Form } from 'antd'
+import { DirectoryTree } from '@/components/yakitUI/YakitTree/Tree'
 import { useMemoizedFn } from 'ahooks'
 import { yakitFailed } from '@/utils/notification'
 import { loadFromYakURLRaw, requestYakURLList } from '@/pages/yakURLTree/netif'
@@ -12,8 +13,6 @@ import type { TreeNode } from '@/components/WebTree/WebTree'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 
 export interface YakURLTreeProp {}
-
-const DirectoryTree = Tree.DirectoryTree
 
 export const YakURLTree: React.FC<YakURLTreeProp> = (props) => {
   const { t } = useI18nNamespaces(['yakURLTree', 'yakitUi'])
@@ -88,6 +87,7 @@ export const YakURLTree: React.FC<YakURLTreeProp> = (props) => {
         firstRatio={'350px'}
         firstNode={
           <DirectoryTree<TreeNode>
+            selectDirectory
             loadData={(node) => {
               const originData = node.data
               return new Promise((resolve, reject) => {

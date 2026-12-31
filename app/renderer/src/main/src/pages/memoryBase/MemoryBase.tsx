@@ -22,7 +22,8 @@ import {
   TrashOutlined,
   XOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
-import { Badge, Divider, type RadioChangeEvent, Slider, Tooltip } from 'antd'
+import { Badge, Divider, Slider, Tooltip } from 'antd'
+import { type RadioChangeEvent } from '@yakit-libs/yakit-ui'
 import YakitCollapse from '@/components/yakitUI/YakitCollapse/YakitCollapse'
 import { YakitCheckbox } from '@/components/yakitUI/YakitCheckbox/YakitCheckbox'
 import numeral from 'numeral'

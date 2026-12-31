@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { TextAreaProps } from 'antd/lib/input'
+import type { TextAreaProps } from '@yakit-libs/yakit-ui'
 import type { AIMentionCommandParams } from '../components/aiMilkdownInput/aiMilkdownMention/aiMentionPlugin'
 import type { AIResourceReferenceParams } from '../components/aiMilkdownInput/aiMilkdownResourceReference/aiResourceReferencePlugin'
 import type { AICodeBlockCommandParams } from '../components/aiMilkdownInput/aiCodeBlock/aiCustomCodeBlockPlugin'

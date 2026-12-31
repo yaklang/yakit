@@ -68,8 +68,8 @@
 .plugin-image-textarea-body {
   padding: 0;
 
-  &:global(.ant-input):focus,
-  &:global(.ant-input):focus-visible {
+  &:global(.yakit-input):focus,
+  &:global(.yakit-input):focus-visible {
     box-shadow: none;
   }
 }

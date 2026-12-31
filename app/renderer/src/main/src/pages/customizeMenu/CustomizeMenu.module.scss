@@ -293,11 +293,11 @@
       border-bottom: 1px solid var(--Colors-Use-Neutral-Border);
 
       :global {
-        .ant-input-affix-wrapper {
+        .yakit-input-slot-root {
           padding-left: 0;
           background-color: transparent;
 
-          .ant-input {
+          .yakit-input-slot-input {
             color: var(--Colors-Use-Neutral-Text-1-Title);
 
             &:placehoder {

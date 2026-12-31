@@ -759,6 +759,7 @@ const SelectedPluginItem: React.FC<SelectedPluginItemProps> = React.memo((props)
                     icon={<CogOutlined className={classNames({ [styles['setting-icon-active']]: settingMenuOpen })} />}
                     onClick={(e) => {
                       e.stopPropagation()
+                      onSettingMenuOpenChange(!settingMenuOpen)
                     }}
                   />
                 </YakitDropdownMenu>

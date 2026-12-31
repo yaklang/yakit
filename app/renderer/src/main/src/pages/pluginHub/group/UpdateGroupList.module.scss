@@ -11,7 +11,7 @@
     margin-bottom: 8px;
     padding: 0 12px;
     :global {
-      .ant-input {
+      .yakit-input {
         font-size: 14px;
         height: 26px;
       }
@@ -44,9 +44,9 @@
       .group-name-wrap {
         width: 100%;
         :global {
-          .ant-checkbox-wrapper {
+          .yakit-checkbox {
             width: 100%;
-            span:last-child {
+            .yakit-checkbox-label {
               overflow: hidden;
               text-overflow: ellipsis;
               white-space: nowrap;

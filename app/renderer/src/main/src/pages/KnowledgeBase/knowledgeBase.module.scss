@@ -2093,7 +2093,8 @@
 
 .dropdownMene-data-children {
   :global {
-    .ant-dropdown-menu-title-content {
+    .ant-dropdown-menu-title-content,
+    .ant-menu-title-content {
       :first-child {
         height: 54px;
       }

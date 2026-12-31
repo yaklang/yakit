@@ -32,7 +32,8 @@ import type {
 } from './TableVirtualResizeType'
 import ReactResizeDetector from 'react-resize-detector'
 import styles from './TableVirtualResize.module.scss'
-import { Divider, Popover, type RadioChangeEvent, Tooltip } from 'antd'
+import { Divider, Popover, Tooltip } from 'antd'
+import { type RadioChangeEvent } from '@yakit-libs/yakit-ui'
 import { LoadingOutlined } from '@ant-design/icons'
 import { SorterDownIcon } from '@yakit-libs/yakit-ui-icons/oldicon/SorterDownIcon'
 import { SorterUpIcon } from '@yakit-libs/yakit-ui-icons/oldicon/SorterUpIcon'
@@ -2526,7 +2527,7 @@ export const SelectSearch: React.FC<SelectSearchProps> = React.memo((props) => {
     filtersSelectAll,
     filterMultiple,
     filterSearch,
-    filterSearchInputProps = {},
+    filterSearchInputProps: { isShowIcon, ...filterSearchInputProps } = {},
     filterMultipleProps = {},
   } = filterProps || {}
 
@@ -2573,7 +2574,7 @@ export const SelectSearch: React.FC<SelectSearchProps> = React.memo((props) => {
         {filterSearch && (
           <div
             className={classNames(styles['select-search-input'], {
-              [styles['select-search-input-icon']]: filterSearchInputProps.isShowIcon === true,
+              [styles['select-search-input-icon']]: isShowIcon === true,
             })}
           >
             <YakitInput.Search

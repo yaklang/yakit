@@ -3,8 +3,8 @@ import type { YakQueryHTTPFlowRequest } from '../utils/yakQueryHTTPFlow'
 import { genDefaultPagination, type QueryGeneralResponse } from '../pages/invoker/schema'
 import { type HTTPFlow, onExpandHTTPFlow, StatusCodeToColor } from './HTTPFlowTable/HTTPFlowTable'
 // import * as antd from "antd";
-import { Button } from '@yakit-libs/yakit-ui'
-import { Space, Tag, Tooltip } from 'antd'
+import { Button, Tag } from '@yakit-libs/yakit-ui'
+import { Space, Tooltip } from 'antd'
 import { BaseTable, features, useTablePipeline } from '../alibaba/ali-react-table-dist'
 import { CopyableField } from '../utils/inputUtil'
 import { showDrawer } from '../utils/showModal'
@@ -74,11 +74,12 @@ export const HTTPFlowMiniTable: React.FC<HTTPFlowMiniTableProp> = React.memo((pr
                         <Tag
                           style={{
                             width: 30,
+                            background: StatusCodeToColor(flow.StatusCode),
                             textAlign: 'left',
                             paddingLeft: 3,
                             paddingRight: 3,
                           }}
-                          color={StatusCodeToColor(flow.StatusCode)}
+                          variant="solid"
                         >
                           {flow.StatusCode}
                         </Tag>
@@ -155,25 +156,29 @@ export const HTTPFlowMiniTable: React.FC<HTTPFlowMiniTableProp> = React.memo((pr
             {
               code: 'Method',
               name: 'Method',
-              render: (i: any) => <Tag color={'geekblue'}>{i}</Tag>,
+              render: (i: any) => <Tag color="blue">{i}</Tag>,
               width: 80,
             },
             {
               code: 'StatusCode',
               name: 'StatusCode',
-              render: (i: any) => <Tag color={StatusCodeToColor(i)}>{i}</Tag>,
+              render: (i: any) => (
+                <Tag variant="solid" style={{ background: StatusCodeToColor(i) }}>
+                  {i}
+                </Tag>
+              ),
               width: 80,
             },
             {
               code: 'GetParamsTotal',
               name: t('HTTPFlowMiniTable.getParams'),
-              render: (i: any) => (i > 0 ? <Tag color={'orange'}>{i}</Tag> : '-'),
+              render: (i: any) => (i > 0 ? <Tag color="orange">{i}</Tag> : '-'),
               width: 60,
             },
             {
               code: 'PostParamsTotal',
               name: t('HTTPFlowMiniTable.postParams'),
-              render: (i: any) => (i > 0 ? <Tag color={'orange'}>{i}</Tag> : '-'),
+              render: (i: any) => (i > 0 ? <Tag color="orange">{i}</Tag> : '-'),
               width: 60,
               lock: true,
             },

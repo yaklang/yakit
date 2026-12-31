@@ -124,8 +124,8 @@
       .ant-space-compact {
         padding: 0;
       }
-      .ant-input-group.ant-input-group-compact > *:nth-child(3) {
-        .ant-input-number {
+      .ant-space-compact > *:nth-child(3) {
+        .yakit-input-number {
           border-radius: 0 4px 4px 0;
           &:hover,
           &:focus,

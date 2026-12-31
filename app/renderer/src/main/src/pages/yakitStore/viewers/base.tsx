@@ -1,6 +1,7 @@
+import { Card, Tag } from '@yakit-libs/yakit-ui'
 import React, { useEffect, useRef, useState, useMemo } from 'react'
 import type { YakScript } from '../../invoker/schema'
-import { Card, Col, Progress, Row, Space, Statistic, Timeline, Tooltip, Tag, Divider } from 'antd'
+import { Col, Progress, Row, Space, Statistic, Timeline, Tooltip, Divider } from 'antd'
 import { LogLevelToCode } from '../../../components/HTTPFlowTable/HTTPFlowTable'
 import { YakitLogFormatter } from '../../invoker/YakitLogFormatter'
 import type { ExecResultLog, ExecResultProgress } from '../../invoker/batch/ExecMessageViewer'
@@ -191,6 +192,7 @@ export const PluginResultUI: React.FC<PluginResultUIProp> = React.memo((props) =
       id: v.id,
       node: (
         <Card
+          data-antd-card
           size={'small'}
           hoverable={false}
           variant="outlined"
@@ -271,6 +273,7 @@ export const PluginResultUI: React.FC<PluginResultUIProp> = React.memo((props) =
               return (
                 <Col key={card.tag} span={4} style={{ marginBottom: 8 }}>
                   <Card
+                    data-antd-card
                     hoverable={true}
                     styles={{
                       body: {
@@ -372,7 +375,7 @@ export const PluginResultUI: React.FC<PluginResultUIProp> = React.memo((props) =
             tab={
               <div>
                 {t('YakitRoute.vulnerabilityAndrisk')}
-                <Tag style={{ marginLeft: 4 }} color={'red'}>
+                <Tag style={{ marginLeft: 4 }} color="error">
                   {props.risks.length}
                 </Tag>
               </div>
@@ -671,6 +674,7 @@ export const SimpleCardBox: React.FC<SimpleCardBoxProps> = (props) => {
               return (
                 <Col key={card.tag} span={4} style={{ marginBottom: 8 }}>
                   <Card
+                    data-antd-card
                     hoverable={true}
                     styles={{
                       body: {

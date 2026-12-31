@@ -13,14 +13,13 @@ import { DemoPacketTable } from '@/components/playground/traffic/DemoPacketTable
 import { DemoTCPReassembled } from '@/components/playground/traffic/DemoTCPReassembled'
 import { DemoTrafficSessionTable } from '@/components/playground/traffic/DemoTrafficSessionTable'
 import { DemoItemRadioButton } from '@/demoComponents/itemRadioAndCheckbox/RadioAndCheckbox'
-import { Tooltip, Tree, type TreeDataNode as TreeNode } from 'antd'
+import { Tooltip, type TreeDataNode as TreeNode } from 'antd'
 import YakitTree from '@/components/yakitUI/YakitTree/YakitTree'
 import styles from './PacketListDemo.module.scss'
 import { YakitInput } from '../yakitUI/YakitInput/YakitInput'
 import { useTheme } from '@/hook/useTheme'
 import { JSONParseLog } from '@/utils/tool'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-const DirectoryTree = Tree.DirectoryTree
 const MemoTooltip = Tooltip || React.memo(Tooltip)
 export interface PacketListProp {
   onLoadingChanged?: (loading: boolean) => void

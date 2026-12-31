@@ -50,7 +50,7 @@
     .extra {
       .checked-box {
         :global {
-          .ant-checkbox + span {
+          .yakit-checkbox-label {
             color: var(--Colors-Use-Neutral-Text-3-Secondary);
             font-size: 12px;
             font-weight: 500;

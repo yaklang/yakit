@@ -109,6 +109,8 @@
       padding-left: 2px;
 
       .item-icon {
+        display: flex;
+
         svg {
           width: 16px;
           height: 16px;
@@ -137,13 +139,13 @@
     width: 100%;
 
     :global {
-      .ant-checkbox-wrapper {
+      .yakit-checkbox {
         display: flex;
         width: 100%;
         min-width: 0;
       }
 
-      .ant-checkbox-wrapper > span:last-child {
+      .yakit-checkbox > span:last-child {
         flex: 1;
         min-width: 0;
       }

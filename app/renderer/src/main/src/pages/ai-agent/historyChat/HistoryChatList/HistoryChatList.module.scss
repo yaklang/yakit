@@ -65,7 +65,7 @@
 
 .shared-scroll-spin:global(.yakit-spin) {
   height: auto;
-  :global(.ant-spin-container) {
+  :global(.yakit-spin-container) {
     height: auto;
     flex-grow: 0;
   }

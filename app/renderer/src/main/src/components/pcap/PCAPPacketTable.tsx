@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { Empty, Spin } from 'antd'
+import { Empty } from 'antd'
+import { Spin } from '@yakit-libs/yakit-ui'
 import { TableVirtuoso, type ItemProps, type TableVirtuosoHandle } from 'react-virtuoso'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import type { PCAPPacketSummary } from './pcapTypes'

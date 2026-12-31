@@ -1,6 +1,5 @@
+import { Checkbox } from '@yakit-libs/yakit-ui'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
-import { YakitCheckbox } from '@/components/yakitUI/YakitCheckbox/YakitCheckbox'
-import { Checkbox } from 'antd'
 import React, { useRef, useState } from 'react'
 import type { MultipleNodeInfo } from './MainOperatorContentType'
 import { YakitSelect } from '@/components/yakitUI/YakitSelect/YakitSelect'
@@ -77,9 +76,9 @@ const BatchAddNewGroup: React.FC<BatchAddNewGroupProp> = React.memo((props) => {
         </div>
         <Checkbox.Group value={checkedTabs} onChange={handleTabsChange}>
           {tabs.map((item) => (
-            <YakitCheckbox value={item.id} style={{ marginBottom: 5 }}>
+            <Checkbox key={item.id} value={item.id} style={{ marginBottom: 5 }}>
               {item.verbose}
-            </YakitCheckbox>
+            </Checkbox>
           ))}
         </Checkbox.Group>
       </div>

@@ -34,12 +34,9 @@
       overflow: hidden;
       margin-top: -1px;
       .info-addr-card {
-        .ant-card-head {
+        .yakit-card-header {
           border-bottom: 0px;
           height: 48px;
-          .ant-card-head-wrapper {
-            height: 48px;
-          }
         }
         .addr-alert {
           padding: 16px;

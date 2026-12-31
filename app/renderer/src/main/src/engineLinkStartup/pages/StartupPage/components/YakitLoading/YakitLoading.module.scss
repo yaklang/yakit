@@ -185,35 +185,8 @@
   font-size: 12px;
   color: var(--Colors-Use-Neutral-Text-1-Title);
 
-  .agreement-checkbox {
-    :global {
-      .ant-checkbox-inner {
-        border: 1px solid var(--Colors-Use-Neutral-Disable);
-        border-radius: 4px;
-      }
-
-      .ant-checkbox-checked .ant-checkbox-inner {
-        background-color: var(--Colors-Use-Main-Primary);
-        border-color: var(--Colors-Use-Main-Primary);
-      }
-
-      .ant-checkbox-checked::after {
-        border: 0px;
-      }
-    }
-  }
-
-  .agreement-danger-checkbox {
-    :global {
-      .ant-checkbox-inner {
-        border: 1px solid var(--Colors-Use-Error-Primary);
-        border-radius: 4px;
-      }
-
-      .ant-checkbox-checked::after {
-        border: 0px;
-      }
-    }
+  .agreement-danger-checkbox :global(.yakit-checkbox-inner) {
+    border-color: var(--Colors-Use-Error-Primary);
   }
 
   .agreement-style {

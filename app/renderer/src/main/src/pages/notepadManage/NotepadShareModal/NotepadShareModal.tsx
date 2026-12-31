@@ -291,7 +291,7 @@ const NotepadShareModal: React.FC<NotepadShareModalProps> = React.memo((props) =
                 onChange={(e) => {
                   setShareText(e.target.value)
                 }}
-                status={(!shareText && 'error') || ''}
+                status={shareText ? undefined : 'error'}
                 maxLength={100}
               />
             </div>

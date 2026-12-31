@@ -2,7 +2,8 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { AutoCard } from '@/components/AutoCard'
 import { YakitResizeBox } from '@/components/yakitUI/YakitResizeBox/YakitResizeBox'
-import { Empty, Tree, Upload, Space } from 'antd'
+import { Empty, Upload, Space } from 'antd'
+import { DirectoryTree } from '@/components/yakitUI/YakitTree/Tree'
 import { YakEditor } from '@/utils/editors'
 import { useMemoizedFn } from 'ahooks'
 import { loadFromYakURLRaw } from '@/pages/yakURLTree/netif'
@@ -13,7 +14,6 @@ import { InboxOutlined } from '@ant-design/icons'
 import type { TreeNode } from '@/components/WebTree/WebTree'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 
-const { DirectoryTree } = Tree
 const { ipcRenderer } = window.require('electron')
 
 export interface JavaDecompilerOperatorProp {}
@@ -203,6 +203,7 @@ export const JavaDecompilerOperator: React.FC<JavaDecompilerOperatorProp> = (pro
                   <div style={{ wordBreak: 'break-all' }}>{jarPath}</div>
                 </Space>
                 <DirectoryTree<TreeNode>
+                  selectDirectory
                   loadData={(node) => {
                     const originData = node.data
                     return new Promise((resolve, reject) => {

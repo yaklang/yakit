@@ -1,7 +1,8 @@
+import { Tag } from '@yakit-libs/yakit-ui'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { useMemoizedFn } from 'ahooks'
-import { Form, Space, Tag } from 'antd'
+import { Form, Space } from 'antd'
 import { info } from '@/utils/notification'
 import { ReloadOutlined } from '@ant-design/icons'
 import { InputItem } from '@/utils/inputUtil'
@@ -87,7 +88,7 @@ export const ConfigEngineProxy: React.FC<ConfigEngineProxyProp> = (props) => {
               <Space direction={'vertical'}>
                 <Space>
                   <div>{t('ConfigEngineProxy.currentProxy')}</div>
-                  <Tag color={'red'}>{proxy}</Tag>
+                  <Tag color="error">{proxy}</Tag>
                   <YakitButton type={'text'} icon={<ReloadOutlined />} onClick={update} />
                 </Space>
                 <div>{t('ConfigEngineProxy.hint')}</div>

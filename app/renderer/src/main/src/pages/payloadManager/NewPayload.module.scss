@@ -515,7 +515,7 @@
   display: flex;
   align-items: center;
   :global {
-    .ant-input-affix-wrapper {
+    .yakit-input-slot-root {
       height: 36px;
       padding: 8px;
     }
@@ -666,14 +666,14 @@
     }
     .payload-checkbox {
       :global {
-        .ant-checkbox-input:focus + .ant-checkbox-inner {
+        .yakit-checkbox-input:focus + .yakit-checkbox-inner {
           box-shadow: 0 0 2px 2px var(--Colors-Use-Main-Primary) !important;
         }
       }
     }
     .payload-dark-checkbox {
       :global {
-        .ant-checkbox-input:focus + .ant-checkbox-inner {
+        .yakit-checkbox-input:focus + .yakit-checkbox-inner {
           box-shadow: 0 0 2px 2px var(--yakit-colors-Neutral-10) !important;
         }
       }
@@ -817,7 +817,7 @@
       overflow: hidden;
     }
     :global {
-      .ant-checkbox-input:focus + .ant-checkbox-inner {
+      .yakit-checkbox-input:focus + .yakit-checkbox-inner {
         box-shadow: 0 0 2px 2px var(--Colors-Use-Main-Bg) !important;
       }
     }

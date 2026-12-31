@@ -1,4 +1,5 @@
-import { Card, Menu } from 'antd'
+import { Card } from '@yakit-libs/yakit-ui'
+import { Menu } from 'antd'
 import './showByCursor.css'
 import type React from 'react'
 import { createRoot } from 'react-dom/client'
@@ -39,7 +40,7 @@ export const showByCursorContainer = (props: ByCursorContainerProp, x: number, y
       }
       cursorContainerRootDiv.render(
         <YakitAntdProvider>
-          <Card styles={{ body: { padding: 0 } }} variant="outlined" hoverable={true}>
+          <Card data-antd-card styles={{ body: { padding: 0 } }} variant="outlined" hoverable={true}>
             {props.content}
           </Card>
         </YakitAntdProvider>,

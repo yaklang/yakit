@@ -1,13 +1,13 @@
+import { Checkbox } from '@yakit-libs/yakit-ui'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Space, Pagination, Checkbox, Row, Col } from 'antd'
+import { Space, Pagination } from 'antd'
 import LoadingOutlined from '@ant-design/icons/lib/icons/LoadingOutlined'
 import type { CellSetting, ExcelJsonProps } from './toExcel'
 import { failed } from '../../utils/notification'
 import { genDefaultPagination, type PaginationSchema, type QueryGeneralResponse } from '../../pages/invoker/schema'
 import { useMemoizedFn } from 'ahooks'
 import { YakitButton, type YakitButtonProp } from '@/components/yakitUI/YakitButton/YakitButton'
-import { YakitCheckbox } from '../yakitUI/YakitCheckbox/YakitCheckbox'
 import type { CheckboxValueType } from '@/utils/antdCompat'
 import styles from './DataExport.module.scss'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'
@@ -409,16 +409,15 @@ export const ExportSelect: React.FC<ExportSelectProps> = (props) => {
   }
   return (
     <div className={styles['export-select']}>
-      <Checkbox.Group style={{ width: '100%', padding: 24 }} value={checkValue} onChange={onChange}>
-        <Row>
-          {exportValue.map((item) => (
-            <Col span={6} className={styles['item']} key={typeof item === 'string' ? item : item.key}>
-              <YakitCheckbox value={typeof item === 'string' ? item : item.key}>
-                {typeof item === 'string' ? item : item.title}
-              </YakitCheckbox>
-            </Col>
-          ))}
-        </Row>
+      <Checkbox.Group className={styles.columns} value={checkValue} onChange={onChange}>
+        {exportValue.map((item) => {
+          const key = typeof item === 'string' ? item : item.key
+          return (
+            <Checkbox key={key} value={key}>
+              {typeof item === 'string' ? item : item.title}
+            </Checkbox>
+          )
+        })}
       </Checkbox.Group>
       <div className={styles['button-box']}>
         <YakitButton type="outline2" onClick={() => onClose()}>

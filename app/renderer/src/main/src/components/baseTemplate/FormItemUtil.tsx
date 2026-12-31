@@ -1,7 +1,10 @@
 import type React from 'react'
 import { type ReactNode } from 'react'
-import { Col, Form, type FormItemProps, type DraggerProps, Input, type InputProps, Row, Upload, Select } from 'antd'
-import type { TextAreaProps } from 'antd/lib/input'
+import { Col, Form, type FormItemProps, type DraggerProps, Row, Upload } from 'antd'
+import type {
+  InternalTextAreaProps as TextAreaProps,
+  YakitInputProps as InputProps,
+} from '../yakitUI/YakitInput/YakitInputType'
 
 import './FormItemUtil.css'
 import { YakitSelect } from '../yakitUI/YakitSelect/YakitSelect'
@@ -10,8 +13,6 @@ import { YakitInput } from '../yakitUI/YakitInput/YakitInput'
 
 const { Item } = Form
 const { Dragger } = Upload
-const { TextArea } = Input
-const { Option } = Select
 
 interface ItemDraggerProps extends DraggerProps {
   className?: string

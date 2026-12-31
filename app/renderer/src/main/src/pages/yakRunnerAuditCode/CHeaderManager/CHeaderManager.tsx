@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Tree } from 'antd'
+import { Tree } from '@/components/yakitUI/YakitTree/Tree'
 import { LoadingOutlined } from '@ant-design/icons'
 import { useMemoizedFn, useSize } from 'ahooks'
 import classNames from 'classnames'

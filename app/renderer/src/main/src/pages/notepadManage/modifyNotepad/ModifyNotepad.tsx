@@ -7,7 +7,7 @@ import type {
   ModifyNotepadContentProps,
   ModifyNotepadProps,
 } from './ModifyNotepadType'
-import { Tree } from 'antd'
+import { Tree } from '@/components/yakitUI/YakitTree/Tree'
 import {
   ChevronDownOutlined,
   ChevronRightOutlined,
@@ -164,7 +164,7 @@ export const ModifyNotepadContent: React.FC<ModifyNotepadContentProps> = React.m
                     {activeKey === 'catalogue' && (
                       <>
                         {catalogue.length > 0 ? (
-                          <Tree
+                          <Tree<MilkdownCatalogueProps>
                             treeData={catalogue}
                             expandedKeys={expandedKeys}
                             switcherIcon={<></>}

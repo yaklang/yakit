@@ -4,7 +4,7 @@ import { type MutableRefObject, useCallback, useEffect, useLayoutEffect, useMemo
 import HexEditor from 'react-hex-editor'
 import oneDarkPro from 'react-hex-editor/themes/oneDarkPro'
 import Draggable from 'react-draggable'
-import type { TextAreaRef } from 'antd/lib/input/TextArea'
+import type { TextAreaRef } from '@yakit-libs/yakit-ui'
 import { useTheme } from '@/hook/useTheme'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'

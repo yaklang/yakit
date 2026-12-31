@@ -170,10 +170,11 @@ describe('AIMilkdownModeSlash duration', () => {
     }
     fireEvent.keyDown(select, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13 })
     expect(state.onSetStrategy).not.toHaveBeenCalled()
+    await waitFor(() => expect(select).toHaveAttribute('aria-expanded', 'false'))
     const hours = screen.getByRole('spinbutton', { name: 'AIRunModeSelect.durationHours' })
     fireEvent.change(hours, { target: { value: '3' } })
     expect(
-      screen.getByText('AIRunModeSelect.customDuration', { selector: '.ant-select-selection-item' }),
+      screen.getByText('AIRunModeSelect.customDuration', { selector: '.ant-select-content-has-value' }),
     ).toBeInTheDocument()
     fireEvent.keyDown(hours, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13 })
     expect(state.onSetStrategy).toHaveBeenCalledWith(expect.objectContaining({ GoalDurationSeconds: 10800 }))

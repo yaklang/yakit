@@ -1,6 +1,7 @@
+import { Tag } from '@yakit-libs/yakit-ui'
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Space, Tag } from 'antd'
+import { Space } from 'antd'
 import YakitTabs from '@/components/yakitUI/YakitTabs/YakitTabs'
 import { TableVirtualResize } from '@/components/TableVirtualResize/TableVirtualResize'
 import type { ColumnsTypeProps } from '@/components/TableVirtualResize/TableVirtualResizeType'
@@ -97,9 +98,9 @@ export const ChaosMakerRuleTable: React.FC<ChaosMakerRuleTableProp> = (props) =>
                 return index < 3
               })
               .map((i) => {
-                return <Tag color={'orange'}>{i.Title}</Tag>
+                return <Tag color="orange">{i.Title}</Tag>
               })}
-            {(props?.groups || []).length > 3 && <Tag color={'orange'}>+{(props?.groups || []).length - 3}</Tag>}
+            {(props?.groups || []).length > 3 && <Tag color="orange">+{(props?.groups || []).length - 3}</Tag>}
           </Space>
         </div>
       }
@@ -108,7 +109,7 @@ export const ChaosMakerRuleTable: React.FC<ChaosMakerRuleTableProp> = (props) =>
       style={{ marginLeft: 6 }}
       extra={
         <>
-          <Tag color={'orange'}>已选{total}攻击规则</Tag>
+          <Tag color="orange">已选{total}攻击规则</Tag>
         </>
       }
       bodyStyle={{ display: 'flex', flexDirection: 'column' }}

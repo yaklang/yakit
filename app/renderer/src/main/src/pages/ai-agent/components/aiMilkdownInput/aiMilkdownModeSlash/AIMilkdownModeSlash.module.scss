@@ -225,7 +225,7 @@
   min-width: 0;
 
   :global {
-    .ant-input,
+    .yakit-input,
     textarea {
       padding: 0 !important;
       border: none !important;
@@ -293,12 +293,12 @@
       width: 100%;
     }
 
-    .ant-select-selector {
+    .yakit-select {
       height: 28px !important;
       border-radius: 4px !important;
     }
 
-    .ant-select-selection-item {
+    .ant-select-content-has-value {
       line-height: 26px !important;
       font-size: 12px;
     }

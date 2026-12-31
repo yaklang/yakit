@@ -204,7 +204,7 @@
 
 .tool-names-select {
   :global {
-    .ant-select-multiple.ant-select:not(.ant-select-customize-input) .ant-select-selector {
+    .ant-select-multiple.yakit-select {
       max-height: 300px;
       overflow-y: auto;
     }

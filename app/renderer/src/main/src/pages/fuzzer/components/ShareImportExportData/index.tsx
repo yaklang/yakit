@@ -597,6 +597,7 @@ export const ShareModal: React.FC<ShareModalProps> = React.memo((props) => {
             onChange={(v) => setLimit_num(v as number)}
             size="small"
             formatter={(value) => t('ShareModal.timesValue', { value: value || 0 })}
+            parser={(value) => value?.replace(/\D/g, '') ?? ''}
             disabled={disabled}
           />
         )}

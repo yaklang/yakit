@@ -121,7 +121,9 @@ export const showByRightContext = (props: YakitMenuProp | ReactNode, x?: number,
     const el = e.target as HTMLElement
     if (
       div.contains(el) &&
-      el.closest('input, textarea, [contenteditable="true"], .ant-input, .ant-input-affix-wrapper')
+      el.closest(
+        'input, textarea, [contenteditable="true"], .yakit-input, .yakit-search-input, .yakit-input-number, .ant-input-affix-wrapper',
+      )
     )
       return
     setTimeout(() => destory(), 0)

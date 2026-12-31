@@ -1,8 +1,6 @@
 import React from 'react'
-import { Tag } from 'antd'
-import { YakitCheckableTag } from '../yakitUI/YakitTag/YakitCheckableTag'
-
-const { CheckableTag } = Tag
+import { CheckableTagGroup } from '@yakit-libs/yakit-ui'
+import styles from '../yakitUI/YakitTag/YakitTag.module.scss'
 
 interface OptionProps {
   label: string
@@ -18,25 +16,12 @@ interface YakitCheckableTagListProps {
 export const YakitCheckableTagList: React.FC<YakitCheckableTagListProps> = React.memo((props) => {
   const { data, value, setValue } = props
   return (
-    <>
-      {data.map((item) => (
-        <YakitCheckableTag
-          {...item}
-          key={item.value}
-          checked={value.includes(item.value)}
-          onChange={(checked) => {
-            if (checked) {
-              const values: string[] = [...value, item.value]
-              setValue(values)
-            } else {
-              const values: string[] = value.filter((ele) => ele !== item.value)
-              setValue(values)
-            }
-          }}
-        >
-          {item.label}
-        </YakitCheckableTag>
-      ))}
-    </>
+    <CheckableTagGroup
+      multiple
+      className={styles['checkable-group']}
+      options={data.map(({ label, value, disable }) => ({ label, value, disabled: disable }))}
+      value={value}
+      onChange={setValue}
+    />
   )
 })

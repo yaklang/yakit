@@ -138,7 +138,7 @@
   display: block;
   width: 100%;
   height: auto;
-  :global(.ant-checkbox) {
+  :global(.yakit-checkbox-box) {
     margin-top: 2px;
   }
 }
@@ -156,7 +156,7 @@
     }
   }
 }
-.options .option :global(.ant-checkbox-wrapper),
+.options .option :global(.yakit-checkbox),
 .options .radioOptions :global(.ant-radio-button-wrapper) {
   display: flex;
   align-items: flex-start;
@@ -182,12 +182,12 @@
     box-shadow: 0 0 0 2px var(--Colors-Use-Main-Focus);
   }
 }
-.options .option :global(.ant-checkbox-wrapper:not(.ant-checkbox-wrapper-disabled):hover),
+.options .option :global(.yakit-checkbox:not(.yakit-checkbox-disabled):hover),
 .options .radioOptions :global(.ant-radio-button-wrapper:not(.ant-radio-button-wrapper-disabled):hover) {
   border-color: var(--Colors-Use-Main-Border);
   background: var(--Colors-Use-Neutral-Bg-Hover);
 }
-.options .option :global(.ant-checkbox-wrapper-checked:not(.ant-checkbox-wrapper-disabled)),
+.options .option :global(.yakit-checkbox-checked:not(.yakit-checkbox-disabled)),
 .options .radioOptions :global(.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled)) {
   border-color: var(--Colors-Use-Main-Primary);
   background: var(--Colors-Use-Main-Bg);
@@ -196,7 +196,7 @@
     background: var(--Colors-Use-Main-Bg-Hover);
   }
 }
-.options .option :global(.ant-checkbox-wrapper-disabled),
+.options .option :global(.yakit-checkbox-disabled),
 .options .radioOptions :global(.ant-radio-button-wrapper-disabled) {
   cursor: not-allowed;
 }

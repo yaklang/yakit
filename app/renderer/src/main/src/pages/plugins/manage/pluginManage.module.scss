@@ -8,7 +8,8 @@
 // 列表单项-额外操作-下拉表
 .func-filter-dropdown-menu {
   :global {
-    .ant-dropdown-menu-item {
+    .ant-dropdown-menu-item,
+    .ant-menu-item {
       color: var(--Colors-Use-Neutral-Text-1-Title);
     }
   }

@@ -1,6 +1,6 @@
+import { Card } from '@yakit-libs/yakit-ui'
 import type React from 'react'
 import { useMemo, useState } from 'react'
-import { Card } from 'antd'
 import type { HTTPFlow } from '@/components/HTTPFlowTable/HTTPFlowTable'
 import { Uint8ArrayToString } from '@/utils/str'
 import { ThunderboltOutlined } from '@ant-design/icons'
@@ -60,6 +60,7 @@ export const HTTPFlowForWebsocketViewer: React.FC<HTTPFlowForWebsocketViewerProp
 
   return (
     <Card
+      data-antd-card
       size={'small'}
       className={styles['hTTPFlow-websocket-viewer']}
       styles={{

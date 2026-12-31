@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Form, Tree } from 'antd'
+import { Form } from 'antd'
+import { DirectoryTree } from '@/components/yakitUI/YakitTree/Tree'
 import { useMemoizedFn } from 'ahooks'
 import { yakitFailed } from '@/utils/notification'
 import { loadFromYakURLRaw, requestYakURLList } from './netif'
@@ -11,8 +12,6 @@ import { InputItem } from '@/utils/inputUtil'
 import type { TreeNode } from '@/components/WebTree/WebTree'
 
 export interface YakURLTreeProp {}
-
-const DirectoryTree = Tree.DirectoryTree
 
 export const YakURLTree: React.FC<YakURLTreeProp> = (props) => {
   const [data, setData] = useState<TreeNode[]>([])
@@ -86,6 +85,7 @@ export const YakURLTree: React.FC<YakURLTreeProp> = (props) => {
         firstRatio={'350px'}
         firstNode={
           <DirectoryTree<TreeNode>
+            selectDirectory
             loadData={(node) => {
               const originData = node.data
               return new Promise((resolve, reject) => {

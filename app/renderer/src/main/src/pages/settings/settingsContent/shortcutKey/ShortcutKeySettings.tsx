@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Spin, Tooltip } from 'antd'
+import { Tooltip } from 'antd'
+import { Spin } from '@yakit-libs/yakit-ui'
 import { useMemoizedFn } from 'ahooks'
 import cloneDeep from 'lodash/cloneDeep'
 import classNames from 'classnames'

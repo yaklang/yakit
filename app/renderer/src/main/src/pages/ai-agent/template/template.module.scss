@@ -40,28 +40,19 @@ textarea.qs-input-textarea {
     justify-content: space-between;
     padding: 6px 11px;
     :global {
-      .ant-select {
-        background: transparent;
-        border-radius: 6px;
-      }
-      .ant-select .ant-select-selector {
+      .yakit-select {
         background: transparent;
         border: none;
         box-shadow: none;
         border-radius: 6px;
       }
-      .ant-select-single:not(.ant-select-customize-input) .ant-select-selector {
+      .yakit-select-single-mode {
         padding: 2px 6px;
       }
       .ant-select.ant-select-single:not(.ant-select-disabled):hover,
       .ant-select.ant-select-open,
       .ant-select.ant-select-focused:not(.ant-select-disabled) {
         background-color: var(--Colors-Use-Neutral-Bg-Hover);
-      }
-      .ant-select.ant-select-single:not(.ant-select-disabled):hover .ant-select-selector,
-      .ant-select.ant-select-open .ant-select-selector,
-      .ant-select.ant-select-focused:not(.ant-select-disabled) .ant-select-selector {
-        background: transparent;
         border: none;
         box-shadow: none;
       }
@@ -189,18 +180,18 @@ textarea.qs-input-textarea {
     flex-shrink: 0;
 
     :global {
-      .ant-select.ant-select-single.ant-select-borderless:not(.ant-select-customize-input) .ant-select-selector {
+      .yakit-select.ant-select-single.ant-select-borderless {
         width: 24px;
         height: 24px;
         padding: 4px;
       }
 
-      .ant-select-single.ant-select-show-arrow .ant-select-selector .ant-select-selection-item,
-      .ant-select-single.ant-select-show-arrow .ant-select-selector .ant-select-selection-placeholder {
+      .ant-select-single .ant-select-content-has-value,
+      .ant-select-single .ant-select-placeholder {
         padding-inline-end: 0;
       }
 
-      .ant-select-arrow {
+      .ant-select-suffix {
         display: none;
       }
 

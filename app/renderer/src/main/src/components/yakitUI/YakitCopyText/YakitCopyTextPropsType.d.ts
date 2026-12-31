@@ -1,13 +1,5 @@
-import type { CSSProperties } from 'react'
+import type { CopyTextProps } from '@yakit-libs/yakit-ui'
 
-/**
- * @param {string} copyText 需要复制的文字,不传的话默认showText
- * @param {string} showText 需要展示的文字
- */
-export interface YakitCopyTextProps {
-  copyText?: string
-  showText: string
-  onAfterCopy?: (e: MouseEvent) => void
-  iconColor?: string
-  wrapStyle?: CSSProperties
+export interface YakitCopyTextProps extends Pick<CopyTextProps, 'showText' | 'copyText' | 'iconColor' | 'wrapStyle'> {
+  onAfterCopy?: (event: MouseEvent) => void
 }

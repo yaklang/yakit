@@ -334,7 +334,7 @@
   gap: 8px;
   flex-wrap: wrap;
   background: var(--Colors-Use-Neutral-Bg);
-  :global(.ant-checkbox-wrapper) {
+  :global(.yakit-checkbox-label) {
     font-size: 12px;
   }
 }
@@ -706,7 +706,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  :global(.ant-checkbox-wrapper) {
+  :global(.yakit-checkbox-label) {
     font-size: 12px;
   }
 }
@@ -803,7 +803,7 @@
   padding: 3px 12px;
   font-size: 11px;
   color: var(--Colors-Use-Neutral-Text-3-Secondary);
-  :global(.ant-checkbox-wrapper) {
+  :global(.yakit-checkbox-label) {
     font-size: 12px;
   }
 }
@@ -850,7 +850,7 @@
   font: 11px/20px var(--review-mono);
   color: var(--Colors-Use-Neutral-Text-3-Secondary);
   background: var(--Colors-Use-Main-Bg);
-  :global(.ant-checkbox-wrapper) {
+  :global(.yakit-checkbox-label) {
     font-size: 11px;
   }
 }

@@ -8,8 +8,8 @@ import React, {
   useCallback,
   type FC,
 } from 'react'
-import { Card, Col, Descriptions, Row, Space, Tooltip } from 'antd'
-import { Button } from '@yakit-libs/yakit-ui'
+import { Col, Descriptions, Row, Space, Tooltip } from 'antd'
+import { Button, Card } from '@yakit-libs/yakit-ui'
 import { YakitPageHeader } from './YakitPageHeader'
 import { LeftOutlined, RightOutlined } from '@ant-design/icons'
 import type { HTTPFlow } from './HTTPFlowTable/HTTPFlowTable'
@@ -462,6 +462,7 @@ export const HTTPFlowDetail: React.FC<HTTPFlowDetailProp> = (props) => {
             <Row gutter={8}>
               <Col span={12}>
                 <Card
+                  data-antd-card
                   title={
                     <>
                       {t('HTTPFlowDetail.rawHTTPRequest')}
@@ -524,6 +525,7 @@ export const HTTPFlowDetail: React.FC<HTTPFlowDetailProp> = (props) => {
               </Col>
               <Col span={12}>
                 <Card
+                  data-antd-card
                   title={
                     <>
                       {t('HTTPFlowDetail.rawHTTPResponse')}

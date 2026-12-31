@@ -82,7 +82,7 @@
   flex: 1;
   min-width: 0;
 
-  :global(.ant-input-affix-wrapper) {
+  :global(.yakit-input-slot-root) {
     height: 32px;
     border-radius: 8px;
   }

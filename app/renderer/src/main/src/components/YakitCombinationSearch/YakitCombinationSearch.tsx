@@ -61,7 +61,7 @@ export const YakitCombinationSearch: React.FC<YakitCombinationSearchProps> = (pr
         size={inputSearchModuleTypeProps.size || 'large'}
         wrapperStyle={{
           ...inputSearchModuleTypeProps.wrapperStyle,
-          width: `calc(100% - ${beforeOptionWidth}px`,
+          width: `calc(100% - ${beforeOptionWidth}px)`,
           position: 'relative',
         }}
         onFocus={onFocus}
@@ -92,7 +92,7 @@ export const YakitCombinationSearch: React.FC<YakitCombinationSearchProps> = (pr
         onBlur={onBlurSelect}
         wrapperStyle={{
           ...wrapperStyle,
-          width: `calc(100% - ${beforeOptionWidth}px`,
+          width: `calc(100% - ${beforeOptionWidth}px)`,
         }}
         wrapperClassName={classNames(styles['yakit-combination-search-right-select'], wrapperClassName)}
       >

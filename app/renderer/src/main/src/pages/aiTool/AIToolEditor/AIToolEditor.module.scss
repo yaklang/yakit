@@ -186,7 +186,7 @@
 
   .item-input {
     :global {
-      .ant-input-prefix {
+      .yakit-input-slot-prefix {
         svg {
           width: 16px;
           height: 16px;
@@ -198,7 +198,7 @@
   .item-select {
     margin-bottom: 4px;
     :global {
-      .ant-select-selector {
+      .yakit-select {
         padding-left: 30px !important;
         padding-top: 0 !important;
         padding-bottom: 1px !important;

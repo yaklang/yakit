@@ -23,7 +23,7 @@ export interface BaseMenuProps extends MenuProps {
 
 const generateMenuItems = (data: MenuItemProps[]): ItemType[] => {
   return data.map((item) => {
-    const { key, title, render, icon = <></>, disabled, isDivider = false, dashed } = item
+    const { key, title, render, icon, disabled, isDivider = false, dashed } = item
 
     if (isDivider) return { type: 'divider' as const, key: randomString(40), dashed: !!dashed }
 

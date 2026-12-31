@@ -68,10 +68,10 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
         }),
     )
     render(<FileTreeSystemListWrapper title="AI Artifacts" path={paths} setSelected={vi.fn()} />)
-    expect(document.querySelector('.ant-spin-spinning')).toBeInTheDocument()
+    expect(document.querySelector('.yakit-spin-spinning')).toBeInTheDocument()
     resolveMerge(paths)
     await screen.findByTestId('report.txt')
-    await waitFor(() => expect(document.querySelector('.ant-spin-spinning')).not.toBeInTheDocument())
+    await waitFor(() => expect(document.querySelector('.yakit-spin-spinning')).not.toBeInTheDocument())
   })
 
   it('路径不变时同步选中文件的变化', async () => {
@@ -163,7 +163,7 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
   it('普通列表不统计数量，折叠时卸载树', async () => {
     const { container } = render(<FileTreeSystemListWrapper title="文件列表" path={paths} setSelected={vi.fn()} />)
     await screen.findByTestId('artifacts')
-    expect(container.querySelector('.ant-tag')).toBeNull()
+    expect(container.querySelector('.yakit-tag')).toBeNull()
     fireEvent.click(screen.getByText('文件列表'))
     expect(screen.queryByTestId('artifacts')).not.toBeInTheDocument()
     expect(treeProps.size).toBe(0)
@@ -224,7 +224,7 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     const props = { title: '文件列表', setSelected: vi.fn() }
     const { container, rerender } = render(<FileTreeSystemListWrapper {...props} path={paths} />)
     await screen.findByTestId('report.txt')
-    expect(container.querySelector('.ant-tag')).toBeNull()
+    expect(container.querySelector('.yakit-tag')).toBeNull()
 
     rerender(<FileTreeSystemListWrapper {...props} variant="sidebar" path={paths} />)
     const title = screen.getByText('文件列表').parentElement!

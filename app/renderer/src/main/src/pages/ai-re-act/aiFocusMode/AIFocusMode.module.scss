@@ -1,6 +1,6 @@
-.trigger:global(.ant-select-single.ant-select-borderless) :global(.ant-select-selector) {
-  :global(.ant-select-selection-item),
-  :global(.ant-select-selection-placeholder) {
+.trigger:global(.ant-select-single.ant-select-borderless) {
+  :global(.ant-select-content-has-value),
+  :global(.ant-select-placeholder) {
     display: flex;
     align-items: center;
     height: 16px;
@@ -13,19 +13,19 @@
     inset-inline-end: 6px;
   }
 
-  &:hover :global(.ant-select-arrow) {
+  &:hover :global(.ant-select-suffix) {
     opacity: 0;
   }
 }
 
 .trigger:global(.ant-select-single.ant-select-borderless.ant-select-disabled) {
   .label,
-  :global(.ant-select-arrow),
-  :global(.ant-select-selector) svg {
+  :global(.ant-select-suffix),
+  :global(.ant-select-content) svg {
     color: var(--Colors-Use-Neutral-Disable);
   }
 
-  :global(.ant-select-selector) {
+  :global(.ant-select-content) {
     cursor: not-allowed;
   }
 }

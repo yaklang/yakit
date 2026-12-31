@@ -8,7 +8,6 @@ import {
   MessageCircleWarningOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitRoute } from '@/enums/yakitRoute'
-import tagStyles from '@/components/yakitUI/YakitTag/YakitTag.module.scss'
 import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
 import { setWorkspaceNames } from '@/pages/ai-agent/aiWorkspace/currentWorkspace'
 import { rememberSessionWorkSpaces } from '@/pages/ai-agent/sessionWorkSpaceIndex'
@@ -275,7 +274,7 @@ describe('MemfitTabItem', () => {
       store.getState().updateState({ execute: true, pendingReply: true, focusMode: '场景 A' })
     })
     expect(container.querySelector('[data-session-status="running"]')).toBeInTheDocument()
-    expect(screen.getByText('场景 A').closest('.ant-tag')).toHaveClass(tagStyles['yakit-tag-yellow'])
+    expect(screen.getByText('场景 A').closest('.yakit-tag')).toHaveClass('yakit-tag-color-yellow')
     expect(screen.queryByText('Yak 联调开发')).toBeNull()
     fireEvent.mouseEnter(container.firstElementChild!)
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Knowledge Base · 场景 A$/)
@@ -284,7 +283,7 @@ describe('MemfitTabItem', () => {
       rememberSessionWorkSpaces([{ SessionID: 'tab-a', WorkSpaceId: 12 }])
       store.getState().updateState({ focusMode: '  ', currentReviewDetail: { token: 'review', renderNum: 0 } })
     })
-    expect(screen.getByText('新工作区').closest('.ant-tag')).toHaveClass(tagStyles['yakit-tag-blue'])
+    expect(screen.getByText('新工作区').closest('.yakit-tag')).toHaveClass('yakit-tag-color-blue')
     expect(container.querySelector('[data-session-status="review"]')).toBeInTheDocument()
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Knowledge Base · 新工作区$/)
     bind('tab-b')

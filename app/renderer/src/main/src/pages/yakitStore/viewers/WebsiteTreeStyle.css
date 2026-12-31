@@ -39,20 +39,18 @@
   flex-direction: column;
   align-items: stretch;
 }
-.Website-tree-card .ant-card-head-wrapper {
-  align-items: flex-start;
-}
-.Website-tree-card .ant-card-body {
+.Website-tree-card .yakit-card-body {
   flex: 1;
   overflow-y: auto;
 }
-.Website-tree-card .ant-card-body .ant-tree-list-holder div:first-child {
+.Website-tree-card .yakit-card-body .ant-tree-list-holder div:first-child {
   overflow: initial !important;
 }
-.Website-tree-card .ant-card-head {
+.Website-tree-card .yakit-card-header {
+  align-items: flex-start;
   min-width: auto;
 }
-.flex-card .ant-card-body {
+.flex-card .yakit-card-body {
   flex: 1;
   display: flex;
   flex-direction: column;

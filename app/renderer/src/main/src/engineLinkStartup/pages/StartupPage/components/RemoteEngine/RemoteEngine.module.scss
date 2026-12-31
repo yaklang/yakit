@@ -49,17 +49,15 @@
         border-radius: 0px 4px 4px 0px;
 
         :global {
-          .ant-select .ant-select-selector {
+          .yakit-select {
             background-color: unset;
             border: 0;
             border-radius: 0;
             height: 30px;
           }
-          .ant-select-focused {
-            .ant-select-selector {
-              border: 0;
-              box-shadow: 0 0 0 2px var(--Colors-Use-Main-Bg-Hover);
-            }
+          .ant-select-focused.yakit-select {
+            border: 0;
+            box-shadow: 0 0 0 2px var(--Colors-Use-Main-Bg-Hover);
           }
         }
       }

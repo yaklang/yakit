@@ -1,5 +1,5 @@
 import { type ReactElement, useCallback, useRef, useState } from 'react'
-import type { InputRef } from 'antd'
+import { type InputRef } from '@yakit-libs/yakit-ui'
 import { ArrowUpRightOutlined, XOutlined } from '@yakit-libs/yakit-ui-icons/outline'
 import { YakitButton } from '../YakitButton/YakitButton'
 import { YakitInput } from '../YakitInput/YakitInput'
@@ -58,7 +58,10 @@ export function BinaryFuzztagQuickEdit({
     // YakitInput 会在重渲染时重新传入 ref，只在打开快编时聚焦一次。
     if (!input || didFocusHex.current) return
     didFocusHex.current = true
-    requestAnimationFrame(() => input.focus({ cursor: 'all', preventScroll: true }))
+    requestAnimationFrame(() => {
+      input.focus({ preventScroll: true })
+      input.select()
+    })
   }, [])
   const [draft, setDraft] = useState<{ bytes: Uint8Array; format?: Format; input?: string; invalid?: boolean }>({
     bytes: initialData,

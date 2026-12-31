@@ -34,9 +34,6 @@
       margin-bottom: 12px;
     }
 
-    .ant-select.ant-select-in-form-item {
-      height: auto;
-    }
     .ant-form-item-with-help .ant-form-item-explain {
       font-size: 12px;
       color: var(--Colors-Use-Neutral-Text-4-Help-text);
@@ -60,7 +57,7 @@
     gap: 2px;
 
     :global {
-      .ant-input {
+      :is(.yakit-input-slot-input, input.yakit-input, .yakit-search-input-slot-field) {
         text-align: right;
         line-height: 16px;
         height: 16px;

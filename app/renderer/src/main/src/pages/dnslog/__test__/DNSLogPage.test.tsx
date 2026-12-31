@@ -302,7 +302,7 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
     expect(ipc.invoke).toHaveBeenCalledWith('RequireDNSLogDomainByScript', { ScriptName: 'scriptA' })
     fireEvent.mouseDown(screen.getByRole('combobox'))
     fireEvent.click(await screen.findByText('scriptB', { selector: '.ant-select-item-option-content' }))
-    expect(screen.getByText('scriptB', { selector: '.ant-select-selection-item' })).toBeInTheDocument()
+    expect(screen.getByText('scriptB', { selector: '.ant-select-content-has-value' })).toBeInTheDocument()
 
     if (scenario === '生成失败') {
       mockInvoke({ RequireDNSLogDomainByScript: () => Promise.reject(new Error('scriptB failed')) })
@@ -493,22 +493,22 @@ describe('DNSLogPage 内置/自定义双缓存状态', () => {
 
   it('自动刷新开关按页签独立持久化', async () => {
     await renderPage()
-    // 页面内两个开关：仅 A 记录在前，自动刷新在后
-    fireEvent.click(screen.getAllByRole('switch')[1])
+    const autoRefresh = () => screen.getByRole('switch', { name: 'DNSLogPage.autoRefreshRecords' })
+    fireEvent.click(autoRefresh())
     await waitFor(() =>
       expect(setRemoteValue).toHaveBeenCalledWith('DNS_LOG_COMMON_CACHE', JSON.stringify({ autoQuery: true })),
     )
 
     switchTab('custom')
-    expect(screen.getAllByRole('switch')[1]).toHaveAttribute('aria-checked', 'false')
-    fireEvent.click(screen.getAllByRole('switch')[1])
+    expect(autoRefresh()).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(autoRefresh())
     await waitFor(() =>
       expect(setRemoteValue).toHaveBeenCalledWith('DNS_LOG_COMMON_CACHE_CUSTOM', JSON.stringify({ autoQuery: true })),
     )
 
     // 切回内置：内置页签的开状态保留
     switchTab('builtIn')
-    expect(screen.getAllByRole('switch')[1]).toHaveAttribute('aria-checked', 'true')
+    expect(autoRefresh()).toHaveAttribute('aria-checked', 'true')
   })
 })
 

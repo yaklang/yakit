@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, Spin } from 'antd'
+import { Alert } from 'antd'
+import { Spin } from '@yakit-libs/yakit-ui'
 import {
   CheckOutlined,
   ChevronLeftOutlined,

@@ -71,7 +71,7 @@ const renderModal = (rule: MITMContentReplacerRule) => {
 }
 
 const removeTag = async (container: HTMLElement, text: string) => {
-  const closeIcon = container.querySelector('.ant-tag-close-icon')
+  const closeIcon = container.querySelector('.yakit-tag-close')
   expect(closeIcon).not.toBeNull()
   fireEvent.click(closeIcon as Element)
   await waitFor(() => expect(screen.queryByText(text)).not.toBeInTheDocument())

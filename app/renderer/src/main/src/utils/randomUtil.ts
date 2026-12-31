@@ -9,20 +9,8 @@ export const getRandomInt = (max: number): number => {
   return Math.floor(Math.random() * Math.floor(max))
 }
 
-const availableColors = [
-  'magenta',
-  'red',
-  'volcano',
-  'orange',
-  'gold',
-  'lime',
-  'green',
-  'cyan',
-  'blue',
-  'geekblue',
-  'purple',
-]
+const availableColors = ['magenta', 'error', 'orange', 'warning', 'success', 'cyan', 'blue', 'purple'] as const
 
-export const randomColor = (): string => {
+export const randomColor = () => {
   return availableColors[getRandomInt(availableColors.length)]
 }

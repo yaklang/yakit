@@ -380,10 +380,10 @@ button.environmentRow,
 }
 .projectPicker,
 .environment {
-  :global(.ant-input) {
+  :global(.yakit-input) {
     font-size: 13px;
   }
-  :global(.ant-input-prefix) svg {
+  :global(.yakit-input-slot-prefix) svg {
     width: 15px;
     height: 15px;
   }

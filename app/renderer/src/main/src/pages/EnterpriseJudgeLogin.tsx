@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { info } from '@/utils/notification'
-import { Spin } from 'antd'
+import { Spin } from '@yakit-libs/yakit-ui'
 import LicensePage from './LicensePage'
 import { ConfigPrivateDomain } from '@/components/ConfigPrivateDomain/ConfigPrivateDomain'
 import { getRemoteValue, setRemoteValue } from '@/utils/kv'

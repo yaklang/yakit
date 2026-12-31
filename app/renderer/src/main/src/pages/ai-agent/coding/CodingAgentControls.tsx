@@ -1,6 +1,7 @@
 import { isCodingAgent } from '@/pages/ai-agent/agentMode'
 import React, { useEffect, useState } from 'react'
-import { Alert, Spin, Tooltip } from 'antd'
+import { Alert, Tooltip } from 'antd'
+import { Spin } from '@yakit-libs/yakit-ui'
 import { YakitInput } from '@/components/yakitUI/YakitInput/YakitInput'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'

@@ -127,26 +127,25 @@ export const YakitAutoComGroupSearchWithAll = React.forwardRef<YakitAutoComplete
       [cacheHistoryData, restProps.value, loading],
     )
     /**@description 缓存 cacheHistoryDataKey 对应的数据 */
-    const onSetRemoteValues = useMemoizedFn((newValue: string) => {
+    const onSetRemoteValues = useMemoizedFn(async (newValue: string, delCacheValue?: string) => {
       if (!cacheHistoryDataKey) return
-      onSetRemoteValuesBase({
+      const history = await onSetRemoteValuesBase({
         cacheHistoryDataKey,
         newValue,
         isCacheDefaultValue,
         cacheHistoryListLength,
-      }).then((value) => {
-        setCacheHistoryData({
-          defaultValue: value.defaultValue || '',
-          options: value.options,
-        })
-      })
+        delCacheValue,
+      }).catch(() => undefined)
+      if (history) setCacheHistoryData(history)
     })
     /**@description 获取 cacheHistoryDataKey 对应的数据 */
     const onGetRemoteValues = useMemoizedFn((init?: boolean) => {
       if (!cacheHistoryDataKey) return
       if (init) setLoading(true)
       onGetRemoteValuesBase(cacheHistoryDataKey)
+        .catch(() => undefined)
         .then((cacheData) => {
+          if (!cacheData) return
           let value = cacheData.defaultValue ? cacheData.defaultValue : ''
           let newOption = cacheData.options || props.options || []
           // 当缓存不存在的时候，若有初始默认值
@@ -173,19 +172,7 @@ export const YakitAutoComGroupSearchWithAll = React.forwardRef<YakitAutoComplete
 
     const delCatchOptionItem = useMemoizedFn((e: React.MouseEvent<Element, MouseEvent>, item: YakitOptionTypeProps) => {
       e.stopPropagation()
-      if (!cacheHistoryDataKey) return
-      onSetRemoteValuesBase({
-        cacheHistoryDataKey,
-        newValue: '',
-        isCacheDefaultValue,
-        cacheHistoryListLength,
-        delCacheValue: item.value,
-      }).then((value) => {
-        setCacheHistoryData({
-          defaultValue: value.defaultValue,
-          options: value.options,
-        })
-      })
+      onSetRemoteValues('', item.value)
     })
 
     const historyRowDeletable = useCreation(() => {

@@ -1,3 +1,4 @@
+import { type CheckboxChangeEvent } from '@yakit-libs/yakit-ui'
 import React, { type ReactNode, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useInViewport, useMemoizedFn, useSize, useThrottleFn, useVirtualList } from 'ahooks'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
@@ -11,7 +12,7 @@ import { AuthorIcon, AuthorImg, CodeScoreModule, FuncFilterPopover, FuncSearch }
 import type { TagShowOpt } from '@/pages/plugins/funcTemplateType'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
-import { Tooltip, type CheckboxChangeEvent } from 'antd'
+import { Tooltip } from 'antd'
 import has from 'lodash/has'
 import {
   CalendarOutlined,

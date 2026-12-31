@@ -54,7 +54,7 @@ describe('AICustomResourceReference 流量 ID 悬停展示', () => {
     setupNode(['101', '102'], editable, 'risk')
     render(<AICustomResourceReference />)
     const label = screen.getByText('#101, #102')
-    const tag = label.closest('.ant-tag')!
+    const tag = label.closest('.yakit-tag')!
     expect(label).not.toHaveAttribute('title')
     expect(tag).toHaveClass(styles['resource-reference-custom'])
     if (!editable) expect(tag).toHaveClass(styles['resource-reference-custom-readonly'])
@@ -65,7 +65,7 @@ describe('AICustomResourceReference 流量 ID 悬停展示', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual(['#101', '#102'])
-    expect(list.querySelector('.ant-tag-close-icon')).toBeNull()
+    expect(list.querySelector('.yakit-tag-close')).toBeNull()
     fireEvent.mouseLeave(tag)
     await waitFor(() => expect(screen.queryByRole('list')).not.toBeInTheDocument())
   })
@@ -73,7 +73,7 @@ describe('AICustomResourceReference 流量 ID 悬停展示', () => {
   it.each([true, false])('编辑状态 %s 下悬停展示 ids，离开后隐藏', async (editable) => {
     setupNode(['11', '12', '13'], editable)
     render(<AICustomResourceReference />)
-    const tag = screen.getByText('引用流量').closest('.ant-tag')!
+    const tag = screen.getByText('引用流量').closest('.yakit-tag')!
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
     fireEvent.mouseEnter(tag)
     const list = await screen.findByRole('list')
@@ -82,8 +82,8 @@ describe('AICustomResourceReference 流量 ID 悬停展示', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual(['#11', '#12', '#13'])
-    expect(list.querySelector('.ant-tag-close-icon')).toBeNull()
-    expect(tag.querySelector('.ant-tag-close-icon')).toBeNull()
+    expect(list.querySelector('.yakit-tag-close')).toBeNull()
+    expect(tag.querySelector('.yakit-tag-close')).toBeNull()
     fireEvent.mouseLeave(tag)
     await waitFor(() => expect(screen.queryByRole('list')).not.toBeInTheDocument())
   })
@@ -93,14 +93,14 @@ describe('AICustomResourceReference 流量 ID 悬停展示', () => {
     render(<AICustomResourceReference />)
     const label = screen.getByText('引用流量')
     expect(label).toHaveAttribute('title', '引用流量')
-    fireEvent.mouseEnter(label.closest('.ant-tag')!)
+    fireEvent.mouseEnter(label.closest('.yakit-tag')!)
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
   })
 
   it('节点 ids 更新后同步更新悬停内容', async () => {
     setupNode(['11', '12', '13'])
     const { rerender } = render(<AICustomResourceReference />)
-    fireEvent.mouseEnter(screen.getByText('引用流量').closest('.ant-tag')!)
+    fireEvent.mouseEnter(screen.getByText('引用流量').closest('.yakit-tag')!)
     await screen.findByRole('list')
     setupNode(['21', '22'])
     rerender(<AICustomResourceReference />)

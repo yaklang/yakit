@@ -84,8 +84,8 @@
   .hijack-process-search {
     margin-bottom: 8px;
     :global {
-      .ant-input-search-button {
-        width: 40px;
+      .yakit-search-input-slot-button {
+        flex-basis: 40px;
         font-size: 11px;
       }
     }

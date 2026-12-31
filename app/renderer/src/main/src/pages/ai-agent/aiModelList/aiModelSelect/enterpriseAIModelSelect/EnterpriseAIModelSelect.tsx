@@ -515,7 +515,7 @@ export const EnterpriseAIModelSelect: React.FC<AIModelSelectProps> = React.memo(
         <AIChatSelect
           aria-label={t('AIModelSelect.selectModel')}
           variant="borderless"
-          dropdownAlign={{ htmlRegion: 'visible' }}
+          popupAlign={{ htmlRegion: 'visible' }}
           classNames={{ popup: { root: modelSelectStyles['model-select-popup'] } }}
           dropdownRender={() => {
             return (

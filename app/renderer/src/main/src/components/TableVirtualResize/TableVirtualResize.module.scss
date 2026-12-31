@@ -4,19 +4,19 @@
   height: 100%;
 
   :global {
-    .ant-spin-nested-loading {
+    .yakit-spin-nested {
       height: 100%;
     }
 
-    .ant-spin-container {
+    .yakit-spin-container {
       height: 100%;
     }
 
-    .ant-spin {
+    .yakit-spin {
       color: var(--Colors-Use-Main-Primary);
     }
 
-    .ant-spin-dot-item {
+    .yakit-spin-dot-item {
       background-color: var(--Colors-Use-Main-Primary);
       color: var(--Colors-Use-Main-On-Primary);
     }
@@ -610,7 +610,7 @@
       margin: 0 6px;
     }
 
-    .ant-select:not(.ant-select-customize-input) .ant-select-selector {
+    .yakit-select {
       border-radius: 4px;
     }
 
@@ -693,31 +693,10 @@
         padding: 0 6px;
         position: sticky;
         top: 0;
-        background-color: #fff;
+        background-color: var(--Colors-Use-Basic-Background);
 
-        :global {
-          .ant-input {
-            border-radius: 4px;
-          }
-
-          .ant-input-group-addon {
-            display: none;
-            border-radius: 4px;
-          }
-        }
-      }
-
-      .select-search-input-icon {
-        :global {
-          .ant-input {
-            border-top-right-radius: 0;
-            border-bottom-right-radius: 0;
-          }
-
-          .ant-input-group-addon {
-            display: table-cell;
-            top: -0.5px;
-          }
+        &:not(.select-search-input-icon) :global(.yakit-search-input-slot-button) {
+          display: none;
         }
       }
     }
@@ -739,7 +718,7 @@
         top: 0;
 
         :global {
-          .ant-select-selection-overflow {
+          .ant-select-content {
             flex-wrap: nowrap;
             overflow-x: overlay;
           }

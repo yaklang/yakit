@@ -1,26 +1,15 @@
-import { type InputNumberProps } from 'antd'
+import type { InputNumberProps, InputNumberValue } from '@yakit-libs/yakit-ui'
+import type { KeyboardEventHandler, ReactNode } from 'react'
 
-export declare type YakitSizeType = 'small' | 'middle' | 'large' | 'maxLarge' | undefined
-export declare type ValueType = string | number
+export type YakitSizeType = 'small' | 'middle' | 'large' | 'maxLarge' | undefined
+export type ValueType = InputNumberValue
 
-/**
- * @description YakitInputNumberProps 的属性
- * @augments InputNumberProps 继承antd的InputNumber默认属性
- * @param {horizontal | vertical} type  默认vertical
- * @param {YakitSizeType} size  默认middle
- * @param {string} wrapperClassName  默认middle
- */
-export interface YakitInputNumberProps extends Omit<InputNumberProps, 'size'> {
+export interface YakitInputNumberProps extends Omit<InputNumberProps, 'size' | 'controls'> {
   type?: 'horizontal' | 'vertical'
   size?: YakitSizeType
-  ref?: any
+  controls?: InputNumberProps['controls'] | true
   wrapperClassName?: string
-}
-
-/**
- * @description: 两种方式的数字输入
- * @augments InputNumberProps 继承antd的InputNumber默认属性
- */
-export interface YakitInputNumberHorizontalProps extends Omit<InputNumberProps, 'size' | 'bordered'> {
-  size?: YakitSizeType
+  addonBefore?: ReactNode
+  changeOnBlur?: boolean
+  onPressEnter?: KeyboardEventHandler<HTMLDivElement>
 }

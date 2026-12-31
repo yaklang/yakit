@@ -1,4 +1,5 @@
-import { Upload, Form, Spin, Divider, Tooltip } from 'antd'
+import { Upload, Form, Divider, Tooltip } from 'antd'
+import { Spin } from '@yakit-libs/yakit-ui'
 import React, { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   FileDraggerProps,

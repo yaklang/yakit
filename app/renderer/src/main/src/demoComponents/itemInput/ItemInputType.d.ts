@@ -1,7 +1,7 @@
 import { type YakitFormDraggerProps } from '@/components/yakitUI/YakitForm/YakitFormType'
 import { type YakitInputProps } from '@/components/yakitUI/YakitInput/YakitInputType'
 import { type YakitInputNumberProps } from '@/components/yakitUI/YakitInputNumber/YakitInputNumberType'
-import { type TextAreaProps } from 'antd/lib/input'
+import { type TextAreaProps } from '@yakit-libs/yakit-ui'
 import { type CSSProperties, type ReactNode } from 'react'
 import type { LiteralUnion } from 'antd/lib/_util/type'
 

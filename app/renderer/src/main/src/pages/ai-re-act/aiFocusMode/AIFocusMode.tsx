@@ -61,6 +61,7 @@ export const AIFocusMode: FC<AIFocusModeProps> = ({
     >
       <AIChatSelect
         aria-label={heading}
+        title=""
         className={classNames(styles.trigger, { [styles['with-clear']]: canClear && !iconOnly })}
         variant="borderless"
         open={open && !disabled}

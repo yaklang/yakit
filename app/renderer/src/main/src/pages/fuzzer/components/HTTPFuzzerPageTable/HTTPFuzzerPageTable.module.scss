@@ -45,7 +45,7 @@
 
 .http-fuzzer-page-table {
   :global {
-    .ant-card-bordered {
+    .yakit-card:not(.yakit-card-bordered-hidden) {
       border-left: transparent;
       border-right: transparent;
       border-top: transparent;
@@ -60,10 +60,10 @@
 .unit-select {
   width: 60px;
   :global {
-    .ant-select-arrow {
+    .ant-select-suffix {
       z-index: 1;
     }
-    .ant-select-selector {
+    .yakit-select {
       border-left-width: 0 !important;
       border-top-left-radius: 0 !important;
       border-bottom-left-radius: 0 !important;
@@ -75,21 +75,17 @@
         border-bottom-left-radius: 4px !important;
       }
     }
-    .ant-select-focused {
-      .ant-select-selector {
-        z-index: 1;
-        border-left-width: 1px !important;
-        border-top-left-radius: 4px !important;
-        border-bottom-left-radius: 4px !important;
-      }
+    .ant-select-focused.yakit-select {
+      z-index: 1;
+      border-left-width: 1px !important;
+      border-top-left-radius: 4px !important;
+      border-bottom-left-radius: 4px !important;
     }
-    .ant-select-open {
-      .ant-select-selector {
-        z-index: 1;
-        border-left-width: 1px !important;
-        border-top-left-radius: 4px !important;
-        border-bottom-left-radius: 4px !important;
-      }
+    .ant-select-open.yakit-select {
+      z-index: 1;
+      border-left-width: 1px !important;
+      border-top-left-radius: 4px !important;
+      border-bottom-left-radius: 4px !important;
     }
   }
 }
@@ -121,8 +117,8 @@
 
 .range-input-number {
   :global {
-    .ant-input-group.ant-input-group-compact > *:nth-child(3) {
-      .ant-input-number {
+    .ant-space-compact > *:nth-child(3) {
+      .yakit-input-number {
         border-radius: 0 4px 4px 0;
         &:hover,
         &:focus,
@@ -227,12 +223,12 @@
         margin-right: 0 !important;
       }
 
-      .ant-select-selector {
+      .yakit-select {
         height: 24px !important;
         min-height: 24px !important;
       }
 
-      .ant-select-selection-item {
+      .ant-select-content-has-value {
         line-height: 24px !important;
       }
     }

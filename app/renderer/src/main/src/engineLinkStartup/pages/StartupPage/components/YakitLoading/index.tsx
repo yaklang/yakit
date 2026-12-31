@@ -1,6 +1,7 @@
+import { Checkbox } from '@yakit-libs/yakit-ui'
 import type React from 'react'
 import { useEffect, useMemo, useState } from 'react'
-import { Checkbox, Divider, Form, Tooltip } from 'antd'
+import { Divider, Form, Tooltip } from 'antd'
 import { getLocalValue, setLocalValue } from '@/utils/kv'
 import {
   ArrowCircleRightOutlined,
@@ -122,12 +123,7 @@ export const YakitLoading: React.FC<YakitLoadingProp> = (props) => {
       >
         <Checkbox
           data-testid="engine-user-agreement"
-          className={classNames(
-            { [styles['agreement-checkbox']]: !(!agrCheck && checkStatus) },
-            {
-              [styles['agreement-danger-checkbox']]: !agrCheck && checkStatus,
-            },
-          )}
+          className={!agrCheck && checkStatus ? styles['agreement-danger-checkbox'] : undefined}
           checked={agrCheck}
           onChange={(e) => setAgrCheck(e.target.checked)}
         ></Checkbox>
