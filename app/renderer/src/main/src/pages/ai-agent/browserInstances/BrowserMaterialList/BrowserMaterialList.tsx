@@ -1,6 +1,6 @@
 import type { FC } from 'react'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import { BrowserInstanceCard } from '../BrowserInstancesPanel'
+import { BrowserInstanceCard } from '../BrowserInstanceCard'
 import type { BrowserMaterialListProps } from './type'
 import styles from './BrowserMaterialList.module.scss'
 

@@ -1,9 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   type DatabaseFirstMenuProps,
-  type DatabaseMenuItemProps,
-  InvalidFirstMenuItem,
-  InvalidPageMenuItem,
   PublicCommonPlugins,
   type PublicRouteMenuProps,
   ResidentPluginName,
@@ -49,20 +46,12 @@ import { ManagementTab } from '@/components/managementTab'
 import { useMenuHeight } from '@/store/menuHeight'
 import { MenuCollapseIcon } from '@/components/layout/MenuCollapseIcon'
 import { Tooltip } from 'antd'
+import type { RouteToPageProps } from '../menuTypes'
+
+export type { RouteToPageProps } from '../menuTypes'
 
 const { ipcRenderer } = window.require('electron')
 
-/**
- * @name Route信息(用于打开页面)
- * @property route-页面的路由
- * @property pluginId-插件id(本地)
- * @property pluginName-插件名称
- */
-export interface RouteToPageProps {
-  route: YakitRoute
-  pluginId?: number
-  pluginName?: string
-}
 interface PublicMenuProps {
   onMenuSelect: (route: RouteToPageProps) => void
   setRouteToLabel: (data: Map<string, string>) => void
@@ -156,22 +145,7 @@ const PublicMenu: React.FC<PublicMenuProps> = React.memo((props) => {
     ipcRenderer
       .invoke('GetAllNavigationItem', { Mode: CodeGV.PublicMenuModeValue })
       .then((res: { Data: DatabaseFirstMenuProps[] }) => {
-        // 没有考虑过滤系统删除的内定页面，因为public版本的可自定义菜单均为插件
-        const database = databaseConvertData(res.Data || [])
-        const caches: DatabaseMenuItemProps[] = []
-        for (const item of database) {
-          // 过滤代码中无效的一级菜单项
-          if (InvalidFirstMenuItem.indexOf(item.menuName) > -1) continue
-
-          const menus: DatabaseMenuItemProps = { ...item }
-          if (item.children && item.children.length > 0) {
-            menus.children = item.children.filter(
-              // 过滤代码中无效的二级菜单项
-              (item) => InvalidPageMenuItem.indexOf(item.menuName) === -1,
-            )
-          }
-          caches.push(menus)
-        }
+        const caches = databaseConvertData(res.Data || [])
         // 过滤掉用户删除的系统内定菜单
         let filterLocal: PublicRouteMenuProps[] = []
         getRemoteValue(RemoteGV.UserDeleteMenu)

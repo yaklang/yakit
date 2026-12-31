@@ -32,7 +32,7 @@ vi.mock('@/pages/ai-agent/browserInstances/browserInstanceStore', () => ({
   }),
 }))
 
-vi.mock('@/pages/ai-agent/browserInstances/BrowserInstancesPanel', () => ({
+vi.mock('@/pages/ai-agent/browserInstances/BrowserInstanceCard', () => ({
   BrowserInstanceCard: ({ instance }: { instance: { id: string; name: string } }) => (
     <div data-testid={`browser-card-${instance.id}`}>{instance.name}</div>
   ),

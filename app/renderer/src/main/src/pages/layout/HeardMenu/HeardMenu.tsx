@@ -16,10 +16,11 @@ import {
   privateConvertDatabase,
   jsonDataConvertMenus,
 } from './HeardMenuType'
+import { useMenuExpand } from './useMenuExpand'
 import { CheckIcon } from '@yakit-libs/yakit-ui-icons/oldicon/CheckIcon'
 import { ChevronUpIcon } from '@yakit-libs/yakit-ui-icons/oldicon/ChevronUpIcon'
 import ReactResizeDetector from 'react-resize-detector'
-import { useGetState, useMemoizedFn, useUpdateEffect } from 'ahooks'
+import { useMemoizedFn, useUpdateEffect } from 'ahooks'
 import { Divider, Dropdown, Tabs, Tooltip } from 'antd'
 import { YakitMenu, type YakitMenuItemProps } from '@/components/yakitUI/YakitMenu/YakitMenu'
 import { YakitPopover } from '@/components/yakitUI/YakitPopover/YakitPopover'
@@ -33,19 +34,16 @@ import type { YakScript } from '@/pages/invoker/schema'
 import { YakitSpin } from '@/components/yakitUI/YakitSpin/YakitSpin'
 import { useStore } from '@/store'
 import { isEnpriTrace, isEnpriTraceAgent, isIRify } from '@/utils/envfile'
-import { CodeGV, RemoteGV } from '@/yakitGV'
+import { RemoteGV } from '@/yakitGV'
 import {
   type DatabaseFirstMenuProps,
-  type DatabaseMenuItemProps,
-  InvalidFirstMenuItem,
-  InvalidPageMenuItem,
   PrivateExpertRouteMenu,
   PrivateScanRouteMenu,
   PrivateSimpleRouteMenu,
   ResidentPluginName,
   databaseConvertData,
 } from '@/routes/newRoute'
-import type { RouteToPageProps } from '../publicMenu/PublicMenu'
+import type { RouteToPageProps } from '../menuTypes'
 import {
   type DownloadOnlinePluginByScriptNamesResponse,
   keyToRouteInfo,
@@ -71,8 +69,11 @@ const YakitEditor = lazy(() =>
 
 const { ipcRenderer } = window.require('electron')
 
+type MenuMode = 'expert' | 'new'
+type PluginIds = Map<string, number>
+
 const HeardMenu: React.FC<HeardMenuProps> = React.memo((props) => {
-  const { defaultExpand, onRouteMenuSelect, setRouteToLabel } = props
+  const { onRouteMenuSelect, setRouteToLabel } = props
   const { t, i18n } = useI18nNamespaces(['layout', 'yakitRoute', 'yakitUi'])
   const { setNewPluginToId, pluginToId } = usePluginToId()
   // 专家模式菜单数据
@@ -90,14 +91,13 @@ const HeardMenu: React.FC<HeardMenuProps> = React.memo((props) => {
 
   // 组件初始化的标志位
   const isInitRef = useRef<boolean>(true)
+  // 手动切换以最后一次为准，后台刷新等当前加载结束再执行。
+  const menuRequest = useRef({ id: 0, loading: false, refreshPending: false, savingMode: false })
+  const [savingMode, setSavingMode] = useState(false)
 
-  /** @name 菜单模式(专家|扫描) */
-  const [patternMenu, setPatternMenu, getPatternMenu] = useGetState<'expert' | 'new'>('expert')
-  /** 默认菜单 */
-  const DefaultMenu = useMemo(() => {
-    if (patternMenu === 'new') return ScanMenus
-    return ExpertMenus
-  }, [patternMenu])
+  // 未确认模式时可临时展示专家菜单，但不开放菜单修改入口。
+  const [confirmedMode, setConfirmedMode] = useState<MenuMode>()
+  const patternMenu = confirmedMode ?? 'expert'
 
   /** @name 菜单数据 */
   const [routeMenu, setRouteMenu] = useState<EnhancedPrivateRouteMenuProps[]>([])
@@ -110,11 +110,7 @@ const HeardMenu: React.FC<HeardMenuProps> = React.memo((props) => {
   const [number, setNumber] = useState<number>(-1)
   const [moreLeft, setMoreLeft] = useState<number>(0) // 更多文字的left
 
-  const [isExpand, setIsExpand] = useState<boolean>(defaultExpand)
-  useEffect(() => {
-    // 同步父级 defaultExpand，避免 setIsExpand(isExpand) no-op
-    setIsExpand(defaultExpand)
-  }, [defaultExpand])
+  const [isExpand, setIsExpand] = useMenuExpand()
 
   const [customizeVisible, setCustomizeVisible] = useState<boolean>(false)
 
@@ -134,34 +130,32 @@ const HeardMenu: React.FC<HeardMenuProps> = React.memo((props) => {
     setRouteToLabel(routeToName.current)
   })
 
+  const showMenus = (menus: EnhancedPrivateRouteMenuProps[]) => {
+    setRouteMenu(menus)
+    setSubMenuData(menus[0]?.children || [])
+    setMenuId(menus[0]?.label || '')
+  }
+
   /** 登录用户信息 */
   const { userInfo } = useStore()
   useEffect(() => {
-    setRouteMenu([...DefaultMenu])
-    setSubMenuData(DefaultMenu[0].children || [])
-    setMenuId(DefaultMenu[0].label)
-
     if (isEnpriTraceAgent()) {
       let currentMenuList: EnhancedPrivateRouteMenuProps[] = [...SimpleMenus]
       if (userInfo.role !== 'admin') {
         // 简易企业版非管理员 无需插件权限
         currentMenuList = currentMenuList.filter((item) => item.label !== '插件')
       }
-      setRouteMenu(currentMenuList)
-      setSubMenuData(currentMenuList[0]?.children || [])
-      setMenuId(currentMenuList[0]?.label)
+      showMenus(currentMenuList)
+      setLoading(false)
       return
-    } else {
-      // 当为IRify版本时 只有专家模式
-      if (isIRify()) return
-      // 获取软件内菜单模式
-      getRemoteValue(RemoteGV.PatternMenu).then((patternMenu) => {
-        const menuMode = patternMenu || 'expert'
-        setRemoteValue(RemoteGV.PatternMenu, menuMode)
-        setPatternMenu(menuMode)
-        init(menuMode)
-      })
     }
+    if (isIRify()) {
+      setConfirmedMode('expert')
+      showMenus([...ExpertMenus])
+      setLoading(false)
+      return
+    }
+    init('refresh')
   }, [])
 
   // 获取 基础工具菜单下的4个插件 是否存在于本地库内
@@ -191,166 +185,150 @@ const HeardMenu: React.FC<HeardMenuProps> = React.memo((props) => {
     if (!isEnpriTraceAgent()) {
       ipcRenderer.on('fetch-new-main-menu', (e) => {
         fetchPluginToolInfo()
-        init(getPatternMenu())
+        init('refresh')
       })
       return () => {
+        menuRequest.current.id++
+        menuRequest.current.loading = false
         ipcRenderer.removeAllListeners('fetch-new-main-menu')
       }
     }
   }, [])
 
-  /**
-   * @name 初始化菜单
-   * @description 获取模式菜单 如果获取的菜单数据为空，则新增默认菜单数据
-   */
-  const init = useMemoizedFn((menuMode: string) => {
+  const init = useMemoizedFn(async (action: 'refresh' | MenuMode, currentMode = confirmedMode, ids?: PluginIds) => {
+    const request = menuRequest.current
+    const switching = action !== 'refresh'
+    // 偏好写入已经发出，按钮重新渲染前也不能启动下一次切换。
+    if (switching && request.savingMode) return
+    if (!switching && request.loading) {
+      request.refreshPending = true
+      return
+    }
+    const id = ++request.id
+    const isCurrent = () => id === request.id
+    request.loading = true
     setLoading(true)
 
-    ipcRenderer
-      .invoke('GetAllNavigationItem', { Mode: menuMode })
-      .then((res: { Data: DatabaseFirstMenuProps[] }) => {
-        const database = databaseConvertData(res.Data || [])
+    try {
+      let menuMode = switching ? action : currentMode
+      if (!menuMode) {
+        try {
+          menuMode = (await getRemoteValue(RemoteGV.PatternMenu)) === 'new' ? 'new' : 'expert'
+        } catch {
+          if (isCurrent()) showMenus([...ExpertMenus])
+          return
+        }
+        if (!isCurrent()) return
+      }
 
-        // 过滤掉代码中无效菜单项后的用户数据
-        const caches: DatabaseMenuItemProps[] = []
-        for (const item of database) {
-          // 过滤代码中无效的一级菜单项
-          if (InvalidFirstMenuItem.indexOf(item.menuName) > -1) continue
+      const DefaultMenu = menuMode === 'new' ? ScanMenus : ExpertMenus
+      if (!switching && !currentMode) showMenus([...DefaultMenu])
+      const res: { Data: DatabaseFirstMenuProps[] } = await ipcRenderer.invoke('GetAllNavigationItem', {
+        Mode: menuMode,
+      })
+      if (!isCurrent()) return
 
-          const menus: DatabaseMenuItemProps = { ...item }
-          if (item.children && item.children.length > 0) {
-            menus.children = item.children.filter(
-              // 过滤代码中无效的二级菜单项
-              (item) => InvalidPageMenuItem.indexOf(item.menuName) === -1,
-            )
+      const [deleted, imported] = await Promise.all([
+        getRemoteValue(RemoteGV.UserDeleteMenu),
+        getRemoteValue(RemoteGV.IsImportJSONMenu),
+      ])
+      if (!isCurrent()) return
+
+      const filters: string[] =
+        JSONParseLog(deleted, { page: 'HeardMenu', fun: 'UserDeleteMenu', throwOnError: false })?.[menuMode] || []
+      const importedModes = JSONParseLog(imported, { page: 'HeardMenu', fun: 'IsImportJSONMenu', throwOnError: false })
+      // 导入的菜单不补默认项，用户删过的菜单也不自动加回。
+      const local = importedModes?.[menuMode]
+        ? []
+        : DefaultMenu.filter((group) => !filters.includes(group.menuName)).map((group) => ({
+            ...group,
+            children: group.children?.filter((item) => !filters.includes(`${group.menuName}-${item.menuName}`)),
+          }))
+      const { menus, isUpdate, pluginName } = privateUnionMenus(local, databaseConvertData(res.Data || []))
+      if ((switching || isInitRef.current) && pluginName.length > 0) {
+        ids = await batchDownloadPlugin(pluginName, isCurrent)
+        if (!isCurrent()) return
+      }
+      // 补刷新只给同名且缺少 ID 的插件补值，以新读到的菜单为准。
+      if (ids?.size) {
+        for (const group of menus) {
+          for (const item of group.children || []) {
+            if (item.page !== YakitRoute.Plugin_OP || item.yakScriptId) continue
+            const pluginId = ids.get(item.yakScripName || item.menuName)
+            if (pluginId) item.yakScriptId = pluginId
           }
-          caches.push(menus)
         }
+      }
 
-        let filterLocal: EnhancedPrivateRouteMenuProps[] = []
-        getRemoteValue(RemoteGV.UserDeleteMenu)
-          .then((val) => {
-            if (val !== '{}') {
-              let filters: string[] = []
-              try {
-                filters = (JSONParseLog(val, { page: 'HeardMenu', fun: 'UserDeleteMenu' }) || {})[menuMode] || []
-              } catch (error) {}
-              for (const item of DefaultMenu) {
-                if (filters.includes(item.menuName)) continue
-                const menu: EnhancedPrivateRouteMenuProps = { ...item, children: [] }
-                if (item.children && item.children.length > 0) {
-                  for (const subitem of item.children) {
-                    if (!filters.includes(`${item.menuName}-${subitem.menuName}`)) {
-                      menu.children?.push({ ...subitem })
-                    }
-                  }
-                }
-                filterLocal.push(menu)
-              }
-            } else {
-              filterLocal = [...DefaultMenu]
-            }
-          })
-          .catch(() => {
-            filterLocal = [...DefaultMenu]
-          })
-          .finally(async () => {
-            let allowModify = await getRemoteValue(RemoteGV.IsImportJSONMenu)
-            try {
-              allowModify = JSONParseLog(allowModify, { page: 'HeardMenu', fun: 'IsImportJSONMenu' }) || {}
-            } catch (error) {
-              allowModify = {}
-            }
-            if (allowModify[menuMode]) filterLocal = []
-
-            // menus-前端渲染使用的数据;isUpdate-是否需要更新数据库;pluginName-需要下载的插件名
-            const { menus, isUpdate, pluginName } = privateUnionMenus(filterLocal, caches)
-
-            if (isInitRef.current) {
-              isInitRef.current = false
-              if (pluginName.length > 0) batchDownloadPlugin(menus, pluginName)
-              else {
-                setRouteMenu(menus)
-                setSubMenuData(menus[0]?.children || [])
-                setMenuId(menus[0]?.label || '')
-                setTimeout(() => setLoading(false), 300)
-              }
-              if (isUpdate) updateMenus(menus)
-            } else {
-              if (isUpdate) updateMenus(menus)
-              else setTimeout(() => setLoading(false), 300)
-              setRouteMenu(menus)
-              setSubMenuData(menus[0]?.children || [])
-              setMenuId(menus[0]?.label || '')
-            }
-          })
-      })
-      .catch((err) => {
-        failed(t('Layout.HeardMenu.getMenuFailed') + err)
-        setTimeout(() => setLoading(false), 300)
-      })
-  })
-  /**
-   * @name 批量下载插件
-   * @param menus 常用插件数据
-   * @param pluginName 需要下载的插件名合集
-   */
-  const batchDownloadPlugin = useMemoizedFn((menus: EnhancedPrivateRouteMenuProps[], pluginName: string[]) => {
-    ipcRenderer
-      .invoke('DownloadOnlinePluginByPluginName', {
-        ScriptNames: pluginName,
-        Token: userInfo.token,
-      })
-      .then((rsp: DownloadOnlinePluginByScriptNamesResponse) => {
-        if (rsp.Data.length > 0) {
-          // 整理插件名和插件内容的对应关系
-          const pluginToinfo: Record<string, { ScriptName: string; Id: string; HeadImg: string }> = {}
-          for (const item of rsp.Data) pluginToinfo[item.ScriptName] = item
-
-          // 更新菜单数据里的id
-          menus.forEach((item) => {
-            if (item.children && item.children.length > 0) {
-              item.children.forEach((subItem) => {
-                if (subItem.page === YakitRoute.Plugin_OP && pluginToinfo[subItem.yakScripName || subItem.menuName]) {
-                  subItem.yakScriptId = +pluginToinfo[subItem.yakScripName || subItem.menuName].Id || 0
-                }
-              })
-            }
-          })
-          setRouteMenu(menus)
-          setSubMenuData(menus[0]?.children || [])
-          setMenuId(menus[0]?.label || '')
+      // 目标菜单就绪后才保存手动选择，失败时保留原模式和菜单。
+      if (switching) {
+        request.savingMode = true
+        setSavingMode(true)
+        try {
+          await setRemoteValue(RemoteGV.PatternMenu, menuMode)
+        } catch (error) {
+          ids = undefined
+          if (isCurrent()) failed(`${t('Layout.HeardMenu.switchMenuModeFailed')}${error}`)
+          return
+        } finally {
+          request.savingMode = false
+          if (isCurrent()) setSavingMode(false)
         }
-      })
-      .catch((err) => {
-        yakitNotify('error', t('Layout.HeardMenu.downloadMenuPluginFailed') + err)
-      })
-      .finally(() => {
-        setTimeout(() => setLoading(false), 300)
-      })
+        if (!isCurrent()) return
+      }
+      currentMode = menuMode
+      setConfirmedMode(menuMode)
+      isInitRef.current = false
+      showMenus(menus)
+      // 已收到刷新时，等重读最新菜单再决定是否需要补齐默认项。
+      if (isUpdate && !request.refreshPending) await updateMenus(menus, menuMode)
+    } catch (error) {
+      if (isCurrent()) failed(t('Layout.HeardMenu.getMenuFailed') + error)
+    } finally {
+      if (isCurrent()) {
+        request.loading = false
+        // 手动切换打断首次加载又失败时，仍需恢复上次的菜单。
+        if (request.refreshPending || (switching && !currentMode)) {
+          request.refreshPending = false
+          init('refresh', currentMode, ids)
+        } else {
+          setLoading(false)
+        }
+      }
+    }
   })
-  /** 更新数据库菜单数据(全部) */
-  const updateMenus = useMemoizedFn((data: EnhancedPrivateRouteMenuProps[]) => {
-    const menus = privateConvertDatabase(data, patternMenu)
 
-    ipcRenderer
-      .invoke('DeleteAllNavigation', { Mode: patternMenu })
-      .then(() => {
-        ipcRenderer
-          .invoke('AddToNavigation', { Data: menus })
-          .then((rsp) => {})
-          .catch((e) => {
-            yakitNotify('error', `${t('Layout.HeardMenu.saveMenuFailed')}${e}`)
-          })
-          .finally(() => {
-            setTimeout(() => setLoading(false), 300)
-          })
-      })
-      .catch((e: any) => {
-        yakitNotify('error', `${t('Layout.HeardMenu.updateMenuFailed')}${e}`)
-        setTimeout(() => setLoading(false), 300)
-      })
-  })
+  const batchDownloadPlugin = async (pluginName: string[], isCurrent: () => boolean) => {
+    try {
+      const rsp: DownloadOnlinePluginByScriptNamesResponse = await ipcRenderer.invoke(
+        'DownloadOnlinePluginByPluginName',
+        {
+          ScriptNames: pluginName,
+          Token: userInfo.token,
+        },
+      )
+      if (!isCurrent()) return
+      return new Map(rsp.Data.map((item) => [item.ScriptName, +item.Id || 0]))
+    } catch (error) {
+      if (isCurrent()) yakitNotify('error', t('Layout.HeardMenu.downloadMenuPluginFailed') + error)
+    }
+  }
+
+  /** 已开始的替换必须按原模式完成，不能在清空后因切换模式跳过写入。 */
+  const updateMenus = async (data: EnhancedPrivateRouteMenuProps[], menuMode: string) => {
+    const menus = privateConvertDatabase(data, menuMode)
+    try {
+      await ipcRenderer.invoke('DeleteAllNavigation', { Mode: menuMode })
+    } catch (error) {
+      yakitNotify('error', `${t('Layout.HeardMenu.updateMenuFailed')}${error}`)
+      return
+    }
+    try {
+      await ipcRenderer.invoke('AddToNavigation', { Data: menus })
+    } catch (error) {
+      yakitNotify('error', `${t('Layout.HeardMenu.saveMenuFailed')}${error}`)
+    }
+  }
   /** 展开状态的菜单点击事件 */
   const onTabClick = useMemoizedFn((key) => {
     const data = keyToRouteInfo(key)
@@ -534,28 +512,12 @@ const HeardMenu: React.FC<HeardMenuProps> = React.memo((props) => {
     })
     setRouteMenuDataAfter(afterRoute)
   })
-  const onExpand = useMemoizedFn((checked) => {
-    const value = JSON.stringify(checked)
+  const onExpand = useMemoizedFn((checked: boolean) => {
     setIsExpand(checked)
-    setRemoteValue(CodeGV.MenuExpand, value)
     if (!menuId && routeMenu.length > 0) {
       setSubMenuData(routeMenu[0]?.children || [])
       setMenuId(routeMenu[0]?.label || '')
     }
-  })
-  /** 菜单模式切换 */
-  const onCustomizeMenuClick = useMemoizedFn((key: string) => {
-    setRemoteValue(RemoteGV.PatternMenu, key)
-      .then(() => {
-        setPatternMenu(key as 'expert' | 'new')
-        isInitRef.current = true
-        setTimeout(() => {
-          init(key)
-        }, 100)
-      })
-      .catch((e: any) => {
-        failed(`${t('Layout.HeardMenu.switchMenuModeFailed')}${e}`)
-      })
   })
   /** @description: 编辑菜单 */
   const onGoCustomize = useMemoizedFn(() => {
@@ -617,7 +579,8 @@ const HeardMenu: React.FC<HeardMenuProps> = React.memo((props) => {
       tipUi: 'Layout.HeardMenu.resetExpertMode',
       onRestoreMenu: () => onRestoreMenu(),
     },
-  ]
+  ] as const
+  const currentMenu = CustomizeMenuData.find((item) => item.key === confirmedMode)
 
   // 导入菜单JSON 相关变量和逻辑
   const [importLoading, setImportLoading] = useState<boolean>(false)
@@ -742,41 +705,44 @@ const HeardMenu: React.FC<HeardMenuProps> = React.memo((props) => {
                     popupRender={() => (
                       <>
                         {CustomizeMenuData.map((item) => (
-                          <div
+                          <button
                             key={item.key}
+                            type="button"
+                            disabled={savingMode}
                             className={classNames(style['customize-item'], {
-                              [style['customize-item-select']]: patternMenu === item.key,
+                              [style['customize-item-select']]: confirmedMode === item.key,
                             })}
-                            onClick={() => onCustomizeMenuClick(item.key)}
+                            onClick={() => init(item.key)}
                           >
-                            <div className={style['customize-item-left']}>
+                            <span className={style['customize-item-left']}>
                               {item.itemIcon}
                               <span className={style['customize-item-label']}>{t(item.labelUi)}</span>
-                            </div>
-                            {patternMenu === item.key && <CheckIcon />}
-                          </div>
+                            </span>
+                            {confirmedMode === item.key && <CheckIcon />}
+                          </button>
                         ))}
-                        <Divider style={{ margin: '6px 0' }} />
-                        <YakitSpin spinning={loading} tip="Loading..." size="small">
-                          <div
-                            className={classNames(style['customize-item'])}
-                            onClick={() => CustomizeMenuData.find((ele) => patternMenu === ele.key)?.onRestoreMenu()}
-                          >
-                            {t(CustomizeMenuData.find((ele) => patternMenu === ele.key)?.tipUi as string)}
-                          </div>
-                          <div className={classNames(style['customize-item'])} onClick={() => onGoCustomize()}>
-                            {t('Layout.HeardMenu.editMenu')}
-                          </div>
-                          <div
-                            className={classNames(style['customize-item'])}
-                            onClick={() => {
-                              setVisibleImport(true)
-                              setMenuDataString('')
-                            }}
-                          >
-                            {t('Layout.HeardMenu.importJsonConfig')}
-                          </div>
-                        </YakitSpin>
+                        {currentMenu && (
+                          <>
+                            <Divider style={{ margin: '6px 0' }} />
+                            <YakitSpin spinning={loading} tip="Loading..." size="small">
+                              <div className={style['customize-item']} onClick={currentMenu.onRestoreMenu}>
+                                {t(currentMenu.tipUi)}
+                              </div>
+                              <div className={style['customize-item']} onClick={onGoCustomize}>
+                                {t('Layout.HeardMenu.editMenu')}
+                              </div>
+                              <div
+                                className={style['customize-item']}
+                                onClick={() => {
+                                  setVisibleImport(true)
+                                  setMenuDataString('')
+                                }}
+                              >
+                                {t('Layout.HeardMenu.importJsonConfig')}
+                              </div>
+                            </YakitSpin>
+                          </>
+                        )}
                       </>
                     )}
                   >

@@ -12,6 +12,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const selector = path.join(repoRoot, 'scripts/ci-select-vitest-tests.js')
 const selfTest = 'e2e/fixtures/__test__/ci-vitest-selection.test.mjs'
 const editionTest = 'app/renderer/src/main/src/editions/__test__/edition.test.ts'
+const mainOperatorTest = 'app/renderer/src/main/src/pages/__test__/MainOperator.test.tsx'
 /** 端口 / 等待地址 / 窗口 URL 三条守卫，只在 CI 里靠选测脚本唤起 */
 const linkDevTests = [
   'e2e/fixtures/__test__/link-boundary.test.mjs',
@@ -55,8 +56,9 @@ describe('ci-select-vitest-tests', () => {
   })
 
   it.each([
+    'cli/env.mjs',
     'app/renderer/src/main/src/editions/memfit/index.ts',
-    'app/renderer/src/main/src/editions/default.ts',
+    'app/renderer/src/main/src/editions/base.ts',
     'app/renderer/src/main/editionAlias.mjs',
     'app/renderer/src/main/scripts/check-edition.mjs',
     'app/renderer/src/main/vite.config.mts',
@@ -64,6 +66,21 @@ describe('ci-select-vitest-tests', () => {
     'vitest.config.ts',
   ])('selects the edition test when %s changes', async (file) => {
     expect(await select([file])).toContain(editionTest)
+  })
+
+  it('selects workspace behavior tests when only the shared layout changes', async () => {
+    const tests = await select(['app/renderer/src/main/src/editions/DefaultWorkspaceLayout.tsx'])
+    expect(tests).toEqual(expect.arrayContaining([editionTest, mainOperatorTest]))
+  })
+
+  it('selects the Memfit sidebar test when only AIAgentSideTabs changes', async () => {
+    const tests = await select(['app/renderer/src/main/src/pages/ai-agent/AIAgentSideTabs/AIAgentSideTabs.tsx'])
+    expect(tests).toContain('app/renderer/src/main/src/pages/ai-agent/__test__/AIAgentSideList.test.tsx')
+  })
+
+  it('does not add workspace behavior tests when only the Yakit entry changes', async () => {
+    const tests = await select(['app/renderer/src/main/src/editions/yakit/index.ts'])
+    expect(tests).not.toContain(mainOperatorTest)
   })
 
   it('selects the edition test once alongside existing Link tests', async () => {

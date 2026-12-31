@@ -9,20 +9,17 @@ import {
   BotOutlined,
   BoxOutlined,
   BugOutlined,
-  TimerOutlined,
   ChromeOutlined,
   DocumentTextOutlined,
   EarOffOutlined,
   FolderOpenOutlined,
   Goal2Outlined,
-  MCPOutlined,
   PointerOutlined,
   PlusCircleOutlined,
   PuzzleOutlined,
   ViewGridOutlined,
   Wrench2Outlined,
   Wrench1Outlined,
-  CodepenOutlined,
 } from '@yakit-libs/yakit-ui-icons/outline'
 import type { YakitSideTabProps } from '@/components/yakitSideTab/YakitSideTabType'
 import { genDefaultPagination, type PaginationSchema } from '../invoker/schema'
@@ -79,24 +76,7 @@ export enum AIAgentTabListEnum {
   Scheduled = 'scheduled',
   Browser = 'browser',
 }
-export const AiAgentTabList = [
-  {
-    value: AIAgentTabListEnum.Workspace,
-    label: 'AIAgentTabs.workspace',
-    icon: <CodepenOutlined color="currentColor" size={20} />,
-  },
-  {
-    value: AIAgentTabListEnum.Browser,
-    label: 'AIAgentTabs.browser',
-    icon: <ChromeOutlined color="currentColor" size={20} />,
-  },
-  {
-    value: AIAgentTabListEnum.Scheduled,
-    label: 'AIAgentTabs.scheduled',
-    icon: <TimerOutlined color="currentColor" size={20} />,
-  },
-  { value: AIAgentTabListEnum.MCP, label: 'MCP', icon: <MCPOutlined color="currentColor" size={20} /> },
-]
+
 export enum AIMentionTabsEnum {
   Recent = 'recent',
   /** forge 智能体 */

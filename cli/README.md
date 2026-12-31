@@ -60,7 +60,6 @@ yarn cli electron -h
 | `irify` | IRify 社区版 | 9014 |
 | `irifyEE` | IRifyEnpriTrace 企业版 | 9015 |
 | `memfit` | Memfit AI | 9016 |
-| `breachtrace` | BAS / BreachTrace | 9011 |
 
 CI 输入 `ce/ee/se/irify/irifyee/memfit` 映射为上面的 `-v` 取值。
 

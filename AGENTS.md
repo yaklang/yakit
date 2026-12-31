@@ -320,4 +320,4 @@ yarn cli pack -s mac -v yakit
 | `yarn cli build -v <edition>` | 生产构建主窗口 / link 产物及压缩主进程 |
 | `yarn cli pack -s <os> -v <edition>` | electron-builder 打安装包（`win\|mac\|linux\|mwl`） |
 
-`-v` 取值：`yakit` / `yakitEE` / `yakitSE` / `irify` / `irifyEE` / `memfit`。CLI 还支持 [`breachtrace`](cli/env.mjs#L14)，独立 BreachTrace 不在本轮拆版范围内。
+[`-v` 可选版本](cli/env.mjs#L7)为 `yakit` / `yakitEE` / `yakitSE` / `irify` / `irifyEE` / `memfit`。

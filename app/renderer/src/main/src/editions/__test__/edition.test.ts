@@ -5,15 +5,33 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemfitWhatsNewModal } from '@/components/layout/whatsNew/MemfitWhatsNewModal'
 import { createEditionAlias, SPLIT_EDITIONS } from '../../../editionAlias.mjs'
 import { checkBuildEntries } from '../../../scripts/check-edition.mjs'
+import { EnterpriseWorkspace } from '../EnterpriseWorkspace'
+import { MemfitEditionWorkspace } from '../memfit/MemfitEditionWorkspace'
+import { PublicWorkspace } from '../PublicWorkspace'
 
-// 只替换依赖浏览器环境的弹窗，六版入口均加载真实配置。
+// 只替换依赖浏览器环境的组件，六版入口均加载真实配置。
 vi.mock('@/components/layout/whatsNew/MemfitWhatsNewModal', () => ({ MemfitWhatsNewModal: () => null }))
+vi.mock('@/pages/layout/HeardMenu/HeardMenu', () => ({ default: () => null }))
+vi.mock('@/pages/layout/publicMenu/PublicMenu', () => ({ default: () => null }))
+vi.mock('@/pages/MemfitWorkspace/MemfitWorkspace', () => ({ default: () => null }))
 
 const entryPath = (file: string) => path.resolve(import.meta.dirname, '..', file)
+const expectedWorkspaces = {
+  yakit: PublicWorkspace,
+  yakitEE: EnterpriseWorkspace,
+  yakitSE: EnterpriseWorkspace,
+  irify: PublicWorkspace,
+  irifyEE: EnterpriseWorkspace,
+  memfit: MemfitEditionWorkspace,
+}
 
 describe('主渲染端版本入口', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
+  })
+
+  it('选版范围只包含六个发行版', () => {
+    expect(SPLIT_EDITIONS).toEqual(Object.keys(expectedWorkspaces))
   })
 
   it.each(SPLIT_EDITIONS)('%s 选中本版入口', (name) => {
@@ -24,15 +42,16 @@ describe('主渲染端版本入口', () => {
     expect(checkBuildEntries(name, 'main', [alias.replacement])).toEqual([`src/editions/${name}/index.ts`])
   })
 
-  it.each(SPLIT_EDITIONS)('%s 入口仅在 Memfit 时提供更新弹窗', async (name) => {
+  it.each(Object.entries(expectedWorkspaces))('%s 入口提供本版工作区和更新弹窗', async (name, workspace) => {
     const { edition } = await import(`../${name}/index.ts`)
+    expect(edition.Workspace).toBe(workspace)
     expect(edition.WhatsNewModal).toBe(name === 'memfit' ? MemfitWhatsNewModal : null)
   })
 
   it('Vitest 从选定入口导入配置，精确别名不拦截其他路径', async () => {
     const { find, replacement } = createEditionAlias()
     expect(find.test('@/edition')).toBe(true)
-    expect(find.test('@/editions/default')).toBe(false)
+    expect(find.test('@/editions/base')).toBe(false)
     expect(find.test('@/edition/other')).toBe(false)
     const config = {}
     vi.doMock(replacement, () => ({ edition: config }))
@@ -56,14 +75,13 @@ describe('主渲染端版本入口', () => {
     expect(() => checkBuildEntries('yakit', 'link', [link, main])).toThrow('版本入口异常')
   })
 
-  it('未传版本时沿用 Yakit，独立 BreachTrace 只用公共默认配置', () => {
+  it('未传版本时沿用 Yakit', () => {
     vi.stubEnv('YAKIT_EDITION', undefined)
     expect(createEditionAlias().replacement).toBe(entryPath('yakit/index.ts'))
-    expect(SPLIT_EDITIONS).not.toContain('breachtrace')
-    expect(createEditionAlias('breachtrace').replacement).toBe(entryPath('default.ts'))
   })
 
-  it('不接受 CLI 词表以外的版本', () => {
-    expect(() => createEditionAlias('unknown')).toThrow('YAKIT_EDITION')
+  it.each(['breachtrace', 'unknown'])('拒绝无效版本 %s，避免误用默认入口', (name) => {
+    vi.stubEnv('YAKIT_EDITION', name)
+    expect(() => createEditionAlias()).toThrow(`无效的 YAKIT_EDITION: ${name}`)
   })
 })

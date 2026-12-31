@@ -55,14 +55,44 @@ describe('清单生成校验', () => {
     expect(() => buildInventory(data)).toThrow(/缺少有效的 identifier/)
   })
 
-  it('拒绝当前源码的失效行号，保留原盘点记录', () => {
+  it('原盘点保留行号，当前引用即使行号存在也要改用路径', () => {
     const data = inventory()
     const cell = data.routes[1].editions.yakit
-    const invalid = 'app/renderer/src/main/src/index.tsx#L999999'
-    cell.original = { sources: [invalid] }
+    const file = 'app/renderer/src/main/src/editions/yakit/index.ts'
+    cell.original = { sources: [file + '#L999999'] }
+    cell.sources = [file]
     expect(() => buildInventory(data)).not.toThrow()
-    cell.sources = [invalid]
-    expect(() => buildInventory(data)).toThrow(invalid)
+    cell.sources = [file + '#L1']
+    expect(() => buildInventory(data)).toThrow(file + '#L1')
+  })
+
+  it('校验路径形式的源码文件是否存在', () => {
+    const data = inventory()
+    data.routes[0].paths[0].sources = ['app/nonexistent-inventory-source.ts']
+    expect(() => buildInventory(data)).toThrow('nonexistent-inventory-source.ts')
+  })
+
+  it.each([{ keywords: undefined }, { keywords: [] }, { keywords: ['  '] }, { keywords: [123] }])(
+    '拒绝无效的路由源码关键字 $keywords',
+    ({ keywords }) => {
+      const data = inventory()
+      data.routes[0].source = { file: 'app/renderer/src/main/src/routes/newRoute.tsx', keywords }
+      expect(() => buildInventory(data)).toThrow(/newRoute\.tsx.*源码关键字/)
+    },
+  )
+
+  it('拒绝把单个路径当作引用数组', () => {
+    const data = inventory()
+    data.routes[0].paths[0].sources = 'app/renderer/src/main/src/routes/newRoute.tsx'
+    expect(() => buildInventory(data)).toThrow('sources 必须是源码引用数组')
+  })
+
+  it('争议记录的每个关键字都必须能在对应源码中找到', () => {
+    const data = inventory()
+    data.implementationAudit.reconciliation.disputes[0].evidence = [
+      { file: 'app/renderer/src/main/src/routes/newRoute.tsx', keywords: ['RouteToPage', 'YakitRoute.RemovedView'] },
+    ]
+    expect(() => buildInventory(data)).toThrow(/newRoute\.tsx.*YakitRoute\.RemovedView/)
   })
 
   it('拒绝同一版本格的重复拆版规则', () => {
@@ -159,6 +189,23 @@ function openPage(hash, content = html) {
 }
 
 describe('离线清单交互', () => {
+  it('合并同一文件的源码依据，保留简单路径和不重复的关键字', () => {
+    const data = inventory()
+    const cell = data.routes.find((x) => x.route === 'Rule_Management').editions.yakit
+    const entry = 'app/renderer/src/main/src/editions/yakit/index.ts'
+    const file = 'app/renderer/src/main/src/routes/newRoute.tsx'
+    cell.review.sources = [entry, { file, keywords: ['RouteToPage'] }]
+    cell.sources = [{ file, keywords: ['RouteToPage', 'YakitRoute.Rule_Management'] }]
+    const { find, search } = openPage('all', buildInventory(data).html)
+    search('Rule_Management')
+    find('#results button.pill[data-e="yakit"]').click()
+    const evidence = find('#detail .sources')
+    expect(evidence.querySelector('summary').textContent).toContain('2 个文件')
+    const source = evidence.querySelector('.source')
+    expect(source.firstChild.textContent).toBe(entry)
+    expect(source.lastChild.textContent).toBe(file + '　RouteToPage · YakitRoute.Rule_Management')
+  })
+
   it.each(['all', 'side'])('旧清单的 %s 列表缺少组件时仍能搜索', (hash) => {
     const data = inventory()
     const items = hash === 'side' ? data.implementationAudit.directViews : data.routes

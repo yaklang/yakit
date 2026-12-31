@@ -1,5 +1,5 @@
 import type { AIBrowserInstance } from '../browserInstanceStore'
-import type { BrowserInstanceCardProps } from '../BrowserInstancesPanel'
+import type { BrowserInstanceCardProps } from '../BrowserInstanceCard'
 
 export interface BrowserMaterialListProps {
   items: {

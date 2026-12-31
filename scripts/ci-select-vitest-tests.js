@@ -28,6 +28,7 @@ const LINK_DEV_TESTS = [
   'e2e/fixtures/__test__/window-url.test.mjs',
 ]
 const EDITION_CONFIG_FILES = new Set([
+  'cli/env.mjs',
   'app/renderer/src/main/editionAlias.mjs',
   'app/renderer/src/main/scripts/check-edition.mjs',
   'app/renderer/src/main/vite.config.mts',
@@ -368,6 +369,14 @@ function main() {
     // 版本入口由别名和动态导入选择，静态引用扫描无法覆盖所有版本。
     if (posix.startsWith('app/renderer/src/main/src/editions/') || EDITION_CONFIG_FILES.has(posix)) {
       results.add('app/renderer/src/main/src/editions/__test__/edition.test.ts')
+    }
+    // MainOperator 测试通过各版工作区间接使用默认布局，直接引用扫描会漏选。
+    if (posix === 'app/renderer/src/main/src/editions/DefaultWorkspaceLayout.tsx') {
+      results.add('app/renderer/src/main/src/pages/__test__/MainOperator.test.tsx')
+    }
+    // Memfit 侧栏测试通过 AIAgentSideList 间接验证标签顺序和切换。
+    if (posix === 'app/renderer/src/main/src/pages/ai-agent/AIAgentSideTabs/AIAgentSideTabs.tsx') {
+      results.add('app/renderer/src/main/src/pages/ai-agent/__test__/AIAgentSideList.test.tsx')
     }
     if (isTestPath(posix) && isGenericVitestPath(posix) && fs.existsSync(path.join(process.cwd(), posix))) {
       results.add(posix)

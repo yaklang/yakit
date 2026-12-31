@@ -6,7 +6,7 @@ import {
   getFixedPluginHoverIcon,
   getFixedPluginIcon,
 } from '@/routes/newRoute'
-import type { RouteToPageProps } from '../publicMenu/PublicMenu'
+import type { RouteToPageProps } from '../menuTypes'
 import type { SendDatabaseFirstMenuProps } from '@/routes/newRouteType'
 import { YakitRoute } from '@/enums/yakitRoute'
 
@@ -16,7 +16,6 @@ export interface NotepadMenuProps {
 }
 
 export interface HeardMenuProps {
-  defaultExpand: boolean
   onRouteMenuSelect: (info: RouteToPageProps) => void
   setRouteToLabel: (data: Map<string, string>) => void
 }
