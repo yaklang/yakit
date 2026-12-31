@@ -5,7 +5,11 @@ import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import type { Plugin, PluginOption, UserConfig } from 'vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
-import { iconManifestPath, isRuntimeSourcePath } from '../../../../scripts/icon-migration/source-manifest.mjs'
+import {
+  iconManifestPath,
+  isRuntimeSourcePath,
+  isYakitUiEntry,
+} from '../../../../scripts/icon-migration/source-manifest.mjs'
 import { yakitUiIconsPurePlugin } from '../../vite-plugins/yakitUiIconsPurePlugin.mjs'
 import { createProcessEnvDefines } from '../../vite-plugins/yakitProcessEnv.mjs'
 import { yakitUiButtonPlugin } from './vite.yakitUi.mjs'
@@ -25,9 +29,7 @@ export const createIconSourceManifestPlugin = (renderer: 'main' | 'link'): Plugi
     const sourceFiles = [...this.getModuleIds()]
       .map(normalizeModuleId)
       .filter(
-        (id) =>
-          (id.startsWith(sourcePrefix) && isRuntimeSourcePath(id)) ||
-          id.endsWith('/node_modules/@yakit-libs/yakit-ui/dist/index.js'),
+        (id) => (id.startsWith(sourcePrefix) && isRuntimeSourcePath(id)) || (renderer === 'link' && isYakitUiEntry(id)),
       )
       .sort()
     const jsFiles = Object.keys(bundle)

@@ -168,32 +168,43 @@ import { UnusedLegacyIcon } from '@yakit-libs/yakit-ui-icons/oldicon/UnusedLegac
     )
   })
 
-  it('allows partial retention from the Link UI entry while enforcing direct imports', async () => {
-    const fixture = await createFixture()
-    const manifest = resolve(fixture.root, 'link-module-manifest.json')
-    const consumer = resolve(fixture.sourceRoot, 'consumer.tsx')
-    const uiDir = resolve(fixture.root, 'node_modules/@yakit-libs/yakit-ui/dist')
+  async function createUiEntryFixture(renderer: 'main' | 'link') {
+    const { root, sourceRoot, dist, runDir, packageRoot } = await createFixture()
+    const sourceManifest = resolve(root, 'manifest.json')
+    const consumer = resolve(sourceRoot, 'consumer.tsx')
+    const uiDir = resolve(root, 'node_modules/@yakit-libs/yakit-ui/dist')
     const uiEntry = resolve(uiDir, 'index.js')
     await mkdir(uiDir, { recursive: true })
     const otherImports = (await readFile(consumer, 'utf8')).replace(/^import .*yakit-ui-icons\/outline'$/m, '')
     const uiImports = `import { ${publicName('outline')}, ${unusedDisplayName('outline')} } from '@yakit-libs/yakit-ui-icons/outline'`
     await writeFile(uiEntry, uiImports)
     await writeFile(consumer, otherImports)
-    await writeFile(
-      manifest,
-      JSON.stringify({ renderer: 'link', source_files: [consumer, uiEntry], js_files: ['bundle.js'] }),
-    )
 
-    const audit = () =>
-      auditPackageBundle({
-        runDir: fixture.runDir,
-        mode: 'fixture',
-        renderer: 'link',
-        dist: fixture.dist,
-        packageRoot: fixture.packageRoot,
-        sourceManifest: manifest,
+    const audit = async (files = [consumer, uiEntry]) => {
+      await writeFile(sourceManifest, JSON.stringify({ renderer, source_files: files, js_files: ['bundle.js'] }))
+      return auditPackageBundle({
+        runDir,
+        mode: 'production',
+        renderer,
+        dist,
+        packageRoot,
+        sourceRoots: [sourceRoot],
+        sourceManifest,
       })
+    }
+    return { audit, runDir, consumer, otherImports, uiImports }
+  }
 
+  it('rejects a stale main manifest with the UI entry and flags UI-only icons as unexpected', async () => {
+    const { audit, runDir, consumer } = await createUiEntryFixture('main')
+    await expect(audit()).rejects.toThrow(/manifest.*重新构建/)
+    await expect(audit([consumer])).rejects.toThrow('bundle audit failed')
+    const report = JSON.parse(await readFile(resolve(runDir, 'bundle', 'production-main.json'), 'utf8'))
+    expect(report.findings.retained_unimported).toEqual([`outline: ${displayName('outline')}`])
+  })
+
+  it('allows partial retention from the Link UI entry while enforcing direct imports', async () => {
+    const { audit, consumer, otherImports, uiImports } = await createUiEntryFixture('link')
     const artifact = await audit()
     expect(artifact.exit_status).toBe('pass')
     expect(artifact.source_manifest).toBeTruthy()

@@ -5,6 +5,10 @@ import { fileURLToPath } from 'node:url'
 const auditDir = fileURLToPath(new URL('../../app/renderer/src/main/build/icon-audit/', import.meta.url))
 const sourceExtensions = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.mjs'])
 
+export function isYakitUiEntry(path) {
+  return path.replaceAll('\\', '/').endsWith('/node_modules/@yakit-libs/yakit-ui/dist/index.js')
+}
+
 // 清单和源码扫描共用同一套范围，排除测试及其样例。
 export function isRuntimeSourcePath(path) {
   if (!sourceExtensions.has(extname(path))) return false

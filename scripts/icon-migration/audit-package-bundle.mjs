@@ -7,7 +7,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
-import { iconManifestPath, isRuntimeSourcePath } from './source-manifest.mjs'
+import { iconManifestPath, isRuntimeSourcePath, isYakitUiEntry } from './source-manifest.mjs'
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url)
 const REPO_ROOT = resolve(dirname(SCRIPT_PATH), '../..')
@@ -237,7 +237,7 @@ async function scanSourceImports({ ts, roots = [], files: providedFiles }) {
 
   for (const path of files) {
     const inBundle = !inGraph || inGraph.has(path)
-    const isUiEntry = path.replaceAll('\\', '/').endsWith('/node_modules/@yakit-libs/yakit-ui/dist/index.js')
+    const isUiEntry = isYakitUiEntry(path)
     const code = await readFile(path, 'utf8')
     const file = sourceFile(ts, path, code)
 
@@ -378,6 +378,7 @@ async function readSourceManifest(path, renderer, dist, jsFiles) {
         typeof file !== 'string' ||
         !isAbsolute(file) ||
         !isRuntimeSourcePath(file) ||
+        (renderer === 'main' && isYakitUiEntry(file)) ||
         !statSync(file, { throwIfNoEntry: false })?.isFile()
       ) {
         throw new Error(`无效的源码路径 ${file}`)
