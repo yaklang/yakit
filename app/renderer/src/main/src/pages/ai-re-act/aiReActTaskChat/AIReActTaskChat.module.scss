@@ -58,6 +58,9 @@
 
 // #region AIInputSettingPopover
 .ai-input-setting-popover:global(.ant-popover) {
+  padding-top: 16px;
+  pointer-events: none;
+
   :global(.ant-popover-inner) {
     padding: 0;
     border: none;
@@ -68,8 +71,11 @@
 
 .ai-input-setting-panel {
   box-sizing: border-box;
+  pointer-events: auto;
   width: 360px;
   max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
   padding: 8px 12px 12px;
   border: 1px solid var(--Colors-Use-Neutral-Bg-Hover);
   border-radius: 12px;

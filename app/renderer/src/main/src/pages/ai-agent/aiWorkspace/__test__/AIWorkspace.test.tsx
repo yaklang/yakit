@@ -47,6 +47,8 @@ vi.mock('../../aiChatWelcome/FileTreeDrop/FileTreeDrop', () => ({
 vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSystemListWrapper', () => ({
   default: function MockFileTreeSystemListWrapper({
     title,
+    expanded = true,
+    onExpandedChange,
     path,
     onRemoveRoot,
     onTitleSearch,
@@ -55,6 +57,8 @@ vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSys
     setSelected,
   }: {
     title: string
+    expanded?: boolean
+    onExpandedChange?: (expanded: boolean) => void
     path?: string[]
     onRemoveRoot?: (path: string, element: HTMLDivElement) => void
     onTitleSearch?: () => void
@@ -71,6 +75,9 @@ vi.mock('../../components/aiFileSystemList/FileTreeSystemListWrapper/FileTreeSys
     return (
       <div onContextMenu={(event) => onRemoveRoot?.('/tmp', event.currentTarget)}>
         {title}
+        <button type="button" aria-expanded={expanded} onClick={() => onExpandedChange?.(!expanded)}>
+          toggle-files
+        </button>
         <div data-testid="roots">{path?.join(',')}</div>
         <div data-testid="added-files">{(addedFilePaths ?? []).join(',')}</div>
         <button
@@ -290,6 +297,24 @@ describe('AIWorkspace', () => {
     expect(screen.getByText('FileTreeSystem.fileSystem')).toBeInTheDocument()
     expect(screen.getByText('Session')).toBeInTheDocument()
     expect(screen.getByTestId('workspace-split')).toHaveAttribute('data-default-sizes', JSON.stringify([0.7, 1.3]))
+  })
+
+  it('收起文件系统时会话上移，切换收起会话时文件系统自动展开', () => {
+    bindWorkspace()
+    render(<AIWorkspace />)
+    const files = screen.getByRole('button', { name: 'toggle-files' })
+    const session = screen.getByText('Session')
+    const collapseSessions = screen.getByRole('button', { name: 'AIWorkspace.collapseSessions' })
+    fireEvent.click(files)
+    expect(files).toHaveAttribute('aria-expanded', 'false')
+    expect(collapseSessions.style.top).toBe('44px')
+    expect(session.parentElement!.style.height).toBe('calc(100% - 44px)')
+    fireEvent.click(collapseSessions)
+    expect(files).toHaveAttribute('aria-expanded', 'true')
+    expect(session).not.toBeVisible()
+    fireEvent.click(files)
+    expect(session).toBeVisible()
+    expect(screen.getByText('Session')).toBe(session)
   })
 
   it('收起会话后文件系统保持可见，展开复用原会话面板', () => {

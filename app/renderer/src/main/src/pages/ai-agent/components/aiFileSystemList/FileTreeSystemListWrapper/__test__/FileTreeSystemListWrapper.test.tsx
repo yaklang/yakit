@@ -169,6 +169,17 @@ describe('FileTreeSystemListWrapper（启用 React Compiler）', () => {
     expect(treeProps.size).toBe(0)
   })
 
+  it('受控折叠由工作空间决定，点击标题通知父组件展开', async () => {
+    const props = { title: '文件系统', path: paths, setSelected: vi.fn(), onExpandedChange: vi.fn() }
+    const { rerender } = render(<FileTreeSystemListWrapper {...props} expanded={false} />)
+    await waitFor(() => expect(document.querySelector('.ant-spin-spinning')).toBeNull())
+    fireEvent.click(screen.getByText('文件系统'))
+    expect(props.onExpandedChange).toHaveBeenCalledExactlyOnceWith(true)
+    expect(screen.queryByTestId('artifacts')).toBeNull()
+    rerender(<FileTreeSystemListWrapper {...props} expanded />)
+    expect(await screen.findByTestId('artifacts')).toBeVisible()
+  })
+
   it('工作空间文件系统在标题右侧显示根目录数量', async () => {
     render(<FileTreeSystemListWrapper variant="sidebar" isOpen title="文件系统" path={paths} setSelected={vi.fn()} />)
     await screen.findByTestId('artifacts')

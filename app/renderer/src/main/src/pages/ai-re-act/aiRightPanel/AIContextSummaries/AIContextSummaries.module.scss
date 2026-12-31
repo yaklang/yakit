@@ -3,6 +3,11 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+
+  &:not(:hover)::-webkit-scrollbar-thumb {
+    background: transparent;
+    box-shadow: none;
+  }
 }
 
 .view-detail:global(.yakit-btn) {

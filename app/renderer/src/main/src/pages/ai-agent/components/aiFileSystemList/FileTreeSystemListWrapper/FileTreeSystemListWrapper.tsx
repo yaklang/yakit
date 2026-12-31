@@ -2,7 +2,7 @@ import { FileListTileMenu } from '../type'
 import type { FileTreeSystemListWrapperProps, HistoryItem } from '../type'
 import { useEffect, useState } from 'react'
 import type { FC } from 'react'
-import { useCreation, useMemoizedFn } from 'ahooks'
+import { useControllableValue, useCreation, useMemoizedFn } from 'ahooks'
 import classNames from 'classnames'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
@@ -35,11 +35,15 @@ const FileTreeSystemListWrapper: FC<FileTreeSystemListWrapperProps> = ({
   onOpenFolder,
   onRemoveRoot,
   removeRootLabel,
+  ...expandProps
 }) => {
   const { t } = useI18nNamespaces(['aiAgent', 'yakitUi'])
   const showTitleIconBar = !!onTitleSearch || showTitleActions
-  // 展开
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useControllableValue<boolean>(expandProps, {
+    defaultValue: true,
+    valuePropName: 'expanded',
+    trigger: 'onExpandedChange',
+  })
 
   // 当前工作空间的根路径。切换时整表替换，不和上一份列表合并
   const [uniquePaths, setUniquePaths] = useState<HistoryItem[]>([])

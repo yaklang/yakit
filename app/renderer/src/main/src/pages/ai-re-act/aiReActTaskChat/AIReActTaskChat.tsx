@@ -424,6 +424,7 @@ export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React
       destroyOnHidden
       arrow={false}
       placement="topLeft"
+      align={{ overflow: { adjustX: true, adjustY: true, shiftY: true } }}
       classNames={{ root: styles['ai-input-setting-popover'] }}
       content={
         <div

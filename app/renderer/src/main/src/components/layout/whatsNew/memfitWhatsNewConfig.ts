@@ -1,7 +1,3 @@
-import whatsNew1 from './image/whats-new-1.png'
-import whatsNew2 from './image/whats-new-2.png'
-import whatsNew3 from './image/whats-new-3.png'
-
 export type MemfitWhatsNewItem = {
   title: string
   description: string
@@ -19,27 +15,9 @@ export const MEMFIT_WHATS_NEW: {
   targetVersion: string
   items: MemfitWhatsNewItem[]
 } = {
-  enabled: true,
+  enabled: false,
   targetVersion: '1.1.1-1030',
-  items: [
-    {
-      title: '模型限免',
-      description:
-        '官方内置的standard模型将于11月2日–6日开启限免活动，活动期间每日Token使用无限制，欢迎师傅们多多使用。',
-      images: whatsNew1,
-    },
-    {
-      title: '任务详情页面增加进度看板',
-      description: '任务详情页面新增进度看板，可通过看板直观了解任务执行情况与消耗时间',
-      images: whatsNew2,
-    },
-    {
-      title: 'Goal模式增加持续时间设置',
-      description:
-        'Goal模式增加持续时间设置，可以通过设置目标模式的持续时间来增加任务执行的轮次，以便达到更好的执行效果',
-      images: whatsNew3,
-    },
-  ],
+  items: [],
 }
 
 export const normalizeWhatsNewVersion = (version?: string) => {

@@ -23,6 +23,7 @@ export const SplitView: React.FC<SplitViewProp> = memo((props) => {
 
   const [isVer, _] = useState<boolean>(isVertical || false)
   const toggle = isVer && elements.length === 2 ? lastPaneToggle : undefined
+  const collapsedHeight = toggle && !isLastHidden ? props.firstPaneCollapsedHeight : undefined
   const toggleRef = useRef<HTMLButtonElement>(null)
 
   const wrapperRef = React.useRef<HTMLDivElement>(null)
@@ -110,6 +111,10 @@ export const SplitView: React.FC<SplitViewProp> = memo((props) => {
         if (isVer) {
           divDom.style.height = `${height}px`
           divDom.style.top = `${top}px`
+          // 折叠只覆盖显示尺寸，保留 positions 中用户拖动后的比例。
+          if (collapsedHeight !== undefined) {
+            divDom.style.height = i === 0 ? `${collapsedHeight}px` : `calc(100% - ${collapsedHeight}px)`
+          }
           // 以下代码为对第二块的隐藏 而不销毁重新创建
           if (isLastHidden && i === 0) {
             divDom.style.height = toggle ? 'calc(100% - 36px)' : '100%'
@@ -136,13 +141,14 @@ export const SplitView: React.FC<SplitViewProp> = memo((props) => {
 
       // 设置sash的样式
       if (i === 0) continue
+      const dividerTop = collapsedHeight ?? top - 1
       if (toggleRef.current) {
-        toggleRef.current.style.top = isLastHidden ? '' : `${top - 1}px`
+        toggleRef.current.style.top = isLastHidden ? '' : `${dividerTop}px`
       }
       const sashDom = sashDivs.current[i - 1]
       if (sashDom) {
         if (isVer) {
-          sashDom.style.top = `${top - 1}px`
+          sashDom.style.top = `${dividerTop}px`
         } else {
           sashDom.style.left = `${left - 1}px`
         }
@@ -157,7 +163,7 @@ export const SplitView: React.FC<SplitViewProp> = memo((props) => {
   const hasToggle = !!toggle
   useLayoutEffect(() => {
     if (hasToggle) setViewAndSashStyle()
-  }, [hasToggle, isLastHidden])
+  }, [hasToggle, isLastHidden, collapsedHeight])
 
   useEffect(() => {
     // 可折叠的两栏使用稳定的初始 key，避免第一次切换时重挂载子组件。
@@ -353,7 +359,8 @@ export const SplitView: React.FC<SplitViewProp> = memo((props) => {
                   [styles['horizontal']]: !isVer,
                   [styles['active']]: isDown && indexSash.current === index,
                 })}
-                onMouseDown={(e) => onSashMouseDown(index, e)}
+                style={collapsedHeight !== undefined ? { pointerEvents: 'none' } : undefined}
+                onMouseDown={collapsedHeight === undefined ? (e) => onSashMouseDown(index, e) : undefined}
               ></div>
             )
           })}
