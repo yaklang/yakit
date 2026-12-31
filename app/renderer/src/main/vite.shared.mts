@@ -5,12 +5,41 @@ import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import type { Plugin, PluginOption, UserConfig } from 'vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
+import {
+  iconManifestPath,
+  isRuntimeSourcePath,
+  isYakitUiEntry,
+} from '../../../../scripts/icon-migration/source-manifest.mjs'
 import { yakitUiIconsPurePlugin } from '../../vite-plugins/yakitUiIconsPurePlugin.mjs'
 import { createProcessEnvDefines } from '../../vite-plugins/yakitProcessEnv.mjs'
 import { yakitUiButtonPlugin } from './vite.yakitUi.mjs'
 
 /** 本文件与两份 vite 配置同目录，用它推导 theme.css 生成脚本与 public 目录 */
 const thisDir = path.dirname(fileURLToPath(import.meta.url))
+
+export const normalizeModuleId = (id: string) => id.replaceAll('\\', '/').split('?')[0]
+
+// 离线图标审计按本次构建的模块检查，避免要求一个版本打入其他版本的专属图标。
+export const createIconSourceManifestPlugin = (renderer: 'main' | 'link'): Plugin => ({
+  name: 'icon-source-manifest',
+  apply: 'build',
+  writeBundle({ dir }, bundle) {
+    if (!dir) this.error('图标审计缺少构建输出目录')
+    const sourcePrefix = `${normalizeModuleId(path.resolve(thisDir, 'src'))}/`
+    const sourceFiles = [...this.getModuleIds()]
+      .map(normalizeModuleId)
+      .filter(
+        (id) => (id.startsWith(sourcePrefix) && isRuntimeSourcePath(id)) || (renderer === 'link' && isYakitUiEntry(id)),
+      )
+      .sort()
+    const jsFiles = Object.keys(bundle)
+      .filter((file) => file.endsWith('.js'))
+      .sort()
+    const manifest = iconManifestPath(dir, renderer)
+    fs.mkdirSync(path.dirname(manifest), { recursive: true })
+    fs.writeFileSync(manifest, JSON.stringify({ renderer, source_files: sourceFiles, js_files: jsFiles }))
+  },
+})
 
 export interface RendererCodeSplittingGroup {
   name: string

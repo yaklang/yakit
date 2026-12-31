@@ -1,5 +1,6 @@
 import React, { type ReactNode, Suspense } from 'react'
 import type { StartFacadeServerParams } from '../pages/reverseServer/ReverseServer_New'
+import { CodeAuditSolidColorful, RuleManagementSolidColorful } from '@yakit-libs/yakit-ui-icons/colorful'
 import { PrivateOutlineAIAgentIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateOutlineAIAgentIcon'
 import { PrivateOutlineAuditCodeIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateOutlineAuditCodeIcon'
 import { PrivateOutlineAuditHoleIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateOutlineAuditHoleIcon'
@@ -34,13 +35,11 @@ import { PrivateOutlineSubDomainCollectionIcon } from '@yakit-libs/yakit-ui-icon
 import { PrivateOutlineTCPPortLogIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateOutlineTCPPortLogIcon'
 import { PrivateOutlineWebFuzzerIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateOutlineWebFuzzerIcon'
 import { PrivateOutlineWebsocketFuzzerIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateOutlineWebsocketFuzzerIcon'
-import { PrivateSolidAuditCodeIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateSolidAuditCodeIcon'
 import { PrivateSolidAuditHoleIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateSolidAuditHoleIcon'
 import { PrivateSolidBasicCrawlerIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateSolidBasicCrawlerIcon'
 import { PrivateSolidBatchPluginIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateSolidBatchPluginIcon'
 import { PrivateSolidBruteIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateSolidBruteIcon'
 import { PrivateSolidCVEIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateSolidCVEIcon'
-import { PrivateSolidCodeScanIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateSolidCodeScanIcon'
 import { PrivateSolidCodecIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateSolidCodecIcon'
 import { PrivateSolidDNSLogIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateSolidDNSLogIcon'
 import { PrivateSolidDataCompareIcon } from '@yakit-libs/yakit-ui-icons/oldicon/PrivateSolidDataCompareIcon'
@@ -1213,24 +1212,31 @@ export interface DatabaseMenuItemProps {
   HeadImg?: string
   children?: DatabaseMenuItemProps[]
 }
-/** @name 数据库菜单数据转换为前端数据 */
+/** 读取已保存的菜单时按原始名称完整匹配废弃项，保留自定义显示名和顺序。 */
 export const databaseConvertData = (data: DatabaseFirstMenuProps[]) => {
+  const community = isCommunityEdition()
+  const deprecatedGroups = community ? CommunityDeprecatedFirstMenu : EnterpriseDeprecatedFirstMenu
+  const deprecatedItems = community ? CommunityDeprecatedSecondMenu : EnterpriseDeprecatedSecondMenu
   const menus: DatabaseMenuItemProps[] = []
   for (const item of data) {
+    const groupName = item.GroupLabel || item.Group
+    if (deprecatedGroups.includes(groupName)) continue
     const menu: DatabaseMenuItemProps = {
       route: undefined,
       label: item.Group,
-      menuName: item.GroupLabel || item.Group,
+      menuName: groupName,
       pluginId: 0,
       pluginName: '',
       children: [],
     }
     if (item.Items && item.Items.length > 0) {
       for (const subItem of item.Items) {
+        const menuName = subItem.VerboseLabel || subItem.YakScriptName || subItem.Verbose
+        if (deprecatedItems.includes(menuName)) continue
         const subMenu: DatabaseMenuItemProps = {
           route: subItem.Route as YakitRoute,
           label: subItem.Verbose,
-          menuName: subItem.VerboseLabel || subItem.YakScriptName || subItem.Verbose,
+          menuName,
           pluginId: +subItem.YakScriptId || 0,
           pluginName: subItem.YakScriptName || '',
           HeadImg: subItem.HeadImg || undefined,
@@ -2104,7 +2110,7 @@ export const PrivateAllMenus: Record<string, PrivateRouteMenuProps> = {
   [YakitRoute.YakRunner_Audit_Code]: {
     page: YakitRoute.YakRunner_Audit_Code,
     icon: <PrivateOutlineAuditCodeIcon />,
-    hoverIcon: <PrivateSolidAuditCodeIcon />,
+    hoverIcon: <CodeAuditSolidColorful />,
     ...YakitRouteToPageInfo[YakitRoute.YakRunner_Audit_Code],
   },
   [YakitRoute.Irify_AI_Code_Audit]: {
@@ -2128,7 +2134,7 @@ export const PrivateAllMenus: Record<string, PrivateRouteMenuProps> = {
   [YakitRoute.YakRunner_Code_Scan]: {
     page: YakitRoute.YakRunner_Code_Scan,
     icon: <PrivateOutlineCodeScanIcon />,
-    hoverIcon: <PrivateSolidCodeScanIcon />,
+    hoverIcon: <RuleManagementSolidColorful />,
     ...YakitRouteToPageInfo[YakitRoute.YakRunner_Code_Scan],
   },
   [YakitRoute.Rule_Management]: {
@@ -2206,22 +2212,6 @@ const routeToChildren: (route: (YakitRoute | ResidentPluginName)[]) => PrivateRo
   }
   return menus
 }
-/**
- * @name 强制删除用户端的无效一级菜单项集合
- * @description 该菜单数据为开发者迭代版本所产生的已消失的一级菜单项
- * @description 每个菜单项由 '|' 字符进行分割
- */
-export const InvalidFirstMenuItem = isCommunityEdition()
-  ? CommunityDeprecatedFirstMenu.join('|')
-  : EnterpriseDeprecatedFirstMenu.join('|')
-/**
- * @name 强制删除用户端的无效菜单项集合
- * @description 该菜单数据为开发者迭代版本所产生的已消失的页面菜单项
- * @description 每个菜单项由 '|' 字符进行分割
- */
-export const InvalidPageMenuItem = isCommunityEdition()
-  ? CommunityDeprecatedSecondMenu.join('|')
-  : EnterpriseDeprecatedSecondMenu.join('|')
 /**
  * @name private版专家模式菜单配置数据
  * @description 修改只对专家模式有效，别的模式需取对应模式数据进行修改

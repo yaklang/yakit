@@ -1,7 +1,9 @@
 import { MemfitWhatsNewModal } from '@/components/layout/whatsNew/MemfitWhatsNewModal'
-import { edition as defaultEdition, type EditionConfig } from '../default'
+import { baseEdition, type EditionConfig } from '../base'
+import { MemfitEditionWorkspace } from './MemfitEditionWorkspace'
 
 export const edition: EditionConfig = {
-  ...defaultEdition,
+  ...baseEdition,
+  Workspace: MemfitEditionWorkspace,
   WhatsNewModal: MemfitWhatsNewModal,
 }

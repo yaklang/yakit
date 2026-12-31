@@ -180,14 +180,8 @@ vi.mock('../../ytray/YTrayMCPPanel', () => ({
   YTrayMCPPanel: ({ status }: { status: { data?: YTrayStatus } }) => <div>YTray MCP: {status.data?.state}</div>,
 }))
 
-import {
-  BrowserInstanceCard,
-  BrowserInstancesPanel,
-  browserProductLabel,
-  matchBrowserHistory,
-  openPairingWindow,
-  pairingSubtitle,
-} from '../BrowserInstancesPanel'
+import { BrowserInstanceCard, browserProductLabel, matchBrowserHistory } from '../BrowserInstanceCard'
+import { BrowserInstancesPanel, openPairingWindow, pairingSubtitle } from '../BrowserInstancesPanel'
 
 const emptyBrowserState = () => ({
   instances: [],

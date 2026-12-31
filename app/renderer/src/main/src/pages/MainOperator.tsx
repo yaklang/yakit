@@ -19,16 +19,12 @@ import {
   isEnpriTraceAgent,
   isEnterpriseOrSimpleEdition,
   isIRify,
-  isMemfit,
 } from '@/utils/envfile'
-import { CodeGV } from '@/yakitGV'
 import CustomizeMenu from './customizeMenu/CustomizeMenu'
-import HeardMenu from './layout/HeardMenu/HeardMenu'
 import { YakitHintModal } from '@/components/yakitUI/YakitHint/YakitHintModal'
 import { useScreenRecorder } from '@/store/screenRecorder'
-import PublicMenu, { type RouteToPageProps } from './layout/publicMenu/PublicMenu'
+import type { RouteToPageProps } from './layout/menuTypes'
 import { type YakitRoute } from '@/enums/yakitRoute'
-import MemfitWorkspace from './MemfitWorkspace/MemfitWorkspace'
 import { MainOperatorContent } from './layout/mainOperatorContent/MainOperatorContent'
 import type { MultipleNodeInfo } from './layout/mainOperatorContent/MainOperatorContentType'
 import emiter from '@/utils/eventBus/eventBus'
@@ -57,7 +53,6 @@ import { genDefaultPagination } from './invoker/schema'
 import { apiQuerySSAPrograms } from './yakRunnerScanHistory/utils'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { parseUrl } from '@/hook/useProxy'
-import { JSONParseLog } from '@/utils/tool'
 import { Trans } from 'react-i18next'
 import aiChatPersistStore from './ai-re-act/hooks/persist/aiChatPersistStore'
 import useGetColorsByTheme from '@/hook/useGetColorsByTheme'
@@ -340,8 +335,12 @@ const Main: React.FC<MainProp> = React.memo((props) => {
   }, [])
 
   /** 通知软件打开页面 */
-  const openMenu = (info: RouteToPageProps) => {
+  const openPage = (info: RouteToPageProps) => {
     emiter.emit('menuOpenPage', JSON.stringify(info))
+  }
+
+  const registerLabels = (labels: Map<string, string>) => {
+    labels.forEach((label, key) => routeKeyToLabel.current.set(key, label))
   }
 
   const { eeSystemConfig } = useEeSystemConfig()
@@ -381,22 +380,6 @@ const Main: React.FC<MainProp> = React.memo((props) => {
     }
     return ''
   }
-
-  const [defaultExpand, setDefaultExpand] = useState<boolean>(true)
-
-  useEffect(() => {
-    /** 公共菜单固定展开，仅自定义菜单读取历史折叠设置 */
-    if (isCommunityEdition()) return
-    getRemoteValue(CodeGV.MenuExpand).then((result: string) => {
-      if (!result) setDefaultExpand(true)
-      try {
-        const expandResult: boolean = JSONParseLog(result, { page: 'MainOperator', fun: 'MenuExpand' })
-        setDefaultExpand(expandResult)
-      } catch (e) {
-        setDefaultExpand(true)
-      }
-    })
-  }, [])
 
   // // 拖动chartCS
   const chartCSDragAreaRef = useRef<any>(null)
@@ -511,38 +494,13 @@ const Main: React.FC<MainProp> = React.memo((props) => {
               <CustomizeMenu visible={isShowCustomizeMenu} onClose={() => setIsShowCustomizeMenu(false)} />
             )}
 
-            <div
-              style={{
-                display: isShowCustomizeMenu ? 'none' : 'flex',
-                flexDirection: 'column',
-                height: '100%',
-              }}
-            >
-              <div hidden={!isMenuVisible}>
-                {isCommunityEdition() ? (
-                  <>
-                    <PublicMenu
-                      onMenuSelect={openMenu}
-                      setRouteToLabel={(val) => {
-                        val.forEach((value, key) => {
-                          routeKeyToLabel.current.set(key, value)
-                        })
-                      }}
-                    />
-                  </>
-                ) : (
-                  <HeardMenu
-                    defaultExpand={defaultExpand}
-                    onRouteMenuSelect={openMenu}
-                    setRouteToLabel={(val) => {
-                      val.forEach((value, key) => {
-                        routeKeyToLabel.current.set(key, value)
-                      })
-                    }}
-                  />
-                )}
-              </div>
-              {isMemfit() ? <MemfitWorkspace>{mainContent}</MemfitWorkspace> : mainContent}
+            <div hidden={isShowCustomizeMenu} style={{ height: '100%' }}>
+              <edition.Workspace
+                openPage={openPage}
+                registerLabels={registerLabels}
+                menuVisible={isMenuVisible}
+                content={mainContent}
+              />
             </div>
           </AutoSpin>
 

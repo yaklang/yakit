@@ -56,7 +56,7 @@ vi.mock('@/pages/ai-re-act/hooks/useCurrentSessionId', () => ({ default: () => s
 vi.mock('@/pages/KnowledgeBase/utils', () => ({
   targetIcon: (index: number) => () => <span data-testid={`knowledge-icon-${index}`} />,
 }))
-vi.mock('../../../browserInstances/BrowserInstancesPanel', () => ({
+vi.mock('../../../browserInstances/BrowserInstanceCard', () => ({
   BrowserInstanceCard: ({ instance }: { instance: AIBrowserInstance }) => <span>{instance.name}</span>,
 }))
 vi.mock('../../../browserInstances/browserInstanceStore', () => ({

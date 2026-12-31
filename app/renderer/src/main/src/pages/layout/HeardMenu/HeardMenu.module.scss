@@ -567,6 +567,18 @@
   padding: 6px 4px;
   border-radius: 4px;
 
+  button.customize-item {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+  }
+
   .customize-item {
     display: flex;
     align-items: center;
@@ -584,7 +596,7 @@
       height: 16px;
     }
 
-    &:hover {
+    &:not(:disabled):hover {
       background-color: var(--Colors-Use-Main-Primary);
       color: #fff;
 

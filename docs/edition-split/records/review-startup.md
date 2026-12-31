@@ -84,18 +84,18 @@
 
 ### 如何判断
 
-1. [主窗口](../../../app/renderer/src/main/src/newApp/NewApp.tsx#L327)进入[工作区分支](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L2063)后，[MainOperator](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L495)创建共享主内容。[版本映射](../../../app/renderer/src/main/src/utils/envfile.tsx#L193)和 [isMemfit](../../../app/renderer/src/main/src/utils/envfile.tsx#L107) 决定[是否在外层挂载 MemfitWorkspace](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L545)。切换右侧页面不改变这个条件。
+1. A4 中，[主窗口](../../../app/renderer/src/main/src/newApp/NewApp.tsx#L327)进入[工作区分支](../../../app/renderer/src/main/src/components/layout/UILayout.tsx#L2063)后，[MainOperator](../../../app/renderer/src/main/src/pages/MainOperator.tsx)创建共享主内容，交给 `edition.Workspace`。六版都复用[默认布局](../../../app/renderer/src/main/src/editions/DefaultWorkspaceLayout.tsx)，[Memfit 入口](../../../app/renderer/src/main/src/editions/memfit/index.ts)通过[专属工作区](../../../app/renderer/src/main/src/editions/memfit/MemfitEditionWorkspace.tsx)给内容区增加 AI 分栏。切换右侧页面时保留分栏。
 2. [左侧 AIAgentSideList 与右侧主内容](../../../app/renderer/src/main/src/pages/MemfitWorkspace/MemfitWorkspace.tsx#L127)同时保留。左侧[默认选中工作区](../../../app/renderer/src/main/src/pages/ai-agent/AIAgentSideList.tsx#L23)，可切换到[定时任务、MCP 或浏览器](../../../app/renderer/src/main/src/pages/ai-agent/AIAgentSideList.tsx#L73)。收起后[仍保留标签栏](../../../app/renderer/src/main/src/pages/ai-agent/AIAgentSideList.tsx#L103)。因此不能只看有没有展开的会话列表。
 3. [分栏模式会读取展开偏好](../../../app/renderer/src/main/src/pages/MemfitWorkspace/MemfitWorkspace.tsx#L44)，未保存时默认展开。[可用宽度不足](../../../app/renderer/src/main/src/pages/MemfitWorkspace/MemfitWorkspace.tsx#L75)时切换为浮层模式，浮层开关不改写分栏偏好。[开启自动隐藏后](../../../app/renderer/src/main/src/pages/MemfitWorkspace/MemfitWorkspace.tsx#L132)，左键点击右侧内容会收起侧栏。
 
 ### 与已有结论的关系
 
 - [C09 AI 会话页](review-c.md#c09-复核记录)按[独立路由](../../../app/renderer/src/main/src/routes/newRoute.tsx#L1092)判断。yakit、yakitEE、irify、irifyEE 可打开会话页，却没有 J04 侧栏。yakitSE 两者均不可达。Memfit 两者都有。[默认固定标签](../../../app/renderer/src/main/src/routes/newRoute.tsx#L671)另行判断。
-- [MainOperator 静态导入外壳](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L31)。其他五版运行时不渲染，不能据此断定打包时已排除相关模块。拆分时需检查导入关系和构建产物，保留其他版本已确认的 AI 会话入口。
+- A4-02 由 Memfit 工作区引入 AI 分栏。[A4-03 产物复核](../tasks/A4-按版本装配菜单与内容区/开发.md#六版构建与产物复核)确认六版都保留共用浏览器卡片，仅 Memfit 主窗口包含分栏和完整浏览器面板。其他版本独立的 AI 会话入口保持原样。
 
 ### 验证与回归
 
-提取源码中的版本判断、布局分支和 MemfitWorkspace，模拟宽度、偏好存储及子组件。六版各测宽屏默认、宽屏记住收起、窄屏浮层、窄屏自动隐藏，共 24 组通过。另有工作台、侧栏导航、会话、自动隐藏和版本判断相关的 58 项现有测试通过。部分用例有 React `act` 警告。未启动客户端或验证打包产物。
+原盘点时提取源码中的版本判断、布局分支和 MemfitWorkspace，模拟宽度、偏好存储及子组件。六版各测宽屏默认、宽屏记住收起、窄屏浮层、窄屏自动隐藏，共 24 组通过。另有工作台、侧栏导航、会话、自动隐藏和版本判断相关的 58 项现有测试通过。部分用例有 React `act` 警告。未启动客户端或验证打包产物。
 
 改动时回归 Memfit 展开、收起、切换侧栏标签及宽窄屏切换，检查右侧页面状态是否保留。其余五版检查不出现该侧栏，并按 C09 回归会话页。
 
@@ -150,7 +150,7 @@
 ### 手动入口与拆版影响
 
 - 原清单引用的 AI 会话标题栏组件 `AIHorizontalScrollCard.tsx` 在当前源码中已不存在。查找弹窗调用方、配置及确认键后，只找到上述自动入口。[软件升级提示中的更新内容](../../../app/renderer/src/main/src/components/layout/update/UpdateYakitAndYaklang.tsx#L224)属于另一个界面，不算手动重开本弹窗。
-- 基线 `3000410f7` 的 `MainOperator.tsx` 第 65 行直接导入弹窗，因此需要检查其他五版是否带入说明和图片。A2 后[同一行](../../../app/renderer/src/main/src/pages/MainOperator.tsx#L65)改为读取 `@/edition`。[GuideFooter](../../../app/renderer/src/main/src/components/layout/whatsNew/MemfitWhatsNewModal.tsx#L63)也用于[知识库引导](../../../app/renderer/src/main/src/pages/KnowledgeBase/compoment/KnowledgeBaseContent.tsx#L606)，改共用组件时两处都要回归翻页及完成按钮。
+- 基线 `3000410f7` 的 `MainOperator.tsx` 第 65 行直接导入弹窗，因此需要检查其他五版是否带入说明和图片。A2 后[工作台](../../../app/renderer/src/main/src/pages/MainOperator.tsx)改为读取 `@/edition`。[GuideFooter](../../../app/renderer/src/main/src/components/layout/whatsNew/MemfitWhatsNewModal.tsx#L63)也用于[知识库引导](../../../app/renderer/src/main/src/pages/KnowledgeBase/compoment/KnowledgeBaseContent.tsx#L606)，改共用组件时两处都要回归翻页及完成按钮。
 
 ### 验证与回归
 

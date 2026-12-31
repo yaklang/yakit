@@ -116,6 +116,18 @@ async function runElectron(args = []) {
 
 describe('CLI production build ordering', () => {
   it(
+    'rejects the retired BreachTrace edition before starting a build',
+    async () => {
+      const { root, events } = await createCliFixture()
+      const result = await runCli(root, ['build', '-v', 'breachtrace'])
+      expect(result.code, result.output).toBe(1)
+      expect(result.output).toContain('无效的业务版本 "breachtrace"')
+      await expect(readFile(events, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+    },
+    BUILD_ORDER_TEST_TIMEOUT,
+  )
+
+  it(
     'waits for both renderers before building Electron',
     async () => {
       const result = await runBuild()

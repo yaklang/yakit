@@ -2,16 +2,17 @@
 
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
-import { dirname, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
+import { iconManifestPath, isRuntimeSourcePath, isYakitUiEntry } from './source-manifest.mjs'
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url)
 const REPO_ROOT = resolve(dirname(SCRIPT_PATH), '../..')
 const FAMILIES = ['outline', 'solid', 'colorful', 'oldicon']
-const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.mjs'])
-const TOOL_VERSION = '1.1.0'
+const TOOL_VERSION = '1.2.0'
 
 function sha256(value) {
   return createHash('sha256').update(value).digest('hex')
@@ -28,20 +29,6 @@ async function collectFiles(root, predicate) {
   }
   await visit(root)
   return files.sort()
-}
-
-function extension(path) {
-  const index = path.lastIndexOf('.')
-  return index === -1 ? '' : path.slice(index)
-}
-
-function isRuntimeSourcePath(path) {
-  const normalized = path.replaceAll('\\', '/')
-  const segments = normalized.split('/')
-  const fileName = segments.at(-1) ?? ''
-  if (segments.some((segment) => ['__test__', '__tests__', '__fixtures__', 'fixtures'].includes(segment))) return false
-  if (/\.(?:test|spec)\.[^.]+$/.test(fileName)) return false
-  return fileName !== 'setupVitest.ts'
 }
 
 function loadTypeScript(repoRoot) {
@@ -239,26 +226,18 @@ async function parsePackageLedger({ ts, packageRoot }) {
 
 async function scanSourceImports({ ts, roots = [], files: providedFiles }) {
   const imports = Object.fromEntries(FAMILIES.map((family) => [family, new Set()]))
+  const bundleImports = Object.fromEntries(FAMILIES.map((family) => [family, new Set()]))
   const requiredImports = Object.fromEntries(FAMILIES.map((family) => [family, new Set()]))
   const forbidden = []
-  const files = []
-
-  if (providedFiles) {
-    for (const file of providedFiles) {
-      if (!existsSync(file) || !SOURCE_EXTENSIONS.has(extension(file)) || !isRuntimeSourcePath(file)) continue
-      files.push(resolve(file))
-    }
-  } else {
-    for (const root of roots) {
-      files.push(
-        ...(await collectFiles(root, (path) => SOURCE_EXTENSIONS.has(extension(path)) && isRuntimeSourcePath(path))),
-      )
-    }
+  const inGraph = providedFiles && new Set(providedFiles.map((file) => resolve(file)))
+  const files = new Set(inGraph)
+  for (const root of roots) {
+    for (const file of await collectFiles(root, isRuntimeSourcePath)) files.add(file)
   }
-  files.splice(0, files.length, ...[...new Set(files)].sort())
 
   for (const path of files) {
-    const isUiEntry = path.replaceAll('\\', '/').endsWith('/node_modules/@yakit-libs/yakit-ui/dist/index.js')
+    const inBundle = !inGraph || inGraph.has(path)
+    const isUiEntry = isYakitUiEntry(path)
     const code = await readFile(path, 'utf8')
     const file = sourceFile(ts, path, code)
 
@@ -290,6 +269,9 @@ async function scanSourceImports({ ts, roots = [], files: providedFiles }) {
                   forbidden.push(`${relative(REPO_ROOT, path)}: unsupported aliased or mismatched ${source} import`)
                 } else {
                   imports[family].add(name)
+                  // 全源码仍检查违规导入和名称映射，只有本次构建用到的模块能解释产物中的图标。
+                  if (!inBundle) continue
+                  bundleImports[family].add(name)
                   // Unused UI components can be dropped, but a direct app import still requires retention.
                   if (!isUiEntry) requiredImports[family].add(name)
                 }
@@ -325,9 +307,10 @@ async function scanSourceImports({ ts, roots = [], files: providedFiles }) {
 
   return {
     imports: Object.fromEntries(FAMILIES.map((family) => [family, [...imports[family]].sort()])),
+    bundleImports,
     requiredImports,
     forbidden,
-    files,
+    files: [...files],
   }
 }
 
@@ -336,8 +319,7 @@ function literalText(ts, node) {
   return null
 }
 
-async function scanRetainedDisplayNames({ ts, dist, knownDisplayNames }) {
-  const jsFiles = await collectFiles(dist, (path) => path.endsWith('.js'))
+async function scanRetainedDisplayNames({ ts, jsFiles, knownDisplayNames }) {
   const retained = new Set()
 
   for (const path of jsFiles) {
@@ -353,7 +335,7 @@ async function scanRetainedDisplayNames({ ts, dist, knownDisplayNames }) {
     }
     visit(file)
   }
-  return { retained, jsFiles }
+  return retained
 }
 
 async function treeHash(files) {
@@ -384,29 +366,61 @@ function defaultSourceRoots(repoRoot, renderer) {
   ]
 }
 
-/** Link 构建产物旁的模块图清单；合并后 Link 会引用主窗共享组件，不能只扫 engineLinkStartup */
-const LINK_SOURCE_MANIFEST = 'app/renderer/pages/.link-module-manifest.json'
+async function readSourceManifest(path, renderer, dist, jsFiles) {
+  try {
+    const manifest = JSON.parse(await readFile(path, 'utf8'))
+    const files = manifest.source_files
+    if (manifest.renderer !== renderer || !Array.isArray(files) || !files.length) {
+      throw new Error('窗口类型不匹配或缺少源码列表')
+    }
+    for (const file of files) {
+      if (
+        typeof file !== 'string' ||
+        !isAbsolute(file) ||
+        !isRuntimeSourcePath(file) ||
+        (renderer === 'main' && isYakitUiEntry(file)) ||
+        !statSync(file, { throwIfNoEntry: false })?.isFile()
+      ) {
+        throw new Error(`无效的源码路径 ${file}`)
+      }
+    }
+    // Vite 文件名已带内容哈希，复用审计要读取的 JS 文件列表核对本次产物。
+    const outputs = jsFiles.map((file) => relative(dist, file).replaceAll('\\', '/')).sort()
+    if (!outputs.length || !isDeepStrictEqual(manifest.js_files, outputs)) {
+      throw new Error('JS 文件列表与构建产物不一致')
+    }
+    return files
+  } catch (error) {
+    throw new Error(`图标审计 manifest 异常 ${path}，请重新构建 ${renderer}。${error.message}`)
+  }
+}
 
 export async function auditPackageBundle(options) {
   const startedAt = new Date().toISOString()
   const repoRoot = options.repoRoot ?? REPO_ROOT
   const packageRoot = options.packageRoot ?? defaultPackageRoot(repoRoot, options.renderer)
   const sourceRoots = options.sourceRoots ?? defaultSourceRoots(repoRoot, options.renderer)
+  const jsFiles = await collectFiles(options.dist, (path) => path.endsWith('.js'))
+  // 仅显式指定源码目录的非生产测试可独立运行，正式审计必须使用本次构建清单。
   const sourceManifestPath =
     options.sourceManifest ??
-    (options.renderer === 'link' && !options.sourceRoots ? resolve(repoRoot, LINK_SOURCE_MANIFEST) : null)
-  const sourceManifestUsed = Boolean(sourceManifestPath && existsSync(sourceManifestPath))
-  const sourceFiles = sourceManifestUsed
-    ? JSON.parse(await readFile(sourceManifestPath, 'utf8')).source_files
-    : undefined
+    (options.sourceRoots && options.mode !== 'production' ? null : iconManifestPath(options.dist, options.renderer))
+  const sourceFiles =
+    sourceManifestPath === null
+      ? undefined
+      : await readSourceManifest(sourceManifestPath, options.renderer, options.dist, jsFiles)
   const ts = loadTypeScript(repoRoot)
   const packageLedger = await parsePackageLedger({ ts, packageRoot })
-  const sourceLedger = await scanSourceImports({ ts, roots: sourceRoots, files: sourceFiles })
+  const sourceLedger = await scanSourceImports({
+    ts,
+    roots: options.renderer === 'link' && sourceFiles ? [] : sourceRoots,
+    files: sourceFiles,
+  })
   const allMappings = FAMILIES.flatMap((family) => packageLedger.mapping[family].map((item) => ({ ...item, family })))
   const byDisplayName = new Map(allMappings.map((item) => [item.display_name, item]))
-  const retainedLedger = await scanRetainedDisplayNames({
+  const retained = await scanRetainedDisplayNames({
     ts,
-    dist: options.dist,
+    jsFiles,
     knownDisplayNames: new Set(byDisplayName.keys()),
   })
   const findings = {
@@ -421,7 +435,7 @@ export async function auditPackageBundle(options) {
   }
 
   const retainedByFamily = Object.fromEntries(FAMILIES.map((family) => [family, []]))
-  for (const displayName of retainedLedger.retained) {
+  for (const displayName of retained) {
     const family = byDisplayName.get(displayName)?.family
     if (family) retainedByFamily[family].push(displayName)
   }
@@ -435,11 +449,10 @@ export async function auditPackageBundle(options) {
         findings.ambiguous_or_missing_mapping.push(`${family}: imported public name has no mapping: ${publicName}`)
         continue
       }
-      importedDisplays.add(mapping.display_name)
-      if (!retainedLedger.retained.has(mapping.display_name)) {
+      if (sourceLedger.bundleImports[family].has(publicName)) importedDisplays.add(mapping.display_name)
+      if (!retained.has(mapping.display_name)) {
         const message = `${family}: ${publicName} -> ${mapping.display_name}`
-        // oldicon imports are frequently edition-gated; the Vite plugin checks the processed module graph.
-        // The offline audit still rejects retained-unimported oldicons and records this source-superset delta.
+        // 记录图外、组件库和旧图标的差异，业务直接导入仍由 Vite 按实际模块图严格检查。
         if (family === 'oldicon' || !sourceLedger.requiredImports[family].has(publicName)) {
           observations.source_imported_not_retained.push(message)
         } else findings.imported_not_retained.push(message)
@@ -474,10 +487,10 @@ export async function auditPackageBundle(options) {
     package_version: JSON.parse(await readFile(resolve(packageRoot, 'package.json'), 'utf8')).version,
     input_hashes: {
       source: await treeHash(sourceLedger.files),
-      dist: await treeHash(retainedLedger.jsFiles),
+      dist: await treeHash(jsFiles),
       package_entries: await treeHash(FAMILIES.map((family) => resolve(packageRoot, 'dist', family, 'index.js'))),
     },
-    source_manifest: sourceManifestUsed ? relative(repoRoot, sourceManifestPath) : null,
+    source_manifest: sourceManifestPath ? relative(repoRoot, sourceManifestPath) : null,
     source_public_imports: sourceLedger.imports,
     public_internal_display_name_map: packageLedger.mapping,
     retained_display_names: retainedByFamily,

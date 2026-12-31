@@ -50,8 +50,6 @@ import {
 import {
   type DatabaseFirstMenuProps,
   type DatabaseMenuItemProps,
-  InvalidFirstMenuItem,
-  InvalidPageMenuItem,
   PrivateAllMenus,
   PrivateExpertRouteMenu,
   PrivateScanRouteMenu,
@@ -170,21 +168,7 @@ const CustomizeMenu: React.FC<CustomizeMenuProps> = React.memo((props) => {
     ipcRenderer
       .invoke('GetAllNavigationItem', { Mode: menuMode })
       .then((res: { Data: DatabaseFirstMenuProps[] }) => {
-        const database = databaseConvertData(res.Data || [])
-        const caches: DatabaseMenuItemProps[] = []
-        for (const item of database) {
-          // 过滤代码中无效的一级菜单项
-          if (InvalidFirstMenuItem.indexOf(item.menuName) > -1) continue
-
-          const menus: DatabaseMenuItemProps = { ...item }
-          if (item.children && item.children.length > 0) {
-            menus.children = item.children.filter(
-              // 过滤代码中无效的二级菜单项
-              (item) => InvalidPageMenuItem.indexOf(item.menuName) === -1,
-            )
-          }
-          caches.push(menus)
-        }
+        const caches = databaseConvertData(res.Data || [])
 
         // 过滤掉用户删除的系统内定菜单
         let filterLocal: EnhancedCustomRouteMenuProps[] = []

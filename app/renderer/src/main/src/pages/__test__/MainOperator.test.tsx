@@ -15,6 +15,15 @@ const { ipcRendererMock } = vi.hoisted(() => {
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { AIAgentSideListProps } from '../ai-agent/aiAgentType'
+import HeardMenu from '../layout/HeardMenu/HeardMenu'
+import PublicMenu from '../layout/publicMenu/PublicMenu'
+import { MainOperatorContent } from '../layout/mainOperatorContent/MainOperatorContent'
+import type { WorkspaceProps } from '@/editions/base'
+import { PublicWorkspace } from '@/editions/PublicWorkspace'
+import { EnterpriseWorkspace } from '@/editions/EnterpriseWorkspace'
+import { MemfitEditionWorkspace } from '@/editions/memfit/MemfitEditionWorkspace'
+import { YakitRoute } from '@/enums/yakitRoute'
+import emiter from '@/utils/eventBus/eventBus'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getRemoteValue } from '@/utils/kv'
 import { useMenuHeight } from '@/store/menuHeight'
@@ -59,7 +68,11 @@ vi.mock('@/utils/kv', () => ({
   setLocalValue: vi.fn(),
 }))
 
-const edition = vi.hoisted(() => ({ current: 'yakit', WhatsNewModal: null as React.FC | null }))
+const edition = vi.hoisted(() => ({
+  current: 'yakit',
+  Workspace: vi.fn<(props: WorkspaceProps) => React.ReactNode>(),
+  WhatsNewModal: null as React.FC | null,
+}))
 
 vi.mock('@/edition', () => ({ edition }))
 
@@ -88,18 +101,14 @@ vi.mock('@/hook/useGetColorsByTheme', () => ({
   default: () => ({ colorPrimary: '#000' }),
 }))
 
-vi.mock('@/pages/layout/HeardMenu/HeardMenu', () => ({
-  default: ({ defaultExpand }: { defaultExpand: boolean }) => (
-    <div data-testid="heard-menu" data-expanded={defaultExpand} />
-  ),
-}))
 vi.mock('@/pages/layout/publicMenu/PublicMenu', () => ({
-  default: (props: { defaultExpand?: boolean }) => (
-    <div data-testid="public-menu" data-has-expand={'defaultExpand' in props} />
-  ),
+  default: vi.fn(() => <div data-testid="public-menu" />),
+}))
+vi.mock('@/pages/layout/HeardMenu/HeardMenu', () => ({
+  default: vi.fn(() => <div data-testid="heard-menu" />),
 }))
 vi.mock('@/pages/layout/mainOperatorContent/MainOperatorContent', () => ({
-  MainOperatorContent: () => <main data-testid="main-content">page content</main>,
+  MainOperatorContent: vi.fn(() => <main data-testid="main-content">page content</main>),
 }))
 vi.mock('../ai-agent/AIAgentSideList', () => ({
   AIAgentSideList: ({ show, setShow }: AIAgentSideListProps) => (
@@ -108,7 +117,9 @@ vi.mock('../ai-agent/AIAgentSideList', () => ({
 }))
 vi.mock('@/pages/Login', () => ({ default: () => null }))
 vi.mock('@/pages/SetPassword', () => ({ default: () => null }))
-vi.mock('@/pages/customizeMenu/CustomizeMenu', () => ({ default: () => null }))
+vi.mock('@/pages/customizeMenu/CustomizeMenu', () => ({
+  default: ({ onClose }: { onClose: () => void }) => <button onClick={onClose}>关闭菜单编辑器</button>,
+}))
 vi.mock('@/pages/dynamicControl/DynamicControl', () => ({ ControlOperation: () => null }))
 vi.mock('@/components/yakChat/chatCS', () => ({ YakChatCS: () => null }))
 vi.mock('@/components/MessageCenter/MessageCenter', () => ({ MessageCenterModal: () => null }))
@@ -139,13 +150,20 @@ vi.mock('antd', async (importOriginal) => {
 
 import Main from '../MainOperator'
 
-describe('MainOperator 远程控制轮询', () => {
+const workspaces = { yakit: PublicWorkspace, enterprise: EnterpriseWorkspace, memfit: MemfitEditionWorkspace }
+
+const selectEdition = (current: keyof typeof workspaces) => {
+  edition.current = current
+  edition.Workspace.mockImplementation(workspaces[current])
+}
+
+describe('MainOperator', () => {
   let mockHidden = false
 
   beforeEach(() => {
     useMenuHeight.getState().toggleMenuVisibility.cancel()
     useMenuHeight.setState({ isMenuVisible: true, isMenuVisibilityLoading: false })
-    edition.current = 'yakit'
+    selectEdition('yakit')
     edition.WhatsNewModal = null
     vi.mocked(getRemoteValue).mockResolvedValue('')
     vi.useFakeTimers()
@@ -189,29 +207,79 @@ describe('MainOperator 远程控制轮询', () => {
     expect(screen.queryAllByTestId('whats-new-modal')).toHaveLength(provided ? 1 : 0)
   })
 
-  it.each(['yakit', 'memfit'])('%s 公共菜单不接收展开配置，也不读取历史折叠设置', async (current) => {
-    edition.current = current
+  it.each(['yakit', 'memfit'] as const)('%s 公共菜单不接收或读取折叠设置', async (current) => {
+    selectEdition(current)
     await act(async () => {
       render(<Main />)
     })
-    expect(screen.getByTestId('public-menu')).toHaveAttribute('data-has-expand', 'false')
-    expect(screen.queryByTestId('heard-menu')).not.toBeInTheDocument()
+    expect(vi.mocked(PublicMenu).mock.calls[0][0]).not.toHaveProperty('defaultExpand')
     expect(getRemoteValue).not.toHaveBeenCalledWith('menu-expand')
   })
 
-  it.each([true, false])('非社区菜单读取并应用历史展开状态 %s', async (expanded) => {
-    edition.current = 'enterprise'
-    vi.mocked(getRemoteValue).mockImplementation(async (key) => (key === 'menu-expand' ? JSON.stringify(expanded) : ''))
+  it.each(['yakit', 'memfit', 'enterprise'] as const)('%s 工作区转发菜单点击和标签名', async (current) => {
+    selectEdition(current)
+    const info = { route: YakitRoute.Plugin_OP, pluginId: 7, pluginName: '示例插件' }
     await act(async () => {
       render(<Main />)
     })
-    expect(getRemoteValue).toHaveBeenCalledWith('menu-expand')
-    expect(screen.getByTestId('heard-menu')).toHaveAttribute('data-expanded', String(expanded))
-    expect(screen.queryByTestId('public-menu')).not.toBeInTheDocument()
+    const { routeKeyToLabel } = vi.mocked(MainOperatorContent).mock.calls[0][0]
+    const publicMenu = vi.mocked(PublicMenu).mock.calls[0]?.[0]
+    const enterpriseMenu = vi.mocked(HeardMenu).mock.calls[0]?.[0]
+    const { setRouteToLabel } = current === 'enterprise' ? enterpriseMenu : publicMenu
+    const select = current === 'enterprise' ? enterpriseMenu.onRouteMenuSelect : publicMenu.onMenuSelect
+    setRouteToLabel(new Map([['home', '首页']]))
+    setRouteToLabel(new Map([['plugin', '示例插件']]))
+    select(info)
+    expect(emiter.emit).toHaveBeenCalledWith('menuOpenPage', JSON.stringify(info))
+    expect(routeKeyToLabel.get('home')).toBe('首页')
+    expect(routeKeyToLabel.get('plugin')).toBe('示例插件')
+  })
+
+  it('默认布局按菜单、内容的顺序显示，编辑菜单时只隐藏工作区，关闭后保留原实例', async () => {
+    await act(async () => {
+      render(<Main />)
+    })
+    const menu = screen.getByTestId('public-menu')
+    const content = screen.getByTestId('main-content')
+    expect(menu).toAppearBefore(content)
+    expect(screen.queryByRole('button', { name: '收起侧栏' })).not.toBeInTheDocument()
+    const [, openEditor] = ipcRendererMock.on.mock.calls.find(([channel]) => channel === 'fetch-open-customize-menu')!
+    act(() => openEditor())
+    expect(menu).not.toBeVisible()
+    expect(content).not.toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '关闭菜单编辑器' }))
+    expect(screen.getByTestId('public-menu')).toBe(menu)
+    expect(screen.getByTestId('main-content')).toBe(content)
+    expect(content).toBeVisible()
+  })
+
+  it('工作区可自定菜单参数和位置，整栏显隐仍然有效', async () => {
+    const CustomMenu = ({ onOpenAI }: { onOpenAI: () => void }) => <button onClick={onOpenAI}>打开 AI</button>
+    edition.Workspace.mockImplementation(({ openPage, menuVisible, content }) => (
+      <section>
+        {content}
+        <aside hidden={!menuVisible}>
+          <CustomMenu onOpenAI={() => openPage({ route: YakitRoute.AI_Agent })} />
+        </aside>
+      </section>
+    ))
+    await act(async () => {
+      render(<Main />)
+    })
+    const content = screen.getByTestId('main-content')
+    const menu = screen.getByRole('button', { name: '打开 AI' })
+    expect(screen.getByRole('complementary')).toContainElement(menu)
+    expect(content).toAppearBefore(menu)
+    fireEvent.click(menu)
+    expect(emiter.emit).toHaveBeenCalledWith('menuOpenPage', JSON.stringify({ route: YakitRoute.AI_Agent }))
+    act(() => useMenuHeight.setState({ isMenuVisible: false }))
+    expect(menu).not.toBeVisible()
+    expect(screen.getByTestId('main-content')).toBe(content)
+    expect(content).toBeVisible()
   })
 
   it('Memfit 普通分栏点击右侧内容按图钉设置收起会话侧栏', async () => {
-    edition.current = 'memfit'
+    selectEdition('memfit')
     setSideHiddenMode(false)
     await act(async () => {
       render(<Main />)
@@ -232,13 +300,15 @@ describe('MainOperator 远程控制轮询', () => {
   })
 
   it('Memfit 展开和收起侧栏时由标签栏绘制边框，并保留主内容实例', async () => {
-    edition.current = 'memfit'
+    selectEdition('memfit')
     await act(async () => {
       render(<Main />)
     })
     const content = screen.getByTestId('main-content')
     expect(screen.queryByText('工作空间')).not.toBeInTheDocument()
     const collapse = screen.getByRole('button', { name: '收起侧栏' })
+    expect(screen.getByTestId('public-menu')).toAppearBefore(collapse)
+    expect(collapse).toAppearBefore(content)
     const sidePanel = collapse.parentElement!
     expect(sidePanel.style.borderRight).toBe('')
     fireEvent.click(collapse)
@@ -254,13 +324,17 @@ describe('MainOperator 远程控制轮询', () => {
     expect(screen.getByTestId('main-content')).toBe(content)
   })
 
-  it.each(['yakit', 'memfit', 'enterprise'])('%s 切换菜单可见性时保留菜单实例和页面内容', async (current) => {
-    edition.current = current
+  it.each(['yakit', 'memfit', 'enterprise'] as const)('%s 切换显隐保留菜单和内容实例', async (current) => {
+    selectEdition(current)
     await act(async () => {
       render(<Main />)
     })
     const menu = screen.getByTestId(current === 'enterprise' ? 'heard-menu' : 'public-menu')
+    expect(screen.queryByTestId(current === 'enterprise' ? 'public-menu' : 'heard-menu')).not.toBeInTheDocument()
     const content = screen.getByTestId('main-content')
+    const sidebar = screen.queryByRole('button', { name: '收起侧栏' })
+    if (current === 'memfit') expect(sidebar).toBeVisible()
+    else expect(sidebar).not.toBeInTheDocument()
     expect(menu).toBeVisible()
     expect(content).toBeVisible()
     act(() => useMenuHeight.setState({ isMenuVisible: false }))
@@ -270,6 +344,7 @@ describe('MainOperator 远程控制轮询', () => {
     act(() => useMenuHeight.getState().toggleMenuVisibility())
     expect(menu).toBeVisible()
     expect(screen.getByTestId(current === 'enterprise' ? 'heard-menu' : 'public-menu')).toBe(menu)
+    expect(screen.queryByRole('button', { name: '收起侧栏' })).toBe(sidebar)
     expect(screen.getByTestId('main-content')).toBe(content)
     expect(content).toBeVisible()
   })

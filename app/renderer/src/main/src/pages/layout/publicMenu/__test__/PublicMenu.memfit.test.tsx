@@ -25,8 +25,6 @@ vi.mock('@/utils/envfile', () => ({
 }))
 vi.mock('@/routes/newRoute', () => ({
   ResidentPluginName: { SubDomainCollection: 'sub', BasicCrawler: 'crawler', DirectoryScanning: 'directory' },
-  InvalidFirstMenuItem: [],
-  InvalidPageMenuItem: [],
   PublicCommonPlugins: [],
   databaseConvertData: () => [],
   getPublicRouteMenu: () => ['AI', '插件', '数据库'].map((label) => ({ label, children: [] })),

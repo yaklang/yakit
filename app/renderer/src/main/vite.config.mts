@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from 'vite'
 import { visualizer } from 'rollup-plugin-visualizer'
 import checker from 'vite-plugin-checker'
 import { createEditionAlias } from './editionAlias.mjs'
-import { createRendererConfig, createThemeCssPlugin } from './vite.shared.mjs'
+import { createIconSourceManifestPlugin, createRendererConfig, createThemeCssPlugin } from './vite.shared.mjs'
 import { devMainPort } from '../../../main/devPorts.js'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
@@ -73,6 +73,7 @@ export default defineConfig(({ mode, command }) =>
         },
       },
       createThemeCssPlugin(),
+      createIconSourceManifestPlugin('main'),
       noopAntdComponentStylePlugin(),
     ],
     pluginsAfter: [

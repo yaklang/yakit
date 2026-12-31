@@ -15,7 +15,7 @@ if (import.meta.main) {
     data.implementationAudit.reconciliation.unresolved.length,
     '个待核实功能，',
     sourceCount,
-    '个当前源码位置',
+    '个当前源码文件',
   )
 }
 
@@ -24,19 +24,35 @@ function validateInventory(data) {
   const editions = Object.keys(data.editions)
   const rows = [...data.routes, ...audit.directViews]
   const files = new Map()
-  const sources = new Set()
+  function checkSource(ref) {
+    const file = typeof ref === 'string' ? ref : ref?.file
+    assert(
+      typeof file === 'string' && /^(app|cli)\/[\w.@/-]+$/.test(file) && !file.split('/').includes('..'),
+      '无效的源码路径 ' + file,
+    )
+    if (!files.has(file)) files.set(file, fs.readFileSync(resolve(dir, '../../..', file), 'utf8'))
+    if (typeof ref === 'string') return
 
-  // 旧清单的 original 只用于追溯，不能作为当前源码证据。
-  function checkSources(value) {
-    if (typeof value === 'string' && /^(app|cli)\/[^\n]+#L\d+$/.test(value)) {
-      const [file, line] = value.split('#L')
-      if (!files.has(file)) files.set(file, fs.readFileSync(resolve(dir, '../../..', file), 'utf8').split(/\r?\n/))
-      assert(files.get(file)[line - 1]?.trim(), value)
-      sources.add(value)
-    } else if (value && typeof value === 'object') {
-      for (const [key, v] of Object.entries(value)) if (key !== 'original') checkSources(v)
+    assert(Array.isArray(ref.keywords) && ref.keywords.length, file + ' 缺少源码关键字')
+    for (const keyword of ref.keywords) {
+      assert(typeof keyword === 'string' && keyword.trim(), file + ' 源码关键字不能为空')
+      assert(files.get(file).includes(keyword), file + ' 找不到源码关键字 ' + keyword)
     }
   }
+
+  // 旧清单的 original 只用于追溯，不能作为当前源码证据。
+  function checkSources(record) {
+    for (const [key, value] of Object.entries(record)) {
+      if (key === 'original') continue
+      if (key === 'sources' || key === 'evidence') {
+        assert(Array.isArray(value), key + ' 必须是源码引用数组')
+        value.forEach(checkSource)
+      } else if (value && typeof value === 'object') {
+        checkSources(value)
+      }
+    }
+  }
+  for (const row of data.routes) checkSource(row.source)
   checkSources(data)
   assert.equal(editions.length, 6)
   for (const row of data.startup) {
@@ -144,7 +160,7 @@ function validateInventory(data) {
       checkEntryGroups(rule.entryGroups, rule.editions, label)
     }
   }
-  return sources.size
+  return files.size
 }
 
 // 复用原盘点的证据。路由有多种实现时，必须指定组件，不能按数组位置匹配。
@@ -1032,10 +1048,10 @@ function app(reviewIndex) {
   function evidence(refs) {
     if (!refs?.length) return ''
     const files = new Map()
-    for (const ref of new Set(refs)) {
-      const [f, n] = ref.split('#L')
-      if (!files.has(f)) files.set(f, [])
-      if (n) files.get(f).push(+n)
+    for (const ref of refs) {
+      const file = typeof ref === 'string' ? ref : ref.file
+      if (!files.has(file)) files.set(file, new Set())
+      for (const keyword of ref.keywords || []) files.get(file).add(keyword)
     }
     return (
       '<details class="sources" ' +
@@ -1044,7 +1060,7 @@ function app(reviewIndex) {
       files.size +
       ' 个文件</summary><div class="source">' +
       [...files]
-        .map(([f, ns]) => esc(f) + (ns.length ? '　L' + ns.sort((x, y) => x - y).join(', ') : ''))
+        .map(([file, keywords]) => esc(file) + (keywords.size ? '　' + [...keywords].map(esc).join(' · ') : ''))
         .join('<br>') +
       '</div></details>'
     )
@@ -1128,7 +1144,7 @@ function app(reviewIndex) {
       fold('页内视图', raw(p.otherPaths)) +
       fold(
         '数据字段',
-        '<p>pages.json 是数据源。splitReview 记录专项对照。routes 按实现列出路径 paths，editions 是各版当前判断，original 为旧资料，review 为复核信息，sources 为仓库路径及行号。implementationAudit 包含直接视图、窗口及复核结果。</p>',
+        '<p>pages.json 是数据源。splitReview 记录专项对照。routes 按实现列出路径 paths，editions 是各版当前判断，original 保留原盘点记录，review 为复核信息。源码依据列出仓库路径，复杂文件附可在文件内搜索的关键字。implementationAudit 包含直接视图、窗口及复核结果。</p>',
       ) +
       '</div>'
     )
