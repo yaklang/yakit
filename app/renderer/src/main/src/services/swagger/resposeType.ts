@@ -176,6 +176,10 @@ export declare namespace API {
     department_parent_id?: number
     department_parent_name?: string
     nickName?: string
+    /**
+     * 账号有效期，Unix 秒。null 表示不限制
+     */
+    expireTime?: number
   }
   export interface UrmLoginRequest {
     user_name: string
@@ -720,6 +724,26 @@ export declare namespace API {
      * 模块权限项数量
      */
     modulePermissionCount?: number
+    /**
+     * 数据范围。只有 default 是默认；空值按全部，兼容没有该字段的已有角色
+     */
+    dataScope?: string
+    /**
+     * 是否脱敏。默认 false。开启后流量和漏洞报文中的 IP、手机号、身份证号、密码、银行卡号替换为 ****
+     */
+    desensitize?: boolean
+    /**
+     * 插件类型
+     */
+    pluginType?: string
+    /**
+     * 角色关联插件，最多返回 2 条
+     */
+    plugin?: PluginTypeList[]
+    /**
+     * 插件总数大于 2 时为 true
+     */
+    pluginMore?: boolean
   }
   export interface RiskUserStatisticsResponse extends Paging {
     data: RiskUserStatisticsItem[]
@@ -1283,6 +1307,10 @@ export declare namespace API {
     head_img: string
     from_platform: string
     uid: string
+    /**
+     * 模块权限点(非内置角色), 格式 module:action, 如 httpflow:view
+     */
+    modulePermissions?: string[]
   }
   export interface PostPluginsResponse extends PluginsDetail {
     isUpdate?: boolean
@@ -1866,9 +1894,16 @@ export declare namespace API {
   }
   export interface NewUrmRequest {
     user_name: string
-    department: number
+    /**
+     * 组织架构。管理员和审计员不关联；其他角色可不传或传 0，表示不关联
+     */
+    department?: number
     role_id: number
     nickName?: string
+    /**
+     * 账号有效期，Unix 秒。不传或 0 入库为 null；传了必须能转换成时间，且不能早于当前时间
+     */
+    expireTime?: number
   }
   export interface NewRoleRequest {
     id?: number
@@ -1880,6 +1915,14 @@ export declare namespace API {
      * 模块权限点, 格式 module:action, 如 httpflow:view
      */
     modulePermissions?: string[]
+    /**
+     * 数据范围。只有 default 是默认；不传、null、空字符串都是全部
+     */
+    dataScope?: string
+    /**
+     * 是否脱敏。不传则不修改，新建默认 false。开启后流量和漏洞报文中的 IP、手机号、身份证号、密码、银行卡号替换为 ****
+     */
+    desensitize?: boolean
   }
   export interface NewOperation {
     type: string
@@ -2719,9 +2762,16 @@ export declare namespace API {
   export interface EditUrmRequest {
     uid: string
     user_name?: string
+    /**
+     * 组织架构。不传或 0 表示不关联；管理员和审计员不关联
+     */
     department?: number
     role_id?: number
     nickName?: string
+    /**
+     * 账号有效期，Unix 秒。不传或 0 把原有效期置为 null；传了则改成该值，不能转换成时间时报错
+     */
+    expireTime?: number
   }
   export interface EditTaskRequest {
     taskId: string
@@ -2917,6 +2967,20 @@ export declare namespace API {
   export interface ApiKeysRequest {
     page: number
     pageSize: number
+  }
+  export interface ApiKeyResult {
+    /**
+     * 来源于哪个 API
+     */
+    from: string
+    /**
+     * 执行状态
+     */
+    ok: boolean
+    /**
+     * 用户的 apikey
+     */
+    apikey: string
   }
   export interface ApiKeyDetail {
     inputBytes?: number

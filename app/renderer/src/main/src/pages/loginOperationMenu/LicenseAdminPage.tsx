@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import type { API } from '@/services/swagger/resposeType'
-import { useDebounceFn, useMemoizedFn, useUpdateEffect } from 'ahooks'
+import { useDebounceFn, useLockFn, useMemoizedFn, useUnmountedRef, useUpdateEffect } from 'ahooks'
 import type { ColumnsTypeProps, SortProps } from '@/components/TableVirtualResize/TableVirtualResizeType'
 import { CopyComponents, YakitTag } from '@/components/yakitUI/YakitTag/YakitTag'
 import moment from 'moment'
@@ -9,7 +9,11 @@ import { getDateFromUnixTimestamp } from '@/utils/timeUtil'
 import { YakitPopconfirm } from '@/components/yakitUI/YakitPopconfirm/YakitPopconfirm'
 import { YakitButton } from '@/components/yakitUI/YakitButton/YakitButton'
 import { TableVirtualResize } from '@/components/TableVirtualResize/TableVirtualResize'
-import { NetWorkApi } from '@/services/fetch'
+import { NetWorkApi, tokenOverdue } from '@/services/fetch'
+import { yakitDialog, yakitUpload } from '@/services/electronBridge'
+import { useStore } from '@/store'
+import { BatchLicenseFile } from './BatchLicenseFile'
+import { convertKeyEventToKeyCombination, parseShortcutKeyEvent } from '@/utils/globalShortcutKey/utils'
 import { yakitNotify } from '@/utils/notification'
 import {
   InformationCircleOutlined,
@@ -65,8 +69,14 @@ export const LicenseAdminPage: React.FC<LicenseAdminPageProp> = (props) => {
   })
   const [enterprisesPopShow, setEnterprisesPopShow] = useState<boolean>(false)
   const editInfoRef = useRef<API.CompanyLicenseConfigList>()
-  const [createLicensePopShow, setCreateLicensePopShow] = useState<boolean>(false)
-  const companyRef = useRef<API.CompanyLicenseConfigList>()
+  const [licenseDialog, setLicenseDialog] = useState<
+    { mode: 'single'; company?: API.CompanyLicenseConfigList } | { mode: 'batch' }
+  >()
+  const userInfo = useStore((s) => s.userInfo)
+  const canBatchActivate =
+    userInfo.isLogin && userInfo.platform !== 'company' && ['superAdmin', 'licenseAdmin'].includes(userInfo.role || '')
+  // 关闭后仍可能收到上一次单条请求的响应，不能误关后续弹窗。
+  const closeLicenseDialog = () => setLicenseDialog((current) => (current === licenseDialog ? undefined : current))
 
   useEffect(() => {
     update(1)
@@ -149,10 +159,7 @@ export const LicenseAdminPage: React.FC<LicenseAdminPageProp> = (props) => {
           <Tooltip title={t('LicenseAdminPage.generateLicense')}>
             <PlusCircleOutlined
               className={styles['action-icon']}
-              onClick={() => {
-                companyRef.current = record
-                setCreateLicensePopShow(true)
-              }}
+              onClick={() => setLicenseDialog({ mode: 'single', company: record })}
               color="currentColor"
             />
           </Tooltip>
@@ -276,9 +283,14 @@ export const LicenseAdminPage: React.FC<LicenseAdminPageProp> = (props) => {
             <YakitButton size="small" onClick={() => setEnterprisesPopShow(true)}>
               {t('LicenseAdminPage.addCompany')}
             </YakitButton>
-            <YakitButton size="small" onClick={() => setCreateLicensePopShow(true)}>
+            <YakitButton size="small" onClick={() => setLicenseDialog({ mode: 'single' })}>
               {t('LicenseAdminPage.generateLicense')}
             </YakitButton>
+            {canBatchActivate && (
+              <YakitButton size="small" onClick={() => setLicenseDialog({ mode: 'batch' })}>
+                {t('BatchLicense.title')}
+              </YakitButton>
+            )}
           </div>
         }
         data={response.data}
@@ -320,26 +332,23 @@ export const LicenseAdminPage: React.FC<LicenseAdminPageProp> = (props) => {
         />
       </YakitModal>
       <YakitModal
-        open={createLicensePopShow}
+        open={licenseDialog?.mode === 'single'}
         title={t('LicenseAdminPage.generateLicense')}
         destroyOnHidden={true}
         maskClosable={false}
         width={600}
-        onCancel={() => {
-          setCreateLicensePopShow(false)
-          companyRef.current = undefined
-        }}
+        onCancel={closeLicenseDialog}
         footer={null}
       >
         <CreateLicense
-          company={companyRef.current}
-          onCancel={() => {
-            setCreateLicensePopShow(false)
-            companyRef.current = undefined
-          }}
+          company={licenseDialog?.mode === 'single' ? licenseDialog.company : undefined}
+          onCancel={closeLicenseDialog}
           refresh={() => update(1)}
         />
       </YakitModal>
+      {canBatchActivate && licenseDialog?.mode === 'batch' && (
+        <BatchLicenseModal key={userInfo.user_id} onCancel={closeLicenseDialog} refresh={() => update(1)} />
+      )}
     </div>
   )
 }
@@ -522,28 +531,210 @@ const LicenseForm: React.FC<LicenseFormProps> = (props) => {
   )
 }
 
-interface SelectDataProps {
-  value: number
-  label: string
-}
-interface LicenseCreatRequest {
-  company: string
+type LicenseCreateRequest = LicenseActivationConfig & {
   license: string
   maxUser: number
-  company_version?: string
-  products?: string
-  format?: string
 }
+
+interface BatchActivation {
+  id: number
+  config: LicenseActivationConfig
+  file: File
+  onUnknown: () => void
+}
+
+const BatchLicenseModal: React.FC<Pick<CreateLicenseProps, 'onCancel' | 'refresh'>> = ({ onCancel, refresh }) => {
+  const { t } = useI18nNamespaces(['admin', 'yakitUi'])
+  const userInfo = useStore((s) => s.userInfo)
+  const unmounted = useUnmountedRef()
+  const [loading, setLoading] = useState(false)
+  const [result, setResult] = useState<Uint8Array>()
+  const confirmation = useRef<ReturnType<typeof YakitModalConfirm>>()
+  // 核验可能返回企业的新名称，同时保留 ID 和上次实际提交的名称。
+  const uncertainCompanies = useRef(new Set<number | string>())
+
+  const confirmAction = (title: string, content: string, onOkText: string, proceed: () => void) => {
+    if (confirmation.current) return
+    const modal = YakitModalConfirm({
+      title,
+      content,
+      onOkText,
+      onCancel: () => {
+        if (confirmation.current === modal) confirmation.current = undefined
+      },
+      onOk: () => {
+        if (confirmation.current !== modal) return
+        confirmation.current = undefined
+        modal.destroy()
+        proceed()
+      },
+    })
+    confirmation.current = modal
+  }
+
+  const close = useMemoizedFn(() => {
+    if (loading || confirmation.current) return
+    if (!result) return onCancel()
+    confirmAction(t('BatchLicense.discardTitle'), t('BatchLicense.discardHint'), t('YakitButton.doNotSave'), onCancel)
+  })
+
+  useEffect(() => {
+    // 在全局关页监听之前拦截当前配置的快捷键，复用弹窗的未保存确认。
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const keys = convertKeyEventToKeyCombination(event)
+      if (!keys || parseShortcutKeyEvent(keys) !== 'removePage') return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) close()
+    }
+    document.addEventListener('keydown', handleKeyDown, true)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown, true)
+      confirmation.current?.destroy()
+      confirmation.current = undefined
+    }
+  }, [close])
+
+  // 保存失败或取消后，只重用本次响应，避免再次请求生成注册码。
+  const save = useLockFn(async (data: Uint8Array) => {
+    setLoading(true)
+    try {
+      const { canceled, filePath } = await yakitDialog.saveFileSystemDialog({
+        defaultPath: `${t('BatchLicense.resultName')}_${moment().format('YYYYMMDD_HHmmss')}.xlsx`,
+        filters: [{ name: 'Excel', extensions: ['xlsx'] }],
+      })
+      if (unmounted.current || canceled || !filePath) return
+      const status = await yakitDialog.writeFile({ route: filePath, data })
+      if (unmounted.current) return
+      if (status !== 'success') {
+        yakitNotify('error', t('BatchLicense.saveFailed'))
+        return
+      }
+      yakitNotify('success', t('BatchLicense.saved'))
+      onCancel()
+    } catch {
+      if (!unmounted.current) yakitNotify('error', t('BatchLicense.saveFailed'))
+    } finally {
+      if (!unmounted.current) setLoading(false)
+    }
+  })
+
+  const activate = useLockFn(async ({ id, config, file, onUnknown }: BatchActivation) => {
+    if (!yakitUpload.activateLicenseBatch) {
+      yakitNotify('error', t('BatchLicense.restartRequired'))
+      return
+    }
+    setLoading(true)
+    let bytes: Uint8Array
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer())
+    } catch {
+      if (unmounted.current) return
+      setLoading(false)
+      yakitNotify('error', t('BatchLicense.readFailed'))
+      return
+    }
+    if (unmounted.current) return
+    let response: LicenseBatchResult
+    try {
+      response = await yakitUpload.activateLicenseBatch({ ...config, fileName: file.name, file: bytes })
+    } catch {
+      response = { status: 'unknown' }
+    }
+    if (unmounted.current) return
+    if (response.status === 'success') {
+      setResult(response.file)
+      refresh()
+      await save(response.file)
+      return
+    }
+    setLoading(false)
+    if (response.status === 'unauthorized') {
+      onCancel()
+      tokenOverdue({ userInfo })
+    } else if (response.status === 'forbidden') {
+      yakitNotify('error', t('BatchLicense.forbidden'))
+    } else if (response.status === 'failed') {
+      yakitNotify('error', response.reason || t('BatchLicense.failed'))
+    } else {
+      uncertainCompanies.current.add(id)
+      uncertainCompanies.current.add(config.company)
+      refresh()
+      onUnknown()
+      yakitNotify('error', t('BatchLicense.unknown'))
+    }
+  })
+
+  const submit = (request: BatchActivation) => {
+    const proceed = () => activate(request)
+    const uncertain = uncertainCompanies.current
+    if (!uncertain.has(request.id) && !uncertain.has(request.config.company)) return proceed()
+    confirmAction(t('BatchLicense.retryTitle'), t('BatchLicense.retryHint'), t('YakitButton.confirm'), proceed)
+  }
+
+  return (
+    <YakitModal
+      open
+      title={t('BatchLicense.title')}
+      width={600}
+      maskClosable={false}
+      closable={!loading}
+      onCancel={close}
+      footer={null}
+    >
+      {result ? (
+        <>
+          <p className={styles['batch-result']}>{t('BatchLicense.completed')}</p>
+          <div className={styles['batch-actions']}>
+            <YakitButton type="outline2" disabled={loading} onClick={close}>
+              {t('YakitButton.close')}
+            </YakitButton>
+            <YakitButton disabled={loading} loading={loading} onClick={() => save(result)}>
+              {t('BatchLicense.saveAgain')}
+            </YakitButton>
+          </div>
+        </>
+      ) : (
+        <CreateLicense onCancel={close} refresh={refresh} batch={{ loading, submit }} />
+      )}
+    </YakitModal>
+  )
+}
+
 interface CreateLicenseProps {
   company?: API.CompanyLicenseConfigList
   onCancel: () => void
   refresh: () => void
+  batch?: {
+    loading: boolean
+    submit: (request: BatchActivation) => void
+  }
 }
+
+type CreateLicenseValues = { id: number; license?: string } & (
+  | { company_version: 'EnpriTrace' | 'EnpriTraceAgent'; products?: never }
+  | { company_version: 'Distributed'; products: string[] }
+)
+
+type CompanyOption = API.CompanyLicenseConfigList & { unverified?: boolean }
+
+const isCompanyConfig = (item: API.CompanyLicenseConfigList) =>
+  Number.isInteger(item?.id) &&
+  typeof item.company === 'string' &&
+  !!item.company.trim() &&
+  [item.maxUser, item.durationDate, item.useActivationNum, item.maxActivationNum].every(Number.isInteger)
+
 const CreateLicense: React.FC<CreateLicenseProps> = (props) => {
   const { t } = useI18nNamespaces(['admin', 'yakitUi'])
-  const { company, onCancel, refresh } = props
+  const { company, onCancel, refresh, batch } = props
   const [form] = Form.useForm()
   const companyVersion = Form.useWatch<string>('company_version', form)
+  const products = Form.useWatch<string[]>('products', form)
+  const [file, setFile] = useState<File>()
+  const [selection, setSelection] = useState<CompanyOption | undefined>(company)
+  const [verification, setVerification] = useState<'ready' | 'checking' | 'failed' | 'conflict'>(
+    company ? 'checking' : 'ready',
+  )
   const [loading, setLoading] = useState<boolean>(false)
   const [selectLoading, setSelectLoading] = useState<boolean>(true)
   const [pagination, setPagination] = useState({
@@ -561,8 +752,11 @@ const CreateLicense: React.FC<CreateLicenseProps> = (props) => {
       total_page: 0,
     },
   })
-  const [selectData, setSelectData] = useState<SelectDataProps[]>([])
+  const options = company && selection ? [selection] : response.data
+  const selectData = options.map((item) => ({ value: item.id, label: item.company }))
+  const selectedCompany = verification === 'ready' ? selection : undefined
   const keywordsRef = useRef<string>(company?.company || '')
+  const requestId = useRef(0)
 
   useEffect(() => {
     if (company) {
@@ -570,71 +764,106 @@ const CreateLicense: React.FC<CreateLicenseProps> = (props) => {
         id: company.id,
       })
     }
-    update(1)
+    update(1, company)
+    return () => {
+      requestId.current++
+    }
   }, [])
 
-  const update = (page: number) => {
+  const update = (page: number, verify?: API.CompanyLicenseConfigList) => {
+    const currentRequest = ++requestId.current
+    if (verify) setVerification('checking')
     setSelectLoading(true)
     const paginationProps = {
       ...pagination,
       page: page,
-      limit: pagination.limit,
+      limit: verify ? 100 : pagination.limit,
     }
     const isInit = page === 1
     NetWorkApi<LicenseAdminRequest, API.CompanyLicenseConfigResponse>({
       method: 'get',
       url: 'company/license/config',
       params: {
-        keywords: keywordsRef.current,
+        keywords: verify?.company ?? keywordsRef.current,
         status: 0,
         ...paginationProps,
       },
     })
       .then((res) => {
-        const data = res.data || []
-        if (data.length > 0) {
-          setPagination((v) => ({ ...v, page: paginationProps.page }))
+        if (currentRequest !== requestId.current) return
+        if (verify) {
+          if (!Array.isArray(res?.data) || ('ok' in res && res.ok === false) || !res.data.every(isCompanyConfig)) {
+            setVerification('failed')
+            return
+          }
+          const current = res.data.find((item) => item.id === verify.id)
+          if (!current && !isCompanyConfig(verify)) {
+            setVerification('failed')
+            return
+          }
+          // 激活接口按名称提交，不能把同名的新企业当成原企业。
+          if (!current && res.data.some((item) => item.company === verify.company)) {
+            setVerification('conflict')
+            if (batch) {
+              form.setFieldsValue({ id: undefined })
+              setSelection(undefined)
+              setResponse((previous) => ({
+                ...previous,
+                data: previous.data.filter((item) => item.id !== verify.id),
+              }))
+            }
+            return
+          }
+          // 只核验第一页。未命中时保留原选项，切回该企业时也不展示旧额度。
+          const option = current ?? { ...verify, unverified: true }
+          setSelection(option)
+          setVerification('ready')
+          setResponse((previous) => ({
+            ...previous,
+            data: previous.data.map((item) => (item.id === verify.id ? option : item)),
+          }))
+          return
         }
-        const newData = data.map((item) => ({
-          value: item.id,
-          label: item.company,
-        }))
+        const data = res.data || []
+        setSelection((previous) => data.find((item) => item.id === previous?.id) ?? previous)
+        setPagination((v) => ({ ...v, page }))
         const d = isInit ? data : response.data.concat(data)
-        const opsd = isInit ? newData : selectData.concat(newData)
         setResponse({
           ...res,
           data: d,
         })
-        setSelectData(opsd)
       })
       .catch((err) => {
+        if (currentRequest !== requestId.current) return
+        if (verify) setVerification('failed')
         yakitNotify('error', t('LicenseAdminPage.viewLicenseFailed', { error: err }))
       })
       .finally(() => {
-        setSelectLoading(false)
+        if (currentRequest === requestId.current) setSelectLoading(false)
       })
   }
 
-  const onFinish = useMemoizedFn((values) => {
-    setLoading(true)
+  const onFinish = useMemoizedFn((values: CreateLicenseValues) => {
     const { id, license, company_version, products } = values
-    const selectDate = response.data.filter((item) => item.id === id)[0]
-    const { company, maxUser } = selectDate
-    const params: LicenseCreatRequest = {
-      license,
-      company,
-      maxUser,
-      company_version,
+    if (!selectedCompany || selectedCompany.id !== id) {
+      yakitNotify('error', t('CreateLicense.selectCompanyName'))
+      return
     }
-    if (company_version === 'Distributed' && Array.isArray(products) && products.length > 0) {
-      params.products = products.join(',')
-      params.format = 'legion-v2'
-      delete params.company_version
+    const { company, maxUser } = selectedCompany
+    const config: LicenseActivationConfig =
+      company_version === 'Distributed'
+        ? { company, products: products.join(','), format: 'legion-v2' }
+        : { company, company_version }
+    if (batch) {
+      if (file && !batch.loading) batch.submit({ id, config, file, onUnknown: () => update(1, selectedCompany) })
+      return
     }
-    NetWorkApi<LicenseCreatRequest, string>({
+    if (!license) return
+    setLoading(true)
+    NetWorkApi<LicenseCreateRequest, string>({
       method: 'post',
       url: 'license/activation',
-      data: params,
+      data: { ...config, license, maxUser },
     })
       .then((text) => {
         onCancel()
@@ -669,16 +898,47 @@ const CreateLicense: React.FC<CreateLicenseProps> = (props) => {
     )
   })
 
+  const companyInfo = () => {
+    if (verification === 'conflict') return t(batch ? 'BatchLicense.configConflict' : 'CreateLicense.configConflict')
+    if (verification === 'failed' && selection) {
+      return (
+        <>
+          {t('CreateLicense.configUnavailable')}
+          <YakitButton type="text" size="small" onClick={() => update(1, selection)}>
+            {t('YakitButton.retry')}
+          </YakitButton>
+        </>
+      )
+    }
+    if (!selectedCompany) return null
+    if (selectedCompany.unverified) return t('CreateLicense.configFallback')
+    return (
+      <div className={styles['company-usage']}>
+        {t('CreateLicense.usage', {
+          used: selectedCompany.useActivationNum,
+          total: selectedCompany.maxActivationNum,
+          users: selectedCompany.maxUser,
+          date: moment.unix(selectedCompany.durationDate).format('YYYY-MM-DD'),
+        })}
+      </div>
+    )
+  }
+
   return (
     <div style={{ marginTop: 24 }}>
-      <Form labelCol={{ span: 5 }} wrapperCol={{ span: 16 }} form={form} onFinish={onFinish}>
+      <Form labelCol={{ span: 5 }} wrapperCol={{ span: 16 }} form={form} onFinish={onFinish} disabled={batch?.loading}>
         <Form.Item
           name="id"
           label={t('LicenseAdminPage.companyName')}
           rules={[{ required: true, message: t('YakitForm.requiredField') }]}
+          extra={companyInfo()}
         >
           <YakitSelect
-            disabled={!!company}
+            disabled={!!company || verification === 'checking' || verification === 'failed' || batch?.loading}
+            onChange={(id) => {
+              setSelection(response.data.find((item) => item.id === id))
+              setVerification('ready')
+            }}
             showSearch
             optionFilterProp="children"
             placeholder={t('CreateLicense.selectCompanyName')}
@@ -694,7 +954,11 @@ const CreateLicense: React.FC<CreateLicenseProps> = (props) => {
             onPopupScroll={(e) => {
               const { target } = e
               const ref: HTMLDivElement = target as unknown as HTMLDivElement
-              if (ref.scrollTop + ref.offsetHeight + 20 >= ref.scrollHeight && !selectLoading) {
+              if (
+                ref.scrollTop + ref.offsetHeight + 20 >= ref.scrollHeight &&
+                !selectLoading &&
+                pagination.page < response.pagemeta.total_page
+              ) {
                 update(pagination.page + 1)
               }
             }}
@@ -716,6 +980,7 @@ const CreateLicense: React.FC<CreateLicenseProps> = (props) => {
         {companyVersion === 'Distributed' && (
           <Form.Item
             name="products"
+            preserve={false}
             label={t('CreateLicense.featureModule')}
             rules={[{ required: true, message: t('YakitForm.requiredField') }]}
           >
@@ -732,18 +997,52 @@ const CreateLicense: React.FC<CreateLicenseProps> = (props) => {
             />
           </Form.Item>
         )}
-        <Form.Item
-          name="license"
-          label={t('CreateLicense.applicationCode')}
-          rules={[{ required: true, message: t('YakitForm.requiredField') }]}
-        >
-          <YakitInput.TextArea placeholder={t('CreateLicense.inputApplicationCode')} allowClear rows={13} />
-        </Form.Item>
-        <div style={{ textAlign: 'center' }}>
-          <YakitButton style={{ width: 200 }} type="primary" htmlType="submit" loading={loading}>
-            {t('YakitButton.confirm')}
-          </YakitButton>
-        </div>
+        {batch ? (
+          <>
+            <Form.Item label={t('BatchLicense.file')} required>
+              <BatchLicenseFile file={file} onChange={setFile} disabled={batch.loading} />
+            </Form.Item>
+            <div className={styles['batch-actions']}>
+              <YakitButton type="outline2" disabled={batch.loading} onClick={onCancel}>
+                {t('YakitButton.cancel')}
+              </YakitButton>
+              <YakitButton
+                htmlType="submit"
+                loading={batch.loading}
+                disabled={
+                  !selectedCompany ||
+                  batch.loading ||
+                  !companyVersion ||
+                  !file ||
+                  (companyVersion === 'Distributed' && !products?.length)
+                }
+              >
+                {t(batch.loading ? 'BatchLicense.processing' : 'BatchLicense.submit')}
+              </YakitButton>
+            </div>
+          </>
+        ) : (
+          <>
+            <Form.Item
+              name="license"
+              label={t('CreateLicense.applicationCode')}
+              rules={[{ required: true, message: t('YakitForm.requiredField') }]}
+            >
+              <YakitInput.TextArea placeholder={t('CreateLicense.inputApplicationCode')} allowClear rows={13} />
+            </Form.Item>
+            <div style={{ textAlign: 'center' }}>
+              <YakitButton
+                style={{ width: 200 }}
+                type="primary"
+                htmlType="submit"
+                loading={loading}
+                disabled={verification !== 'ready'}
+              >
+                {t('YakitButton.confirm')}
+              </YakitButton>
+            </div>
+          </>
+        )}
       </Form>
     </div>
   )

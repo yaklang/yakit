@@ -257,6 +257,21 @@ declare global {
     name: string
   }
 
+  type LicenseActivationConfig = { company: string } & (
+    | { company_version: 'EnpriTrace' | 'EnpriTraceAgent'; format?: never; products?: never }
+    | { company_version?: never; format: 'legion-v2'; products: string }
+  )
+
+  type LicenseBatchPayload = LicenseActivationConfig & {
+    fileName: string
+    file: Uint8Array
+  }
+
+  type LicenseBatchResult =
+    | { status: 'success'; file: Uint8Array }
+    | { status: 'failed'; reason: string }
+    | { status: 'unauthorized' | 'forbidden' | 'unknown' }
+
   interface ExtractDataToFileRequest {
     JsonOutput?: boolean
     CSVOutput?: boolean
@@ -1092,6 +1107,7 @@ declare global {
       splitUpload: (payload: SplitUploadPayload) => Promise<SplitUploadResponse>
       uploadImgBase64: (payload: UploadImgBase64Payload) => Promise<UploadImgApiResponse>
       uploadFile: (payload: UploadFilePayload) => Promise<UploadFileApiResponse>
+      activateLicenseBatch: (payload: LicenseBatchPayload) => Promise<LicenseBatchResult>
     }
     exporter: {
       writeToFile: (payload: ExtractDataToFilePayload) => Promise<GrpcEmptyResponse>

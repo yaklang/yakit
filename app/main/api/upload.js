@@ -7,8 +7,15 @@ const FormData = require('form-data')
 const { Readable } = require('stream')
 const { hashChunk, formatApiErrorDetail } = require('../toolsFunc')
 const { DISPOSAL_ATTACHMENT_TYPES, uploadDisposalAttachmentFile } = require('../disposalAttachmentUpload')
+const { assertTrustedAppSender } = require('../security')
+const { activateLicenseBatch } = require('../licenseActivationBatch')
 
 module.exports = (win, getClient) => {
+  ipcMain.handle('license-activation-batch', (event, params) => {
+    assertTrustedAppSender(event, 'license-activation-batch')
+    return activateLicenseBatch(params, service)
+  })
+
   ipcMain.handle('upload-group-data', async (event, params) => {
     const { path } = params
     // 创建数据流
