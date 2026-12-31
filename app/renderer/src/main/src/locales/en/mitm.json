@@ -14,7 +14,7 @@
     "sync_update": "Update",
     "sync_duplicate": "Duplicate",
     "sync_conflict": "Conflict",
-    "conflict_hint": "Deselect rules with the same pattern, replacement and name.",
+    "conflict_hint": "Multiple rules share the same pattern, replacement and name. Deselect duplicates or remove them from the destination list.",
     "cloud_saved": "Saved to your cloud rules.",
     "save_before_download": "Save cloud changes before downloading.",
     "discard_cloud_hint": "To keep your changes, cancel and select Save.",

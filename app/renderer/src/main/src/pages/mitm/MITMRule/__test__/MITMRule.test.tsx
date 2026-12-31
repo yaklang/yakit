@@ -331,6 +331,47 @@ describe('MITMRule 云端同步', () => {
     expect(cloud.saveCloudRules).not.toHaveBeenCalled()
   })
 
+  it('离开工作台页签只隐藏抽屉，返回后保留两端草稿和放弃确认', async () => {
+    vi.spyOn(cloud, 'getCloudRules').mockResolvedValue(baseRules)
+    const view = render(<MITMRule visible inViewport status="idle" />)
+    await screen.findByText('1:R1,2:R2,3:R3,4:R4')
+    fireEvent.click(screen.getByTestId('fake-delete-rule'))
+    fireEvent.click(screen.getByText('MITMRule.cloud_rules'))
+    await screen.findByLabelText('MITMRule.download')
+    fireEvent.click(screen.getByTestId('fake-delete-rule'))
+    fireEvent.click(screen.getByTestId('fake-delete-rule'))
+    await screen.findByText('3:R3,4:R4')
+
+    view.rerender(<MITMRule visible inViewport={false} status="idle" />)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    view.rerender(<MITMRule visible inViewport status="idle" />)
+    await screen.findByRole('dialog')
+    expect(screen.getByTestId('fake-table-rows')).toHaveTextContent('3:R3,4:R4')
+    expect(cloud.getCloudRules).toHaveBeenCalledOnce()
+    expect(ipcInvoke).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByText('MITMRule.local_rules'))
+    await screen.findByText('MITMRule.discard_cloud_hint')
+    fireEvent.click(screen.getByRole('button', { name: 'YakitButton.doNotSave' }))
+    await screen.findByText('2:R2,3:R3,4:R4')
+  })
+
+  it('切走后收到上传预览数据，等回到 MITM 才展示', async () => {
+    let resolveCloud!: (rules: MITMContentReplacerRule[]) => void
+    vi.spyOn(cloud, 'getCloudRules').mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveCloud = resolve
+      }),
+    )
+    const view = render(<MITMRule visible inViewport status="idle" />)
+    fireEvent.click(await screen.findByLabelText('MITMRule.upload'))
+    view.rerender(<MITMRule visible inViewport={false} status="idle" />)
+    await act(async () => resolveCloud([]))
+    expect(screen.queryByText('MITMRule.upload_title')).toBeNull()
+    view.rerender(<MITMRule visible inViewport status="idle" />)
+    await screen.findByText('MITMRule.upload_title')
+    expect(cloud.getCloudRules).toHaveBeenCalledOnce()
+  })
+
   it('确认放弃云端草稿后返回本地并保留未保存的本地修改', async () => {
     await renderDrawer()
     fireEvent.click(screen.getByTestId('fake-delete-rule'))
@@ -774,7 +815,7 @@ describe('MITMRule 云端同步', () => {
       }
       return Promise.resolve({})
     })
-    vi.spyOn(cloud, 'getCloudRules').mockResolvedValue([makeRule(1, 'Cloud', 'blue', true)])
+    vi.spyOn(cloud, 'getCloudRules').mockResolvedValue([{ ...baseRules[0], ExcludeSuffix: ['.txt'] }])
     const view = render(<MITMRule visible status="idle" setVisible={setVisible} />)
     await screen.findByText('1:R1,2:R2,3:R3,4:R4')
 
@@ -787,7 +828,7 @@ describe('MITMRule 云端同步', () => {
     expect(cloud.getCloudRules).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByText('MITMRule.cloud_rules'))
-    await screen.findByText('1:Cloud')
+    await screen.findByText('1:R1')
     fireEvent.click(screen.getByLabelText('MITMRule.download'))
     expect(warn).toHaveBeenCalledTimes(2)
     expect(ipcInvoke).not.toHaveBeenCalledWith('UploadMITMReplacerRulesToOnline', expect.anything())
@@ -810,6 +851,47 @@ describe('MITMRule 云端同步', () => {
     fireEvent.click(screen.getByLabelText('MITMRule.upload'))
     await screen.findByText('MITMRule.upload_title')
     expect(warn).not.toHaveBeenCalledWith('MITMRule.save_local_first')
+    expect(screen.getByText('MITMRule.sync_update')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'MITMRule.confirm_upload' }))
+    await waitFor(() =>
+      expect(ipcInvoke).toHaveBeenCalledWith('UploadMITMReplacerRulesToOnline', {
+        Token: member.token,
+        Filter: { Indexes: [1] },
+      }),
+    )
+  })
+
+  it('覆盖下载从确认到请求结束一直锁定模式，失败后允许重新选择', async () => {
+    await renderDrawer()
+    fireEvent.click(screen.getByText('MITMRule.cloud_rules'))
+    await screen.findByText('1:Cloud')
+    fireEvent.click(screen.getByLabelText('MITMRule.download'))
+    fireEvent.click(screen.getByText('MITMRule.overwrite'))
+    let rejectDownload!: (error: Error) => void
+    ipcInvoke.mockResolvedValueOnce({ Rules: baseRules }).mockReturnValueOnce(
+      new Promise((_, reject) => {
+        rejectDownload = reject
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'MITMRule.download' }))
+    await waitFor(() =>
+      expect(ipcInvoke).toHaveBeenCalledWith('DownloadMITMReplacerRules', expect.objectContaining({ Overwrite: true })),
+    )
+    const merge = screen.getByRole('radio', { name: 'MITMRule.merge' })
+    expect(merge).toBeDisabled()
+    expect(screen.getByRole('radio', { name: 'MITMRule.overwrite' })).toBeDisabled()
+    await act(async () => rejectDownload(new Error('offline')))
+    expect(merge).toBeEnabled()
+    fireEvent.click(screen.getByText('MITMRule.merge'))
+    await screen.findByText('MITMRule.download_hint')
+    expect(screen.getByRole('radio', { name: 'MITMRule.merge' })).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'MITMRule.download' }))
+    await waitFor(() =>
+      expect(ipcInvoke).toHaveBeenCalledWith(
+        'DownloadMITMReplacerRules',
+        expect.objectContaining({ Overwrite: false }),
+      ),
+    )
   })
 
   it('批量覆盖只保留所选云端规则，运行中也不自动应用', async () => {
@@ -837,6 +919,27 @@ describe('MITMRule 云端同步', () => {
     expect(grpcMITMContentReplacers).not.toHaveBeenCalled()
   })
 
+  it('重新打开后读取失败时隐藏旧行并禁用修改，重试成功后恢复编辑', async () => {
+    const view = render(<MITMRule visible status="idle" />)
+    await screen.findByText('1:R1,2:R2,3:R3,4:R4')
+    view.rerender(<MITMRule visible={false} status="idle" />)
+    ipcInvoke.mockRejectedValueOnce(new Error('offline'))
+    view.rerender(<MITMRule visible status="idle" />)
+    await waitFor(() => expect(failed).toHaveBeenCalledWith('MITMRule.local_unavailable'))
+    expect(screen.getByTestId('fake-table-rows')).toBeEmptyDOMElement()
+    expect(screen.queryByTestId('fake-edit-rule')).toBeNull()
+    const add = screen.getByText('MITMRule.add_rule').closest('button')!
+    expect(add).toBeDisabled()
+    expect(screen.getByText('MITMRule.white_list').closest('button')).toBeDisabled()
+    expect(screen.getByText('RuleExportAndImportButton.import_configuration').closest('button')).toBeDisabled()
+    expect(screen.getByText('YakitButton.save').closest('button')).toBeDisabled()
+    fireEvent.click(screen.getByText('YakitButton.retry'))
+    await screen.findByText('1:R1,2:R2,3:R3,4:R4')
+    expect(add).toBeEnabled()
+    fireEvent.click(add)
+    expect(screen.getByTestId('fake-rule-modal-open')).toBeInTheDocument()
+  })
+
   it('本地读取未完成时阻止下载，迟到的本地结果不替换云端表格', async () => {
     let resolveLocal!: (value: { Rules: MITMContentReplacerRule[] }) => void
     ipcInvoke.mockReturnValueOnce(
@@ -846,8 +949,10 @@ describe('MITMRule 云端同步', () => {
     )
     vi.spyOn(cloud, 'getCloudRules').mockResolvedValue([makeRule(1, 'Cloud', 'blue', true)])
     render(<MITMRule visible status="idle" />)
+    expect((await screen.findByText('MITMRule.add_rule')).closest('button')).toBeDisabled()
     fireEvent.click(await screen.findByText('MITMRule.cloud_rules'))
     await screen.findByText('1:Cloud')
+    expect(screen.getByText('MITMRule.add_rule').closest('button')).toBeEnabled()
     fireEvent.click(screen.getByLabelText('MITMRule.download'))
     expect(warn).toHaveBeenCalledWith('MITMRule.local_unavailable')
     await act(async () => resolveLocal({ Rules: baseRules }))

@@ -47,6 +47,7 @@ export interface MITMRuleProp {
   ruleUse?: 'mitm' | 'historyAnalysis'
   status: MitmStatus
   visible: boolean
+  inViewport?: boolean
   setVisible?: (b: boolean) => void
   getContainer?: HTMLElement | (() => HTMLElement) | false
   excludeColumnsKey?: string

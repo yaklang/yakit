@@ -3,6 +3,15 @@
   white-space: nowrap;
 }
 
+.rule-tabs,
+.sync-mode {
+  :global(.ant-radio-button-wrapper-checked.ant-radio-button-wrapper-disabled) {
+    color: var(--Colors-Use-Main-Pressed);
+    background: var(--Colors-Use-Main-Bg-Hover);
+    border-color: var(--Colors-Use-Main-Border);
+  }
+}
+
 .sync-body {
   display: grid;
   gap: 12px;

@@ -44,11 +44,26 @@ describe('MITM 规则同步', () => {
       planRuleSync([{ ...rule, ...changes }], [rule]).rows[0].action
     expect(preview({ Id: 5, Index: 4, RegexpResultTemplate: '' })).toBe('duplicate')
     expect(preview({ Color: 'red' })).toBe('update')
+    expect(preview({ ExcludeSuffix: [] })).toBe('duplicate')
+    expect(preview({ ExcludeSuffix: ['.jpg'] })).toBe('update')
     expect(preview({ Rule: 'b' })).toBe('add')
     expect(preview({ Result: 'b' })).toBe('add')
     expect(preview({ VerboseName: 'B' })).toBe('add')
     expect(planRuleSync([rule], [rule], true).counts.add).toBe(1)
     expect(planRuleSync([rule, rule], []).counts.conflict).toBe(1)
+  })
+
+  it('只阻止命中目标重名同键的合并，结果不依赖目标顺序，覆盖忽略目标', () => {
+    const first = makeRule({ Rule: 'a' })
+    const second = makeRule({ Id: 2, Rule: 'a', Color: 'red' })
+    const other = makeRule({ Id: 3, Rule: 'b' })
+    for (const target of [
+      [first, second],
+      [second, first],
+    ]) {
+      expect(planRuleSync([first, other], target).counts).toEqual({ add: 1, update: 0, duplicate: 0, conflict: 1 })
+      expect(planRuleSync([first], target, true).rows[0].action).toBe('add')
+    }
   })
 })
 

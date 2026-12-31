@@ -14,7 +14,7 @@
     "sync_update": "更新",
     "sync_duplicate": "重複",
     "sync_conflict": "衝突",
-    "conflict_hint": "所選規則的內容、替換結果和名稱重複，請取消重複選取。",
+    "conflict_hint": "規則內容、替換結果和名稱相同。請取消重複選取，或先清理目標清單中的重複規則。",
     "cloud_saved": "已儲存到個人雲端",
     "save_before_download": "請先儲存雲端修改，再下載到本機。",
     "discard_cloud_hint": "如需保留修改，請取消並點選「儲存」。",

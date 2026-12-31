@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { ExclamationCircleOutlined, InfoCircleOutlined } from '@ant-design/icons'
 import { YakitModal } from '@/components/yakitUI/YakitModal/YakitModal'
 import { YakitRadioButtons } from '@/components/yakitUI/YakitRadioButtons/YakitRadioButtons'
@@ -9,6 +9,7 @@ import { planRuleSync } from './mitmRuleSync'
 import styles from './MITMRule.module.scss'
 
 interface RuleSyncModalProps {
+  open: boolean
   download: boolean
   source: Rule[]
   target: Rule[]
@@ -17,15 +18,16 @@ interface RuleSyncModalProps {
   onConfirm: (overwrite: boolean) => void
 }
 
-export const RuleSyncModal = ({ download, source, target, loading, onCancel, onConfirm }: RuleSyncModalProps) => {
+export const RuleSyncModal = ({ open, download, source, target, loading, onCancel, onConfirm }: RuleSyncModalProps) => {
   const { t } = useI18nNamespaces(['yakitUi', 'mitm'])
+  const modeName = useId()
   const [overwrite, setOverwrite] = useState(false)
   const { rows, counts } = useMemo(() => planRuleSync(source, target, overwrite), [source, target, overwrite])
   const warning = overwrite || counts.conflict > 0
 
   return (
     <YakitModal
-      open
+      open={open}
       title={download ? t('MITMRule.download_title') : t('MITMRule.upload_title')}
       width={620}
       centered
@@ -42,7 +44,9 @@ export const RuleSyncModal = ({ download, source, target, loading, onCancel, onC
             <span>{t('MITMRule.download_mode')}</span>
             <div>
               <YakitRadioButtons
+                name={modeName}
                 buttonStyle="solid"
+                disabled={loading}
                 value={overwrite ? 'overwrite' : 'merge'}
                 onChange={(event) => setOverwrite(event.target.value === 'overwrite')}
                 options={[

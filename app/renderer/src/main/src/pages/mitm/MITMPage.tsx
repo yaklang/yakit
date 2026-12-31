@@ -547,7 +547,8 @@ export const MITMPage: React.FC<MITMPageProp> = (props) => {
       </div>
       <MITMRule
         status={status}
-        visible={visible && !!inViewport}
+        visible={visible}
+        inViewport={!!inViewport}
         setVisible={setVisible}
         disableTrafficGuard={disableTrafficGuard}
         setDisableTrafficGuard={setDisableTrafficGuard}
