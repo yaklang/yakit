@@ -1,4 +1,15 @@
 {
+  "CVEOffline": {
+    "update": "离线更新",
+    "remote": "远程模式下不支持离线更新，请在引擎所在机器上操作",
+    "chooseFile": "选择 CVE 数据库文件（default-cve.db.gzip）",
+    "fileType": "CVE 数据库",
+    "chooseFailed": "选择文件失败：{{error}}",
+    "importFailed": "离线更新 CVE 数据库失败：{{error}}",
+    "title": "CVE 数据库离线更新",
+    "warning": "将用该文件替换本地 CVE 数据库，完成后自动重启 Yakit，正在运行的任务会中断。",
+    "confirm": "导入并重启"
+  },
   "CVEQuery": {
     "advancedQuery": "高级查询",
     "cveQueryConditions": "CVE 查询条件",

@@ -593,7 +593,7 @@ function registerGlobalIPC() {
   })
 
   // ------------------- 软件重启逻辑 -------------------
-  ipcMain.handle('relaunch', async () => {
+  const relaunchApp = async () => {
     lastEngineLinkCredential = null
     clearRenderMap(engineLinkWin)
     clearRenderMap(win)
@@ -602,7 +602,8 @@ function registerGlobalIPC() {
     await settleWithin(closeAllLogHandles)
     app.relaunch()
     app.exit(0)
-  })
+  }
+  ipcMain.handle('relaunch', relaunchApp)
 
   // ------------------- 软件退出逻辑 -------------------
   let exitScheduled = false
@@ -678,7 +679,7 @@ function registerGlobalIPC() {
     printLogOutputFile(`[engineLinkWin] registerNewIPC error: ${err}}`)
   }
   try {
-    registerIPC(win)
+    registerIPC(win, relaunchApp)
     const auxWindowHandler = require('./handlers/auxWindowManager/index')
     auxWindowHandler.configureBroadcast({ engineLinkWin, safeSend })
     printLogOutputFile('[Main] registerIPC completed')

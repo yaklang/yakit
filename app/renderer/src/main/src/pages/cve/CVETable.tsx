@@ -36,6 +36,9 @@ import type { YakitAutoCompleteRefProps } from '@/components/yakitUI/YakitAutoCo
 import { YakitRoute } from '@/enums/yakitRoute'
 
 import { CloudDownloadOutlined } from '@yakit-libs/yakit-ui-icons/outline'
+import { handleOpenFileSystemDialog } from '@/utils/fileSystemDialog'
+import { SystemInfo } from '@/constants/hardware'
+import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
 
 export interface CVETableProp {
   available: boolean
@@ -114,6 +117,7 @@ interface CVETableListProps {
 }
 
 const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
+  const { t } = useI18nNamespaces(['cve'])
   const { available, selected, setSelected, advancedQuery, setAdvancedQuery, CVE, setCVE } = props
   const cevHeaderRef = useRef<HTMLDivElement>(null)
   const size = useSize(cevHeaderRef)
@@ -131,6 +135,23 @@ const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
   const [searchType, setSearchType] = useState<string>('Keywords')
   const [dataBaseUpdateVisible, setDataBaseUpdateVisible] = useState<boolean>(false)
   const [dataBaseUpdateLatestMode, setDataBaseUpdateLatestMode] = useState<boolean>(false)
+  const [offlineFilePath, setOfflineFilePath] = useState<string>('')
+  const onSelectOfflineFile = useMemoizedFn(async () => {
+    if (SystemInfo.mode === 'remote') {
+      yakitFailed(t('CVEOffline.remote'))
+      return
+    }
+    try {
+      const { canceled, filePaths } = await handleOpenFileSystemDialog({
+        title: t('CVEOffline.chooseFile'),
+        properties: ['openFile'],
+        filters: [{ name: t('CVEOffline.fileType'), extensions: ['gzip', 'gz'] }],
+      })
+      if (!canceled && filePaths[0]) setOfflineFilePath(filePaths[0])
+    } catch (error) {
+      yakitFailed(t('CVEOffline.chooseFailed', { error: String(error) }))
+    }
+  })
 
   const [updateTime, setUpdateTime] = useState<number>() // 数据库更新时间
 
@@ -421,6 +442,7 @@ const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
                     data: [
                       { label: '只更新最新数据', key: 'update-latest-data' },
                       { label: '全量更新', key: 'update-full-data' },
+                      { label: t('CVEOffline.update'), key: 'update-offline' },
                     ],
                     onClick: (e) => {
                       switch (e.key) {
@@ -431,6 +453,9 @@ const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
                         case 'update-full-data':
                           setDataBaseUpdateLatestMode(false)
                           setDataBaseUpdateVisible(true)
+                          return
+                        case 'update-offline':
+                          onSelectOfflineFile()
                           return
                       }
                     },
@@ -483,9 +508,13 @@ const CVETableList: React.FC<CVETableListProps> = React.memo((props) => {
             >
               初始化数据库
             </YakitButton>
+            <YakitButton type="text" onClick={onSelectOfflineFile} style={{ marginTop: 8 }}>
+              {t('CVEOffline.update')}
+            </YakitButton>
           </div>
         </>
       )}
+      <OfflineUpdateHint filePath={offlineFilePath} onClose={() => setOfflineFilePath('')} />
       <DatabaseUpdateModal
         available={available}
         latestMode={dataBaseUpdateLatestMode}
@@ -502,6 +531,43 @@ interface DatabaseUpdateModalProps {
   visible: boolean
   setVisible: (b: boolean) => void
 }
+
+interface OfflineUpdateHintProps {
+  filePath: string
+  onClose: () => void
+}
+
+const OfflineUpdateHint: React.FC<OfflineUpdateHintProps> = React.memo(({ filePath, onClose }) => {
+  const { t } = useI18nNamespaces(['cve'])
+  const [loading, setLoading] = useState<boolean>(false)
+  const onImport = useMemoizedFn(async () => {
+    setLoading(true)
+    try {
+      await ipcRenderer.invoke('ImportCVEDatabase', filePath)
+    } catch (error) {
+      yakitFailed(t('CVEOffline.importFailed', { error: String(error) }))
+      setLoading(false)
+      onClose()
+    }
+  })
+  return (
+    <YakitHint
+      visible={!!filePath}
+      title={t('CVEOffline.title')}
+      content={
+        <div className={styles['database-update-content']}>
+          <p>{filePath}</p>
+          <p>{t('CVEOffline.warning')}</p>
+        </div>
+      }
+      okButtonText={t('CVEOffline.confirm')}
+      okButtonProps={{ loading }}
+      cancelButtonProps={{ style: { display: loading ? 'none' : 'flex' } }}
+      onOk={onImport}
+      onCancel={onClose}
+    />
+  )
+})
 
 const url = 'https://cve-db.oss-cn-beijing.aliyuncs.com/default-cve.db.gzip'
 export const DatabaseUpdateModal: React.FC<DatabaseUpdateModalProps> = React.memo((props) => {

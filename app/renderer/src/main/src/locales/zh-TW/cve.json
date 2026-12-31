@@ -1,4 +1,15 @@
 {
+  "CVEOffline": {
+    "update": "離線更新",
+    "remote": "遠端模式下不支援離線更新，請在引擎所在的電腦上操作",
+    "chooseFile": "選擇 CVE 資料庫檔案（default-cve.db.gzip）",
+    "fileType": "CVE 資料庫",
+    "chooseFailed": "選擇檔案失敗：{{error}}",
+    "importFailed": "離線更新 CVE 資料庫失敗：{{error}}",
+    "title": "CVE 資料庫離線更新",
+    "warning": "將以此檔案取代本機 CVE 資料庫，完成後自動重新啟動 Yakit，執行中的工作會中斷。",
+    "confirm": "匯入並重新啟動"
+  },
   "CVEQuery": {
     "advancedQuery": "高階查詢",
     "cveQueryConditions": "CVE 查詢條件",
