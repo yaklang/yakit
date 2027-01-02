@@ -577,6 +577,12 @@
     "resourcesLimits": "资源与上下文阈值",
     "runtimeContextSize": "运行时上下文大小",
     "runtimeContextSizeHelp": "历史、技能正文等运行时上下文的压缩阈值，单位 KB。0 或留空时使用引擎默认值；此处设置作为新会话默认值。当前运行中的会话可在输入框配置中单独调整。",
+    "modelThreshold": "模型压缩阈值",
+    "modelLoading": "正在读取…",
+    "modelUnavailable": "暂时无法确认模型阈值，请重新读取。",
+    "modelRefresh": "重新读取",
+    "modelSave": "保存到模型",
+    "modelSaved": "已保存",
     "runtimeContextSizeHotpatchHelp": "单位 KB，最小 60 KB。运行中修改时会向当前会话发送热更新，并保存为新会话默认值。未连接、已停止或正在恢复历史时，仅保存新会话默认值；重新打开会显示当前会话原有阈值。"
   },
   "AIScheduledTasks": {
@@ -861,6 +867,9 @@
     "cancel": "取消连接"
   },
   "SessionTabs": {
+    "waitingReview": "待审批",
+    "running": "运行中",
+    "interrupted": "已中断",
     "label": "AI 会话页签",
     "newChat": "新对话",
     "newTab": "新建会话页签",

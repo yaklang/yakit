@@ -31,7 +31,7 @@ import { OutlineHandleColorsIcon, ColorsOutlineWarpIcon } from '@/assets/icon/co
 import { AIChatQSDataTypeEnum, type AIReviewType, type AITaskInfoProps } from '../../../ai-re-act/hooks/aiRender'
 import type { AIForge } from '@/pages/ai-agent/type/forge'
 import { useI18nNamespaces } from '@/i18n/useI18nNamespaces'
-import { useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
+import { useCurrentRawData, useCurrentStore } from '@/pages/ai-re-act/hooks/useCurrentDataBySession'
 import { useStore } from 'zustand'
 import useAIAgentDispatcher from '../../useContext/useDispatcher'
 import useCurrentSessionId from '@/pages/ai-re-act/hooks/useCurrentSessionId'
@@ -47,6 +47,19 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
 
   const sessionId = useCurrentSessionId()
   const store = useCurrentStore()
+  const rawData = useCurrentRawData()
+  const getSelectors = () => {
+    const options = (info.data as AIAgentGrpcApi.ToolUseReviewRequire).selectors
+    return Array.isArray(options) ? options : []
+  }
+  const selectors = getSelectors()
+  const manual = info.type === 'require_user_interactive' && selectors.length > 0
+  const isCurrentReview = () => {
+    const { token } = store.getState().currentReviewDetail
+    return (
+      !!token && token === info.id && token === (info.data as AIReviewType).id && rawData.contents.get(token) === info
+    )
+  }
   const execute = useStore(store, (state) => state.execute)
   const taskStatusRunning = useStore(store, (state) => state.currentChatStatus.status === AITaskStatus.inProgress)
 
@@ -122,7 +135,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
         title = t('AIReActChatReview.toolCall')
         break
       case 'require_user_interactive':
-        title = t('AIReActChatReview.userPrompt')
+        title = t(manual && 'tool' in info.data ? 'AIReActChatReview.toolCall' : 'AIReActChatReview.userPrompt')
         break
       case 'plan_review_require':
       case 'detached_plan_require':
@@ -140,7 +153,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     return { title: <span>{title}</span>, subTitle }
   }, [countdown, i18nRefresh])
   const toolReview = useCreation(() => {
-    if (info.type !== 'tool_use_review_require') return null
+    if (info.type !== 'tool_use_review_require' && !(manual && 'tool' in info.data)) return null
 
     const { tool, tool_description, reason, params } = info.data as AIAgentGrpcApi.ToolUseReviewRequire
     let paramsValue = '-'
@@ -181,9 +194,8 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
   }, [renderNum, forgeOption])
   const aiRequireReview = useCreation(() => {
     if (info.type === 'require_user_interactive') {
-      const data = info.data as AIAgentGrpcApi.AIReviewRequire
-      const { prompt } = data
-      return <div className={styles['ai-require-ask']}>{prompt}</div>
+      const { prompt } = info.data as AIAgentGrpcApi.AIReviewRequire
+      return prompt ? <div className={styles['ai-require-ask']}>{prompt}</div> : null
     }
     return null
   }, [renderNum])
@@ -252,7 +264,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
       const { value, allow_extra_prompt } = editInfo.current
       const jsonInput: Record<string, string> = { suggestion: value }
       if (allow_extra_prompt && reviewQS) jsonInput.extra_prompt = reviewQS
-      onSendAIByValue(JSON.stringify(jsonInput), value)
+      if (!onSendAIByValue(JSON.stringify(jsonInput), value)) return
     }
     editInfo.current = undefined
     setReviewQS('')
@@ -260,6 +272,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
   })
 
   const executeDetachedPlan = useMemoizedFn(() => {
+    if (!isCurrentReview()) return
     const detachedReview = info.data as AIAgentGrpcApi.DetachedPlanRequire
     const syncPayload: { coordinator_id: string; plans?: AIAgentGrpcApi.DetachedPlan } = {
       coordinator_id: detachedReview.coordinator_id,
@@ -310,24 +323,18 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     }
   }, [taskStatusRunning])
 
-  /** 继续执行 */
+  const canContinue = () =>
+    getSelectors().some((item) => item.value === 'continue' && (!manual || !item.allow_extra_prompt))
+  const isContinue = canContinue()
   const handleContinue = useMemoizedFn(() => {
+    if (!isCurrentReview() || !canContinue() || editShow) return
     if (info.type === AIChatQSDataTypeEnum.DETACHED_PLAN_REQUIRE) {
       submitDetachedPlan()
       return
     }
-    if (!isContinue) return
-    const find = ((info.data as AIAgentGrpcApi.ToolUseReviewRequire)?.selectors || []).find(
-      (item) => item.value === 'continue',
-    )
-    if (!find) return
-    const { value } = find
-    const jsonInput: Record<string, string> = { suggestion: value }
-    onSendAIByValue(JSON.stringify(jsonInput), value)
+    onSendAIByValue(JSON.stringify({ suggestion: 'continue' }), 'continue')
   })
-
   const noAIOptionsList = useCreation(() => {
-    const { selectors } = info.data as AIAgentGrpcApi.ToolUseReviewRequire
     const allowShowInput: AIAgentGrpcApi.ReviewSelector[] = []
     const showButton: AIAgentGrpcApi.ReviewSelector[] = []
     if (
@@ -337,10 +344,11 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
         'detached_plan_require',
         'task_review_require',
         'exec_aiforge_review_require',
-      ].includes(info.type)
+      ].includes(info.type) ||
+      manual
     ) {
       selectors
-        ?.filter((item) => item.value !== 'continue')
+        ?.filter((item) => item.value !== 'continue' || (manual && item.allow_extra_prompt))
         ?.forEach((el) => {
           if (el.allow_extra_prompt) {
             allowShowInput.push(el)
@@ -368,6 +376,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     )
   }, [noAIOptionsList.allowShowInput])
   const handleShowEdit = useMemoizedFn((item: AIAgentGrpcApi.ReviewSelector) => {
+    if (!isCurrentReview() || !getSelectors().includes(item)) return
     switch (item.value) {
       case 'freedom-review':
         setReviewTreeOption(item)
@@ -407,7 +416,10 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
       return
     }
     setRequireLoading(true)
-    handleAIRequireOpSend(requireQS)
+    if (!handleAIRequireOpSend(requireQS)) {
+      setRequireLoading(false)
+      return
+    }
     setTimeout(() => {
       setRequireLoading(false)
       setRequireQS('')
@@ -415,7 +427,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
   })
   const handleAIRequireOpSend = useMemoizedFn((qs: string) => {
     const jsonInput: Record<string, string> = { suggestion: qs }
-    onSendAIByValue(JSON.stringify(jsonInput), aiOptionsSelect)
+    return onSendAIByValue(JSON.stringify(jsonInput), aiOptionsSelect)
   })
   /**审阅模式提交树,type: plan_review_require */
   const handleSubmitReviewTree = useMemoizedFn(() => {
@@ -459,7 +471,7 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     setRequireQS(value ? `${value}:` : '')
   })
   const aiOptions = useCreation(() => {
-    if (info.type !== 'require_user_interactive') {
+    if (info.type !== 'require_user_interactive' || manual) {
       return null
     }
     const { options } = info.data as AIAgentGrpcApi.AIReviewRequire
@@ -495,24 +507,18 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     )
   }, [renderNum, requireQS, aiOptionsSelect, i18nRefresh])
   //#endregion
-  // 是否显示继续执行按钮
-  const isContinue = useCreation(() => {
-    if (info.type === 'require_user_interactive') return false
-
-    if (!info.data) return
-    const { selectors } = info.data as AIAgentGrpcApi.ToolUseReviewRequire
-    if (!selectors || !Array.isArray(selectors) || selectors.length === 0) return false
-
-    const findIndex = selectors.findIndex((item) => item.value === 'continue')
-    return findIndex !== -1
-  }, [renderNum])
   const onSendAIByValue = useMemoizedFn((value: string, optionValue?: string) => {
+    if (!isCurrentReview()) return
     const params: AIInputEvent = {
       IsInteractiveMessage: true,
       InteractiveId: (info.data as AIReviewType).id,
       InteractiveJSONInput: value,
     }
-    onSend({ token: sessionId, type: chatType, params, optionValue })
+    if (!onSend({ token: sessionId, type: chatType, params, optionValue })) {
+      yakitNotify('warning', t('ChatSessionNotify.reviewMissing'))
+      return false
+    }
+    return true
   })
   const footerNode = useCreation(() => {
     const renderFooterRightExtra = () => {
@@ -554,17 +560,19 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
               })}
             </div>
           )}
-          <button className={styles['continue-btn']} onClick={handleContinue}>
-            {t('YakitButton.runNow')}
-            <ColorsOutlineWarpIcon />
-          </button>
+          {isContinue && (
+            <button className={styles['continue-btn']} onClick={handleContinue}>
+              {t('YakitButton.runNow')}
+              <ColorsOutlineWarpIcon />
+            </button>
+          )}
         </>
       )
     }
     return (
       <div className={styles['btn-group']}>
-        {isContinue && renderFooterRightExtra()}
-        {info.type === 'require_user_interactive' && (
+        {(isContinue || manual) && !editShow && renderFooterRightExtra()}
+        {info.type === 'require_user_interactive' && !manual && (
           <YakitButton disabled={!isRequireQS} loading={requireLoading} onClick={handleAIRequireQSSend}>
             {t('YakitButton.submitted')}
           </YakitButton>
@@ -579,6 +587,9 @@ export const AIReActChatReview: React.FC<AIReActChatReviewProps> = React.memo((p
     isRequireQS,
     requireLoading,
     noAIOptionsList.showButton,
+    editShow,
+    isContinue,
+    manual,
     i18nRefresh,
   ])
 

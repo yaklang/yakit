@@ -15,7 +15,10 @@ export const AIReactChatTextarea: React.FC<AIReactChatTextareaProps> = React.mem
 
     const store = useCurrentStore()
     const cancelChatLoading = useStore(store, (state) => state.cancelChatLoading)
-    const casualLoading = useStore(store, (state) => state.currentChatStatus.status === AITaskStatus.inProgress)
+    const casualLoading = useStore(
+      store,
+      (state) => state.execute && state.currentChatStatus.status === AITaskStatus.inProgress,
+    )
 
     const chatDataStoreKey = useGetChatDataStoreKey()
     return (

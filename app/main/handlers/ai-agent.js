@@ -5,6 +5,18 @@ const fs = require('fs')
 const path = require('path')
 
 module.exports = (win, getClient) => {
+  for (const method of ['GetAIModelContext', 'SetAIModelContext']) {
+    ipcMain.handle(
+      method,
+      (_, params) =>
+        new Promise((resolve, reject) => {
+          getClient()[method](params, { deadline: Date.now() + 15000 }, (error, result) =>
+            error ? reject(error) : resolve(result),
+          )
+        }),
+    )
+  }
+
   // #region AI-Task
   let aiChatTaskPool = new Map()
   // 开始执行 AI Task
@@ -89,6 +101,10 @@ module.exports = (win, getClient) => {
       let writeChain = aiWriteChainMap.get(token)
       writeChain = writeChain.then(() => safeWrite(currentStream, { ...params }, token))
       aiWriteChainMap.set(token, writeChain)
+      if (params.IsConfigHotpatch && params.Params?.ModelContextKey) {
+        const result = await writeChain
+        if (!result.success) throw result.error
+      }
     } catch (error) {
       throw new Error(error)
     }

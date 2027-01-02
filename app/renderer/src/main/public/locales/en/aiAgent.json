@@ -577,6 +577,12 @@
     "resourcesLimits": "Resources & Limits",
     "runtimeContextSize": "Runtime context size",
     "runtimeContextSizeHelp": "Compression threshold for runtime context, including history and skill content, in KB. Set to 0 or leave blank to use the engine default. This sets the default for new sessions. Use the input settings to adjust a running session separately.",
+    "modelThreshold": "Model threshold",
+    "modelLoading": "Loading…",
+    "modelUnavailable": "Could not confirm the model threshold. Reload to check the current value.",
+    "modelRefresh": "Reload",
+    "modelSave": "Save to model",
+    "modelSaved": "Saved",
     "runtimeContextSizeHotpatchHelp": "In KB, minimum 60 KB. Changes send a hotpatch to the current running session and set the default for new sessions. If disconnected, stopped, or restoring history, only the new-session default is saved; reopening shows the session's original threshold."
   },
   "AIScheduledTasks": {
@@ -861,6 +867,9 @@
     "cancel": "Cancel connection"
   },
   "SessionTabs": {
+    "waitingReview": "Review needed",
+    "running": "Running",
+    "interrupted": "Interrupted",
     "label": "AI session tabs",
     "newChat": "New chat",
     "newTab": "New session tab",

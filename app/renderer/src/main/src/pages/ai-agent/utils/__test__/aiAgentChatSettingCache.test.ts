@@ -60,3 +60,9 @@ describe('AI Senso context settings cache migration', () => {
     expect(saved).not.toHaveProperty('TimelineContentSizeLimit')
   })
 })
+
+it('does not restore model-scoped token counts as session KB or cached defaults', () => {
+  const model = { ModelContextKey: 'old', DisableContextAutoAdjust: true, RuntimeContextSizeLimit: 150000 }
+  expect(stripAIAgentChatSettingForPersist(model)).toEqual({})
+  expect(getSessionTabSetting(model).RuntimeContextSizeLimit).toBe(0)
+})

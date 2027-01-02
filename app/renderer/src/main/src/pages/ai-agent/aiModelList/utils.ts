@@ -356,6 +356,7 @@ export interface AIGlobalConfig {
 }
 export type AIModelTypeFileName = keyof Pick<AIGlobalConfig, 'IntelligentModels' | 'LightweightModels' | 'VisionModels'>
 export interface AIModelConfig {
+  ContextOwnerId?: string
   EffortProbed?: boolean
   ProbedExtendedEfforts?: string[]
   ProviderId: string

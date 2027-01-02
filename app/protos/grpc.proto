@@ -754,6 +754,8 @@ service Yak {
   // AI相关
   rpc CheckHahValidAiConfig(Empty) returns (GeneralResponse);
   rpc ListAiModel(ListAiModelRequest) returns (ListAiModelResponse);
+  rpc GetAIModelContext(GetAIModelContextRequest) returns (AIModelContextResponse);
+  rpc SetAIModelContext(SetAIModelContextRequest) returns (AIModelContextResponse);
   rpc ProbeReasoningEffort(ProbeReasoningEffortRequest) returns (ProbeReasoningEffortResponse);
   rpc AIConfigHealthCheck(AIConfigHealthCheckRequest) returns (AIConfigHealthCheckResponse);
   rpc GetAIGlobalConfig(Empty) returns (AIGlobalConfig);
@@ -2254,6 +2256,9 @@ message AIStartParams {
   int64 TimelineContentSizeLimit = 29;
   // 运行时上下文压缩阈值，单位字节；>0 覆盖服务端默认，<=0 或不传使用服务端默认。
   int64 RuntimeContextSizeLimit = 51;
+  // Model-scoped hotpatch only. Thresholds with a model key are in tokens.
+  optional bool DisableContextAutoAdjust = 56;
+  string ModelContextKey = 55;
 
   // 用户交互的最大次数限制,超过这个次数，AI 将不再被允许问用户问题
   int64 UserInteractLimit = 30;
@@ -9233,6 +9238,34 @@ message DeleteAIProviderRequest {
   int64 Id = 1;
 }
 
+message GetAIModelContextRequest {
+  string Provider = 1;
+  string Model = 2;
+  AIModelConfig Config = 3;
+  string ContextKey = 4;
+}
+
+message SetAIModelContextRequest {
+  string Provider = 1;
+  string Model = 2;
+  int64 ThresholdTokens = 3;
+  // Presence allows switching modes without changing a learned threshold below the manual floor.
+  optional bool DisableAutoAdjust = 4;
+  AIModelConfig Config = 5;
+  string ContextKey = 6;
+}
+
+message AIModelContextResponse {
+  reserved 3, 7;
+  string Provider = 1;
+  string Model = 2;
+  int64 ThresholdTokens = 4;
+  string Source = 5;
+  int64 MinimumThresholdTokens = 6;
+  bool DisableAutoAdjust = 8;
+  string ContextKey = 9;
+}
+
 message AIModelConfig {
   int64 ProviderId = 1;
   ThirdPartyApplicationConfig Provider = 2;
@@ -9241,6 +9274,7 @@ message AIModelConfig {
   bool   IsOnline = 5;
   repeated string ProbedExtendedEfforts = 6;
   bool EffortProbed = 7;
+  string ContextOwnerId = 11;
 }
 
 message AIGlobalConfig {

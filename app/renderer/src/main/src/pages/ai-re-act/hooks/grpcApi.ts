@@ -129,6 +129,9 @@ export interface AIStartParams {
   TimelineContentSizeLimit?: number
   /** 运行时上下文压缩阈值；固定参考前端按 UI 刻度 × 1024 下发，<=0 使用服务端默认。 */
   RuntimeContextSizeLimit?: number
+  /** Only model-scoped hotpatches use token counts. */
+  ModelContextKey?: string
+  DisableContextAutoAdjust?: boolean
   /** 用户交互的最大次数限制,超过这个次数，AI 将不再被允许问用户问题 */
   UserInteractLimit?: number
   /** timeline sessionID  用于多轮对话保持上下文 */
@@ -206,10 +209,17 @@ export const withServerRuntimeContextLimit = <
   T extends Omit<AIStartParams, 'RuntimeContextSizeLimit'> & { RuntimeContextSizeLimit?: number | string },
 >(
   params: T,
-): Omit<T, 'TimelineContentSizeLimit' | 'RuntimeContextSizeLimit'> & { RuntimeContextSizeLimit: number } => {
-  const value = Number(params.RuntimeContextSizeLimit)
+): Omit<T, 'TimelineContentSizeLimit' | 'RuntimeContextSizeLimit' | 'ModelContextKey' | 'DisableContextAutoAdjust'> & {
+  RuntimeContextSizeLimit: number
+} => {
+  const value = params.ModelContextKey ? 0 : Number(params.RuntimeContextSizeLimit)
   return {
-    ...omit(params, ['TimelineContentSizeLimit', 'RuntimeContextSizeLimit']),
+    ...omit(params, [
+      'TimelineContentSizeLimit',
+      'RuntimeContextSizeLimit',
+      'ModelContextKey',
+      'DisableContextAutoAdjust',
+    ]),
     RuntimeContextSizeLimit: Number.isSafeInteger(value) && value > 0 ? value : 0,
   }
 }
@@ -957,6 +967,8 @@ export declare namespace AIAgentGrpcApi {
     id: string
     prompt: string
     options: AIRequireOption[]
+    selectors?: ReviewSelector[]
+    force_manual_review?: boolean
   }
 
   /** 工具相关信息、执行结果与总结 */

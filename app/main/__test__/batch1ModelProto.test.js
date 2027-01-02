@@ -21,6 +21,23 @@ describe('official model configuration wire format', () => {
     ).toMatchObject({ ForgeName: 'role-forge', SingleModelMode: false })
     expect(defs['ypb.AIGlobalConfig'].type.field.find((x) => x.name === 'SingleModelMode').number).toBe(11)
   })
+  it('keeps the model owner and token threshold without changing auto-adjust mode', () => {
+    const { GetAIModelContext, SetAIModelContext, StartAIReAct } = defs['ypb.Yak']
+    const config = { ModelName: 'primary', ContextOwnerId: 'owner' }
+    const read = GetAIModelContext.requestDeserialize(GetAIModelContext.requestSerialize({ Config: config }))
+    expect(read.Config).toMatchObject(config)
+    expect(defs['ypb.AIModelConfig'].type.field.find((x) => x.name === 'ContextOwnerId').number).toBe(11)
+    const update = { ContextKey: 'key', ThresholdTokens: '150000' }
+    const saved = SetAIModelContext.requestDeserialize(SetAIModelContext.requestSerialize(update))
+    expect(saved).toMatchObject(update)
+    expect(saved).not.toHaveProperty('DisableAutoAdjust')
+    const patch = { ModelContextKey: 'key', RuntimeContextSizeLimit: '150000' }
+    const live = StartAIReAct.requestDeserialize(
+      StartAIReAct.requestSerialize({ IsConfigHotpatch: true, Params: patch }),
+    )
+    expect(live.Params).toMatchObject(patch)
+    expect(live.Params).not.toHaveProperty('DisableContextAutoAdjust')
+  })
   it('persists probe capabilities through the actual global-config wire format', () => {
     const method = defs['ypb.Yak'].SetAIGlobalConfig
     const config = {

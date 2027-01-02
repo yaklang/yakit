@@ -37,6 +37,7 @@ import { AITaskContent } from '../aiTaskContent/AITaskContent'
 import { useCurrentMeta, useCurrentStore } from '../hooks/useCurrentDataBySession'
 import { useStore } from 'zustand'
 import useCurrentSessionId from '../hooks/useCurrentSessionId'
+import { ModelContextSettings } from './ModelContextSettings'
 import { globalSessionEngine } from '../hooks/ChatMultiSessionController'
 
 const AIReActTaskChat: React.FC<AIReActTaskChatProps> = React.memo((props) => {
@@ -164,6 +165,7 @@ export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React
   const runtimeContextSizeLimit = useRuntimeContextSizeLimit()
   const [aiGlobalConfigData, aiGlobalConfigEvent] = useAIGlobalConfig()
   const aiGlobalConfig = aiGlobalConfigData.aiGlobalConfig
+  const primaryModel = aiGlobalConfig.IntelligentModels?.[0]
   const effectiveSingleModel = !!aiGlobalConfig.SingleModelMode || !!setting.SingleModelMode
   const singleModelLocked = !!aiGlobalConfig.SingleModelMode || !!activeChat?.SessionID || store.getState().execute
 
@@ -319,6 +321,15 @@ export const AIInputSettingPopover: React.FC<AIInputSettingPopoverProps> = React
               addonAfter="KB"
             />
           </Form.Item>
+          {visible &&
+            primaryModel?.ContextOwnerId &&
+            (!activeChat?.SessionID || activeChat.SessionID === sessionId) && (
+              <ModelContextSettings
+                key={[sessionId, primaryModel.ContextOwnerId, primaryModel.ModelName].join('/')}
+                model={primaryModel}
+                sessionId={sessionId}
+              />
+            )}
           <Form.Item label={t('AIReActTaskChatContent.globalDirective')} name="AIPresetPrompt">
             <YakitInput.TextArea
               rows={2}

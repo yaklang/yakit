@@ -1,4 +1,5 @@
 import { useStartAIChat } from '@/pages/ai-re-act/hooks/useStartAIChat'
+import uniqueId from 'lodash/uniqueId'
 import React, { memo, useEffect, useRef, useState } from 'react'
 import type { AIAgentChatMode, AIAgentChatProps, AIReActTaskChatReviewProps, HandleStartParams } from './type'
 import { useCreation, useDebounceFn, useInViewport, useMemoizedFn, useSafeState } from 'ahooks'
@@ -577,25 +578,24 @@ export const AIAgentChat: React.FC<AIAgentChatProps> = memo((props) => {
 export const AIReActTaskChatReview: React.FC<AIReActTaskChatReviewProps> = React.memo((props) => {
   const { t } = useI18nNamespaces(['aiAgent'])
   const { footerExtra } = props
-  const [expand, setReviewExpand] = useState<boolean>(true)
+  const [collapsedKey, setCollapsedKey] = useState<string>()
 
   const store = useCurrentStore()
   const rawData = useCurrentRawData()
   const meta = useCurrentMeta()
-  const currentReviewDetailRenderNum = useStore(store, (state) => state.currentReviewDetail?.renderNum)
-  const currentReviewDetailToken = useStore(store, (state) => state.currentReviewDetail?.token)
+  const { token, renderNum } = useStore(store, (state) => state.currentReviewDetail)
   const currentPlanReviewExtraUpdate = useStore(store, (state) => state.currentPlanReviewExtraUpdate)
-
-  const reviewInfo = useCreation(() => {
-    return rawData.contents.get(currentReviewDetailToken)
-  }, [currentReviewDetailToken, currentReviewDetailRenderNum])
+  const reviewInfo = rawData.contents.get(token)
+  // Reissued IDs get a fresh form. Score updates on the same object keep its draft.
+  const reviewKey = useCreation(() => reviewInfo && uniqueId(token), [token, reviewInfo])
+  const expand = collapsedKey !== reviewKey
 
   const planReviewTreeKeywordsMap = useCreation(() => {
     return meta.planReviewExtraData
   }, [currentPlanReviewExtraUpdate])
 
   const handleExpand = useMemoizedFn(() => {
-    setReviewExpand((old) => !old)
+    setCollapsedKey(expand ? reviewKey : undefined)
   })
   const renderFooter = useMemoizedFn((node) => {
     return (
@@ -621,13 +621,14 @@ export const AIReActTaskChatReview: React.FC<AIReActTaskChatReviewProps> = React
       >
         <div className={styles['review-wrapper']}>
           <AIReActChatReview
+            key={reviewKey}
             chatType="task"
             info={reviewInfo}
             planReviewTreeKeywordsMap={planReviewTreeKeywordsMap}
             renderFooterExtra={renderFooter}
             expand={expand}
             className={styles['review-body']}
-            renderNum={currentReviewDetailRenderNum}
+            renderNum={renderNum}
           />
         </div>
       </div>

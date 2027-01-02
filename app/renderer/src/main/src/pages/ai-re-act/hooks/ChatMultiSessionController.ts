@@ -1,6 +1,7 @@
 import type { AIAgentChatData, AIAgentChatMetaData } from '@/pages/ai-agent/type/aiChat'
 import {
   AIInputEventSyncTypeEnum,
+  AIInputEventHotPatchTypeEnum,
   AISourceEnum,
   AITaskStatus,
   isReadonlySyncQuery,
@@ -337,7 +338,12 @@ export class ChatMultiSessionController {
     this.releaseConnection(connection, error !== undefined)
     // 失败后再次取消只需清理草稿，避免重复取消已经停止的流。
     if (wasCurrent) void ipcRenderer.invoke('cancel-ai-re-act', connection.token).catch(() => {})
-    connection.data.store.getState().updateState({ execute: false, initLoading: false, pendingReply: false })
+    connection.data.store.getState().updateState({
+      execute: false,
+      initLoading: false,
+      pendingReply: false,
+      currentReviewDetail: { token: '', renderNum: 0 },
+    })
     connection.callbacks?.onPendingChange?.({
       streamToken: connection.token,
       data: connection.data,
@@ -1382,6 +1388,46 @@ export class ChatMultiSessionController {
     }
   }
   /** 向连接中的会话发送请求 */
+  private pendingModelUpdates = new Map<string, { key: string; tokens: number; finish: (error?: Error) => void }>()
+
+  // A socket write only queues the edit. Wait for this session's model_context
+  // acknowledgement without turning a rejected setting into a session error.
+  public saveModelThreshold(sessionId: string, key: string, tokens: number): Promise<void> {
+    const lifecycle = this.metaPool.get(sessionId)?.lifecycle
+    const token = this.tokenBySessionId.get(sessionId)
+    const state = this.storePool.get(sessionId)?.getState()
+    if (
+      !key ||
+      !token ||
+      !lifecycle?.current ||
+      lifecycle.closing ||
+      !lifecycle.started ||
+      !state?.execute ||
+      state.initLoading ||
+      state.grpcLoadMoreLoading ||
+      this.pendingModelUpdates.has(sessionId)
+    ) {
+      return Promise.reject(new Error('Model context is not ready'))
+    }
+    return new Promise((resolve, reject) => {
+      const finish = (error?: Error) => {
+        if (this.pendingModelUpdates.get(sessionId)?.finish !== finish) return
+        clearTimeout(timeout)
+        this.pendingModelUpdates.delete(sessionId)
+        if (error) reject(error)
+        else resolve()
+      }
+      const timeout = setTimeout(() => finish(new Error('Model update timed out')), 15000)
+      this.pendingModelUpdates.set(sessionId, { key, tokens, finish })
+      const patch: AIInputEvent = {
+        IsConfigHotpatch: true,
+        HotpatchType: AIInputEventHotPatchTypeEnum.HotPatchType_RuntimeContextSizeLimit,
+        Params: { ModelContextKey: key, RuntimeContextSizeLimit: tokens },
+      }
+      void ipcRenderer.invoke('send-ai-re-act', token, patch).catch(() => finish(new Error('Model update rejected')))
+    })
+  }
+
   private requestMessage(sessionId: string, request: AIInputEvent) {
     // console.log('requestMessage', sessionId, request)
     const lifecycle = this.metaPool.get(sessionId)?.lifecycle
@@ -1700,6 +1746,25 @@ export class ChatMultiSessionController {
     // console.log('handleGrpcOutputEvent--', sessionId, '\n', res, '\n', ipcContent)
 
     const { store, rawData, request } = this.ensureSession(sessionId)
+
+    if (res.Type === 'model_context') {
+      const pending = this.pendingModelUpdates.get(sessionId)
+      if (pending && !res.IsSync) {
+        try {
+          const update = JSON.parse(ipcContent)
+          if (update.error) pending.finish(new Error(update.error))
+          else if (
+            update.context_key === pending.key &&
+            update.change?.reason === 'manual' &&
+            Number(update.threshold_tokens) === pending.tokens
+          )
+            pending.finish()
+        } catch {
+          pending.finish(new Error('Invalid model context response'))
+        }
+      }
+      return
+    }
 
     // 标识同步ID已处理
     if (res.SyncID && meta.syncIDMap.has(res.SyncID)) {
@@ -2021,6 +2086,15 @@ export class ChatMultiSessionController {
     this.sessionEndFallbackTimers.set(sessionId, timer)
   }
 
+  private clearSessionInteractions(sessionId: string) {
+    this.pendingModelUpdates.get(sessionId)?.finish(new Error('Session closed'))
+    const state = this.storePool.get(sessionId)?.getState()
+    const token = state?.currentReviewDetail.token
+    if (!state || !token) return
+    this.rawDataPool.get(sessionId)?.contents.delete(token)
+    state.updateState({ currentReviewDetail: { token: '', renderNum: 0 } })
+  }
+
   /** 流错误同样进入收尾；主进程 error 后可能不再转发 end。 */
   public handleSessionError(sessionId: string, error: unknown) {
     const meta = this.metaPool.get(sessionId)
@@ -2051,6 +2125,7 @@ export class ChatMultiSessionController {
    * ready 占位直到全部收尾结束，保证相同 sessionId 的下一轮不会与旧事务交错。
    */
   public handleSessionEnd(sessionId: string): Promise<void> {
+    this.clearSessionInteractions(sessionId)
     const meta = this.metaPool.get(sessionId)
     if (meta?.lifecycle.ending) return meta.lifecycle.ending
     this.clearSessionEndFallback(sessionId)
@@ -2073,6 +2148,7 @@ export class ChatMultiSessionController {
       try {
         await lifecycle.preparation
         await lifecycle.events
+        this.clearSessionInteractions(sessionId)
         const data = this.ensureSession(sessionId)
         const { store } = data
         if (lifecycle.current && this.pendingDisposeSessions.get(sessionId) !== true) {
@@ -2087,7 +2163,9 @@ export class ChatMultiSessionController {
         store
           .getState()
           .updateState({ execute: false, initLoading: false, grpcLoadMoreLoading: false, pendingReply: false })
-        store.getState().updateCurrentChatStatus({ status: AITaskStatus.error })
+        if (store.getState().currentChatStatus.status === AITaskStatus.inProgress) {
+          store.getState().updateCurrentChatStatus({ status: AITaskStatus.error })
+        }
         store.getState().updateCurrentLoadingTitle({ casualTitle: tAgent('AIChatLoading.sessionClosed') })
         await Promise.all([this.drainRenderWrites(sessionId), drainSessionContentWrites(sessionId)])
         const deletePersist = this.pendingDisposeSessions.get(sessionId)
@@ -2122,6 +2200,7 @@ export class ChatMultiSessionController {
         this.closeSessionTimers(meta)
       }
       const store = this.storePool.get(session)
+      this.clearSessionInteractions(session)
       store?.getState().updateState({ execute: false, pendingReply: false })
       store?.getState().updateCurrentLoadingTitle({ casualTitle: tAgent('AIChatLoading.sessionClosing') })
       // cancel 已发出就不会再有 stream-finished：立即冻结，收尾窗口内重开的页面不再显示「思考中」

@@ -43,3 +43,20 @@
 .pane[hidden] {
   display: none;
 }
+
+.waitingReview,
+.running,
+.interrupted {
+  margin-right: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.waitingReview {
+  color: var(--Colors-Use-Warning-Primary);
+}
+.running {
+  color: var(--Colors-Use-Main-Primary);
+}
+.interrupted {
+  color: var(--Colors-Use-Error-Primary);
+}

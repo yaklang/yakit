@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Modal } from 'antd'
+import { useStore } from 'zustand'
+import type { createChatStore } from '@/pages/ai-re-act/hooks/chatStore'
+import { AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
 import { useMemoizedFn } from 'ahooks'
 import { AIAgentPane } from '../AIAgent'
 import type { AIAgentProps } from '../aiAgentType'
@@ -20,6 +23,24 @@ interface Tab extends CachedSessionTab {
 }
 const CACHE_KEY = 'AI-Senso.session-tabs.v1'
 const freshTab = (): Tab => ({ id: `ai-session-${randomString(16)}` })
+
+const SessionStatus = ({ store }: { store: ReturnType<typeof createChatStore> }) => {
+  const { t } = useI18nNamespaces(['aiAgent'])
+  const status = useStore(store, (state) => {
+    if (state.execute && state.currentReviewDetail.token) return 'waitingReview'
+    if (state.execute && (state.currentChatStatus.status === AITaskStatus.inProgress || state.pendingReply))
+      return 'running'
+    if (state.currentChatStatus.status === AITaskStatus.error) return 'interrupted'
+    return undefined
+  })
+  if (!status) return null
+  return <span className={styles[status]}>{t('SessionTabs.' + status)}</span>
+}
+
+const TabStatus = ({ sessionId }: { sessionId: string }) => {
+  const store = useStore(globalSessionEngine.sessionStores, (sessions) => sessions.get(sessionId))
+  return store ? <SessionStatus store={store} /> : null
+}
 
 export const AIAgentWorkbench: React.FC<AIAgentProps> = (props) => {
   const { t } = useI18nNamespaces(['aiAgent'])
@@ -181,6 +202,7 @@ export const AIAgentWorkbench: React.FC<AIAgentProps> = (props) => {
               onClick={() => setActiveId(tab.id)}
               title={tab.title}
             >
+              {tab.sessionId && <TabStatus sessionId={tab.sessionId} />}
               {tab.title || t('SessionTabs.newChat')}
             </button>
             <button aria-label={t('SessionTabs.close')} onClick={() => remove(tab)}>

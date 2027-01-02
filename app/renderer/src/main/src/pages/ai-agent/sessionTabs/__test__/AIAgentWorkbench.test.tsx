@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSessionTab, isSessionTabEvent } from '../SessionTabsContext'
 import { parseSessionTabCache, sessionMatchesDelete } from '../tabCache'
@@ -16,9 +16,10 @@ vi.mock('../../grpc', () => ({ grpcQueryAISession: mocks.query }))
 vi.mock('@/pages/digitalEmployee/DigitalEmployeeContext', () => ({
   DigitalEmployeeProvider: ({ children }: any) => children,
 }))
-vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', () => ({
-  globalSessionEngine: { getSessionExecute: () => false },
-}))
+vi.mock('@/pages/ai-re-act/hooks/ChatMultiSessionController', async () => {
+  const { createStore } = await import('zustand/vanilla')
+  return { globalSessionEngine: { getSessionExecute: () => false, sessionStores: createStore(() => new Map()) } }
+})
 vi.mock('@/i18n/useI18nNamespaces', () => ({ useI18nNamespaces: () => ({ t: (key: string) => key }) }))
 vi.mock('@/utils/eventBus/eventBus', () => ({
   default: {
@@ -45,6 +46,9 @@ vi.mock('../../AIAgent', () => ({
     )
   },
 }))
+import { globalSessionEngine } from '@/pages/ai-re-act/hooks/ChatMultiSessionController'
+import { createChatStore } from '@/pages/ai-re-act/hooks/chatStore'
+import { AITaskStatus } from '@/pages/ai-re-act/hooks/grpcApi'
 import { AIAgentWorkbench } from '../AIAgentWorkbench'
 const session = (id: string) =>
   ({ SessionID: id, Title: id, Source: 'ai', CreatedAt: 100, StartParams: { EnablePlan: false } }) as any
@@ -55,10 +59,29 @@ beforeEach(() => {
   mocks.query.mockReset().mockResolvedValue({ Data: [] })
   mocks.disposed.mockReset()
   mocks.events.clear()
+  globalSessionEngine.sessionStores.setState(new Map(), true)
 })
 afterEach(cleanup)
 
 describe('AI Senso session tabs', () => {
+  it('shows pending approval ahead of running status and clears the badge on completion', async () => {
+    const store = createChatStore()
+    globalSessionEngine.sessionStores.setState(new Map([['same', store]]), true)
+    render(<AIAgentWorkbench pageId="workspace" />)
+    fireEvent.click(await screen.findByText('history'))
+    act(() => store.getState().updateState({ execute: true, pendingReply: true }))
+    expect(await screen.findByText('SessionTabs.running')).toBeInTheDocument()
+    act(() => store.getState().updateState({ currentReviewDetail: { token: 'review', renderNum: 0 } }))
+    expect(screen.getByText('SessionTabs.waitingReview')).toBeInTheDocument()
+    act(() => {
+      store.getState().updateState({ execute: false, pendingReply: false })
+      store.getState().updateCurrentChatStatus({ status: AITaskStatus.success })
+    })
+    expect(screen.queryByText('SessionTabs.waitingReview')).toBeNull()
+    expect(screen.queryByText('SessionTabs.running')).toBeNull()
+    act(() => store.getState().updateCurrentChatStatus({ status: AITaskStatus.error }))
+    expect(screen.getByText('SessionTabs.interrupted')).toBeInTheDocument()
+  })
   it('ignores delayed panel navigation from a background page while retaining legacy visible-page events', () => {
     expect(isSessionTabEvent(true, 'front', 'background')).toBe(false)
     expect(isSessionTabEvent(false, 'background', 'background')).toBe(false)

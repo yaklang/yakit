@@ -5,7 +5,9 @@ import useAIAgentStore from './useStore'
 export default function useRuntimeContextSizeLimit(): number {
   const { setting, activeChat } = useAIAgentStore()
   const limit = activeChat?.SessionID
-    ? Number(activeChat.StartParams?.RuntimeContextSizeLimit ?? 0) / 1024
+    ? activeChat.StartParams?.ModelContextKey
+      ? 0
+      : Number(activeChat.StartParams?.RuntimeContextSizeLimit ?? 0) / 1024
     : Number(setting.RuntimeContextSizeLimit ?? 0)
   // 0 仅展示参考默认值；打开或失焦不应把“引擎默认”改写为显式值。
   return Number.isFinite(limit) && limit > 0 ? limit : (AIAgentSettingDefault.RuntimeContextSizeLimit ?? 300)

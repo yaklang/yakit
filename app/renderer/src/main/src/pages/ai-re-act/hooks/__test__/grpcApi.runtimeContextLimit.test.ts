@@ -38,3 +38,13 @@ describe('official runtime context byte boundary', () => {
     expect(withServerRuntimeContextLimit({ TimelineContentSizeLimit: 61440 })).toEqual({ RuntimeContextSizeLimit: 0 })
   })
 })
+
+it('does not send an old model identity or its token threshold at startup', () => {
+  expect(
+    withServerRuntimeContextLimit({
+      ModelContextKey: 'old',
+      DisableContextAutoAdjust: true,
+      RuntimeContextSizeLimit: 150000,
+    }),
+  ).toEqual({ RuntimeContextSizeLimit: 0 })
+})

@@ -5,10 +5,16 @@ import { AIAgentSettingDefault } from '../defaultConstant'
 import type { AIStartParams } from '@/pages/ai-re-act/hooks/grpcApi'
 
 // 保留当前产品的模式缓存行为，本批仅同步官方废弃字段清理与新阈值默认值。
-const deprecatedKeys = ['AIService', 'AIModelName', 'TimelineContentSizeLimit'] as const
+const nonPersistentKeys = [
+  'AIService',
+  'AIModelName',
+  'TimelineContentSizeLimit',
+  'ModelContextKey',
+  'DisableContextAutoAdjust',
+] as const
 
 export const stripAIAgentChatSettingForPersist = (setting: Partial<AIAgentSetting>): Partial<AIAgentSetting> =>
-  omit(setting, deprecatedKeys)
+  omit(setting, setting.ModelContextKey ? [...nonPersistentKeys, 'RuntimeContextSizeLimit'] : nonPersistentKeys)
 
 export const mergeAIAgentChatSettingCache = (cache: Partial<AIAgentSetting>): AIAgentSetting => ({
   ...cloneDeep(AIAgentSettingDefault),
@@ -18,7 +24,22 @@ export const mergeAIAgentChatSettingCache = (cache: Partial<AIAgentSetting>): AI
 /** Durable start params store bytes; the editable UI stores KB. Never carry a previous first question into defaults. */
 export const getSessionTabSetting = (params?: AIStartParams): AIAgentSetting => ({
   ...cloneDeep(AIAgentSettingDefault),
-  ...cloneDeep(omit(params || {}, ['UserQuery', 'CoordinatorId', 'Sequence', 'McpServers'])),
-  ...(params ? { RuntimeContextSizeLimit: Math.max(0, Number(params.RuntimeContextSizeLimit) || 0) / 1024 } : {}),
+  ...cloneDeep(
+    omit(params || {}, [
+      'UserQuery',
+      'CoordinatorId',
+      'Sequence',
+      'McpServers',
+      'ModelContextKey',
+      'DisableContextAutoAdjust',
+    ]),
+  ),
+  ...(params
+    ? {
+        RuntimeContextSizeLimit: params.ModelContextKey
+          ? 0
+          : Math.max(0, Number(params.RuntimeContextSizeLimit) || 0) / 1024,
+      }
+    : {}),
   TimelineSessionID: '',
 })
